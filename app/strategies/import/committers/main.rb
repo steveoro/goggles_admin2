@@ -60,6 +60,12 @@ module Import
           team_scores_created: 0, team_scores_updated: 0, team_scores_skipped: 0,
           team_links_auto_fixed: 0,
           affiliation_links_auto_fixed: 0,
+          # Badge team changes (DataFix::BadgeTeamChange): old badges moved to the import's team in place, new badges
+          # created next to an old one on another team, imported results whose team changed (bound or corrected in
+          # place), results of this meeting moved with their badge (absent from the source), laps realigned to the
+          # new team of their result (bound and moved results; corrected ones count in laps_reassigned)
+          badges_team_moved: 0, badge_team_change_creates: 0,
+          mirs_team_changed: 0, mirs_team_swept: 0, laps_team_realigned: 0,
           errors: []
         }
         # Initialize logger
@@ -82,6 +88,10 @@ module Import
         @overwrite_merge_targets = {}
         @overwrite_reassign_targets = {}
         @overwrite_reassign_by_import_key = {}
+        # Badge team change plan ("swimmer_key|team_key" => detection) populated by prepare_badge_team_changes!, and
+        # the badges moved by Phase 3 ([{ 'key', 'badge_id', 'from_team_id' }], swept by sweep_moved_badge_results!)
+        @badge_team_changes = {}
+        @moved_badges = []
         # Meeting and season IDs (populated in Phase 1, passed to child committers)
         @meeting = nil
         @season_id = nil
@@ -118,6 +128,7 @@ module Import
         begin
           ActiveRecord::Base.transaction do
             prepare_overwrite_deletions!
+            prepare_badge_team_changes!
             broadcast_progress('Committing Phase 1', 1, 6)
             commit_phase1_entities  # Meeting, Sessions, Pools, Cities
 
@@ -136,6 +147,7 @@ module Import
 
             broadcast_progress('Merging overwrite candidates', 5, 6)
             merge_overwrite_candidates! # Move laps from wrong source MIRs to imported targets
+            sweep_moved_badge_results! # Results of this meeting left on the old team of a moved badge
             commit_team_scores # Overall team ranking from Phase 2 (no-op without 'team_scores')
             mark_results_acquired! # Flag the meeting as having results (no-op for result-free commits)
 
@@ -367,10 +379,45 @@ module Import
         # Then commit badges (Badge committer handles ID mapping internally)
         badges_total = badges_data.size
         badges_data.each_with_index do |badge_hash, idx|
-          badge_committer.commit(badge_hash)
+          commit_badge_entry(badge_hash)
           broadcast_progress('Committing Badges...', idx + 1, badges_total)
         end
         broadcast_progress('Committing Badges done.', badges_total, badges_total)
+      end
+      # -----------------------------------------------------------------------
+
+      # One phase3 badge entry: the old badge of a badge team change moved in place when the effective action of its
+      # detection is 'move' (Badge#move_team!), else the usual commit (a 'create' of a detected team change is
+      # counted and noted in the SQL log).
+      def commit_badge_entry(badge_hash)
+        key = DataFix::BadgeTeamChange.key_for(badge_hash)
+        detection = @badge_team_changes[key]
+        if detection && detection['action'] == 'move'
+          # (a repeated entry of the same key reuses the badge already moved)
+          moved = @moved_badges.find { |move| move['key'] == key }
+          return moved['badge_id'] if moved
+
+          badge_id = badge_committer.move_team!(badge_hash, detection:, meeting_id: @meeting.id, phase_file_path: source_path)
+          @moved_badges << { 'key' => key, 'badge_id' => badge_id, 'from_team_id' => detection['from_team_id'].to_i }
+          return badge_id
+        end
+
+        log_badge_team_change_create!(detection) if detection
+        badge_committer.commit(badge_hash)
+      end
+
+      def log_badge_team_change_create!(detection)
+        @stats[:badge_team_change_creates] += 1
+        old_badge = if detection['from_badge_id']
+                      "next to badge #{detection['from_badge_id']} on team #{detection['from_team_id']}"
+                    else
+                      "next to badges #{Array(detection['candidate_badge_ids']).join(', ')}"
+                    end
+        reasons = Array(detection['blockers']).presence&.join(', ') || (detection['resolved'] ? 'operator choice' : 'default')
+        line = "-- Badge team change (create): new badge of swimmer #{detection['swimmer_id']} for team '#{detection['team_key']}' " \
+               "(season #{detection['season_id']}) #{old_badge} (#{reasons})"
+        @sql_log << line.gsub(/[\r\n]+/, ' ')
+        @logger.log_operation(action: 'badge_team_change_create', details: line.delete_prefix('-- '))
       end
       # -----------------------------------------------------------------------
 
@@ -502,6 +549,42 @@ module Import
         end
       end
 
+      # Badge team changes (DataFix::BadgeTeamChange) of the phase3 badge entries, detected on the DB inside the
+      # commit transaction (Phase 1 meeting id, this source's staging rows): { "swimmer_key|team_key" => detection }.
+      # Fails closed when a stored choice is stale, whatever its action (the facts changed, or a 'move' is no longer
+      # movable): the operator decided on other facts, so the default never replaces the choice and the swimmer must be
+      # reviewed again (Step 3). Runs before any committer is built (season unknown yet).
+      def prepare_badge_team_changes!
+        @badge_team_changes = {}
+        @moved_badges = []
+        return unless phase2_data && phase3_data
+
+        phase1 = phase1_data&.dig('data') || {}
+        phase3 = phase3_data['data'] || {}
+        season_id = badge_team_change_season_id(phase1, phase3)
+        return unless season_id
+
+        detections = DataFix::BadgeTeamChange.from_phase_data(
+          phase2_data: phase2_data['data'], phase3_data: phase3, season_id:,
+          meeting_id: phase1['id'] || phase1['meeting_id'], source_path:
+        )
+        stale = detections.values.select { |detection| detection['choice_stale'] }
+        if stale.any?
+          listed = stale.first(5).map do |detection|
+            "#{detection['swimmer_key']} ('#{detection.dig('choice', 'action')}', badge #{detection['from_badge_id'].inspect})"
+          end
+          raise StandardError, "Badge team change: #{stale.size} stored choice(s) are stale (review the swimmers in Step 3): #{listed.join(', ')}"
+        end
+
+        @badge_team_changes = detections
+      end
+
+      # The import season of the badge team changes: phase 3, else phase 1, else the season of the Phase 1 meeting.
+      def badge_team_change_season_id(phase1, phase3)
+        [phase3['season_id'], phase1['season_id']].map(&:to_i).find(&:positive?) ||
+          (phase1['id'].to_i.positive? ? GogglesDb::Meeting.where(id: phase1['id'].to_i).pick(:season_id) : nil)
+      end
+
       def delete_overwrite_candidates!
         return if @overwrite_deletion_ids.blank?
 
@@ -569,16 +652,18 @@ module Import
         target_program_id = @program_id_by_key[target['program_key']] || target['meeting_program_id'].to_i
         return nil unless target_program_id.to_i.positive? && data_import_target
 
+        # (whatever the team: the staged row of a new team has no team id, and a swimmer swims for one team per meeting)
         GogglesDb::MeetingIndividualResult.find_by(
           meeting_program_id: target_program_id,
           swimmer_id: data_import_target.swimmer_id,
-          team_id: data_import_target.team_id,
           minutes: data_import_target.minutes,
           seconds: data_import_target.seconds,
           hundredths: data_import_target.hundredths
         )
       end
 
+      # A reassignment (correction in place) keeps the swimmer; it changes the team only when the reconciler planned
+      # it ('team_change') from the team the source result still has, for the team key of the staged row.
       def validate_reassignment_target!(reassignment, data_import_mir, program_id)
         source_id = reassignment['source_mir_id'].to_i
         source_mir = GogglesDb::MeetingIndividualResult.find_by(id: source_id)
@@ -586,9 +671,14 @@ module Import
           raise_phase5_binding_error!(entity_type: 'MeetingIndividualResult', import_key: data_import_mir.import_key,
                                       details: "reassign source MIR #{source_id} not found")
         end
-        if source_mir.swimmer_id.to_i != data_import_mir.swimmer_id.to_i || source_mir.team_id.to_i != data_import_mir.team_id.to_i
+        if source_mir.swimmer_id.to_i != data_import_mir.swimmer_id.to_i
           raise_phase5_binding_error!(entity_type: 'MeetingIndividualResult', import_key: data_import_mir.import_key,
-                                      details: "reassign source MIR #{source_id} swimmer/team mismatch")
+                                      details: "reassign source MIR #{source_id} swimmer mismatch")
+        end
+        if source_mir.team_id.to_i != data_import_mir.team_id.to_i && !planned_team_change?(reassignment, source_mir, data_import_mir)
+          raise_phase5_binding_error!(entity_type: 'MeetingIndividualResult', import_key: data_import_mir.import_key,
+                                      details: "reassign source MIR #{source_id} team mismatch (team #{source_mir.team_id} -> " \
+                                               "#{data_import_mir.team_id.inspect}, not a planned team change)")
         end
         if source_mir.meeting_program_id.to_i == program_id.to_i
           raise_phase5_binding_error!(entity_type: 'MeetingIndividualResult', import_key: data_import_mir.import_key,
@@ -598,15 +688,17 @@ module Import
           raise_phase5_binding_error!(entity_type: 'MeetingIndividualResult', import_key: data_import_mir.import_key,
                                       details: 'staged target timing changed after reconciliation planning')
         end
-        conflict = GogglesDb::MeetingIndividualResult.where(
-          meeting_program_id: program_id,
-          swimmer_id: data_import_mir.swimmer_id,
-          team_id: data_import_mir.team_id
-        ).where.not(id: source_id).exists?
+        conflict = GogglesDb::MeetingIndividualResult.where(meeting_program_id: program_id, swimmer_id: data_import_mir.swimmer_id)
+                                                     .where.not(id: source_id).exists?
         return unless conflict
 
         raise_phase5_binding_error!(entity_type: 'MeetingIndividualResult', import_key: data_import_mir.import_key,
                                     details: "correct-program MIR already exists for program #{program_id}")
+      end
+
+      def planned_team_change?(reassignment, source_mir, data_import_mir)
+        reassignment['team_change'] == true && reassignment['from_team_id'].to_i == source_mir.team_id.to_i &&
+          reassignment['team_key'].to_s == data_import_mir.team_key.to_s
       end
 
       def reconcile_reassigned_laps!(mir_id, reassignment, imported_laps)
@@ -911,6 +1003,7 @@ module Import
         # Retrieve all laps bound to these MIRs in one query, bucketed by parent key
         laps_by_parent_key = GogglesDb::DataImportLap.where(parent_import_key: mirs.map(&:import_key), phase_file_path: source_path)
                                                      .order(:import_key).group_by(&:parent_import_key)
+        previous_team_by_mir = previous_teams_of_updated_results(mirs)
         mirs.each do |data_import_mir|
           data_import_mir.meeting_program_id ||= program_id
           hydrate_individual_result_links!(data_import_mir)
@@ -935,7 +1028,85 @@ module Import
             lap_committer.commit(data_import_lap, data_import_mir:)
           end
           reconcile_reassigned_laps!(mir_id, reassignment, imported_laps) if reassignment
+          track_result_team_change!(mir_id, previous_team_by_mir[mir_id], data_import_mir, reassigned: reassignment.present?)
         end
+      end
+      # -----------------------------------------------------------------------
+
+      # { mir_id => team_id } of the existing results the staged rows of a program will update (bound rows and
+      # reassignment sources), read before the update (one query).
+      def previous_teams_of_updated_results(mirs)
+        ids = mirs.map { |row| row.meeting_individual_result_id.to_i }
+        ids += mirs.map { |row| @overwrite_reassign_by_import_key.dig(row.import_key, 'source_mir_id').to_i }
+        ids = ids.select(&:positive?).uniq
+        return {} if ids.empty?
+
+        GogglesDb::MeetingIndividualResult.unscoped.where(id: ids).pluck(:id, :team_id).to_h
+      end
+
+      # An existing result updated to another team (a bound row of a new or corrected team, or a correction in
+      # place): counted, and the laps of a bound one realigned (a correction realigns its laps by itself).
+      def track_result_team_change!(mir_id, previous_team_id, data_import_mir, reassigned:)
+        return if previous_team_id.nil? || previous_team_id.to_i == data_import_mir.team_id.to_i
+
+        @stats[:mirs_team_changed] += 1
+        logger.log_success(entity_type: 'MIR', entity_id: mir_id, action: "team changed #{previous_team_id} -> #{data_import_mir.team_id}")
+        realign_laps_to_result!(mir_id) unless reassigned
+      end
+
+      # Realigns every lap of the result to its program, swimmer and team when some lap is on another team (laps of
+      # lengths the source doesn't list keep the old team otherwise).
+      def realign_laps_to_result!(mir_id)
+        mir = GogglesDb::MeetingIndividualResult.unscoped.find(mir_id)
+        stale_count = GogglesDb::Lap.unscoped.where(meeting_individual_result_id: mir_id)
+                                    .where('team_id IS NULL OR team_id <> ?', mir.team_id).count
+        return if stale_count.zero?
+
+        update_sql = bulk_lap_realign_sql(mir)
+        sql_log << update_sql
+        GogglesDb::Lap.connection.update(update_sql)
+        @stats[:laps_team_realigned] += stale_count
+      end
+
+      # The results of this meeting still on the old team of a badge moved by Phase 3 (Badge#move_team!), e.g. the
+      # rows of the first import absent from the new source: moved to the badge's new team and affiliation, with
+      # their laps. Each statement is logged, then run (scoped to the ids found, the badge and the old team).
+      def sweep_moved_badge_results!
+        return if @moved_badges.blank? || @meeting.nil?
+
+        @moved_badges.each do |move|
+          badge = GogglesDb::Badge.unscoped.find_by(id: move['badge_id'])
+          next unless badge
+
+          mir_ids = GogglesDb::MeetingIndividualResult.unscoped.joins(meeting_program: { meeting_event: :meeting_session })
+                                                      .where(meeting_sessions: { meeting_id: @meeting.id })
+                                                      .where(badge_id: badge.id, team_id: move['from_team_id'])
+                                                      .order(:id).pluck(:id)
+          next if mir_ids.empty?
+
+          sweep_results_to_badge_team!(badge, mir_ids, from_team_id: move['from_team_id'])
+        end
+      end
+
+      def sweep_results_to_badge_team!(badge, mir_ids, from_team_id:)
+        connection = GogglesDb::MeetingIndividualResult.connection
+        id_list = mir_ids.map(&:to_i).join(', ')
+        mir_sql = "UPDATE `meeting_individual_results`\r\n  " \
+                  "SET `team_id`=#{connection.quote(badge.team_id)}, `team_affiliation_id`=#{connection.quote(badge.team_affiliation_id)}\r\n  " \
+                  "WHERE `id` IN (#{id_list}) AND `badge_id`=#{badge.id.to_i} AND `team_id`=#{from_team_id.to_i};"
+        sql_log << mir_sql
+        connection.update(mir_sql)
+        @stats[:mirs_team_swept] += mir_ids.size
+        mir_ids.each { |id| logger.log_success(entity_type: 'MIR', entity_id: id, action: "moved with badge #{badge.id} to team #{badge.team_id}") }
+
+        lap_count = GogglesDb::Lap.unscoped.where(meeting_individual_result_id: mir_ids)
+                                  .where('team_id IS NULL OR team_id <> ?', badge.team_id).count
+        return if lap_count.zero?
+
+        lap_sql = "UPDATE `laps`\r\n  SET `team_id`=#{connection.quote(badge.team_id)}\r\n  WHERE `meeting_individual_result_id` IN (#{id_list});"
+        sql_log << lap_sql
+        connection.update(lap_sql)
+        @stats[:laps_team_realigned] += lap_count
       end
       # -----------------------------------------------------------------------
 

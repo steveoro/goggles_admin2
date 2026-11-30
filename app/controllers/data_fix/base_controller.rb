@@ -41,6 +41,7 @@ module DataFix
       'rescan_phase1_sessions' => 1,
       'update_phase2_team' => 2, 'add_team' => 2, 'delete_team' => 2,
       'update_phase3_swimmer' => 3, 'add_swimmer' => 3, 'delete_swimmer' => 3, 'merge_phase3_swimmers' => 3,
+      'update_badge_team_change' => 3,
       'update_phase4_event' => 4, 'add_event' => 4, 'delete_event' => 4,
       'toggle_individual_result_overwrite' => 5, 'update_individual_result_overwrite_candidate' => 5,
       'update_individual_result_merge_candidate' => 5, 'bulk_update_individual_result_overwrite' => 5,

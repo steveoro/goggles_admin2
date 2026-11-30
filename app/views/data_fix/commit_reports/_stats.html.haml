@@ -14,6 +14,13 @@
     'Individual results corrected in place' => stats[:mirs_reassigned].to_i,
     'Laps realigned by correction' => stats[:laps_reassigned].to_i
   }.select { |_label, count| count.positive? }
+  team_change_rows = {
+    'Badges moved to the new team' => stats[:badges_team_moved].to_i,
+    'New badges created next to an old one on another team' => stats[:badge_team_change_creates].to_i,
+    'Imported results moved to another team' => stats[:mirs_team_changed].to_i,
+    'Results moved with their badge (absent from the source)' => stats[:mirs_team_swept].to_i,
+    'Laps realigned to the new team' => stats[:laps_team_realigned].to_i
+  }.select { |_label, count| count.positive? }
 .card.mb-3
   .card-header
     %strong= t('data_fix.commit_report.stats')
@@ -53,6 +60,17 @@
     .card-body
       %ul.mb-0
         - merge_rows.each do |label, count|
+          %li
+            %strong= count
+            = " #{label}"
+
+- if team_change_rows.present?
+  .card.mb-3
+    .card-header.text-bg-info
+      %strong Team changes
+    .card-body
+      %ul.mb-0
+        - team_change_rows.each do |label, count|
           %li
             %strong= count
             = " #{label}"

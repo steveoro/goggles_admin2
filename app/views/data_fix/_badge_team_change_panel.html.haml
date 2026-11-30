@@ -1,0 +1,56 @@
+-#
+  The badge team change of a Step 3 swimmer (a DataFix::BadgeTeamChange detection, +change+), inside the swimmer
+  form (data_fix/_swimmer_form_card): the old season badge, why it can or can't move to the new team, and the
+  move / create choice. "Save badge choice" posts the form to update_phase3_badge_team_change (formaction, saved in
+  place like the card); "Save Swimmer" carries the choice too. Locals: change, swimmer_index.
+:ruby
+  scope = 'data_fix.wizard.swimmers.team_change'
+  prefix = "swimmer_#{swimmer_index}_team_change"
+  pending = change['resolved'] != true
+  movable = change['movable'] == true
+  action = change['action'].presence || change['default_action']
+  blockers = Array(change['blockers'])
+  to_team = change['to_team_id'] ? change['to_team_name'] : t("#{scope}.new_team", name: change['to_team_name'])
+  references = change['references'].to_h.map { |table, count| "#{table.to_s.humanize}: #{count}" }.join(', ')
+  candidates = Array(change['candidates']).map { |row| "##{row['badge_id']} #{row['team_name']} (#{row['category_code']})" }.join(', ')
+  cups = Array(change['goggle_cups']).map { |cup| cup['description'].presence || "##{cup['id']}" }.join(', ')
+  panel_attributes = { class: pending ? 'alert-danger' : 'alert-secondary', id: "#{prefix}_panel", role: 'group', 'aria-labelledby': "#{prefix}_heading" }
+.alert.py-2.px-3.mt-3.mb-0.data-fix-badge-team-change{ panel_attributes }
+  %p.fw-bold.mb-1{ id: "#{prefix}_heading" }
+    %i.fa-solid.fa-right-left{ 'aria-hidden': 'true' }
+    = t("#{scope}.heading")
+  - if change['from_badge_id']
+    %p.mb-1
+      = t("#{scope}.summary", badge: change['from_badge_id'], from_team: change['from_team_name'],
+                              category: change['from_category_code'].presence || '?', to_team:)
+      ·
+      - if change['meeting_results'].to_i.positive?
+        = t("#{scope}.meeting_results", count: change['meeting_results'].to_i)
+      - else
+        = t("#{scope}.unused")
+  - else
+    %p.mb-1= t("#{scope}.target", to_team:)
+  - if blockers.any?
+    %ul.mb-1.ps-3
+      - blockers.each do |blocker|
+        %li= t("#{scope}.#{blocker}", list: blocker == 'ambiguous' ? candidates : references, cups:)
+  - if change['choice_stale']
+    %p.mb-1.fw-semibold
+      %i.fa-solid.fa-triangle-exclamation{ 'aria-hidden': 'true' }
+      = t("#{scope}.stale")
+  - elsif change['resolved']
+    %p.mb-1
+      %i.fa-solid.fa-check{ 'aria-hidden': 'true' }
+      = t("#{scope}.resolved_#{action}")
+  .d-flex.flex-wrap.align-items-center.gap-3.mt-2
+    .form-check.mb-0
+      = radio_button_tag('badge_team_change_action', 'move', action == 'move', id: "#{prefix}_move", class: 'form-check-input', disabled: !movable)
+      = label_tag("#{prefix}_move", t("#{scope}.action_move"), class: 'form-check-label')
+    .form-check.mb-0
+      = radio_button_tag('badge_team_change_action', 'create', action == 'create', id: "#{prefix}_create", class: 'form-check-input')
+      = label_tag("#{prefix}_create", t("#{scope}.action_create"), class: 'form-check-label')
+    = hidden_field_tag('badge_team_change_from_badge_id', change['from_badge_id'], id: "#{prefix}_from_badge_id")
+    = hidden_field_tag('badge_team_change_team_key', change['team_key'], id: "#{prefix}_team_key")
+    %button.btn.btn-sm.btn-outline-primary{ type: 'submit', formaction: update_phase3_badge_team_change_path,
+                                            data: { turbo_submits_with: t('data_fix.wizard.buttons.saving') } }
+      = t("#{scope}.save")

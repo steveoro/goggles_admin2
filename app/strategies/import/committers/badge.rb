@@ -200,22 +200,139 @@ module Import
       # -----------------------------------------------------------------------
 
       def correct_category_in_mas_fin_badge!(existing_badge, badge_hash, swimmer_key)
-        return unless @categories_cache.season.season_type_id == GogglesDb::SeasonType::MAS_FIN_ID
+        changes = mas_fin_category_change(existing_badge, badge_hash, swimmer_key)
+        return if changes.empty?
 
-        correct_category_id = badge_hash['category_type_id'].to_i
-        correct_category_id = resolve_category_type_id(swimmer_key) unless correct_category_id.positive?
-        return unless correct_category_id.positive? && existing_badge.category_type_id.to_i != correct_category_id
-
-        changes = { 'category_type_id' => correct_category_id }
         existing_badge.update!(changes)
         sql_log << SqlMaker.new(row: existing_badge).log_update(changes)
         stats[:badges_updated] += 1
-        stats[:badge_categories_updated] = stats[:badge_categories_updated].to_i + 1
+        increment_stat!(:badge_categories_updated)
         logger.log_success(entity_type: 'Badge', entity_id: existing_badge.id, action: 'category corrected')
       end
       # -----------------------------------------------------------------------
 
+      # { 'category_type_id' => id } when +badge+ (of a FIN Master season) needs the category Phase 3 computed for
+      # the swimmer (the entry's category_type_id, else the season age), {} otherwise. FIN Master categories are
+      # season-fixed: Phase 3 is authoritative when it computed a different one.
+      def mas_fin_category_change(badge, badge_hash, swimmer_key)
+        return {} unless @categories_cache.season.season_type_id == GogglesDb::SeasonType::MAS_FIN_ID
+
+        correct_category_id = badge_hash['category_type_id'].to_i
+        correct_category_id = resolve_category_type_id(swimmer_key) unless correct_category_id.positive?
+        return {} unless correct_category_id.positive? && badge.category_type_id.to_i != correct_category_id
+
+        { 'category_type_id' => correct_category_id }
+      end
+      # -----------------------------------------------------------------------
+
+      # Moves the swimmer's old season badge (+detection+, a DataFix::BadgeTeamChange detection whose effective
+      # action is 'move') to the team of +badge_hash+ IN PLACE: same id, new team and team affiliation (plus the FIN
+      # Master category when due). The result rows of the swimmer then use it through the id mapping.
+      #
+      # Everything is checked again on the locked row inside the commit transaction: the badge still exists for the
+      # same swimmer and season, still on the old team; the target team and its affiliation are resolved (committed
+      # by Phase 2) and differ from the old ones; no badge of the swimmer is already on the target team; nothing but
+      # the results of +meeting_id+ (and the staging rows of +phase_file_path+) uses the badge; no GoggleCup of the
+      # old team enlists the swimmer. Any failure is recorded in the stats and raised (the commit rolls back).
+      #
+      # SQL log (replayed on production): a comment, the replay guard (Maintenance::BadgeReferences.move_guard_sql,
+      # which raises there when the move is no longer safe) and the UPDATE.
+      # Returns the badge id.
+      def move_team!(badge_hash, detection:, meeting_id:, phase_file_path: nil)
+        swimmer_key = badge_hash['swimmer_key']
+        team_key = badge_hash['team_key']
+        raise StandardError, 'Null swimmer_key or team_key in datafile object!' if swimmer_key.blank? || team_key.blank?
+
+        badge = GogglesDb::Badge.unscoped.lock.find_by(id: detection['from_badge_id'].to_i)
+        from_team_id = detection['from_team_id'].to_i
+        target = move_target!(badge, badge_hash, detection)
+        check_move_references!(badge, badge_hash, detection, meeting_id:, phase_file_path:)
+
+        changes = { 'team_id' => target[:team_id], 'team_affiliation_id' => target[:team_affiliation_id] }
+        category_change = mas_fin_category_change(badge, badge_hash, swimmer_key)
+        changes.merge!(category_change)
+        guard_sql = Maintenance::BadgeReferences.move_guard_sql(badge, meeting_id:, from_team_id:)
+
+        badge.update!(changes)
+        sql_log << sql_comment("Badge team change (move): badge #{badge.id} (swimmer #{badge.swimmer_id}, season #{badge.season_id}), " \
+                               "team #{from_team_id} -> #{target[:team_id]} ('#{team_key}'), meeting #{meeting_id.to_i}")
+        sql_log << guard_sql
+        sql_log << SqlMaker.new(row: badge).log_update(changes)
+        increment_stat!(:badges_team_moved)
+        stats[:badges_updated] += 1
+        increment_stat!(:badge_categories_updated) if category_change.any?
+        logger.log_success(entity_type: 'Badge', entity_id: badge.id, action: "moved from team #{from_team_id} to team #{target[:team_id]}",
+                           entity_key: badge_key(swimmer_key, team_key))
+        Rails.logger.info("[Badge] Moved ID=#{badge.id}, swimmer_id=#{badge.swimmer_id}: team #{from_team_id} -> #{target[:team_id]}")
+        store_id(swimmer_key, team_key, badge.id)
+        badge.id
+      end
+      # -----------------------------------------------------------------------
+
       private
+
+      # The row checks of #move_team! on the locked +badge+ (same swimmer and season, still on the old team) and its
+      # target: { team_id:, team_affiliation_id: }, or a refusal.
+      def move_target!(badge, badge_hash, detection)
+        refuse = ->(reason) { refuse_move!(badge_hash, detection, reason) }
+        refuse.call('badge not found') unless badge
+
+        swimmer_id = @swimmer_committer.resolve_id(badge_hash['swimmer_key']) || detection['swimmer_id'].to_i
+        unless badge.swimmer_id == swimmer_id && swimmer_id == detection['swimmer_id'].to_i
+          refuse.call("badge of swimmer #{badge.swimmer_id}, not of swimmer #{swimmer_id}")
+        end
+        refuse.call("badge of season #{badge.season_id}, not of season #{@season_id}") unless badge.season_id == @season_id.to_i
+        from_team_id = detection['from_team_id'].to_i
+        refuse.call("badge no longer on team #{from_team_id} (now on team #{badge.team_id})") unless from_team_id.positive? && badge.team_id == from_team_id
+
+        team_id = @team_committer.resolve_id(badge_hash['team_key']).to_i
+        refuse.call("target team '#{badge_hash['team_key']}' not resolved") unless team_id.positive?
+        expected_team_id = detection['to_team_id'].to_i
+        refuse.call("target team #{team_id} differs from the detected team #{expected_team_id}") if expected_team_id.positive? && expected_team_id != team_id
+        refuse.call("target team #{team_id} is the old team") if team_id == from_team_id
+
+        affiliation_id = @team_affiliation_committer.resolve_id(badge_hash['team_key'], team_id:, season_id: @season_id).to_i
+        refuse.call("team affiliation of team #{team_id} in season #{@season_id} not resolved") unless affiliation_id.positive?
+        if GogglesDb::Badge.unscoped.where(season_id: badge.season_id, swimmer_id: badge.swimmer_id, team_id:).where.not(id: badge.id).exists?
+          refuse.call("swimmer #{badge.swimmer_id} already has a badge on team #{team_id} in season #{badge.season_id}")
+        end
+
+        { team_id:, team_affiliation_id: affiliation_id }
+      end
+      # -----------------------------------------------------------------------
+
+      # The reference checks of #move_team!: nothing but the results of +meeting_id+ (and the staging rows of
+      # +phase_file_path+) uses +badge+, and no GoggleCup of its team enlists the swimmer; else a refusal.
+      def check_move_references!(badge, badge_hash, detection, meeting_id:, phase_file_path:)
+        references = Maintenance::BadgeReferences.outside_meeting([badge.id], meeting_id:, phase_file_path:)[badge.id]
+        if references.present?
+          used = references.map { |table, count| "#{table}=#{count}" }.join(', ')
+          refuse_move!(badge_hash, detection, "badge used outside meeting #{meeting_id.to_i}: #{used}")
+        end
+        cups = Maintenance::BadgeReferences.cups_for(badge)
+        refuse_move!(badge_hash, detection, "swimmer enlisted in GoggleCup #{cups.map(&:id).join(', ')} of team #{badge.team_id}") if cups.any?
+      end
+      # -----------------------------------------------------------------------
+
+      def refuse_move!(badge_hash, detection, reason)
+        message = "Badge team move refused (badge #{detection['from_badge_id'].inspect}, swimmer_key=#{badge_hash['swimmer_key']}, " \
+                  "team_key=#{badge_hash['team_key']}): #{reason}"
+        stats[:errors] << message
+        logger.log_error(message:, entity_type: 'Badge', entity_key: badge_key(badge_hash['swimmer_key'], badge_hash['team_key']))
+        Rails.logger.error("[Badge] #{message}")
+        raise StandardError, message
+      end
+      # -----------------------------------------------------------------------
+
+      # One SQL comment line (line breaks of the interpolated keys removed).
+      def sql_comment(text)
+        "-- #{text.to_s.gsub(/[\r\n]+/, ' ')}"
+      end
+
+      def increment_stat!(key)
+        stats[key] = stats[key].to_i + 1
+      end
+      # -----------------------------------------------------------------------
 
       def normalize_attributes(badge_hash)
         normalized = badge_hash.deep_dup.with_indifferent_access

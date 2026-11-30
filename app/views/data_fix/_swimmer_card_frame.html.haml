@@ -2,12 +2,15 @@
   A Step 3 swimmer card inside its key-based Turbo frame (data_fix_card_frame_id): rendered by review_swimmers and,
   after a save in place, by update_phase3_swimmer.turbo_stream (the frame targets the page, so that delete and
   links leave it). Locals: swimmer_hash, swimmer_index (position in the filtered list), swimmer_team_key, file_path,
-  api_url.
+  api_url. A pending badge team change ('badge_team_change', not resolved by a stored choice) makes the card red.
 :ruby
   swimmer_key = swimmer_hash['key']
   swimmer_id = swimmer_hash['swimmer_id']
   has_match = swimmer_id.to_i.positive?
   has_badge_duplicates = swimmer_hash['has_badge_duplicates'] == true
+  # (DataFix::BadgeTeamChange detection annotated by DataFix::Phase3Harmonizer.annotate_badge_team_changes!)
+  badge_team_change = swimmer_hash['badge_team_change'].is_a?(Hash) ? swimmer_hash['badge_team_change'] : nil
+  team_change_pending = DataFix::ReviewRules.badge_team_change_pending?(swimmer_hash)
   missing_name = swimmer_hash['first_name'].blank? && swimmer_hash['last_name'].blank?
   missing_yob = swimmer_hash['year_of_birth'].to_i.zero?
   missing_gender = swimmer_hash['gender_type_code'].blank?
@@ -16,7 +19,9 @@
   needs_optional_edit = has_match && (swimmer_hash['first_name'].blank? || swimmer_hash['last_name'].blank?)
   similar_on_team = swimmer_hash['similar_on_team'] == true
   card_bg, border_color, icon_class, icon_title =
-    if has_badge_duplicates
+    if team_change_pending
+      ['bg-light-red', 'border-danger', 'fa-exclamation-circle text-danger', t('data_fix.wizard.swimmers.team_change.title')]
+    elsif has_badge_duplicates
       ['bg-light-red', 'border-danger', 'fa-exclamation-circle text-danger', 'Duplicate badges found in recent seasons']
     elsif has_match && !needs_optional_edit
       ['bg-body-tertiary', 'border-secondary', 'fa-check-circle text-success', 'Matched']
@@ -34,6 +39,6 @@
            locals: { file_path:, api_url:, swimmer_hash:, swimmer_index:, swimmer_key:, swimmer_team_key:, swimmer_id:,
                      has_match:, has_missing_data:, needs_optional_edit:, missing_name:, missing_yob:, missing_gender:,
                      gender_guessed: swimmer_hash['gender_guessed'] == true, similar_on_team:, has_badge_duplicates:,
-                     badge_duplicate_summary: swimmer_hash['badge_duplicate_summary'],
+                     badge_duplicate_summary: swimmer_hash['badge_duplicate_summary'], badge_team_change:, team_change_pending:,
                      card_bg:, border_color:, border_width: 'border-2', icon_class:, icon_title:,
                      issue_codes: [DataFix::IssueMarkers.swimmer(swimmer_hash)].compact })

@@ -20,9 +20,12 @@ module DataFix
   #   3. a match under MATCH_BAR not confirmed by the operator; for swimmers also 'gender_guessed',
   #      'auto_assigned_from_secondary_match' and 'has_badge_duplicates'; a nil-id swimmer that is not
   #      confidently new;
-  #   4. more than MAX_NEW_SWIMMER_SHARE new swimmers, or more than MAX_NEW_TEAM_SHARE new teams.
-  # - 'confirmed' (set by saving a card) wins over everything: a confirmed row never counts as review.
-  #   A rebuild drops it (fresh file).
+  #   4. more than MAX_NEW_SWIMMER_SHARE new swimmers, or more than MAX_NEW_TEAM_SHARE new teams;
+  #   5. a swimmer whose badge changes team against a badge of the import season on another team
+  #      ('badge_team_change', DataFix::BadgeTeamChange, annotated in memory by DataFix::Phase3Harmonizer) without a
+  #      valid stored choice of the operator (move the old badge / create a new one).
+  # - 'confirmed' (set by saving a card) wins over everything else: a confirmed row never counts as review, except for
+  #   a pending badge team change (5), which only a valid stored choice resolves. A rebuild drops both (fresh file).
   # - 'similar_on_team' stays out of the rules (it would flag almost every swimmer).
   #
   # The review FILTER of the pages shows the rows needing review plus the unconfirmed new (nil-id) rows, so that the
@@ -87,7 +90,14 @@ module DataFix
         (swimmer['gender_type_code'].blank? || swimmer['year_of_birth'].to_i <= 0 || swimmer['category_type_id'].blank?)
     end
 
+    # True when the swimmer carries a badge team change (annotation) not resolved by a valid stored choice.
+    def badge_team_change_pending?(swimmer)
+      change = swimmer.is_a?(Hash) ? swimmer['badge_team_change'] : nil
+      change.is_a?(Hash) && change['resolved'] != true
+    end
+
     def swimmer_needs_review?(swimmer)
+      return true if badge_team_change_pending?(swimmer)
       return false if confirmed?(swimmer)
       return true if swimmer['gender_guessed'] == true || swimmer['auto_assigned_from_secondary_match'] == true ||
                      swimmer['has_badge_duplicates'] == true
@@ -98,6 +108,7 @@ module DataFix
 
     # Review filter of the swimmers page: review rows + unconfirmed new swimmers.
     def swimmer_in_review_filter?(swimmer)
+      return true if badge_team_change_pending?(swimmer)
       return false if confirmed?(swimmer)
 
       swimmer_needs_review?(swimmer) || swimmer['swimmer_id'].blank?

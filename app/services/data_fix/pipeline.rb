@@ -40,7 +40,8 @@ module DataFix
     MAX_EDIT_ACTIONS = 20
     DB_GENERATION_KEY = 'data_fix.db_generation'
     # Bump when a verdict checker changes: cached verdicts are recomputed.
-    VERDICT_VERSION = 1
+    # (2: Phase 3 badge team changes, Phase 5 ambiguous result bindings)
+    VERDICT_VERSION = 2
     # Phases holding new (nil-id) entities that the local DB may have meanwhile (see #db_stale?).
     NEW_ENTITY_PHASES = [2, 3, 5].freeze
 
@@ -348,7 +349,8 @@ module DataFix
     # == Staleness
 
     # [] when fresh, else one Hash per changed input: { 'upstream' => 2, 'what' => 'team ids', 'key' => 'p2' }
-    # ('upstream' 0 = the source file; key 'db' = the local DB changed under new entities).
+    # ('upstream' 0 = the source file; key 'db' = the local DB changed under new entities; key 'populator' = Phase 5
+    # results staged by older binding rules, see #staging_rules_stale?).
     # (named as in the phase 09 plan: returns the reasons, blank when fresh)
     def stale?(phase) # rubocop:disable Naming/PredicateMethod
       phase = validate_phase!(phase)
@@ -364,7 +366,21 @@ module DataFix
         { 'upstream' => Digests::INPUTS[key][:upstream], 'what' => Digests::INPUTS[key][:what], 'key' => key }
       end
       reasons << { 'upstream' => 'db', 'what' => 'db_changed', 'key' => 'db' } if db_stale?(phase, built)
+      reasons << { 'upstream' => 5, 'what' => 'staging_rules', 'key' => 'populator' } if staging_rules_stale?(phase)
       reasons
+    end
+
+    # True for a Phase 5 whose individual results were staged by older binding rules: '_meta.populate.binding_version'
+    # missing or lower than Import::Phase5Populator::BINDING_VERSION while individual rows are staged for the source.
+    # (An unedited phase is then rebuilt by a prepare; an edited one shows "stale, holds edits".)
+    def staging_rules_stale?(phase)
+      return false unless phase.to_i == 5
+
+      populate = phase_meta(5)['populate']
+      version = populate.is_a?(Hash) ? populate['binding_version'].to_i : 0
+      return false if version >= Import::Phase5Populator::BINDING_VERSION
+
+      GogglesDb::DataImportMeetingIndividualResult.exists?(phase_file_path: source_path)
     end
 
     # True when the phase holds new (nil-id) entities and the local DB was committed to since it was built.
@@ -585,7 +601,9 @@ module DataFix
         'inputs' => Digests.projections(phase, self), 'db_generation' => db_generation }
     end
 
-    # Phase 5 populate stats kept in '_meta.populate' (read by the phase 5 verdict).
+    # Phase 5 populate stats kept in '_meta.populate' (read by the phase 5 verdict and by #staging_rules_stale?).
+    # 'binding_version' is 0 when the stats carry none; 'ambiguous_bindings' holds the first 50
+    # { 'meeting_program_id', 'swimmer_id', 'import_keys', 'mir_ids' } (all counted in 'ambiguous_bindings_count').
     def populate_summary(stats)
       stats = stats.to_h
       {
@@ -594,7 +612,10 @@ module DataFix
         'collisions_count' => Array(stats[:collisions]).size,
         'parity' => stats[:parity].to_h.deep_stringify_keys,
         'mir_created' => stats[:mir_created].to_i, 'relay_results_created' => stats[:relay_results_created].to_i,
-        'auto_verify' => stats[:auto_verify].to_h.deep_stringify_keys
+        'auto_verify' => stats[:auto_verify].to_h.deep_stringify_keys,
+        'binding_version' => stats[:binding_version].to_i, 'cross_team_bindings' => stats[:cross_team_bindings].to_i,
+        'ambiguous_bindings' => Array(stats[:ambiguous_bindings]).first(50).map { |row| row.to_h.deep_stringify_keys },
+        'ambiguous_bindings_count' => stats[:ambiguous_bindings_count].to_i
       }
     end
 
@@ -734,6 +755,8 @@ module DataFix
       Ops.safely { Ops::PhaseVerdict.find_by(pipeline_source_id: row.id, phase:) }
     end
 
+    # Stores the verdict on its Ops::PhaseVerdict row; the counts carry '_verdict_version' (VERDICT_VERSION), so that
+    # SeasonBoard::PipelineIndex, which never computes a fingerprint, reads the verdicts of an older checker as outdated.
     def store_verdict(phase, verdict, fingerprint: nil)
       @verdicts[phase] = verdict
       row = source_row
@@ -744,7 +767,8 @@ module DataFix
         built = phase_meta(phase)['built'] || {}
         record.assign_attributes(
           status: verdict.status, issues_count: verdict.issues_count, issues: Ops::PhaseVerdict.capped_issues(verdict.issues),
-          counts: verdict.counts_for_row, new_entities: Ops::PhaseVerdict.capped_new_entities(verdict.new_entities),
+          counts: verdict.counts_for_row.merge('_verdict_version' => VERDICT_VERSION),
+          new_entities: Ops::PhaseVerdict.capped_new_entities(verdict.new_entities),
           built_by: built['by'], built_at: built['at'], built_digest: built['digest'], input_digests: built['inputs'] || {},
           operator_edited_at: phase_meta(phase).dig('operator_edit', 'at'), confirmed_count: verdict.counts['confirmed'],
           db_generation:, fingerprint: fingerprint || record.fingerprint, checked_at: Time.current

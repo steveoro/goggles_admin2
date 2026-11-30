@@ -1244,4 +1244,372 @@ RSpec.describe Import::Committers::Main do
       end
     end
   end
+
+  # == Team changes (DataFix::BadgeTeamChange, meeting 20144) ==
+
+  describe '#validate_reassignment_target! with a team change' do
+    let(:tmp_dir) { Dir.mktmpdir }
+    let(:src_path) { File.join(tmp_dir, 'test.json').tap { |path| File.write(path, '{}') } }
+    let(:committer) { create_committer(src_path) }
+    let(:source_mir) { FactoryBot.create(:meeting_individual_result, minutes: 0, seconds: 30, hundredths: 0) }
+    let(:target_program) { FactoryBot.create(:meeting_program, meeting_event: source_mir.meeting_program.meeting_event, gender_type: source_mir.gender_type) }
+    let(:new_team) { FactoryBot.create(:team) }
+    let(:team_key) { 'Ita 12001 ssd' }
+    let(:data_import_mir) do
+      GogglesDb::DataImportMeetingIndividualResult.new(import_key: 'target-key', swimmer_id: source_mir.swimmer_id, team_id: new_team.id,
+                                                       team_key:, minutes: 0, seconds: 30, hundredths: 0)
+    end
+    let(:reassignment) do
+      { 'source_mir_id' => source_mir.id, 'import_key' => 'target-key', 'timing' => data_import_mir.to_timing.to_s, 'timing_exact' => true,
+        'team_change' => true, 'from_team_id' => source_mir.team_id, 'team_key' => team_key, 'team_id' => nil }
+    end
+
+    after(:each) { FileUtils.rm_rf(tmp_dir) }
+
+    def validate(target = reassignment)
+      committer.send(:validate_reassignment_target!, target, data_import_mir, target_program.id)
+    end
+
+    it 'accepts the team change planned by the reconciler (same old team and team key)' do
+      expect { validate }.not_to raise_error
+    end
+
+    it 'refuses a team change the snapshot does not carry, or planned from another team or for another team key', :aggregate_failures do
+      expect { validate(reassignment.merge('team_change' => false)) }.to raise_error(StandardError, /team mismatch/)
+      expect { validate(reassignment.merge('from_team_id' => source_mir.team_id + 1)) }.to raise_error(StandardError, /team mismatch/)
+      expect { validate(reassignment.merge('team_key' => 'Another team')) }.to raise_error(StandardError, /team mismatch/)
+    end
+
+    it 'still refuses another swimmer' do
+      data_import_mir.swimmer_id = FactoryBot.create(:swimmer).id
+      expect { validate }.to raise_error(StandardError, /swimmer mismatch/)
+    end
+
+    it 'finds a correct-program result of the swimmer on any team (conflict)' do
+      FactoryBot.create(:meeting_individual_result, meeting_program: target_program, swimmer: source_mir.swimmer,
+                                                    badge: FactoryBot.create(:badge, swimmer: source_mir.swimmer))
+      expect { validate }.to raise_error(StandardError, /correct-program MIR already exists/)
+    end
+  end
+
+  describe 'a bound result changing team (#commit_individual_results_for_program)' do
+    let(:tmp_dir) { Dir.mktmpdir }
+    let(:src_path) { File.join(tmp_dir, 'test.json').tap { |path| File.write(path, '{}') } }
+    let(:committer) { create_committer(src_path) }
+    let(:existing_mir) do
+      FactoryBot.create(:meeting_individual_result, minutes: 0, seconds: 31, hundredths: 0, disqualification_code_type: nil)
+    end
+    let(:badge) { existing_mir.badge }
+    let(:new_team) { FactoryBot.create(:team) }
+    let(:new_affiliation) { FactoryBot.create(:team_affiliation, team: new_team, season: badge.season) }
+    let(:program) { existing_mir.meeting_program }
+    let(:program_key) do
+      [program.meeting_event.meeting_session.session_order, program.event_type.code, program.category_type.code, program.gender_type.code].join('-')
+    end
+    let(:swimmer_key) { "M|#{existing_mir.swimmer.last_name}|#{existing_mir.swimmer.first_name}|#{existing_mir.swimmer.year_of_birth}" }
+    let(:import_key) { "#{program_key}/#{swimmer_key}" }
+
+    after(:each) { FileUtils.rm_rf(tmp_dir) }
+
+    it 'updates it in place and realigns all its laps to the new team', :aggregate_failures do
+      old_team_id = existing_mir.team_id
+      laps = [50, 100].map do |length|
+        FactoryBot.create(:lap, meeting_individual_result: existing_mir, length_in_meters: length, team_id: old_team_id)
+      end
+      badge.update!(team: new_team, team_affiliation: new_affiliation) # (the badge moved by Phase 3)
+      FactoryBot.create(:data_import_meeting_individual_result, import_key:, meeting_program_key: program_key, phase_file_path: src_path,
+                                                                meeting_program_id: program.id, swimmer_id: existing_mir.swimmer_id,
+                                                                team_id: new_team.id, badge_id: badge.id, swimmer_key:, team_key: 'NEW',
+                                                                meeting_individual_result_id: existing_mir.id, rank: 1, minutes: 0,
+                                                                seconds: 30, hundredths: 0)
+      FactoryBot.create(:data_import_lap, parent_import_key: import_key, import_key: "#{import_key}/50", meeting_individual_result_key: import_key,
+                                          phase_file_path: src_path, meeting_individual_result_id: nil, length_in_meters: 50, minutes: 0,
+                                          seconds: 15, hundredths: 0, minutes_from_start: 0, seconds_from_start: 15, hundredths_from_start: 0)
+      committer.instance_variable_set(:@season_id, badge.season_id)
+
+      expect { committer.send(:commit_individual_results_for_program, program_key, program.id) }
+        .not_to change(GogglesDb::MeetingIndividualResult.unscoped, :count)
+
+      expect(existing_mir.reload).to have_attributes(team_id: new_team.id, team_affiliation_id: new_affiliation.id, badge_id: badge.id)
+      expect(laps.map { |lap| lap.reload.team_id }).to eq([new_team.id, new_team.id])
+      expect(committer.stats).to include(mirs_updated: 1, mirs_team_changed: 1, laps_team_realigned: 1, mirs_reassigned: 0)
+      realign_sql = committer.sql_log.grep(/UPDATE `laps`/).last
+      expect(realign_sql).to include("`team_id`=#{new_team.id}", "meeting_individual_result_id = #{existing_mir.id}")
+    end
+
+    it 'does not touch the laps of a bound result keeping its team' do
+      FactoryBot.create(:lap, meeting_individual_result: existing_mir, length_in_meters: 100)
+      FactoryBot.create(:data_import_meeting_individual_result, import_key:, meeting_program_key: program_key, phase_file_path: src_path,
+                                                                meeting_program_id: program.id, swimmer_id: existing_mir.swimmer_id,
+                                                                team_id: existing_mir.team_id, badge_id: badge.id, swimmer_key:,
+                                                                team_key: 'SAME', meeting_individual_result_id: existing_mir.id,
+                                                                rank: 1, minutes: 0, seconds: 30, hundredths: 0)
+      committer.instance_variable_set(:@season_id, badge.season_id)
+
+      committer.send(:commit_individual_results_for_program, program_key, program.id)
+
+      expect(committer.stats).to include(mirs_team_changed: 0, laps_team_realigned: 0)
+      expect(committer.sql_log.grep(/UPDATE `laps`/)).to be_empty
+    end
+  end
+
+  describe '#sweep_moved_badge_results!' do
+    let(:tmp_dir) { Dir.mktmpdir }
+    let(:src_path) { File.join(tmp_dir, 'test.json').tap { |path| File.write(path, '{}') } }
+    let(:committer) { create_committer(src_path) }
+    let(:absent_mir) { FactoryBot.create(:meeting_individual_result, minutes: 0, seconds: 0, hundredths: 0) }
+    let(:badge) { absent_mir.badge }
+    let(:old_team_id) { absent_mir.team_id }
+    let(:new_team) { FactoryBot.create(:team) }
+    let(:new_affiliation) { FactoryBot.create(:team_affiliation, team: new_team, season: badge.season) }
+
+    after(:each) { FileUtils.rm_rf(tmp_dir) }
+
+    it "moves this meeting's results still on the old team of a moved badge, with their laps", :aggregate_failures do
+      lap = FactoryBot.create(:lap, meeting_individual_result: absent_mir, length_in_meters: 50, team_id: old_team_id)
+      other_meeting_mir = FactoryBot.create(:meeting_individual_result, badge:, swimmer: badge.swimmer, team_id: old_team_id,
+                                                                        team_affiliation: absent_mir.team_affiliation)
+      from_team_id = old_team_id
+      badge.update!(team: new_team, team_affiliation: new_affiliation)
+      committer.instance_variable_set(:@meeting, absent_mir.meeting)
+      committer.instance_variable_set(:@moved_badges, [{ 'badge_id' => badge.id, 'from_team_id' => from_team_id }])
+
+      committer.send(:sweep_moved_badge_results!)
+
+      expect(absent_mir.reload).to have_attributes(team_id: new_team.id, team_affiliation_id: new_affiliation.id, badge_id: badge.id)
+      expect(lap.reload.team_id).to eq(new_team.id)
+      expect(other_meeting_mir.reload.team_id).to eq(from_team_id)
+      expect(committer.stats).to include(mirs_team_swept: 1, laps_team_realigned: 1)
+      mir_sql, lap_sql = committer.sql_log
+      expect(mir_sql).to start_with('UPDATE `meeting_individual_results`')
+      expect(mir_sql).to include("`team_id`=#{new_team.id}", "`team_affiliation_id`=#{new_affiliation.id}",
+                                 "`id` IN (#{absent_mir.id})", "`badge_id`=#{badge.id}", "`team_id`=#{from_team_id}")
+      expect(lap_sql).to start_with('UPDATE `laps`')
+      expect(lap_sql).to include("`team_id`=#{new_team.id}", "`meeting_individual_result_id` IN (#{absent_mir.id})")
+    end
+
+    it 'does nothing without moved badges' do
+      committer.instance_variable_set(:@meeting, absent_mir.meeting)
+      committer.send(:sweep_moved_badge_results!)
+      expect(committer.sql_log).to be_empty
+    end
+  end
+
+  # The meeting 20144 incident, end to end: a first import fuzzy-matched the team key to the wrong team (old_team) and
+  # created there the season badge and the results of the swimmer; the authoritative re-import sets the key to a NEW
+  # team (Phase 2 team_id nil, created by the commit). Phase 6 must move the old badge (same id) to the new team with
+  # the results of this meeting and their laps, instead of creating a second badge and a second set of results.
+  describe 'commit_all with a badge team change (meeting 20144 replay)' do
+    let(:tmp_dir) { Dir.mktmpdir }
+    let(:src_path) { File.join(tmp_dir, 'incident-lt4.json').tap { |path| File.write(path, '{}') } }
+    let(:committer) { create_committer(src_path) }
+    let!(:cat_m25) { FactoryBot.create(:category_type, season: fin_season, code: 'M25', age_begin: 25, age_end: 29) }
+    let!(:cat_m30) { FactoryBot.create(:category_type, season: fin_season, code: 'M30', age_begin: 30, age_end: 34) }
+    let(:meeting) { FactoryBot.create(:meeting, season: fin_season) }
+    let(:meeting_session) { FactoryBot.create(:meeting_session, meeting:, session_order: 1) }
+    let(:event100) { FactoryBot.create(:meeting_event, meeting_session:, event_type: GogglesDb::EventType.find_by(code: '100SL')) }
+    let(:event50) { FactoryBot.create(:meeting_event, meeting_session:, event_type: GogglesDb::EventType.find_by(code: '50SL')) }
+    # P1: imported; P2: not in the new source (e.g. a zero-time row of the first import)
+    let(:program1) { FactoryBot.create(:meeting_program, meeting_event: event100, category_type: cat_m25, gender_type: GogglesDb::GenderType.male) }
+    let(:program2) { FactoryBot.create(:meeting_program, meeting_event: event50, category_type: cat_m25, gender_type: GogglesDb::GenderType.male) }
+    let(:old_team) { FactoryBot.create(:team) }
+    let(:old_affiliation) { FactoryBot.create(:team_affiliation, team: old_team, season: fin_season) }
+    let(:swimmer) { FactoryBot.create(:swimmer, gender_type: GogglesDb::GenderType.male) }
+    let(:team_key) { "Ita 12001 ssd #{SecureRandom.hex(4)}" }
+    let!(:old_badge) do
+      FactoryBot.create(:badge, swimmer:, season: fin_season, team: old_team, team_affiliation: old_affiliation, category_type: cat_m25)
+    end
+    let(:badge_entry) do
+      { 'swimmer_key' => swimmer_key, 'team_key' => team_key, 'season_id' => fin_season.id, 'swimmer_id' => swimmer.id,
+        'team_id' => nil, 'category_type_id' => cat_m25.id, 'category_type_code' => 'M25', 'number' => '?', 'badge_id' => nil }
+    end
+
+    after(:each) { FileUtils.rm_rf(tmp_dir) }
+
+    def fin_season = new_fin_season
+    def swimmer_key = "M|#{swimmer.last_name}|#{swimmer.first_name}|#{swimmer.year_of_birth}"
+    def new_team_name = team_key.upcase
+
+    # An existing result of the first import (old team, old badge) with laps on the old team.
+    def old_result(program, seconds:, laps: [])
+      mir = FactoryBot.create(:meeting_individual_result, meeting_program: program, badge: old_badge, swimmer:, team: old_team,
+                                                          team_affiliation: old_affiliation, rank: 2, minutes: 0, seconds:, hundredths: 0,
+                                                          disqualification_code_type: nil)
+      laps.each do |length|
+        FactoryBot.create(:lap, meeting_individual_result: mir, meeting_program: program, swimmer:, team: old_team, length_in_meters: length)
+      end
+      mir
+    end
+
+    # A staged row of the new source (team key of the new team: no team id, no badge id), +bound_to+ = the existing
+    # result bound by the Phase 5 second pass.
+    def stage_result(program_key, seconds:, bound_to: nil, meeting_program_id: nil, laps: [])
+      import_key = "#{program_key}/#{swimmer_key}"
+      FactoryBot.create(:data_import_meeting_individual_result, import_key:, meeting_program_key: program_key, phase_file_path: src_path,
+                                                                meeting_program_id:, swimmer_id: swimmer.id, team_id: nil, badge_id: nil,
+                                                                swimmer_key:, team_key:, meeting_individual_result_id: bound_to&.id,
+                                                                rank: 1, minutes: 0, seconds:, hundredths: 0).tap do
+        laps.each do |length, lap_seconds|
+          FactoryBot.create(:data_import_lap, parent_import_key: import_key, import_key: "#{import_key}/#{length}",
+                                              meeting_individual_result_key: import_key, phase_file_path: src_path,
+                                              meeting_individual_result_id: nil, length_in_meters: length, minutes: 0, seconds: lap_seconds,
+                                              hundredths: 0, minutes_from_start: 0, seconds_from_start: lap_seconds, hundredths_from_start: 0)
+        end
+      end
+    end
+
+    # Phase files of the re-import: existing meeting, session and events; new team key; one badge entry.
+    def write_phase_files!(programs:, badges: [badge_entry], overwrite: nil)
+      write_phase_json(src_path, 1, phase1_payload)
+      write_phase_json(src_path, 2, phase2_payload)
+      write_phase_json(src_path, 3, { 'season_id' => fin_season.id, 'swimmers' => [{ 'key' => swimmer_key, 'swimmer_id' => swimmer.id }],
+                                      'badges' => badges })
+      write_phase_json(src_path, 4, { 'sessions' => [{ 'session_order' => 1, 'events' => [event100, event50].map { |event| event_entry(event) } }] })
+      meta = { 'populate' => { 'binding_version' => Import::Phase5Populator::BINDING_VERSION } }
+      meta['individual_result_overwrite'] = overwrite if overwrite
+      File.write(phase_path_for(src_path, 5), JSON.pretty_generate('name' => 'phase5', 'programs' => programs, '_meta' => meta))
+    end
+
+    def phase1_payload
+      { 'id' => meeting.id, 'season_id' => fin_season.id, 'name' => meeting.description,
+        'meeting_session' => [{ 'id' => meeting_session.id, 'session_order' => 1, 'description' => meeting_session.description,
+                                'day_part_type_id' => meeting_session.day_part_type_id }] }
+    end
+
+    def phase2_payload
+      { 'teams' => [{ 'key' => team_key, 'name' => new_team_name, 'editable_name' => new_team_name, 'team_id' => nil }],
+        'team_affiliations' => [{ 'team_key' => team_key, 'season_id' => fin_season.id, 'team_id' => nil, 'team_affiliation_id' => nil,
+                                  'name' => new_team_name }] }
+    end
+
+    def event_entry(event)
+      { 'key' => event.event_type.code, 'session_order' => 1, 'meeting_event_id' => event.id, 'event_type_id' => event.event_type_id,
+        'event_order' => event.event_order, 'heat_type_id' => event.heat_type_id }
+    end
+
+    def program_entry(category_code, event_code: '100SL')
+      { 'session_order' => 1, 'event_key' => event_code, 'event_code' => event_code, 'category_code' => category_code, 'gender_code' => 'M',
+        'relay' => false }
+    end
+
+    def new_team_id = committer.send(:team_committer).resolve_id(team_key)
+    def new_affiliation_id = GogglesDb::TeamAffiliation.find_by(team_id: new_team_id, season_id: fin_season.id)&.id
+    def lap_team_ids(mir) = GogglesDb::Lap.unscoped.where(meeting_individual_result_id: mir.id).order(:length_in_meters).pluck(:team_id)
+    def season_badges = GogglesDb::Badge.unscoped.where(swimmer_id: swimmer.id, season_id: fin_season.id)
+
+    it 'moves the old badge and its results to the new team: no new badge, results updated in place', :aggregate_failures do
+      old_mir = old_result(program1, seconds: 31, laps: [50, 100])
+      absent_mir = old_result(program2, seconds: 0, laps: [50])
+      stage_result('1-100SL-M25-M', seconds: 29, bound_to: old_mir, meeting_program_id: program1.id, laps: [[50, 14]])
+      write_phase_files!(programs: [program_entry('M25')])
+
+      expect { committer.commit_all }.not_to change(season_badges, :count)
+
+      expect(committer.stats[:errors]).to be_empty
+      expect(new_team_id).to be_present
+      expect(old_badge.reload).to have_attributes(team_id: new_team_id, team_affiliation_id: new_affiliation_id)
+      expect(GogglesDb::MeetingIndividualResult.unscoped.where(swimmer_id: swimmer.id).count).to eq(2)
+      expect(old_mir.reload).to have_attributes(team_id: new_team_id, team_affiliation_id: new_affiliation_id, badge_id: old_badge.id,
+                                                meeting_program_id: program1.id, seconds: 29, rank: 1)
+      expect(lap_team_ids(old_mir)).to eq([new_team_id, new_team_id])
+      expect(absent_mir.reload).to have_attributes(team_id: new_team_id, team_affiliation_id: new_affiliation_id, badge_id: old_badge.id)
+      expect(lap_team_ids(absent_mir)).to eq([new_team_id])
+      expect(committer.stats).to include(teams_created: 1, affiliations_created: 1, badges_created: 0, badges_team_moved: 1,
+                                         badge_team_change_creates: 0, mirs_created: 0, mirs_team_changed: 1, mirs_team_swept: 1,
+                                         laps_team_realigned: 2)
+
+      sql = committer.sql_log
+      guard_index = sql.index { |line| line.start_with?('SET @badge_move_guard') }
+      update_index = sql.index { |line| line.start_with?('UPDATE `badges`') && line.include?("WHERE `id`=#{old_badge.id};") }
+      expect(guard_index).to be_present
+      expect(update_index).to eq(guard_index + 1)
+      expect(sql[guard_index - 1]).to start_with('-- Badge team change (move)')
+      expect(sql.index { |line| line.start_with?('INSERT INTO `teams`') }).to be < guard_index
+      expect(sql.last).to eq('COMMIT;')
+    end
+
+    it 'corrects a result in the wrong category in place with the team change (U20 -> M20 style reassignment)', :aggregate_failures do
+      wrong_category_mir = old_result(program1, seconds: 31, laps: [50])
+      absent_mir = old_result(program2, seconds: 0)
+      staged = stage_result('1-100SL-M30-M', seconds: 31, laps: [[50, 15]])
+      candidates = DataFix::IndividualResultOverwriteReconciler.new(meeting_id: meeting.id, import_rows: [staged]).discover
+      snapshot = DataFix::IndividualResultOverwriteReconciler.snapshot(candidates)
+      correction = snapshot['candidates'].find { |candidate| candidate['id'] == wrong_category_mir.id }
+      expect(correction).to include('action' => 'correct', 'team_change' => true, 'merge_target_team_key' => team_key)
+      write_phase_files!(programs: [program_entry('M30')],
+                         overwrite: { 'correction_enabled' => true, 'purge_enabled' => false, 'snapshot' => snapshot })
+
+      expect { committer.commit_all }.not_to change(GogglesDb::MeetingIndividualResult.unscoped, :count)
+
+      expect(committer.stats[:errors]).to be_empty
+      corrected_program = GogglesDb::MeetingProgram.find_by(meeting_event_id: event100.id, category_type_id: cat_m30.id, gender_type_id: GogglesDb::GenderType.male.id)
+      expect(wrong_category_mir.reload).to have_attributes(meeting_program_id: corrected_program.id, team_id: new_team_id,
+                                                           team_affiliation_id: new_affiliation_id, badge_id: old_badge.id)
+      expect(GogglesDb::Lap.unscoped.where(meeting_individual_result_id: wrong_category_mir.id).pluck(:team_id, :meeting_program_id))
+        .to eq([[new_team_id, corrected_program.id]])
+      expect(old_badge.reload.team_id).to eq(new_team_id)
+      expect(absent_mir.reload.team_id).to eq(new_team_id)
+      expect(committer.stats).to include(badges_team_moved: 1, mirs_reassigned: 1, mirs_team_changed: 1, mirs_team_swept: 1, badges_created: 0)
+    end
+
+    it 'creates a new badge when the old one is used by another meeting, still updating the results of this meeting in place', :aggregate_failures do
+      old_mir = old_result(program1, seconds: 31, laps: [50])
+      absent_mir = old_result(program2, seconds: 0)
+      health_add_mir(FactoryBot.create(:meeting, season: fin_season), badge: old_badge, swimmer:, team: old_team, team_affiliation: old_affiliation)
+      stage_result('1-100SL-M25-M', seconds: 29, bound_to: old_mir, meeting_program_id: program1.id, laps: [[50, 14]])
+      write_phase_files!(programs: [program_entry('M25')])
+
+      expect { committer.commit_all }.to change(season_badges, :count).by(1)
+
+      expect(committer.stats[:errors]).to be_empty
+      new_badge = season_badges.find_by(team_id: new_team_id)
+      expect(old_badge.reload).to have_attributes(team_id: old_team.id, team_affiliation_id: old_affiliation.id)
+      expect(old_mir.reload).to have_attributes(team_id: new_team_id, team_affiliation_id: new_affiliation_id, badge_id: new_badge.id)
+      expect(lap_team_ids(old_mir)).to eq([new_team_id])
+      expect(absent_mir.reload).to have_attributes(team_id: old_team.id, badge_id: old_badge.id)
+      expect(committer.stats).to include(badges_created: 1, badges_team_moved: 0, badge_team_change_creates: 1, mirs_team_changed: 1,
+                                         mirs_team_swept: 0)
+      expect(committer.sql_log.grep(/SET @badge_move_guard/)).to be_empty
+      expect(committer.sql_log.grep(/\A-- Badge team change \(create\)/).size).to eq(1)
+    end
+
+    it 'refuses a stored move made stale by a relay swimmer row of the old badge: nothing is written', :aggregate_failures do
+      old_mir = old_result(program1, seconds: 31, laps: [50])
+      stage_result('1-100SL-M25-M', seconds: 29, bound_to: old_mir, meeting_program_id: program1.id)
+      detection = DataFix::BadgeTeamChange.detect_all(badges: [badge_entry], team_id_by_key: { team_key => nil }, season_id: fin_season.id,
+                                                      meeting_id: meeting.id, source_path: src_path).values.first
+      entry = badge_entry.dup
+      DataFix::BadgeTeamChange.store_choice!(entry, detection:, action: 'move', user_id: 1)
+      write_phase_files!(programs: [program_entry('M25')], badges: [entry])
+      FactoryBot.create(:meeting_relay_swimmer, badge: old_badge, swimmer:) # (appears after the operator's choice)
+
+      expect { committer.commit_all }.to raise_error(StandardError, /stale/)
+        .and(not_change { GogglesDb::Team.unscoped.count })
+        .and(not_change { old_mir.reload.attributes })
+        .and(not_change { old_badge.reload.attributes })
+      expect(committer.sql_log.last).to eq('ROLLBACK;')
+      expect(committer.stats[:errors].join).to include(swimmer_key)
+    end
+
+    it "refuses a stored 'create' made on other facts instead of applying the default move: nothing is written", :aggregate_failures do
+      old_mir = old_result(program1, seconds: 31, laps: [50])
+      stage_result('1-100SL-M25-M', seconds: 29, bound_to: old_mir, meeting_program_id: program1.id)
+      detection = DataFix::BadgeTeamChange.detect_all(badges: [badge_entry], team_id_by_key: { team_key => nil }, season_id: fin_season.id,
+                                                      meeting_id: meeting.id, source_path: src_path).values.first
+      expect(detection['default_action']).to eq('move')
+      entry = badge_entry.dup
+      # (the operator chose 'create' while the swimmer held another old badge, since replaced)
+      DataFix::BadgeTeamChange.store_choice!(entry, detection: detection.merge('from_badge_id' => old_badge.id + 1_000_000,
+                                                                               'candidate_badge_ids' => [old_badge.id + 1_000_000]),
+                                                    action: 'create', user_id: 1)
+      write_phase_files!(programs: [program_entry('M25')], badges: [entry])
+
+      expect { committer.commit_all }.to raise_error(StandardError, /stale/)
+        .and(not_change { GogglesDb::Team.unscoped.count })
+        .and(not_change { season_badges.count })
+        .and(not_change { old_badge.reload.attributes })
+        .and(not_change { old_mir.reload.attributes })
+      expect(committer.sql_log.last).to eq('ROLLBACK;')
+    end
+  end
 end

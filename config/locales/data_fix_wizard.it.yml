@@ -17,6 +17,7 @@ it:
         unmatched: Nuovo/non abbinato
         confirmed: Salvato
         missing_data: DATI MANCANTI
+        team_change: CAMBIO SQUADRA
       sessions:
         header: Sessioni (sessioni del meeting, piscine e città)
         total: 'Sessioni totali: %{count}'
@@ -38,10 +39,31 @@ it:
         verify_empty: Nessun nuotatore abbinato a questa squadra nella fase 3.
       swimmers:
         none: Nessun nuotatore trovato. Cambia i filtri o ricostruisci il file della fase 3.
-        review_help: '(da rivedere: non abbinati + abbinamenti gialli/rossi + cartellini doppi + assegnazioni con squadra diversa)'
+        review_help: '(da rivedere: non abbinati + abbinamenti gialli/rossi + cartellini doppi + assegnazioni con squadra diversa + cambi squadra del cartellino)'
         search_placeholder: Cerca nome...
         quick_match: Selezione rapida (abbinamenti fuzzy)
         quick_match_hint: Scegli un abbinamento dall'elenco per compilare i campi del nuotatore tramite l'autocompletamento.
+        # (DataFix::BadgeTeamChange: il nuotatore ha già un cartellino della stagione con un'altra squadra)
+        team_change:
+          title: Il nuotatore ha già un cartellino di questa stagione con un'altra squadra
+          heading: Cambio squadra rispetto al cartellino della stagione
+          summary: 'Cartellino #%{badge} con %{from_team} (%{category}) → %{to_team}'
+          target: 'Squadra in questa importazione: %{to_team}'
+          new_team: '%{name} (nuova squadra)'
+          meeting_results:
+            one: usato da 1 risultato di questo meeting
+            other: 'usato da %{count} risultati di questo meeting'
+          unused: nessun risultato di questo meeting lo usa
+          used_elsewhere: 'Usato fuori da questo meeting (%{list}): non può essere spostato.'
+          goggle_cup: 'Iscritto a una GoggleCup della vecchia squadra (%{cups}): non può essere spostato.'
+          ambiguous: 'Più cartellini di questa stagione con altre squadre (%{list}): nessuno può essere spostato.'
+          used_by_this_import: 'Usato anche da un''altra riga di questa importazione: non può essere spostato.'
+          action_move: Sposta il cartellino nella nuova squadra (mantiene id e risultati)
+          action_create: Crea invece un nuovo cartellino
+          save: Salva la scelta del cartellino
+          resolved_move: 'Salvato: il cartellino verrà spostato al commit.'
+          resolved_create: 'Salvato: al commit verrà creato un nuovo cartellino.'
+          stale: 'La scelta salvata non corrisponde più al database: scegli di nuovo.'
       events:
         add_title: Aggiungi un nuovo evento
         none: Nessun evento trovato. Ricostruisci il file della fase 4.
@@ -133,6 +155,7 @@ it:
         add_swimmer: nuotatore aggiunto
         delete_swimmer: nuotatore eliminato
         merge_phase3_swimmers: nuotatori uniti
+        update_badge_team_change: scelta del cartellino salvata
         update_phase4_event: evento salvato
         add_event: evento aggiunto
         delete_event: evento eliminato
@@ -155,6 +178,10 @@ it:
       missing_links_detected: '%{count} collegamenti mancanti rilevati'
       hints_added: '%{count} candidati suggeriti aggiunti'
       duplicate_badges: '%{count} nuotatori hanno cartellini doppi nelle stagioni: %{seasons}'
+      badge_team_changes: '%{count} nuotatori cambiano squadra rispetto al cartellino della stagione: %{pending} da rivedere, %{moves} cartellini da spostare, %{creates} cartellini nuovi.'
+      badge_team_change_saved: Scelta del cartellino salvata.
+      badge_team_change_stale: 'La situazione del cartellino è cambiata nel frattempo: nulla salvato, ricontrolla il nuotatore.'
+      badge_team_change_not_movable: 'Questo cartellino non può più essere spostato: nulla salvato.'
       populated: 'DB popolato: %{results} risultati, %{laps} vasche, %{relay_results} risultati staffetta, %{relay_swimmers} frazionisti, %{relay_laps} vasche staffetta, %{programs} programmi abbinati'
     verify_all:
       button: Verifica tutti

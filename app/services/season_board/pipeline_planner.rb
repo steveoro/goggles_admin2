@@ -33,7 +33,8 @@ module SeasonBoard
   # one), and ANY source holding an edited phase (checked on the phase files themselves: the operator opts in with
   # the row's "Prepare" button). A plain rebuild_stale asked only by outdated verdicts (no stale phase) is skipped
   # (:unchanged_since_run) when the last prepare run ended 'done' after the newest file of the source: such a prepare
-  # would build nothing, so it can never loop. At most MAX_PREPARES_PER_PASS prepares and MAX_EXTRACTIONS_PER_PASS
+  # would build nothing, so it can never loop; verdicts of an older checker version are the exception (one prepare
+  # stores them with the current version). At most MAX_PREPARES_PER_PASS prepares and MAX_EXTRACTIONS_PER_PASS
   # extractions are queued per pass.
   #
   # Fail closed: a switch that cannot be read is off (DataFix::Automation); when the ops facts of the build could not
@@ -176,13 +177,20 @@ module SeasonBoard
 
     # A plain rebuild_stale (all phases, no stale verdict: only outdated ones) of a source whose last prepare run ended
     # 'done' after its newest file: nothing changed since that run, so the same prepare would build nothing again.
+    # Never for verdicts of an older checker version (PipelineIndex::Facts#verdict_version_behind?, 0.10.111): the
+    # prepare recomputes them (and rebuilds the phases they now find stale) with the current version, once.
     def no_op_rebuild?(request, pipeline)
-      return false unless request.mode == 'rebuild_stale' && request.phases.nil? && pipeline.stale_phases.empty?
+      return false unless plain_rebuild?(request, pipeline) && !pipeline.verdict_version_behind?
 
       run = pipeline.last_run
       return false unless run&.status == 'done' && run.finished_at.present?
 
       pipeline.newest_file_at.nil? || run.finished_at >= pipeline.newest_file_at
+    end
+
+    # A rebuild_stale of all the phases asked only by outdated verdicts (no stale verdict stored).
+    def plain_rebuild?(request, pipeline)
+      request.mode == 'rebuild_stale' && request.phases.nil? && pipeline.stale_phases.empty?
     end
 
     # A prepare run of the source ended (or was queued) less than REQUEUE_AFTER ago (REFUSED_REQUEUE_AFTER when

@@ -6,7 +6,9 @@ module DataFix
     # = DataFix::Verdicts::Phase5 (results)
     #
     # Blocked: populate errors; cross-source staging collisions ("waiting for <other> to be committed"); staged rows
-    # differing from the source rows (parity); programs flagged by DataFix::IssueDetector (today's Step 5 gate);
+    # differing from the source rows (parity); staged rows matching several existing results of the same swimmer in a
+    # program (Import::Phase5Populator#bind_remaining_rows_by_swimmer!: 'ambiguous_mir_bindings', never bound);
+    # programs flagged by DataFix::IssueDetector (today's Step 5 gate);
     # nothing staged for a result-bearing source; Import::CommitPreflight errors.
     # Review: overwrite mode with selected deletions; partial duplicate matches found by the auto-verify.
     # A result-free source is clean when Phase 1 is structurally valid and nothing is staged.
@@ -21,6 +23,7 @@ module DataFix
 
         populate = meta['populate'].is_a?(Hash) ? meta['populate'] : {}
         check_populate(populate)
+        check_ambiguous_bindings(populate)
         check_staging
         check_preflight
         check_overwrite_and_verify(populate)
@@ -42,6 +45,16 @@ module DataFix
         parity = populate['parity'].is_a?(Hash) ? populate['parity'] : {}
         mismatched = Array(parity['mismatched_programs'])
         blocked!(:parity, count: mismatched.size, details: mismatched) if mismatched.any?
+      end
+
+      def check_ambiguous_bindings(populate)
+        details = Array(populate['ambiguous_bindings']).filter_map do |row|
+          next unless row.is_a?(Hash)
+
+          "program #{row['meeting_program_id']}, swimmer #{row['swimmer_id']}: staged #{Array(row['import_keys']).join(', ')}; " \
+            "existing MIRs #{Array(row['mir_ids']).join(', ')}"
+        end
+        blocked!(:ambiguous_mir_bindings, count: populate['ambiguous_bindings_count'].to_i, details:)
       end
 
       def check_staging # rubocop:disable Metrics/AbcSize

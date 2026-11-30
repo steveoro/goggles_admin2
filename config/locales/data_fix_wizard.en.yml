@@ -17,6 +17,7 @@ en:
         unmatched: New/Unmatched
         confirmed: Saved
         missing_data: MISSING DATA
+        team_change: TEAM CHANGE
       sessions:
         header: Sessions (Meeting Sessions, Pools & Cities)
         total: 'Total sessions: %{count}'
@@ -38,10 +39,31 @@ en:
         verify_empty: No matched swimmers found for this team in Phase 3.
       swimmers:
         none: No swimmers found. Adjust filters or rescan to rebuild the phase 3 file.
-        review_help: '(needs you: unmatched + yellow/red matches + duplicate badges + team-mismatch auto-assignments)'
+        review_help: '(needs you: unmatched + yellow/red matches + duplicate badges + team-mismatch auto-assignments + badge team changes)'
         search_placeholder: Search name...
         quick_match: Quick match selection (fuzzy matches)
         quick_match_hint: Select a match from the list to quickly populate swimmer fields via AutoComplete.
+        # (DataFix::BadgeTeamChange: the swimmer already holds a badge of the import season on another team)
+        team_change:
+          title: This swimmer already has a badge of this season on another team
+          heading: Team change against the season badge
+          summary: 'Badge #%{badge} on %{from_team} (%{category}) → %{to_team}'
+          target: 'Team in this import: %{to_team}'
+          new_team: '%{name} (new team)'
+          meeting_results:
+            one: used by 1 result of this meeting
+            other: 'used by %{count} results of this meeting'
+          unused: no result of this meeting uses it
+          used_elsewhere: 'Used outside this meeting (%{list}): it can''t be moved.'
+          goggle_cup: 'Enlisted in a GoggleCup of the old team (%{cups}): it can''t be moved.'
+          ambiguous: 'Several badges this season on other teams (%{list}): none can be moved.'
+          used_by_this_import: 'Also used by another row of this import: it can''t be moved.'
+          action_move: Move this badge to the new team (keeps its id and its results)
+          action_create: Create a new badge instead
+          save: Save badge choice
+          resolved_move: 'Saved: the badge will be moved at commit.'
+          resolved_create: 'Saved: a new badge will be created at commit.'
+          stale: 'The saved choice no longer matches the database: choose again.'
       events:
         add_title: Add New Event
         none: No events found. Rescan to rebuild the phase 4 file.
@@ -133,6 +155,7 @@ en:
         add_swimmer: swimmer added
         delete_swimmer: swimmer deleted
         merge_phase3_swimmers: swimmers merged
+        update_badge_team_change: badge choice saved
         update_phase4_event: event saved
         add_event: event added
         delete_event: event deleted
@@ -155,6 +178,10 @@ en:
       missing_links_detected: '%{count} missing link(s) detected'
       hints_added: '%{count} hint candidate(s) added'
       duplicate_badges: '%{count} swimmer(s) show duplicate badges in season(s): %{seasons}'
+      badge_team_changes: '%{count} swimmer(s) change team against their season badge: %{pending} to review, %{moves} badge move(s), %{creates} new badge(s).'
+      badge_team_change_saved: Badge choice saved.
+      badge_team_change_stale: 'The badge situation changed meanwhile: nothing saved, check the swimmer again.'
+      badge_team_change_not_movable: 'This badge can no longer be moved: nothing saved.'
       populated: 'Populated DB: %{results} results, %{laps} laps, %{relay_results} relay results, %{relay_swimmers} relay swimmers, %{relay_laps} relay laps, %{programs} programs matched'
     verify_all:
       button: Verify all

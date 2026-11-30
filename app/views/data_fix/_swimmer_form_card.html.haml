@@ -4,6 +4,8 @@
   anchors, the specs and the swimmer-card controller.
 :ruby
   issue_codes = Array(local_assigns[:issue_codes])
+  # (DataFix::BadgeTeamChange detection of the swimmer, nil when none)
+  team_change = local_assigns[:badge_team_change]
   fuzzy_matches = swimmer_hash['fuzzy_matches'] || []
   selected_match = fuzzy_matches.find { |m| m['id'] == swimmer_id }
   xref_top = ((swimmer_hash.dig('team_cross_ref', 'candidates') || []).find { |c| c['id'] != swimmer_id } if similar_on_team)
@@ -47,6 +49,11 @@
               SIMILAR ROW FOUND: ID #{xref_top['id']} (#{xref_top['complete_name']})
             - else
               SIMILAR NAME ON SAME TEAM
+      - if team_change
+        %small.badge.data-fix-team-change-badge{ class: local_assigns[:team_change_pending] ? 'text-bg-danger' : 'text-bg-secondary',
+                                                 title: t('data_fix.wizard.swimmers.team_change.title') }
+          %i.fa-solid.fa-right-left{ 'aria-hidden': 'true' }
+          = t('data_fix.wizard.badges.team_change')
       - if has_badge_duplicates
         %small.badge.text-bg-danger{ title: 'Duplicate badges found for same swimmer+season on different teams - manual merge recommended' }
           %i.fa.fa-clone{ 'aria-hidden': 'true' }
@@ -147,6 +154,8 @@
             = label_tag("swimmer_#{swimmer_index}_gender_type_code", 'Gender Type Code', class: 'form-label')
             = select_tag('swimmer[gender_type_code]', options_for_select([%w[M M], %w[F F]], swimmer_hash['gender_type_code']),
                          include_blank: true, class: 'form-select', id: "swimmer_#{swimmer_index}_gender_type_code")
+        -# (the badge team change choice: saved alone by its own button, or with the swimmer by "Save Swimmer")
+        = render(partial: 'data_fix/badge_team_change_panel', locals: { change: team_change, swimmer_index: }) if team_change
         .mt-3
           = submit_tag(t('data_fix.wizard.buttons.save_swimmer'), class: 'btn btn-primary',
                                                                   data: { turbo_submits_with: t('data_fix.wizard.buttons.saving') })

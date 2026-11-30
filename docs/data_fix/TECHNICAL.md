@@ -295,6 +295,12 @@ def build_badge_entry(swimmer_data, team_key)
 end
 ```
 
+`badge_id` means "exact `(season, swimmer, team)` match" only, and every re-resolution (Step 3 card save,
+`Pipeline#sync_swimmer_badges!`, the Step 2 `TeamCascade`) recomputes it in place. A swimmer who already holds a badge
+of the season on **another** team is handled apart by `DataFix::BadgeTeamChange` (computed in memory from the live
+DB; see *Badge team changes* in PHASES.md): the only thing stored is the operator's `team_change_choice` on the badge
+entry, with the facts it was made on, which the re-resolutions never remove. A choice whose facts changed is ignored.
+
 #### Phase 4: Meeting Event
 ```ruby
 def enhance_event_with_matching\!(event_hash, session_order)
@@ -603,6 +609,15 @@ end
 ```
 
 **Benefit**: Database is never in partial state - either all entities commit or none do.
+
+**The production replay fails closed too.** goggles_main replays the SQL log inside one transaction through the
+`mariadb` client, which stops at the first error (the transaction is then rolled back). A statement whose safety
+depends on production rows must therefore *raise* when they changed, not silently match nothing: the badge move of a
+team change (0.10.111) is preceded by `Maintenance::BadgeReferences.move_guard_sql`, i.e.
+`SET @badge_move_guard = (SELECT 1 UNION ALL SELECT 1 FROM DUAL WHERE <the badge is gone or on another team, or anything
+but this meeting's results uses it, or a cup of the old team enlists the swimmer>);`. When a condition holds the
+scalar subquery returns two rows (error 1242) and the replay stops before anything is written. (A `DO (...)` would not
+do: MariaDB turns the errors of a `DO` into warnings.)
 
 ---
 

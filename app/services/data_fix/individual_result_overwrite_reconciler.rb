@@ -3,17 +3,27 @@
 require 'set'
 
 module DataFix
-  # Finds individual results present for a represented swimmer/team in the DB but
-  # absent from the imported meeting result set, then classifies how each row can
-  # be reconciled. Snapshot v4 stores an explicit operator action for every row:
+  # Finds individual results present in the DB for a represented swimmer but absent
+  # from the imported meeting result set, then classifies how each row can be
+  # reconciled. Snapshot v4 stores an explicit operator action for every row:
   # correct in place, keep, or delete (the latter active only in purge mode).
+  #
+  # Within one meeting a swimmer swims for one team and the import decides which: the
+  # discovery, the target search and the correct-program results work per swimmer, whatever
+  # the team of the existing result (a staged row on a new team, nil team id, is represented
+  # too). A target on another team than the existing result is a 'team_change' (a nil target
+  # team counts as one): the candidate carries it with the target team key
+  # ('merge_target_team_key'), and the reassignment target of the commit plan carries
+  # 'team_key', 'team_change' and 'from_team_id' (the team of the existing result).
+  # Stored rows without these fields (v4 snapshots written before them) stay valid.
   class IndividualResultOverwriteReconciler
     SNAPSHOT_VERSION = 4
     SUPPORTED_SNAPSHOT_VERSIONS = [2, 3, 4].freeze
     ACTIONS = %w[correct keep delete].freeze
     EMPTY_SET = Set.new.freeze
+    # (each one compared only when the stored row carries it)
     REVIEW_FINGERPRINT_KEYS = %w[
-      merge_target_timing_exact target_state review_required category_step_delta timing_delta_hundredths
+      merge_target_timing_exact target_state review_required category_step_delta timing_delta_hundredths team_change
     ].freeze
 
     attr_reader :meeting_id, :import_rows
@@ -26,10 +36,11 @@ module DataFix
     def discover
       return [] unless meeting_id.positive?
 
-      candidates = represented_pairs.each_with_object([]) do |(swimmer_id, team_id), result|
-        imported_program_ids = imported_program_ids_by_pair[[swimmer_id, team_id]] || EMPTY_SET
-        (existing_results_by_pair[[swimmer_id, team_id]] || []).each do |mir|
-          next if imported_program_ids.include?(mir.meeting_program_id.to_i)
+      candidates = represented_swimmer_ids.each_with_object([]) do |swimmer_id, result|
+        imported_program_ids = imported_program_ids_by_swimmer[swimmer_id] || EMPTY_SET
+        (existing_results_by_swimmer[swimmer_id] || []).each do |mir|
+          # (a result a staged row is bound to, or one of a program imported for the swimmer, is no candidate)
+          next if bound_mir_ids.include?(mir.id.to_i) || imported_program_ids.include?(mir.meeting_program_id.to_i)
 
           result << candidate_attributes(mir)
         end
@@ -188,11 +199,13 @@ module DataFix
       end
     end
 
+    # (the target team key is compared only when the stored row carries it)
     def self.validate_target_snapshot!(stored, current)
       return if stored['merge_target_import_key'].blank?
       return if current['merge_target_import_key'] == stored['merge_target_import_key'] &&
                 current['merge_target_program_key'] == stored['merge_target_program_key'] &&
-                current['merge_target_timing'].to_s == stored['merge_target_timing'].to_s
+                current['merge_target_timing'].to_s == stored['merge_target_timing'].to_s &&
+                (!stored.key?('merge_target_team_key') || current['merge_target_team_key'].to_s == stored['merge_target_team_key'].to_s)
 
       raise ArgumentError, "Stale individual-result overwrite target for MIR #{stored['id']}"
     end
@@ -210,6 +223,8 @@ module DataFix
       raise ArgumentError, "Stale individual-result overwrite review classification for MIR #{stored['id']}"
     end
 
+    # The stored target of a planned correction or merge ('team_id' nil for a new team: 'team_key' names it;
+    # 'from_team_id' is the team of the existing result, 'team_change' true when the two differ).
     def self.merge_target_snapshot(current)
       {
         'import_key' => current['merge_target_import_key'],
@@ -217,6 +232,9 @@ module DataFix
         'meeting_program_id' => current['merge_target_meeting_program_id'],
         'swimmer_id' => current['merge_target_swimmer_id'],
         'team_id' => current['merge_target_team_id'],
+        'team_key' => current['merge_target_team_key'],
+        'team_change' => current['team_change'] == true,
+        'from_team_id' => current['team_id'],
         'timing' => current['merge_target_timing'],
         'timing_exact' => current['merge_target_timing_exact'] == true,
         'reconciliation_kind' => current['reconciliation_kind'],
@@ -366,45 +384,50 @@ module DataFix
 
     private
 
-    def represented_pairs
-      import_rows.filter_map do |row|
-        swimmer_id = row.swimmer_id.to_i
-        team_id = row.team_id.to_i
-        next unless swimmer_id.positive? && team_id.positive?
-
-        [swimmer_id, team_id]
-      end.uniq
+    # Swimmers of the staged rows (any team, a new one included).
+    def represented_swimmer_ids
+      @represented_swimmer_ids ||= import_rows.map { |row| row.swimmer_id.to_i }.select(&:positive?).uniq
     end
 
-    def imported_program_ids_by_pair
-      @imported_program_ids_by_pair ||= import_rows.each_with_object({}) do |row, index|
+    def imported_program_ids_by_swimmer
+      @imported_program_ids_by_swimmer ||= import_rows.each_with_object({}) do |row, index|
         next unless row.meeting_program_id.to_i.positive?
 
-        key = [row.swimmer_id.to_i, row.team_id.to_i]
-        (index[key] ||= Set.new) << row.meeting_program_id.to_i
+        (index[row.swimmer_id.to_i] ||= Set.new) << row.meeting_program_id.to_i
       end
     end
 
-    def existing_results_by_pair
-      @existing_results_by_pair ||= GogglesDb::MeetingIndividualResult
-                                    .joins(meeting_program: { meeting_event: :meeting_session })
-                                    .where(
-                                      meeting_sessions: { meeting_id: meeting_id },
-                                      swimmer_id: represented_pairs.map(&:first),
-                                      team_id: represented_pairs.map(&:last)
-                                    )
-                                    .includes(:swimmer, :team, :laps, meeting_program: [:category_type, :gender_type,
-                                                                                        { meeting_event: %i[event_type meeting_session] }])
-                                    .group_by { |mir| [mir.swimmer_id.to_i, mir.team_id.to_i] }
+    # Existing results the staged rows are bound to (Phase 5, both binding passes; the auto-verify).
+    def bound_mir_ids
+      @bound_mir_ids ||= import_rows.map { |row| row.meeting_individual_result_id.to_i }.select(&:positive?).to_set
+    end
+
+    # Existing results of the meeting of the represented swimmers, whatever their team, by swimmer.
+    def existing_results_by_swimmer
+      @existing_results_by_swimmer ||=
+        if represented_swimmer_ids.empty?
+          {}
+        else
+          GogglesDb::MeetingIndividualResult
+            .joins(meeting_program: { meeting_event: :meeting_session })
+            .where(meeting_sessions: { meeting_id: meeting_id }, swimmer_id: represented_swimmer_ids)
+            .includes(:swimmer, :team, :laps, meeting_program: [:category_type, :gender_type, { meeting_event: %i[event_type meeting_session] }])
+            .group_by { |mir| mir.swimmer_id.to_i }
+        end
     end
 
     def import_rows_by_identity
       @import_rows_by_identity ||= import_rows.group_by { |row| identity_key_for(row) }
     end
 
+    # Swimmer, session order, event code and gender (the category and the team may differ).
     def identity_key_for(row)
-      parts = program_key_parts(row.meeting_program_key)
-      [row.swimmer_id.to_i, row.team_id.to_i, parts[0].to_i, parts[1].to_s, parts[3].to_s]
+      identity_for(row.swimmer_id, row.meeting_program_key)
+    end
+
+    def identity_for(swimmer_id, meeting_program_key)
+      parts = program_key_parts(meeting_program_key)
+      [swimmer_id.to_i, parts[0].to_i, parts[1].to_s, parts[3].to_s]
     end
 
     def program_key_parts(key)
@@ -451,6 +474,8 @@ module DataFix
         'merge_target_meeting_program_id' => target.meeting_program_id,
         'merge_target_swimmer_id' => target.swimmer_id,
         'merge_target_team_id' => target.team_id,
+        'merge_target_team_key' => target.team_key,
+        'team_change' => target.team_id.to_i != candidate['team_id'].to_i,
         'merge_target_timing' => target.to_timing.to_s,
         'merge_target_timing_exact' => timing_exact,
         'merge_target_lap_count' => lap_count_for(target.import_key),
@@ -473,6 +498,8 @@ module DataFix
         'merge_target_meeting_program_id' => nil,
         'merge_target_swimmer_id' => nil,
         'merge_target_team_id' => nil,
+        'merge_target_team_key' => nil,
+        'team_change' => false,
         'merge_target_timing' => nil,
         'merge_target_timing_exact' => false,
         'merge_target_lap_count' => 0,
@@ -500,9 +527,9 @@ module DataFix
       target.meeting_individual_result_id.to_i.positive? ? 'target_conflict' : 'target_unbound'
     end
 
+    # The swimmer's existing results in the program of the target, whatever their team.
     def correct_results_for(target, candidate)
-      pair = [candidate['swimmer_id'].to_i, candidate['team_id'].to_i]
-      (existing_results_by_pair[pair] || []).select do |mir|
+      (existing_results_by_swimmer[candidate['swimmer_id'].to_i] || []).select do |mir|
         mir.id.to_i != candidate['id'].to_i && program_key_for_mir(mir) == target.meeting_program_key.to_s
       end
     end
@@ -552,9 +579,9 @@ module DataFix
       [event.meeting_session&.session_order, event.event_type&.code, program.category_type&.code, program.gender_type&.code].compact.join('-')
     end
 
+    # Staged rows of the same swimmer, session, event and gender in another program (any team).
     def find_reconciliation_targets(candidate)
-      parts = program_key_parts(candidate['meeting_program_key'])
-      identity = [candidate['swimmer_id'].to_i, candidate['team_id'].to_i, parts[0].to_i, parts[1].to_s, parts[3].to_s]
+      identity = identity_for(candidate['swimmer_id'], candidate['meeting_program_key'])
       matches = (import_rows_by_identity[identity] || []).select do |row|
         row.meeting_program_key.to_s != candidate['meeting_program_key'].to_s &&
           row.meeting_individual_result_id.to_i != candidate['id'].to_i

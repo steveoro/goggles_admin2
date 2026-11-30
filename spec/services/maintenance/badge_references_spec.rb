@@ -124,4 +124,130 @@ RSpec.describe Maintenance::BadgeReferences do
       expect(GogglesDb::Badge.exists?(free_badge.id)).to be(false)
     end
   end
+
+  describe '.meeting_mir_counts' do
+    let(:meeting) { FactoryBot.create(:meeting, season:) }
+    let(:other_meeting) { FactoryBot.create(:meeting, season:) }
+
+    it "counts each badge's results of the given meeting only, with one grouped query" do
+      2.times { health_add_mir(meeting, badge: used_badge) }
+      health_add_mir(other_meeting, badge: used_badge)
+      health_add_mir(other_meeting, badge: free_badge)
+
+      counts = nil
+      statements = primary_db_statements do
+        counts = described_class.meeting_mir_counts([used_badge.id, free_badge.id.to_s, nil], meeting_id: meeting.id.to_s)
+      end
+      expect(counts).to eq(used_badge.id => 2)
+      expect(statements.grep(/GROUP BY/).size).to eq(1)
+    end
+
+    it 'is empty without ids or without a meeting' do
+      health_add_mir(meeting, badge: used_badge)
+      expect(described_class.meeting_mir_counts([], meeting_id: meeting.id)).to eq({})
+      expect(described_class.meeting_mir_counts([used_badge.id], meeting_id: nil)).to eq({})
+    end
+  end
+
+  describe '.outside_meeting' do
+    let(:meeting) { FactoryBot.create(:meeting, season:) }
+    let(:other_meeting) { FactoryBot.create(:meeting, season:) }
+    let(:this_source) { '/data/results.new/262/this-source-lt4.json' }
+
+    it "counts the references outside the meeting and the other sources' staging rows, non-zero only" do
+      health_add_mir(meeting, badge: used_badge)
+      health_add_mir(other_meeting, badge: used_badge)
+      FactoryBot.create(:meeting_entry, badge: used_badge)
+      FactoryBot.create(:data_import_meeting_individual_result, badge_id: used_badge.id, phase_file_path: this_source)
+      FactoryBot.create(:data_import_meeting_individual_result, badge_id: used_badge.id, phase_file_path: '/data/other-source.json')
+      FactoryBot.create(:data_import_meeting_relay_swimmer, badge_id: used_badge.id, phase_file_path: this_source)
+      health_add_mir(meeting, badge: free_badge)
+
+      result = described_class.outside_meeting([used_badge.id, free_badge.id], meeting_id: meeting.id, phase_file_path: this_source)
+      expect(result).to eq(used_badge.id => { 'meeting_individual_results' => 1, 'meeting_entries' => 1,
+                                              'data_import_meeting_individual_results' => 1 })
+    end
+
+    it 'counts every result without a meeting and every staging row without a source' do
+      health_add_mir(meeting, badge: used_badge)
+      FactoryBot.create(:data_import_meeting_individual_result, badge_id: used_badge.id, phase_file_path: this_source)
+      expect(described_class.outside_meeting([used_badge.id], meeting_id: nil))
+        .to eq(used_badge.id => { 'meeting_individual_results' => 1, 'data_import_meeting_individual_results' => 1 })
+      expect(described_class.outside_meeting([], meeting_id: meeting.id)).to eq({})
+    end
+  end
+
+  describe '.move_guard_sql' do
+    let(:meeting) { FactoryBot.create(:meeting, season:) }
+    let(:connection) { GogglesDb::Badge.connection }
+
+    def run_guard(badge, from_team_id: badge.team_id, meeting_id: meeting.id)
+      connection.execute(described_class.move_guard_sql(badge, meeting_id:, from_team_id:))
+    end
+
+    it 'is one SET statement ending with ";", one EXISTS per table of TABLES (no staging table)' do
+      sql = described_class.move_guard_sql(used_badge, meeting_id: meeting.id, from_team_id: used_badge.team_id)
+      expect(sql).to start_with('SET @badge_move_guard = (SELECT 1 UNION ALL SELECT 1 FROM DUAL WHERE')
+      expect(sql).to end_with(');')
+      expect(sql.count(';')).to eq(1)
+      expect(sql).to include("NOT EXISTS (SELECT 1 FROM `badges` WHERE `id`=#{used_badge.id} AND `swimmer_id`=#{used_badge.swimmer_id} " \
+                             "AND `season_id`=#{season.id} AND `team_id`=#{used_badge.team_id})")
+      expect(sql).to include("ms.`meeting_id`<>#{meeting.id}")
+      (described_class::TABLES - ['meeting_individual_results']).each do |table|
+        expect(sql).to include("OR EXISTS (SELECT 1 FROM `#{table}` WHERE `badge_id`=#{used_badge.id})")
+      end
+      expect(sql).not_to include('data_import_')
+      expect(sql).not_to include('goggle_cups')
+    end
+
+    it 'passes when the badge is still on the old team and only this meeting uses it' do
+      health_add_mir(meeting, badge: used_badge)
+      expect { run_guard(used_badge) }.not_to raise_error
+    end
+
+    it 'raises when the badge is no longer on the old team' do
+      expect { run_guard(used_badge, from_team_id: FactoryBot.create(:team).id) }
+        .to raise_error(ActiveRecord::StatementInvalid, /more than 1 row/)
+    end
+
+    it 'raises when a result of another meeting uses the badge (any result without a meeting)' do
+      health_add_mir(FactoryBot.create(:meeting, season:), badge: used_badge)
+      expect { run_guard(used_badge) }.to raise_error(ActiveRecord::StatementInvalid, /more than 1 row/)
+
+      health_add_mir(meeting, badge: free_badge)
+      expect { run_guard(free_badge) }.not_to raise_error
+      expect { run_guard(free_badge, meeting_id: nil) }.to raise_error(ActiveRecord::StatementInvalid, /more than 1 row/)
+    end
+
+    it 'raises when a relay swimmer or a season score uses the badge' do
+      FactoryBot.create(:meeting_relay_swimmer, badge: used_badge)
+      expect { run_guard(used_badge) }.to raise_error(ActiveRecord::StatementInvalid, /more than 1 row/)
+      add_season_score(free_badge)
+      expect { run_guard(free_badge) }.to raise_error(ActiveRecord::StatementInvalid, /more than 1 row/)
+    end
+
+    it "raises when a cup of the old team enlists the swimmer for the badge's MASFIN season" do
+      masfin_meeting = FactoryBot.create(:meeting, season: masfin_season)
+      sql = described_class.move_guard_sql(masfin_badge, meeting_id: masfin_meeting.id, from_team_id: masfin_badge.team_id)
+      expect(sql).to include("OR EXISTS (SELECT 1 FROM `goggle_cups` WHERE `team_id`=#{masfin_badge.team_id} " \
+                             "AND `season_year` IN (#{masfin_season.championship_year}) AND FIND_IN_SET(#{masfin_badge.swimmer_id}, `swimmers_ids`))")
+      expect { connection.execute(sql) }.not_to raise_error
+      cup_for(masfin_badge, season_year: masfin_season.championship_year)
+      expect { connection.execute(sql) }.to raise_error(ActiveRecord::StatementInvalid, /more than 1 row/)
+    end
+  end
+
+  describe '.cups_by_badge' do
+    it 'maps each badge to the cups of its team enlisting its swimmer, one cup query for all the badges' do
+      year = masfin_season.championship_year
+      cup = cup_for(masfin_badge, season_year: year)
+      other_badge = FactoryBot.create(:badge, category_type: masfin_badge.category_type)
+      cup_for(other_badge, season_year: year, swimmer_ids: [FactoryBot.create(:swimmer).id])
+
+      result = nil
+      statements = primary_db_statements { result = described_class.cups_by_badge([masfin_badge, other_badge, free_badge]) }
+      expect(result).to eq(masfin_badge.id => [cup])
+      expect(statements.grep(/FROM `goggle_cups`/).size).to eq(1)
+    end
+  end
 end

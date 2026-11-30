@@ -11,7 +11,14 @@
               %li.border-top.py-2
                 %a.fw-semibold{ href: "#overwrite-candidate-#{candidate['id']}" }= "MIR #{candidate['id']}"
                 %span.ms-1= candidate['swimmer_name']
-                %span.ms-1.text-body-secondary= candidate['team_name']
+                - if candidate['team_change'] == true
+                  :ruby
+                    # (paired across teams: the existing result moves to the target row's team, a new one without a team id)
+                    new_team = "(#{t('data_import.data_fix.new_team_label')})" unless candidate['merge_target_team_id'].to_i.positive?
+                    to_team = [candidate['merge_target_team_key'].presence, new_team].compact.join(' ')
+                  %span.ms-1.text-body-secondary= t('data_import.data_fix.outcome_team_change', from: candidate['team_name'], to: to_team)
+                - else
+                  %span.ms-1.text-body-secondary= candidate['team_name']
                 %span.ms-2= candidate['meeting_program_key']
                 - if candidate['merge_target_program_key'].present?
                   %span.ms-1 →

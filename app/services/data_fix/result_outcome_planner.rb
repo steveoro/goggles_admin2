@@ -3,13 +3,30 @@
 module DataFix
   # Read-only Phase 5 outcome model. It explains what commit will do with each
   # staged individual result under the independent correction/purge modes.
+  #
+  # == Team changes (0.10.111)
+  # Within one meeting a swimmer swims for one team and the import decides which: a staged row bound to an existing
+  # result of another team (Import::Phase5Populator second binding pass; a nil row team is a new team) is an 'update'
+  # even with equal values, and a reassignment whose candidate has 'team_change' moves the result to the row's team.
+  # Both outcomes carry 'team_change' => { 'from_team_id', 'from_team_name', 'to_team_id' (nil = new team),
+  # 'to_team_name' (DB name of an existing team, else the Phase 2 name of the row's team key, else the key),
+  # 'to_team_label' (the name, plus "(new team)" for a new one) } ('merge_target' outcomes too, when bound across teams).
+  #
+  # == Counts (besides one per outcome)
+  # physical_creates, net_mir_delta, badge_category_updates, team_changes (row outcomes with a team change),
+  # badge_moves / badge_team_change_creates (DataFix::BadgeTeamChange detections of +badge_team_changes+ by effective
+  # action: the old badge moved to the new team, or a new badge created next to it).
   class ResultOutcomePlanner
     COMPARED_COLUMNS = %w[rank minutes seconds hundredths disqualified standard_points meeting_points goggle_cup_points].freeze
 
     attr_reader :source_path, :meeting_id, :season_id, :row_outcomes, :candidate_outcomes, :counts, :warnings
 
+    # == Params (besides the source, meeting, season and the overwrite modes and snapshot)
+    # - badge_rows: the Phase 3 badge entries (MASFIN category updates);
+    # - team_name_by_key: { team_key => Phase 2 name } (DataFix::BadgeTeamChange.team_name_by_key) for the new teams;
+    # - badge_team_changes: { "swimmer_key|team_key" => detection } (DataFix::BadgeTeamChange.for_pipeline).
     def initialize(source_path:, meeting_id:, season_id:, correction_enabled: nil, purge_enabled: nil, overwrite_enabled: nil, overwrite_candidates: [],
-                   badge_rows: [])
+                   badge_rows: [], team_name_by_key: nil, badge_team_changes: nil)
       @source_path = source_path
       @meeting_id = meeting_id.to_i
       @season_id = season_id.to_i
@@ -17,6 +34,8 @@ module DataFix
       @purge_enabled = purge_enabled.nil? ? overwrite_enabled == true : purge_enabled == true
       @stored_candidates = Array(overwrite_candidates)
       @badge_rows = Array(badge_rows)
+      @team_name_by_key = team_name_by_key.to_h
+      @badge_team_changes = badge_team_changes.to_h
       build!
     end
 
@@ -57,6 +76,7 @@ module DataFix
 
       target_by_import_key = candidates.index_by { |candidate| candidate['merge_target_import_key'] }.reject { |key, _| key.blank? }
       existing_rows = GogglesDb::MeetingIndividualResult.where(id: rows.filter_map(&:meeting_individual_result_id)).index_by(&:id)
+      @team_names = load_team_names(rows, existing_rows, target_by_import_key)
       @row_outcomes = {}
       @candidate_outcomes = {}
       @warnings = []
@@ -78,6 +98,7 @@ module DataFix
       counts[:physical_creates] = counts[:create] + counts[:duplicate_risk] + counts[:reconciliation_available]
       counts[:net_mir_delta] = counts[:physical_creates] - counts[:candidate_delete] - counts[:candidate_merge]
       counts[:badge_category_updates] = badge_category_update_count
+      count_team_changes!
       build_warnings(candidates)
     end
 
@@ -89,13 +110,14 @@ module DataFix
       }
       if candidate && candidate['action'] == 'correct' && correction_enabled?
         lap_effect_key = candidate['merge_target_timing_exact'] == true ? 'preserve' : 'replace'
-        return base.merge('outcome' => 'reassign', 'source_mir_id' => candidate['id'],
-                          'old_program_key' => candidate['meeting_program_key'],
-                          'timing_exact' => candidate['merge_target_timing_exact'] == true,
-                          'lap_effect' => lap_effect_key,
-                          'label' => I18n.t('data_import.data_fix.outcome_label_reassign',
-                                            mir_id: candidate['id'],
-                                            lap_effect: I18n.t("data_import.data_fix.outcome_lap_effect_#{lap_effect_key}")))
+        outcome = base.merge('outcome' => 'reassign', 'source_mir_id' => candidate['id'],
+                             'old_program_key' => candidate['meeting_program_key'],
+                             'timing_exact' => candidate['merge_target_timing_exact'] == true,
+                             'lap_effect' => lap_effect_key,
+                             'label' => I18n.t('data_import.data_fix.outcome_label_reassign',
+                                               mir_id: candidate['id'],
+                                               lap_effect: I18n.t("data_import.data_fix.outcome_lap_effect_#{lap_effect_key}")))
+        return with_team_change(outcome, reassign_team_change(row, candidate))
       end
       return purge_outcome(row, candidate, base, existing_rows) if candidate && candidate['action'] == 'delete' && purge_enabled?
 
@@ -114,22 +136,79 @@ module DataFix
     def purge_outcome(row, candidate, base, existing_rows)
       base = base.merge('source_mir_id' => candidate['id'], 'old_program_key' => candidate['meeting_program_key'])
       if candidate['target_state'] == 'target_bound' && candidate['merge'] == true
-        return base.merge('outcome' => 'merge_target',
-                          'label' => I18n.t('data_import.data_fix.outcome_label_merge_target', mir_id: candidate['id']))
+        outcome = base.merge('outcome' => 'merge_target',
+                             'label' => I18n.t('data_import.data_fix.outcome_label_merge_target', mir_id: candidate['id']))
+        return with_team_change(outcome, bound_team_change(row, existing_rows[row.meeting_individual_result_id.to_i]))
       end
       return staged_outcome(row, base, existing_rows) if row.meeting_individual_result_id.present?
 
       base.merge('outcome' => 'create', 'label' => I18n.t('data_import.data_fix.outcome_label_create_replacement', mir_id: candidate['id']))
     end
 
-    # What the commit does with the staged row itself: create it, or update / leave its bound MIR.
+    # What the commit does with the staged row itself: create it, or update / leave its bound MIR (a bound MIR whose
+    # team changes is always updated).
     def staged_outcome(row, base, existing_rows)
       return base.merge('outcome' => 'create', 'label' => I18n.t('data_import.data_fix.outcome_label_create')) if row.meeting_individual_result_id.nil?
 
       existing = existing_rows[row.meeting_individual_result_id.to_i]
-      changed = existing && COMPARED_COLUMNS.any? { |column| comparable_value(row, column) != comparable_value(existing, column) }
-      base.merge('outcome' => changed ? 'update' : 'no_change',
-                 'label' => I18n.t(changed ? 'data_import.data_fix.outcome_label_update' : 'data_import.data_fix.outcome_label_no_change'))
+      team_change = bound_team_change(row, existing)
+      changed = existing && (team_change.present? || COMPARED_COLUMNS.any? { |column| comparable_value(row, column) != comparable_value(existing, column) })
+      outcome = base.merge('outcome' => changed ? 'update' : 'no_change',
+                           'label' => I18n.t(changed ? 'data_import.data_fix.outcome_label_update' : 'data_import.data_fix.outcome_label_no_change'))
+      with_team_change(outcome, team_change)
+    end
+
+    # == Team changes
+
+    def with_team_change(outcome, team_change)
+      team_change ? outcome.merge('team_change' => team_change) : outcome
+    end
+
+    # The team change of a row bound to +existing+ (nil when the MIR is missing or already on the row's team).
+    def bound_team_change(row, existing)
+      return nil if existing.nil? || existing.team_id.to_i == row.team_id.to_i
+
+      team_change_for(row, from_team_id: existing.team_id, from_team_name: @team_names[existing.team_id.to_i])
+    end
+
+    # The team change of the target row of a reassignment (nil when the candidate has none).
+    def reassign_team_change(row, candidate)
+      return nil unless candidate['team_change'] == true
+
+      from_team_id = candidate['team_id'].to_i.positive? ? candidate['team_id'].to_i : nil
+      team_change_for(row, from_team_id:, from_team_name: candidate['team_name'].presence || @team_names[from_team_id])
+    end
+
+    def team_change_for(row, from_team_id:, from_team_name:)
+      to_team_id = row.team_id.to_i.positive? ? row.team_id.to_i : nil
+      to_team_name = (to_team_id && @team_names[to_team_id]) || @team_name_by_key[row.team_key].presence || row.team_key.presence
+      to_team_name ||= "Team #{to_team_id}" if to_team_id
+      to_team_label = to_team_id ? to_team_name : [to_team_name, "(#{I18n.t('data_import.data_fix.new_team_label')})"].compact.join(' ')
+      { 'from_team_id' => from_team_id, 'from_team_name' => from_team_name.presence || ("Team #{from_team_id}" if from_team_id),
+        'to_team_id' => to_team_id, 'to_team_name' => to_team_name, 'to_team_label' => to_team_label }
+    end
+
+    # { team_id => name } of the teams of the rows changing team (old and new), read with ONE query.
+    def load_team_names(rows, existing_rows, target_by_import_key)
+      ids = rows.flat_map do |row|
+        existing = existing_rows[row.meeting_individual_result_id.to_i]
+        candidate = target_by_import_key[row.import_key]
+        pairs = []
+        pairs.push(existing.team_id, row.team_id) if existing && existing.team_id.to_i != row.team_id.to_i
+        pairs.push(candidate['team_id'], row.team_id) if candidate && candidate['team_change'] == true
+        pairs
+      end
+      ids = ids.map(&:to_i).select(&:positive?).uniq
+      return {} if ids.empty?
+
+      GogglesDb::Team.unscoped.where(id: ids).pluck(:id, :editable_name, :name).to_h { |id, editable_name, name| [id, editable_name.presence || name] }
+    end
+
+    def count_team_changes!
+      counts[:team_changes] = row_outcomes.count { |_import_key, outcome| outcome.key?('team_change') }
+      detections = @badge_team_changes.values.grep(Hash)
+      counts[:badge_moves] = detections.count { |detection| detection['action'] == 'move' }
+      counts[:badge_team_change_creates] = detections.count { |detection| detection['action'] == 'create' }
     end
 
     def outcome_label_key_for(kind)

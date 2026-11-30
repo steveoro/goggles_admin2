@@ -100,6 +100,20 @@ RSpec.describe DataFix::ReviewRules do
       expect(described_class.swimmer_needs_review?(new_swimmer.merge('fuzzy_matches' => [{ 'id' => 1 }]))).to be true
     end
 
+    it 'reviews a pending badge team change even when the swimmer is confirmed; a valid stored choice resolves it' do
+      matched = { 'swimmer_id' => 9, 'match_percentage' => 100.0, 'confirmed' => true }
+      pending = matched.merge('badge_team_change' => { 'action' => 'move', 'resolved' => false })
+      resolved = matched.merge('badge_team_change' => { 'action' => 'move', 'resolved' => true })
+      expect(described_class.badge_team_change_pending?(pending)).to be true
+      expect(described_class.badge_team_change_pending?(resolved)).to be false
+      expect(described_class.badge_team_change_pending?(matched)).to be false
+      expect(described_class.swimmer_needs_review?(pending)).to be true
+      expect(described_class.swimmer_in_review_filter?(pending)).to be true
+      expect(described_class.swimmer_needs_review?(resolved)).to be false
+      expect(described_class.swimmer_in_review_filter?(resolved)).to be false
+      expect(described_class.swimmer_needs_review?(resolved.except('confirmed'))).to be false
+    end
+
     it 'applies the new-entity shares' do
       expect(described_class.too_many_new_teams?([new_team] + Array.new(3) { { 'team_id' => 1 } })).to be false # 25%
       expect(described_class.too_many_new_teams?([new_team] + Array.new(2) { { 'team_id' => 1 } })).to be true

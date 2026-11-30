@@ -1,0 +1,9 @@
+-#
+  Commit summary counts table: one row per non-zero team change count (DataFix::CommitSummary#team_change_counts):
+  existing results moving to the import's team, old badges moved, new badges next to one on another team.
+  Locals: counts (Hash).
+- counts.select { |_key, count| count.positive? }.each do |key, count|
+  %tr{ class: key == :badge_team_change_creates ? 'table-warning' : 'table-info', data: { team_change_row: key } }
+    %td.ps-3= t("data_fix.commit_summary.#{key}")
+    %td.text-end= count
+    %td.pe-3

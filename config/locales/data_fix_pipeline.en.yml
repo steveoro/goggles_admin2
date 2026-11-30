@@ -27,6 +27,7 @@ en:
         swimmer_and_badge_ids: Step 3 (swimmer and badge ids)
         events: Step 4 (events)
         db_changed: the local DB (new commits since the matches were computed)
+        staging_rules: the result staging rules
     verdicts:
       statuses:
         unbuilt: Not built
@@ -48,6 +49,7 @@ en:
         too_many_new_teams: Too many new teams
         new_swimmer_incomplete: New swimmers without gender, year or category
         badge_team_missing: Badges without a Step 2 team
+        badge_team_changes: Swimmers changing team against their season badge
         swimmers_review: Swimmers to review
         too_many_new_swimmers: Too many new swimmers
         relay_enrichment: Relay legs to enrich
@@ -58,6 +60,7 @@ en:
         populate_errors: Staging errors
         collisions: Results staged by another source
         parity: Staged rows differ from the source
+        ambiguous_mir_bindings: Results matching several existing rows of the same swimmer
         nothing_staged: No results staged
         result_issues: Programs with issues
         overwrite_selected: Individual-result reconciliation actions configured
@@ -74,6 +77,9 @@ en:
         preflight_overwrite_review_required: Reconciliation rows to review
         preflight_overwrite_purge_inactive: Deletions marked while Purge is off (not applied)
         preflight_team_score_without_team: Team scores without a team
+        preflight_badge_team_choice_stale: 'Saved badge choices no longer valid: open Step 3'
+        preflight_badge_team_changes_unconfirmed: Badge team changes not confirmed (the default applies)
+        preflight_staging_outdated: 'Results staged with older rules: rebuild Step 5'
         preflight_preflight_failed: Preflight failed
     pipeline:
       phase5_auto_rebuilt: Phase 5 rebuilt automatically (an earlier step changed).
@@ -111,6 +117,18 @@ en:
       outcome_delete_inactive: Deletions marked but not applied
       purge_off: Purge is off, nothing is deleted
       overwrite_deletions: Existing results to delete
+      team_changes: Existing results changing team
+      badge_moves: Badges moved to the new team
+      badge_team_change_creates: New badges next to one on another team
+      badge_team_changes: Badge team changes
+      badge_team_change_move: moved
+      badge_team_change_create: new badge
+      badge_team_change_unconfirmed: default, not confirmed in Step 3
+      badge_team_change_blockers:
+        ambiguous: several badges on other teams
+        used_elsewhere: used outside this meeting
+        goggle_cup: in a GoggleCup of the old team
+        used_by_this_import: used by another row of this import
       team_scores: Team scores
       new_teams: New teams
       new_swimmers: New swimmers

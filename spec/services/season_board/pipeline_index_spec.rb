@@ -136,6 +136,25 @@ RSpec.describe SeasonBoard::PipelineIndex do
     expect(described_class.new(season_id: 262).for_entry(disk_index.for(fin_id))).to have_attributes(db_behind?: true, fresh?: false)
   end
 
+  # 0.10.111: a checker change (DataFix::Pipeline::VERDICT_VERSION) outdates the stored verdicts of a source nobody opens.
+  describe 'verdict version' do
+    def fresh_facts = described_class.new(season_id: 262).for_entry(disk_index.for(fin_id))
+
+    it 'is fresh with the current version, and not fresh when a stored verdict has an older version or none' do
+      source = source!(stage: 'ready_to_commit')
+      verdicts!(source)
+      expect(fresh_facts).to have_attributes(fresh?: true, verdict_version_behind?: false, ready_to_commit?: true)
+
+      verdict = source.phase_verdicts.find_by(phase: 3)
+      verdict.update!(counts: { '_verdict_version' => DataFix::Pipeline::VERDICT_VERSION - 1 })
+      expect(fresh_facts).to have_attributes(fresh?: false, verdict_version_behind?: true, outdated?: true)
+      expect(fresh_facts.state_and_detail).to eq([:needs_review, { step: 1, count: 0, blocked: false, outdated: true }])
+
+      verdict.update!(counts: { '_edited' => false })
+      expect(fresh_facts).to have_attributes(fresh?: false, verdict_version_behind?: true)
+    end
+  end
+
   it 'reports the stale phases, the recorded edits and the hold' do
     source = source!(stage: 'needs_review', review_phase: 2, auto_prepare: false)
     verdicts!(source, p2: 'stale')

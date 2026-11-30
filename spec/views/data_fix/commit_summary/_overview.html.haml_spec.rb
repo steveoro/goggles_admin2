@@ -5,6 +5,8 @@ require 'rails_helper'
 RSpec.describe 'data_fix/commit_summary/_overview.html.haml' do
   let(:breakdown) { { reassign: 0, merge: 0, delete: 0, ignored: 0, correction_inactive: 0, delete_inactive: 0 } }
   let(:overwrite_deletions) { 0 }
+  let(:team_change_counts) { { team_changes: 0, badge_moves: 0, badge_team_change_creates: 0 } }
+  let(:badge_team_changes) { [] }
 
   def render_overview
     planner = instance_double(DataFix::ResultOutcomePlanner, warnings: [])
@@ -13,13 +15,53 @@ RSpec.describe 'data_fix/commit_summary/_overview.html.haml' do
       meeting: { 'id' => 1, 'name' => 'Overview Spec Meeting', 'header_date' => '2026-11-30', 'matched_by' => 'fin' },
       new_teams: [], new_swimmers: [], result_free?: false, result_outcome_planner: planner, team_scores: [],
       rows: [DataFix::CommitSummary::Row.new(key: :results, existing: 4, new: 1)],
-      overwrite_deletions:, overwrite_breakdown: breakdown, outcome_counts: Hash.new(0).merge(net_mir_delta: -1)
+      overwrite_deletions:, overwrite_breakdown: breakdown, outcome_counts: Hash.new(0).merge(net_mir_delta: -1),
+      team_change_counts:, badge_team_changes:
     )
     render(partial: 'data_fix/commit_summary/overview', locals: { commit_summary: })
     Nokogiri::HTML.fragment(rendered)
   end
 
   def overwrite_rows(page) = page.css('#commit-summary-counts tr[data-overwrite-row]').index_by { |row| row['data-overwrite-row'] }
+  def team_change_rows(page) = page.css('#commit-summary-counts tr[data-team-change-row]').index_by { |row| row['data-team-change-row'] }
+
+  describe 'team changes (0.10.111)' do
+    let(:entry) do
+      { 'swimmer_key' => 'A', 'swimmer_name' => 'ROSSI MARIO', 'swimmer_id' => 11, 'badge_id' => 227_077, 'from_team_id' => 1691,
+        'from_team_name' => 'Vita ssd', 'to_team_id' => nil, 'to_team_name' => 'Ita 12001 ssd', 'to_team_label' => 'Ita 12001 ssd (nuova squadra)',
+        'action' => 'move', 'blockers' => [], 'resolved' => true, 'choice_stale' => false }
+    end
+
+    it 'shows neither count rows nor the card without any team change' do
+      page = render_overview
+      expect(team_change_rows(page)).to be_empty
+      expect(page.at_css('#commit-summary-badge-team-changes')).to be_nil
+    end
+
+    it 'shows one count row per non-zero team change count' do
+      team_change_counts.merge!(team_changes: 6, badge_moves: 5)
+      rows = team_change_rows(render_overview)
+
+      expect(rows.keys).to eq(%w[team_changes badge_moves])
+      expect(rows['team_changes'].text).to include(I18n.t('data_fix.commit_summary.team_changes'), '6')
+      expect(rows['badge_moves'].text).to include(I18n.t('data_fix.commit_summary.badge_moves'), '5')
+    end
+
+    it 'lists the badge team changes: swimmer, badge, from → to, moved or new badge, and the unconfirmed defaults' do
+      badge_team_changes.push(entry, entry.merge('swimmer_key' => 'B', 'swimmer_name' => 'BIANCHI LUCA', 'badge_id' => 227_023, 'action' => 'create',
+                                                 'blockers' => ['used_elsewhere'], 'resolved' => false))
+      card = render_overview.at_css('#commit-summary-badge-team-changes')
+      items = card.css('li[data-badge-team-change]').index_by { |item| item['data-badge-team-change'] }
+
+      expect(card.text).to include(I18n.t('data_fix.commit_summary.badge_team_changes'))
+      expect(items['A'].text.squish).to include('ROSSI MARIO', '#227077', 'Vita ssd → Ita 12001 ssd (nuova squadra)',
+                                                I18n.t('data_fix.commit_summary.badge_team_change_move'))
+      expect(items['A'].text).not_to include(I18n.t('data_fix.commit_summary.badge_team_change_unconfirmed'))
+      expect(items['B'].text.squish).to include('BIANCHI LUCA', '#227023', I18n.t('data_fix.commit_summary.badge_team_change_create'),
+                                                I18n.t('data_fix.commit_summary.badge_team_change_unconfirmed'),
+                                                I18n.t('data_fix.commit_summary.badge_team_change_blockers.used_elsewhere'))
+    end
+  end
 
   it 'shows no reconciliation row when no candidate has an action' do
     expect(overwrite_rows(render_overview)).to be_empty

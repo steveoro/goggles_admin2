@@ -14,6 +14,7 @@ RSpec.describe DataFix::CommitSummary do
   before(:each) do
     planner = instance_double(DataFix::ResultOutcomePlanner, counts:, warnings: [])
     allow(DataFix::ResultOutcomePlanner).to receive(:new).and_return(planner)
+    allow(DataFix::BadgeTeamChange).to receive(:for_pipeline).and_return({})
   end
 
   describe 'a malformed overwrite block (the commit preflight blocks it)' do
@@ -36,6 +37,70 @@ RSpec.describe DataFix::CommitSummary do
 
     it 'reports every candidate outcome, including the actions left inactive by a mode switched off' do
       expect(breakdown).to eq(reassign: 2, merge: 1, delete: 3, ignored: 4, correction_inactive: 5, delete_inactive: 6)
+    end
+  end
+
+  # 0.10.111: the badge team changes of the import (DataFix::BadgeTeamChange) and the results changing team.
+  describe 'team changes' do
+    let(:new_team_label) { "Ita 12001 ssd (#{I18n.t('data_import.data_fix.new_team_label')})" }
+    let(:detections) do
+      base = { 'team_key' => 'K', 'from_team_id' => 1691, 'from_team_name' => 'Vita ssd', 'to_team_id' => nil, 'to_team_name' => 'Ita 12001 ssd',
+               'choice_stale' => false }
+      {
+        'A|K' => base.merge('swimmer_key' => 'A', 'swimmer_id' => 11, 'from_badge_id' => 227_077, 'action' => 'move', 'blockers' => [],
+                            'resolved' => false),
+        'B|K' => base.merge('swimmer_key' => 'B', 'swimmer_id' => 12, 'from_badge_id' => 227_023, 'action' => 'create',
+                            'blockers' => ['used_elsewhere'], 'resolved' => true)
+      }
+    end
+    let(:phase_data) do
+      {
+        2 => { 'teams' => [{ 'key' => 'K', 'team_id' => nil, 'name' => 'Ita 12001 ssd' }] },
+        3 => { 'swimmers' => [{ 'key' => 'A', 'complete_name' => 'ROSSI MARIO' }, { 'key' => 'B', 'last_name' => 'BIANCHI', 'first_name' => 'LUCA' }],
+               'badges' => [{ 'swimmer_key' => 'A', 'team_key' => 'K', 'badge_id' => nil }, { 'swimmer_key' => 'B', 'team_key' => 'K', 'badge_id' => nil },
+                            { 'swimmer_key' => 'C', 'team_key' => 'K', 'badge_id' => 5 }] }
+      }
+    end
+    let(:pipeline) do
+      instance_double(DataFix::Pipeline, source_path: '/tmp/commit-summary-spec.json', season: nil, phase_meta: {}, result_free?: false).tap do |double|
+        allow(double).to receive(:phase_data) { |phase| phase_data.fetch(phase, {}) }
+      end
+    end
+    let(:commit_summary) { described_class.new(pipeline:, summary: instance_double(DataFix::Pipeline::Summary, stage: 'needs_review', new_teams: [], new_swimmers: [])) }
+
+    before(:each) do
+      allow(DataFix::BadgeTeamChange).to receive(:for_pipeline).with(pipeline).and_return(detections)
+      counts.merge!(team_changes: 7, badge_moves: 1, badge_team_change_creates: 1)
+    end
+
+    it 'gives the planner the detections and the Phase 2 team names, and exposes its team change counts' do
+      expect(commit_summary.team_change_counts).to eq(team_changes: 7, badge_moves: 1, badge_team_change_creates: 1)
+      expect(DataFix::ResultOutcomePlanner).to have_received(:new).with(hash_including(badge_team_changes: detections,
+                                                                                       team_name_by_key: { 'K' => 'Ita 12001 ssd' }))
+    end
+
+    it 'lists the badge team changes by swimmer name, with the effective action, the blockers and the confirmation' do
+      expect(commit_summary.badge_team_changes).to eq(
+        [
+          { 'swimmer_key' => 'B', 'swimmer_name' => 'BIANCHI LUCA', 'swimmer_id' => 12, 'badge_id' => 227_023, 'from_team_id' => 1691,
+            'from_team_name' => 'Vita ssd', 'to_team_id' => nil, 'to_team_name' => 'Ita 12001 ssd', 'to_team_label' => new_team_label,
+            'action' => 'create', 'blockers' => ['used_elsewhere'], 'resolved' => true, 'choice_stale' => false },
+          { 'swimmer_key' => 'A', 'swimmer_name' => 'ROSSI MARIO', 'swimmer_id' => 11, 'badge_id' => 227_077, 'from_team_id' => 1691,
+            'from_team_name' => 'Vita ssd', 'to_team_id' => nil, 'to_team_name' => 'Ita 12001 ssd', 'to_team_label' => new_team_label,
+            'action' => 'move', 'blockers' => [], 'resolved' => false, 'choice_stale' => false }
+        ]
+      )
+    end
+
+    it 'counts a badge moved to the new team as existing, not new (a new badge next to the old one stays new)' do
+      expect(commit_summary.rows.find { |row| row.key == :badges }).to have_attributes(existing: 2, new: 1)
+    end
+
+    it 'stores the list and its size in the summary JSON (the counts travel with the result outcomes)' do
+      json = commit_summary.to_h
+      expect(json).to include('badge_team_changes_count' => 2)
+      expect(json['badge_team_changes'].pluck('badge_id')).to eq([227_023, 227_077])
+      expect(json['result_outcomes']).to include(team_changes: 7, badge_moves: 1, badge_team_change_creates: 1)
     end
   end
 end

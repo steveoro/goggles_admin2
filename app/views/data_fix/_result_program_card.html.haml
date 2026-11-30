@@ -126,6 +126,8 @@
               has_laps = laps.any?
               result_id = "result-#{card_index}-#{idx}"
               outcome = outcome_planner&.outcome_for(mir.import_key)
+              # (an existing result moving to the row's team: bound across teams, or reassigned across teams)
+              team_change = outcome&.dig('team_change')
             %tr{ id: "#{result_id}-row", class: is_existing_result ? '' : 'bg-light-yellow' }
               %td.text-center
                 - if has_laps
@@ -158,6 +160,10 @@
                     %small.text-body-secondary= "(#{team_data['team_id']})"
                 - else
                   %span.text-body-secondary N/A
+                - if team_change
+                  - team_change_text = t('data_import.data_fix.outcome_team_change', from: team_change['from_team_name'], to: team_change['to_team_label'])
+                  %span.badge.text-bg-warning.ms-1{ title: team_change_text }= t('data_import.data_fix.outcome_team_change_badge')
+                  %small.d-block.text-body-secondary= team_change_text
               %td.text-end
                 - if mir.disqualified?
                   %span.text-body-secondary —

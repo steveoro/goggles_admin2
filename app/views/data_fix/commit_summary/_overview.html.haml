@@ -1,6 +1,6 @@
 -#
-  Commit summary: the meeting (how it was matched), the existing / new counts per entity and the new teams and
-  swimmers. Locals: commit_summary (DataFix::CommitSummary).
+  Commit summary: the meeting (how it was matched), the existing / new counts per entity, the new teams and
+  swimmers, and the badge team changes. Locals: commit_summary (DataFix::CommitSummary).
 :ruby
   meeting = commit_summary.meeting
   lists = [[:new_teams, commit_summary.new_teams], [:new_swimmers, commit_summary.new_swimmers]]
@@ -70,6 +70,7 @@
                 %td.ps-3= t('data_fix.commit_summary.outcome_delete_inactive')
                 %td.text-end= breakdown[:delete_inactive]
                 %td.pe-3.text-body-secondary= t('data_fix.commit_summary.purge_off')
+            = render(partial: 'data_fix/commit_summary/team_change_rows', locals: { counts: commit_summary.team_change_counts })
             - if commit_summary.team_scores.any?
               %tr
                 %td.ps-3= t('data_fix.commit_summary.team_scores')
@@ -95,3 +96,5 @@
                     %span.text-body-secondary (#{entry['gender_type_code']} #{entry['year_of_birth']})
             - if entries.size > limit
               %p.small.text-body-secondary.mb-0= t('data_fix.commit_summary.more', count: entries.size - limit)
+
+= render(partial: 'data_fix/commit_summary/badge_team_changes', locals: { entries: commit_summary.badge_team_changes })

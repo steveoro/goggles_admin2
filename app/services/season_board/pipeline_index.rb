@@ -20,7 +20,10 @@ module SeasonBoard
   # - stage / review_phase / review_count / new_teams / new_swimmers: the stored Ops::PipelineSource summary;
   # - verdicts?: verdict rows exist; fresh?: each of the five verdicts was computed after the newest of the files its
   #   cache fingerprint covers (DataFix::Pipeline#fingerprint: the working copy and the phase files 1..N, never the LT2
-  #   once an LT4 working copy exists), and under the current data_fix.db_generation (or no new entity depends on it);
+  #   once an LT4 working copy exists), by the current checkers (counts '_verdict_version' = DataFix::Pipeline::
+  #   VERDICT_VERSION, written by DataFix::Pipeline#store_verdict: a missing or older version is not current), and
+  #   under the current data_fix.db_generation (or no new entity depends on it);
+  # - verdict_version_behind?: a stored verdict was computed by older checkers (missing or older '_verdict_version');
   # - newest_file_at: the newest mtime among the working copy and all the phase files (the planner compares it with the
   #   end of the last prepare run);
   # - preparing?: a prepare job holds the lease, or a prepare run is running (not stale); a run merely queued is not
@@ -44,9 +47,10 @@ module SeasonBoard
     Facts = Data.define(
       :source_id, :base, :source_path, :stage, :stage_reason, :review_phase, :review_count, :new_teams, :new_swimmers, :held,
       :preparing, :verdict_count, :fresh, :edited_recorded, :stale_phases, :db_behind, :collision_bases, :last_run,
-      :failed, :source_changed, :failed_phase, :failed_message, :highest_phase, :leased, :newest_file_at, :prepare_queued
+      :failed, :source_changed, :failed_phase, :failed_message, :highest_phase, :leased, :newest_file_at, :prepare_queued,
+      :verdict_version_behind
     ) do
-      def initialize(leased: false, newest_file_at: nil, prepare_queued: false, **) = super
+      def initialize(leased: false, newest_file_at: nil, prepare_queued: false, verdict_version_behind: false, **) = super
 
       def held? = held
       def preparing? = preparing
@@ -54,6 +58,7 @@ module SeasonBoard
       def leased? = leased
       def verdicts? = verdict_count.positive?
       def fresh? = fresh
+      def verdict_version_behind? = verdict_version_behind
       def edited_recorded? = edited_recorded
       def db_behind? = db_behind
 
@@ -173,7 +178,8 @@ module SeasonBoard
         db_behind: db_behind?(row), collision_bases: collision_bases(verdicts), last_run: run,
         failed:, source_changed: failed && source_changed?(row, run, source), failed_phase: failed_phase(run, verdicts),
         failed_message: failed_message(run, verdicts), highest_phase: source.phase, leased: row.leased_by_job?,
-        newest_file_at: covered_mtime(row, source, source.phase_paths.keys.max), prepare_queued: prepare_queued?(row, run)
+        newest_file_at: covered_mtime(row, source, source.phase_paths.keys.max), prepare_queued: prepare_queued?(row, run),
+        verdict_version_behind: verdicts.any? { |verdict| version_behind?(verdict) }
       )
     end
 
@@ -228,10 +234,15 @@ module SeasonBoard
     end
 
     def verdict_current?(verdict, row, source)
-      return false if verdict.checked_at.nil?
+      return false if verdict.checked_at.nil? || version_behind?(verdict)
 
       newest = covered_mtime(row, source, verdict.phase)
       newest.nil? || verdict.checked_at >= newest - FRESH_TOLERANCE
+    end
+
+    # The verdict was computed by older checkers: its '_verdict_version' is missing or lower than the current one.
+    def version_behind?(verdict)
+      verdict.counts.to_h['_verdict_version'].to_i < DataFix::Pipeline::VERDICT_VERSION
     end
 
     # Newest mtime among the working copy and the phase files 1..+phase+ of the source (what the cache fingerprint of

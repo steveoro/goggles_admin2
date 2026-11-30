@@ -14,7 +14,8 @@ FactoryBot.define do
     status { 'clean' }
     issues_count { 0 }
     issues { [] }
-    counts { {} }
+    # (as stored by DataFix::Pipeline#store_verdict: a verdict without the current checker version is outdated)
+    counts { { '_verdict_version' => DataFix::Pipeline::VERDICT_VERSION } }
     new_entities { {} }
     checked_at { Time.current }
   end

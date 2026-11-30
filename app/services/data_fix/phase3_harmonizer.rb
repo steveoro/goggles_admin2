@@ -3,8 +3,9 @@
 module DataFix
   # Phase3Harmonizer: cross-phase coherence between Phase 2 teams and Phase 3
   # badges — detects conflicts/missing links, annotates Phase 2 teams with
-  # conflict-hint candidates, and flags swimmers holding duplicate badges in
-  # the same season under different teams.
+  # conflict-hint candidates, flags swimmers holding duplicate badges in
+  # the same season under different teams, and annotates the swimmers whose
+  # badge changes team against their season badge (DataFix::BadgeTeamChange).
   module Phase3Harmonizer
     module_function
 
@@ -228,6 +229,29 @@ module DataFix
       end
 
       summary[:duplicate_seasons] = summary[:duplicate_seasons].uniq.sort
+      summary
+    end
+
+    # Sets swimmer['badge_team_change'] (in memory) to the DataFix::BadgeTeamChange detection of the swimmer (matched
+    # by swimmer key, exact or without the gender prefix; a pending one first when a swimmer has several) and drops
+    # the annotation of the others. +detections+: the Hash given by BadgeTeamChange (or its values).
+    # Returns { pending:, moves:, creates: } over the annotated swimmers (moves/creates: the effective action).
+    def annotate_badge_team_changes!(swimmers, detections)
+      summary = { pending: 0, moves: 0, creates: 0 }
+      list = detections.is_a?(Hash) ? detections.values : Array(detections)
+      by_exact = list.group_by { |detection| detection['swimmer_key'].to_s }
+      by_partial = list.group_by { |detection| DataFix::SwimmerKey.normalize_swimmer_key_for_lookup(detection['swimmer_key']) }.except(nil)
+
+      Array(swimmers).each do |swimmer|
+        swimmer.delete('badge_team_change')
+        found = by_exact[swimmer['key'].to_s] || by_partial[DataFix::SwimmerKey.normalize_swimmer_key_for_lookup(swimmer['key'])]
+        next if found.blank?
+
+        detection = found.find { |row| row['resolved'] != true } || found.first
+        swimmer['badge_team_change'] = detection
+        summary[:pending] += 1 if detection['resolved'] != true
+        summary[detection['action'] == 'move' ? :moves : :creates] += 1
+      end
       summary
     end
   end

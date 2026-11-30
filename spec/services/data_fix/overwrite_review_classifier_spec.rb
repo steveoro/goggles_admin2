@@ -64,6 +64,21 @@ RSpec.describe DataFix::OverwriteReviewClassifier do
     expect(classifier.call(row)['review_reasons']).to eq(['inconsistent_target_binding'])
   end
 
+  it 'lists a correction moving the result to another team for review' do
+    result = classifier.call(candidate(category: 'U20', target_category: 'M20').merge('team_change' => true))
+    expect(result).to include('review_required' => true, 'review_reasons' => ['team_change'])
+  end
+
+  it 'does not flag a correction on the same team' do
+    result = classifier.call(candidate(category: 'U20', target_category: 'M20').merge('team_change' => false))
+    expect(result['review_reasons']).to eq([])
+  end
+
+  it 'adds the team change next to a conflicted target' do
+    row = candidate(category: 'M25', target_category: 'M30', state: 'target_conflict').merge('team_change' => true)
+    expect(classifier.call(row)['review_reasons']).to eq(%w[inconsistent_target_binding team_change])
+  end
+
   it 'keeps structural ambiguity reasons' do
     row = candidate(category: 'M25', target_category: 'M30', state: 'target_conflict').merge('correct_result_count' => 2)
     result = classifier.call(row)

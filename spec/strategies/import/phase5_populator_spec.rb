@@ -386,6 +386,153 @@ RSpec.describe Import::Phase5Populator, type: :strategy do
   # NOTE: Full integration tests (#populate!) require fixture files
   # These should be added once we have sample JSON files in spec/fixtures/
 
+  describe 'binding the staged rows to the existing results' do
+    let(:source_path) { '/tmp/phase5-binding-spec/262/binding-lt4.json' }
+    let(:existing) { FactoryBot.create(:meeting_individual_result, minutes: 0, seconds: 31, hundredths: 0) }
+    let(:program) { existing.meeting_program }
+    let(:other_team) { FactoryBot.create(:team) }
+
+    # A MIR of the same swimmer in +meeting_program+ on +team+ (another existing row next to +existing+).
+    def add_existing_mir(team:, meeting_program: program)
+      FactoryBot.create(:meeting_individual_result, meeting_program:, swimmer: existing.swimmer, badge: existing.badge,
+                                                    team:, team_affiliation: existing.team_affiliation)
+    end
+
+    def stage_row!(key, team_id:, swimmer_id: existing.swimmer_id, meeting_program_id: program.id, mir_id: nil)
+      GogglesDb::DataImportMeetingIndividualResult.create!(
+        import_key: "binding-spec/#{key}", phase_file_path: source_path, swimmer_id:, team_id:, team_key: "Team #{key}",
+        swimmer_key: "M|SWIMMER|#{key}|1980", meeting_program_id:, meeting_program_key: "1-50SL-M45-M-#{key}",
+        meeting_individual_result_id: mir_id, rank: 1, minutes: 0, seconds: 31, hundredths: 0
+      )
+    end
+
+    def bind!
+      subject.send(:bind_remaining_rows_by_swimmer!)
+    end
+
+    it 'states the binding rules version in the stats' do
+      expect(described_class::BINDING_VERSION).to eq(2)
+      expect(subject.stats).to include(binding_version: 2, cross_team_bindings: 0, ambiguous_bindings: [], ambiguous_bindings_count: 0)
+    end
+
+    it 'runs the second binding pass right after staging the individual results (inside the populate transaction)' do
+      allow(subject).to receive(:populate_lt4_individual_results!)
+      allow(subject).to receive(:populate_lt4_relay_results!)
+      allow(subject).to receive(:bind_remaining_rows_by_swimmer!)
+
+      subject.send(:populate_lt4_results!)
+
+      expect(subject).to have_received(:populate_lt4_individual_results!).ordered
+      expect(subject).to have_received(:bind_remaining_rows_by_swimmer!).ordered
+    end
+
+    describe 'the exact pass (#find_existing_mir)' do
+      it 'still prefers the result of the same swimmer and team, and finds nothing without a team' do
+        add_existing_mir(team: other_team)
+
+        expect(subject.send(:find_existing_mir, program.id, existing.swimmer_id, existing.team_id)).to eq(existing.id)
+        expect(subject.send(:find_existing_mir, program.id, existing.swimmer_id, nil)).to be_nil
+        expect(subject.send(:find_existing_mir, program.id, existing.swimmer_id, FactoryBot.create(:team).id)).to be_nil
+      end
+
+      it 'indexes the existing results of a program by swimmer, ordered by id (one query per program)' do
+        other = add_existing_mir(team: other_team)
+
+        index = subject.send(:existing_mirs_for_program, program.id)
+        expect(index).to eq(existing.swimmer_id => [[existing.team_id, existing.id], [other_team.id, other.id]])
+      end
+    end
+
+    describe '#bind_remaining_rows_by_swimmer!' do
+      it 'binds a row staged on another team to the single unclaimed result of the swimmer in the program' do
+        row = stage_row!('a', team_id: other_team.id)
+
+        bind!
+
+        expect(row.reload.meeting_individual_result_id).to eq(existing.id)
+        expect(row.team_id).to eq(other_team.id) # (the authoritative team of the import is kept)
+        expect(subject.stats).to include(cross_team_bindings: 1, mirs_matched: 1, ambiguous_bindings_count: 0)
+      end
+
+      it 'binds a row staged on a new team (nil team id)' do
+        row = stage_row!('a', team_id: nil)
+
+        bind!
+
+        expect(row.reload.meeting_individual_result_id).to eq(existing.id)
+        expect(subject.stats).to include(cross_team_bindings: 1, mirs_matched: 1)
+      end
+
+      it 'never binds again a result already claimed by another row of this source' do
+        stage_row!('exact', team_id: existing.team_id, mir_id: existing.id)
+        row = stage_row!('b', team_id: nil)
+
+        bind!
+
+        expect(row.reload.meeting_individual_result_id).to be_nil
+        expect(subject.stats).to include(cross_team_bindings: 0, ambiguous_bindings_count: 0, ambiguous_bindings: [])
+      end
+
+      it 'records two unclaimed candidates as an ambiguous binding and binds nothing' do
+        second = add_existing_mir(team: FactoryBot.create(:team))
+        row = stage_row!('a', team_id: nil)
+
+        bind!
+
+        expect(row.reload.meeting_individual_result_id).to be_nil
+        expect(subject.stats).to include(cross_team_bindings: 0, mirs_matched: 0, ambiguous_bindings_count: 1)
+        expect(subject.stats[:ambiguous_bindings]).to eq([{ meeting_program_id: program.id, swimmer_id: existing.swimmer_id,
+                                                            import_keys: [row.import_key], mir_ids: [existing.id, second.id] }])
+      end
+
+      it 'records two unbound rows of the swimmer for one candidate as an ambiguous binding' do
+        rows = [stage_row!('a', team_id: nil), stage_row!('b', team_id: other_team.id)]
+
+        bind!
+
+        expect(rows.map { |row| row.reload.meeting_individual_result_id }).to eq([nil, nil])
+        expect(subject.stats[:ambiguous_bindings].first).to include(import_keys: rows.map(&:import_key), mir_ids: [existing.id])
+        expect(subject.stats[:ambiguous_bindings_count]).to eq(1)
+      end
+
+      it 'keeps only the first 50 ambiguous bindings, counting them all' do
+        stub_const("#{described_class}::AMBIGUOUS_BINDINGS_LIMIT", 1)
+        second_program = FactoryBot.create(:meeting_program_individual, meeting_event: program.meeting_event,
+                                                                        gender_type: program.gender_type)
+        add_existing_mir(team: other_team)
+        2.times { add_existing_mir(team: FactoryBot.create(:team), meeting_program: second_program) }
+        stage_row!('a', team_id: nil)
+        stage_row!('b', team_id: nil, meeting_program_id: second_program.id)
+
+        bind!
+
+        expect(subject.stats[:ambiguous_bindings].size).to eq(1)
+        expect(subject.stats[:ambiguous_bindings_count]).to eq(2)
+      end
+
+      it 'leaves alone a row without a program or without a swimmer, and a swimmer without any result in the program' do
+        rows = [stage_row!('a', team_id: nil, meeting_program_id: nil), stage_row!('b', team_id: nil, swimmer_id: nil),
+                stage_row!('c', team_id: nil, swimmer_id: FactoryBot.create(:swimmer).id)]
+
+        bind!
+
+        expect(rows.map { |row| row.reload.meeting_individual_result_id }).to eq([nil, nil, nil])
+        expect(subject.stats).to include(cross_team_bindings: 0, ambiguous_bindings_count: 0)
+      end
+
+      it 'never touches the rows of another source' do
+        other = GogglesDb::DataImportMeetingIndividualResult.create!(
+          import_key: 'binding-spec/other-source', phase_file_path: '/tmp/phase5-binding-spec/262/other-lt4.json',
+          swimmer_id: existing.swimmer_id, team_id: nil, meeting_program_id: program.id, rank: 1, minutes: 0, seconds: 31, hundredths: 0
+        )
+
+        bind!
+
+        expect(other.reload.meeting_individual_result_id).to be_nil
+      end
+    end
+  end
+
   describe 'incomplete program routing for unknown gender' do
     before(:each) do
       subject.instance_variable_set(:@event_session_map, {})

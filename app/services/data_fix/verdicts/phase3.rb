@@ -6,8 +6,10 @@ module DataFix
     # = DataFix::Verdicts::Phase3 (swimmers + badges)
     #
     # Blocked: a new swimmer without gender, year of birth or category (it can't be created); a badge whose team
-    # key is missing from phase 2. Review: per DataFix::ReviewRules.swimmer_needs_review? (duplicate badges are
-    # computed in memory, as the review page does); more than 40% new swimmers; relay legs still to enrich.
+    # key is missing from phase 2. Review: per DataFix::ReviewRules.swimmer_needs_review? (duplicate badges and badge
+    # team changes are computed in memory, as the review page does); a badge team change without a valid choice of
+    # the operator (also when the swimmer is confirmed); more than 40% new swimmers; relay legs still to enrich.
+    # Counts 'badge_team_changes' (every team change, resolved or not) and 'badge_moves' (effective action 'move').
     #
     class Phase3 < Base
       PHASE = 3
@@ -17,6 +19,7 @@ module DataFix
       def check # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity,Metrics/PerceivedComplexity
         swimmers = Array(data['swimmers']).map(&:dup)
         DataFix::Phase3Harmonizer.annotate_swimmer_badge_duplicates!(swimmers)
+        team_changes = DataFix::Phase3Harmonizer.annotate_badge_team_changes!(swimmers, DataFix::BadgeTeamChange.for_pipeline(pipeline))
 
         incomplete = swimmers.select { |swimmer| DataFix::ReviewRules.incomplete_new_swimmer?(swimmer) }
         blocked!(:new_swimmer_incomplete, count: incomplete.size, details: incomplete.pluck('key'))
@@ -24,6 +27,8 @@ module DataFix
         orphan_badges = Array(data['badges']).reject { |badge| badge['team_key'].present? && team_keys.include?(badge['team_key']) }
         blocked!(:badge_team_missing, count: orphan_badges.size, details: orphan_badges.pluck('team_key').uniq) if pipeline.phase_exists?(2)
 
+        pending_changes = swimmers.select { |swimmer| DataFix::ReviewRules.badge_team_change_pending?(swimmer) }
+        review!(:badge_team_changes, count: pending_changes.size, details: pending_changes.pluck('key'))
         review_rows = swimmers.select { |swimmer| DataFix::ReviewRules.swimmer_needs_review?(swimmer) } - incomplete
         review!(:swimmers_review, count: review_rows.size, details: review_rows.pluck('key'))
         review!(:too_many_new_swimmers) if DataFix::ReviewRules.too_many_new_swimmers?(swimmers)
@@ -32,7 +37,8 @@ module DataFix
         new_rows = swimmers.select { |swimmer| swimmer['swimmer_id'].blank? }
         counts.merge!('swimmers' => swimmers.size, 'matched' => swimmers.size - new_rows.size, 'new' => new_rows.size,
                       'review' => review_rows.size, 'badges' => Array(data['badges']).size,
-                      'confirmed' => swimmers.count { |swimmer| DataFix::ReviewRules.confirmed?(swimmer) })
+                      'confirmed' => swimmers.count { |swimmer| DataFix::ReviewRules.confirmed?(swimmer) },
+                      'badge_team_changes' => team_changes[:moves] + team_changes[:creates], 'badge_moves' => team_changes[:moves])
         new_entities['swimmers'] = swimmers.select { |swimmer| DataFix::ReviewRules.confidently_new_swimmer?(swimmer) }
                                            .map { |swimmer| DataFix::ReviewRules.new_swimmer_entry(swimmer) }
       end

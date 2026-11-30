@@ -637,6 +637,172 @@ RSpec.describe DataFixController do
       end
     end
 
+    # The badge team change of meeting 20144 (DataFix::BadgeTeamChange): the swimmer already holds a badge of the
+    # import season on another team; Step 3 flags the swimmer (even when confirmed) and stores the operator's choice.
+    describe 'badge team change' do
+      let(:tc_season) do
+        FactoryBot.create(:season, season_type_id: GogglesDb::SeasonType::MAS_UISP_ID, begin_date: Date.current - 2.years,
+                                   end_date: Date.current - 1.year)
+      end
+      let(:category) { FactoryBot.create(:category_type, season: tc_season, code: 'M30', age_begin: 30, age_end: 34) }
+      let(:meeting) { FactoryBot.create(:meeting, season: tc_season) }
+      let(:old_team) { FactoryBot.create(:team, name: 'Vita ssd', editable_name: 'Vita ssd') }
+      let(:old_badge) do
+        FactoryBot.create(:badge, swimmer:, season: tc_season, category_type: category, team: old_team,
+                                  team_affiliation: FactoryBot.create(:team_affiliation, team: old_team, season: tc_season))
+      end
+      let(:phase1_file) { source_file.sub('.json', '-phase1.json') }
+      let(:swimmer_key) { "M|#{swimmer.last_name}|#{swimmer.first_name}|#{swimmer.year_of_birth}|Ita 12001 ssd" }
+      let(:badge_entry) do
+        { 'swimmer_key' => swimmer_key, 'team_key' => 'Ita 12001 ssd', 'season_id' => tc_season.id, 'swimmer_id' => swimmer.id,
+          'team_id' => nil, 'category_type_code' => 'M30', 'badge_id' => nil }
+      end
+      let(:stream_headers) { { 'Accept' => 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml' } }
+      let(:card_frame_id) { "swimmer-card-k-#{Digest::SHA1.hexdigest(swimmer_key)[0, 10]}" }
+
+      before(:each) do
+        2.times { health_add_mir(meeting, badge: old_badge) }
+        PhaseFileManager.new(phase1_file).write!(data: { 'id' => meeting.id, 'season_id' => tc_season.id }, meta: { 'generator' => 'test' })
+        PhaseFileManager.new(phase2_file).write!(
+          data: { 'season_id' => tc_season.id,
+                  'teams' => [{ 'key' => 'Ita 12001 ssd', 'name' => 'ITA 12001 SSD', 'editable_name' => 'Ita 12001 ssd', 'team_id' => nil }] },
+          meta: { 'generator' => 'test' }
+        )
+        PhaseFileManager.new(phase3_file).write!(
+          data: { 'season_id' => tc_season.id, 'badges' => [badge_entry],
+                  'swimmers' => [{ 'key' => swimmer_key, 'last_name' => swimmer.last_name, 'first_name' => swimmer.first_name,
+                                   'year_of_birth' => swimmer.year_of_birth, 'gender_type_code' => 'M', 'complete_name' => swimmer.complete_name,
+                                   'swimmer_id' => swimmer.id, 'match_percentage' => 100.0, 'confirmed' => true, 'category_type_id' => category.id,
+                                   'fuzzy_matches' => [{ 'id' => swimmer.id, 'display_label' => swimmer.complete_name, 'percentage' => 100.0 }] }] },
+          meta: { 'generator' => 'test' }
+        )
+      end
+
+      def phase3_badge = PhaseFileManager.new(phase3_file).data['badges'].first
+      def phase3_edit_actions = Array(PhaseFileManager.new(phase3_file).meta.dig('operator_edit', 'actions'))
+
+      def save_choice(action, from_badge_id: old_badge.id, headers: {})
+        patch update_phase3_badge_team_change_path,
+              params: { file_path: source_file, swimmer_key:, team_key: 'Ita 12001 ssd', card_index: 0,
+                        team_change_action: action, from_badge_id: }, headers:
+      end
+
+      # (Turbo stream bodies: parsed as plain HTML, so that the <template> contents can be queried)
+      def stream_doc = Nokogiri::HTML4(response.body) # rubocop:disable Rails/ResponseParsedBody
+
+      it 'flags the confirmed swimmer in the review filter: red card, pill, panel with move preselected, sticky warning' do # rubocop:disable RSpec/MultipleExpectations
+        get review_swimmers_path(file_path: source_file, phase3_v2: 1, filter_state: 'review')
+
+        expect(response).to be_successful
+        page = response.parsed_body
+        card = page.at_css('#swimmer-card-0')
+        expect(card['class']).to include('bg-light-red')
+        expect(card['data-issue']).to be_present
+        expect(card.text).to include(I18n.t('data_fix.wizard.badges.team_change'))
+        panel = card.at_css('.data-fix-badge-team-change')
+        expect(panel.text).to include("##{old_badge.id}", 'Vita ssd', 'M30', 'Ita 12001 ssd',
+                                      I18n.t('data_fix.wizard.swimmers.team_change.meeting_results', count: 2))
+        expect(panel.at_css('input[type=radio][name=badge_team_change_action][value=move][checked]')).to be_present
+        expect(panel.at_css('input[type=radio][name=badge_team_change_action][value=move][disabled]')).to be_nil
+        expect(panel.at_css("input[type=hidden][name=badge_team_change_from_badge_id][value='#{old_badge.id}']")).to be_present
+        expect(panel.at_css("button[formaction='#{update_phase3_badge_team_change_path}']")).to be_present
+        expect(page.text).to include(I18n.t('data_fix.flash.badge_team_changes', count: 1, pending: 1, moves: 1, creates: 0))
+      end
+
+      it 'disables the move and explains why when the old badge is used elsewhere' do
+        FactoryBot.create(:meeting_entry, badge: old_badge)
+        get review_swimmers_path(file_path: source_file, phase3_v2: 1)
+
+        panel = response.parsed_body.at_css('.data-fix-badge-team-change')
+        expect(panel.at_css('input[type=radio][value=move][disabled]')).to be_present
+        expect(panel.at_css('input[type=radio][value=create][checked]')).to be_present
+        expect(panel.text).to include(I18n.t('data_fix.wizard.swimmers.team_change.used_elsewhere', list: 'Meeting entries: 1'))
+      end
+
+      it 'stores the choice (HTML), records the edit and resolves the review without confirming anything else' do
+        save_choice('create')
+
+        expect(response).to redirect_to(review_swimmers_path(file_path: source_file, phase3_v2: 1))
+        expect(flash[:notice]).to eq(I18n.t('data_fix.flash.badge_team_change_saved'))
+        expect(phase3_badge['team_change_choice']).to include('action' => 'create', 'from_badge_id' => old_badge.id, 'from_team_id' => old_team.id,
+                                                              'candidate_badge_ids' => [old_badge.id], 'to_team_key' => 'Ita 12001 ssd',
+                                                              'user_id' => admin_user.id)
+        expect(phase3_badge['badge_id']).to be_nil
+        expect(phase3_edit_actions).to eq(['update_badge_team_change'])
+
+        get review_swimmers_path(file_path: source_file, phase3_v2: 1, filter_state: 'review')
+        expect(response.parsed_body.at_css('#swimmer-card-0')).to be_nil
+      end
+
+      it 'stores the choice (Turbo), replacing the card, the stepper and the toasts' do
+        save_choice('move', headers: stream_headers)
+
+        expect(response.media_type).to eq('text/vnd.turbo-stream.html')
+        streams = stream_doc.css('turbo-stream')
+        expect(streams.pluck('target')).to include(card_frame_id, 'data-fix-stepper', 'flash-messages-container')
+        card = streams.find { |node| node['target'] == card_frame_id }
+        expect(card.at_css('#swimmer-card-0')['class']).not_to include('bg-light-red')
+        expect(card.text).to include(I18n.t('data_fix.wizard.swimmers.team_change.resolved_move'))
+        expect(stream_doc.at_css('turbo-stream[target="flash-messages-container"]').text).to include(I18n.t('data_fix.flash.badge_team_change_saved'))
+        expect(phase3_badge['team_change_choice']['action']).to eq('move')
+        expect(phase3_edit_actions).to eq(['update_badge_team_change'])
+      end
+
+      it 'writes nothing when the situation changed meanwhile (other old badge), with a warning' do
+        before_html = File.binread(phase3_file)
+        save_choice('create', from_badge_id: old_badge.id + 1)
+        expect(flash[:warning]).to eq(I18n.t('data_fix.flash.badge_team_change_stale'))
+        expect(File.binread(phase3_file)).to eq(before_html)
+
+        save_choice('create', from_badge_id: old_badge.id + 1, headers: stream_headers)
+        expect(response).to have_http_status(:conflict)
+        expect(stream_doc.at_css('turbo-stream[target="flash-messages-container"]').text).to include(I18n.t('data_fix.flash.badge_team_change_stale'))
+        expect(File.binread(phase3_file)).to eq(before_html)
+        expect(phase3_edit_actions).to be_empty
+      end
+
+      it 'refuses a move of a badge that can no longer move, writing nothing' do
+        FactoryBot.create(:meeting_relay_swimmer, badge: old_badge)
+        before_html = File.binread(phase3_file)
+        save_choice('move')
+        expect(flash[:warning]).to eq(I18n.t('data_fix.flash.badge_team_change_not_movable'))
+        expect(File.binread(phase3_file)).to eq(before_html)
+        expect(phase3_edit_actions).to be_empty
+      end
+
+      it 'is refused while the source is being built (lease)' do
+        Ops::PipelineSource.for_path!(source_file).acquire_lease!('job:abc', ttl: 10.minutes)
+        before_html = File.binread(phase3_file)
+        save_choice('create', headers: stream_headers)
+        expect(response).to have_http_status(:conflict)
+        expect(stream_doc.text).to include(I18n.t('pipeline_automation.review.edit_refused'))
+        expect(File.binread(phase3_file)).to eq(before_html)
+      end
+
+      it "stores the choice carried by the card's own save" do
+        patch update_phase3_swimmer_path,
+              params: { file_path: source_file, swimmer_key:, swimmer: { id: swimmer.id, complete_name: swimmer.complete_name },
+                        badge_team_change_action: 'create', badge_team_change_from_badge_id: old_badge.id,
+                        badge_team_change_team_key: 'Ita 12001 ssd' }
+
+        expect(flash[:notice]).to be_present
+        expect(phase3_badge['team_change_choice']['action']).to eq('create')
+        expect(phase3_edit_actions).to eq(['update_phase3_swimmer'])
+      end
+
+      it 'keeps the stored choice through the badge re-resolution of a card save' do
+        save_choice('create')
+        choice = phase3_badge['team_change_choice']
+
+        patch update_phase3_swimmer_path,
+              params: { file_path: source_file, swimmer_key:, swimmer: { id: swimmer.id, complete_name: 'Renamed Swimmer' } }
+
+        expect(phase3_badge['team_change_choice']).to eq(choice)
+        expect(phase3_badge['badge_id']).to be_nil
+        expect(PhaseFileManager.new(phase3_file).data['swimmers'].first['complete_name']).to eq('Renamed Swimmer')
+      end
+    end
+
     describe 'POST /data_fix/add_swimmer' do
       before(:each) do
         phase3_data = {

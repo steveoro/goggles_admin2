@@ -29,6 +29,13 @@ module Import
   # @author Steve A.
   #
   class Phase5Populator # rubocop:disable Metrics/ClassLength
+    # Version of the rules binding the staged individual rows to the existing results ('_meta.populate.binding_version'):
+    # 2 = the exact (swimmer, team) pass plus the second pass by swimmer (#bind_remaining_rows_by_swimmer!).
+    # A Phase 5 staged with an older version is stale (DataFix::Pipeline#stale?: 'staging_rules').
+    BINDING_VERSION = 2
+    # Ambiguous bindings kept in the stats (all of them are counted).
+    AMBIGUOUS_BINDINGS_LIMIT = 50
+
     attr_reader :source_path, :phase1_path, :phase2_path, :phase3_path, :phase4_path, :phase5_output_path,
                 :source_data, :phase1_data, :phase2_data, :phase3_data, :phase4_data,
                 :stats, :data_integrator, :programs
@@ -55,6 +62,7 @@ module Import
         errors: []
       }
       @stats[:collisions] = []
+      reset_binding_stats!
       # Hash to collect program groups: program_key => program_data
       @programs = {}
       # Parity counters per program key: { 'expected' => source rows with a category, 'staged' => rows created }
@@ -69,7 +77,10 @@ module Import
     # - collisions: [{ import_key:, other_source:, table: }] for keys already staged by ANOTHER source (the row is
     #   not reused any more: the phase 5 verdict is blocked until that source is committed);
     # - parity: { 'expected', 'staged', 'mismatched_programs' => ['<program key>: staged/expected', ...] }
-    #   (source result rows with a category vs staged rows, per program).
+    #   (source result rows with a category vs staged rows, per program);
+    # - binding_version (BINDING_VERSION), cross_team_bindings (rows bound by the second pass, also counted in
+    #   mirs_matched), ambiguous_bindings ([{ meeting_program_id:, swimmer_id:, import_keys:, mir_ids: }], first
+    #   AMBIGUOUS_BINDINGS_LIMIT) and ambiguous_bindings_count: see #bind_remaining_rows_by_swimmer!.
     def populate!
       @stats[:collisions] = []
       @parity = Hash.new { |hash, key| hash[key] = { 'expected' => 0, 'staged' => 0 } }
@@ -187,6 +198,7 @@ module Import
     # Note: LT2 files are automatically normalized to LT4 format before this runs
     def populate_lt4_results!
       populate_lt4_individual_results!
+      bind_remaining_rows_by_swimmer!
       populate_lt4_relay_results!
       # NOTE: DSQ results keep rank=0 in DB; display sorting handled in view layer
     end
@@ -984,16 +996,18 @@ module Import
         GogglesDb::GenderType.all.index_by { |gender_type| gender_type.code.to_s.upcase }
     end
 
-    # Find existing MeetingIndividualResult for UPDATE operations
-    # Requires all 3 IDs to be present (meeting_program_id, swimmer_id, team_id)
+    # Find existing MeetingIndividualResult for UPDATE operations (the exact pass)
+    # Requires all 3 IDs to be present (meeting_program_id, swimmer_id, team_id): the first (lowest id) MIR of the
+    # same swimmer and team in the program. A row left unbound here (a new team, a team changed by the import) may
+    # still be bound by #bind_remaining_rows_by_swimmer!.
     def find_existing_mir(meeting_program_id, swimmer_id, team_id)
       return nil if meeting_program_id.nil? || swimmer_id.nil? || team_id.nil?
 
-      existing_mirs_for_program(meeting_program_id)[[swimmer_id, team_id]]
+      Array(existing_mirs_for_program(meeting_program_id)[swimmer_id]).find { |mir_team_id, _id| mir_team_id == team_id }&.last
     end
 
     # Lazily preloads the existing MIRs of a program as
-    # { [swimmer_id, team_id] => mir_id }: one query per program instead of one
+    # { swimmer_id => [[team_id, mir_id], ...] } (ordered by id): one query per program instead of one
     # per result. (Data imported by populate! never adds real MIR rows, so the
     # map stays coherent for the whole run.)
     def existing_mirs_for_program(meeting_program_id)
@@ -1003,8 +1017,52 @@ module Import
                                                          .order(:id)
                                                          .pluck(:swimmer_id, :team_id, :id)
                                                          .each_with_object({}) do |(swimmer_id, team_id, id), index|
-                                                           index[[swimmer_id, team_id]] ||= id
+                                                           (index[swimmer_id] ||= []) << [team_id, id]
                                                          end
+    end
+
+    def reset_binding_stats!
+      @stats.merge!(binding_version: BINDING_VERSION, cross_team_bindings: 0, ambiguous_bindings: [], ambiguous_bindings_count: 0)
+    end
+
+    # Second binding pass, run right after the individual rows are staged (inside the populate transaction).
+    # Within one meeting a swimmer swims for one team, and the import decides which: a staged row left unbound by the
+    # exact pass (its team is new, nil id, or differs from the team of the existing result) is bound to the existing
+    # result of the same swimmer in the same program whatever its team, but only when the pairing is unique: exactly
+    # one unbound row of this source and exactly one existing result not yet claimed by a row of this source.
+    # Any other mix with candidates is recorded as an ambiguous binding (stats) and never bound: the Phase 5 verdict
+    # blocks on it (DataFix::Verdicts::Phase5, 'ambiguous_mir_bindings'). The row keeps its own (import) team.
+    def bind_remaining_rows_by_swimmer!
+      reset_binding_stats!
+      staged = GogglesDb::DataImportMeetingIndividualResult.where(phase_file_path: source_path)
+      claimed = staged.where.not(meeting_individual_result_id: nil).distinct.pluck(:meeting_individual_result_id).to_set
+      unbound = staged.where(meeting_individual_result_id: nil).where.not(swimmer_id: nil).where.not(meeting_program_id: nil)
+                      .order(:id).to_a
+      unbound.group_by(&:meeting_program_id).each do |meeting_program_id, program_rows|
+        existing = existing_mirs_for_program(meeting_program_id)
+        program_rows.group_by(&:swimmer_id).each do |swimmer_id, rows|
+          mir_ids = Array(existing[swimmer_id]).map(&:last).uniq.reject { |mir_id| claimed.include?(mir_id) }
+          next if mir_ids.empty?
+
+          if rows.size == 1 && mir_ids.size == 1
+            bind_row_across_teams!(rows.first, mir_ids.first)
+            claimed << mir_ids.first
+          else
+            record_ambiguous_binding!(meeting_program_id:, swimmer_id:, import_keys: rows.map(&:import_key), mir_ids:)
+          end
+        end
+      end
+    end
+
+    def bind_row_across_teams!(row, mir_id)
+      row.update_columns(meeting_individual_result_id: mir_id) # rubocop:disable Rails/SkipsModelValidations
+      @stats[:mirs_matched] += 1
+      @stats[:cross_team_bindings] += 1
+    end
+
+    def record_ambiguous_binding!(**entry)
+      @stats[:ambiguous_bindings_count] += 1
+      @stats[:ambiguous_bindings] << entry if @stats[:ambiguous_bindings].size < AMBIGUOUS_BINDINGS_LIMIT
     end
 
     # Returns the DataImport record for import_key: the one already created in

@@ -82,7 +82,9 @@ module DataFix
           correction_enabled: @overwrite_correction_enabled,
           purge_enabled: @overwrite_purge_enabled,
           overwrite_candidates: @overwrite_candidates,
-          badge_rows: phase3_data['badges'] || []
+          badge_rows: phase3_data['badges'] || [],
+          # (a result moving to a new team is labelled with the Phase 2 name of its team key)
+          team_name_by_key: DataFix::BadgeTeamChange.team_name_by_key(pipeline.phase_data(2))
         )
         @result_outcome_counts = @result_outcome_planner.counts
         @result_outcome_warnings = @result_outcome_planner.warnings

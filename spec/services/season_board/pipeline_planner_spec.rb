@@ -48,7 +48,8 @@ RSpec.describe SeasonBoard::PipelinePlanner do
     source.update!(source_path: path_for('results.new', 'm-lt4.json'), stage:, db_generation: DataFix::Pipeline.db_generation, **attributes)
     (1..5).each do |phase|
       verdict = Ops::PhaseVerdict.find_or_initialize_by(pipeline_source: source, phase:)
-      verdict.update!(status: statuses.fetch(phase, 'clean'), issues: [], counts: {}, new_entities: {}, checked_at: 2.seconds.from_now)
+      verdict.update!(status: statuses.fetch(phase, 'clean'), issues: [], counts: { '_verdict_version' => DataFix::Pipeline::VERDICT_VERSION },
+                      new_entities: {}, checked_at: 2.seconds.from_now)
     end
     source
   end
@@ -183,6 +184,23 @@ RSpec.describe SeasonBoard::PipelinePlanner do
         calls = prepare_calls
         plan
         expect(calls.sole).to include(mode: 'rebuild_stale', phases: nil)
+      end
+
+      # 0.10.111: a checker change (DataFix::Pipeline::VERDICT_VERSION) re-checks a prepared source nobody opened, once.
+      it 'rebuilds once the verdicts of an older checker version, even after a done run, then reads them as current' do
+        row = spaced!
+        row.phase_verdicts.each { |verdict| verdict.update!(counts: { '_verdict_version' => DataFix::Pipeline::VERDICT_VERSION - 1 }) }
+        FactoryBot.create(:ops_pipeline_run, pipeline_source: row, kind: 'prepare', origin: 'auto', status: 'done', finished_at: at(40))
+        calls = prepare_calls
+        expect(builder.call.rows.first.state).to eq(:needs_review)
+        expect(plan).to have_attributes(prepares: [fin_id], skipped: {})
+        expect(calls.sole).to include(mode: 'rebuild_stale', up_to: 5, phases: nil, origin: :auto)
+
+        # (as the prepare stores them: the current version)
+        row.phase_verdicts.each { |verdict| verdict.update!(counts: { '_verdict_version' => DataFix::Pipeline::VERDICT_VERSION }) }
+        expect(builder.call.rows.first.state).to eq(:ready_to_commit)
+        expect(plan.prepares).to be_empty
+        expect(calls.size).to eq(1)
       end
     end
 

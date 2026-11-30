@@ -27,6 +27,7 @@ it:
         swimmer_and_badge_ids: lo Step 3 (ID atleti e tessere)
         events: lo Step 4 (eventi)
         db_changed: il DB locale (nuovi commit da quando sono stati calcolati gli abbinamenti)
+        staging_rules: le regole di preparazione dei risultati
     verdicts:
       statuses:
         unbuilt: Da costruire
@@ -48,6 +49,7 @@ it:
         too_many_new_teams: Troppe squadre nuove
         new_swimmer_incomplete: Nuovi atleti senza sesso, anno o categoria
         badge_team_missing: Tessere senza squadra dello Step 2
+        badge_team_changes: Atleti che cambiano squadra rispetto al cartellino della stagione
         swimmers_review: Atleti da verificare
         too_many_new_swimmers: Troppi atleti nuovi
         relay_enrichment: Frazionisti da completare
@@ -58,6 +60,7 @@ it:
         populate_errors: Errori di staging
         collisions: Risultati già in staging per un'altra sorgente
         parity: Le righe in staging differiscono dalla sorgente
+        ambiguous_mir_bindings: Risultati che corrispondono a più righe esistenti dello stesso atleta
         nothing_staged: Nessun risultato in staging
         result_issues: Programmi con problemi
         overwrite_selected: Azioni di riconciliazione dei risultati individuali configurate
@@ -74,6 +77,9 @@ it:
         preflight_overwrite_review_required: Righe di riconciliazione da revisionare
         preflight_overwrite_purge_inactive: Eliminazioni marcate con Purge disattivata (non applicate)
         preflight_team_score_without_team: Punteggi di squadra senza squadra
+        preflight_badge_team_choice_stale: 'Scelte sui cartellini non più valide: riaprire lo Step 3'
+        preflight_badge_team_changes_unconfirmed: Cambi di squadra dei cartellini non confermati (si applica la scelta predefinita)
+        preflight_staging_outdated: 'Risultati preparati con regole precedenti: ricostruire lo Step 5'
         preflight_preflight_failed: Preflight fallito
     pipeline:
       phase5_auto_rebuilt: Fase 5 ricostruita automaticamente (uno step precedente è cambiato).
@@ -111,6 +117,18 @@ it:
       outcome_delete_inactive: Eliminazioni marcate ma non applicate
       purge_off: Purge disattivata, non viene eliminato nulla
       overwrite_deletions: Risultati esistenti da eliminare
+      team_changes: Risultati esistenti che cambiano squadra
+      badge_moves: Cartellini spostati sulla nuova squadra
+      badge_team_change_creates: Nuovi cartellini accanto a uno di altra squadra
+      badge_team_changes: Cambi di squadra dei cartellini
+      badge_team_change_move: spostato
+      badge_team_change_create: nuovo cartellino
+      badge_team_change_unconfirmed: predefinito, non confermato nello Step 3
+      badge_team_change_blockers:
+        ambiguous: più cartellini su altre squadre
+        used_elsewhere: usato fuori da questo meeting
+        goggle_cup: in una GoggleCup della vecchia squadra
+        used_by_this_import: usato da un'altra riga di questo import
       team_scores: Punteggi di squadra
       new_teams: Squadre nuove
       new_swimmers: Atleti nuovi

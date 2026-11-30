@@ -11,7 +11,7 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
     [
       instance_double(
         GogglesDb::DataImportMeetingIndividualResult,
-        swimmer_id: swimmer_id, team_id: team_id, meeting_program_id: 100,
+        swimmer_id: swimmer_id, team_id: team_id, team_key: 'SAN MARINO MASTER', meeting_program_id: 100,
         meeting_program_key: import_program_key, meeting_individual_result_id: nil,
         import_key: 'import-target', to_timing: imported_timing,
         minutes: 0, seconds: 36, hundredths: 5, phase_file_path: '/tmp/source.json'
@@ -97,7 +97,7 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
     it 'marks duplicate same-identity imported rows as ambiguous' do
       second = instance_double(
         GogglesDb::DataImportMeetingIndividualResult,
-        swimmer_id: swimmer_id, team_id: team_id, meeting_program_id: 101,
+        swimmer_id: swimmer_id, team_id: team_id, team_key: 'SAN MARINO MASTER', meeting_program_id: 101,
         meeting_program_key: '1-50SL-M65-M', meeting_individual_result_id: nil,
         import_key: 'import-target-2', to_timing: imported_timing,
         minutes: 0, seconds: 36, hundredths: 5, phase_file_path: '/tmp/source.json'
@@ -130,6 +130,39 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
       expect(result.pluck('id')).to include(900)
     end
 
+    it 'records the target team key and no team change for a correction on the same team' do
+      result = described_class.new(meeting_id: 19_854, import_rows:).discover.first
+
+      expect(result).to include('team_change' => false, 'merge_target_team_key' => 'SAN MARINO MASTER', 'merge_target_team_id' => team_id)
+      expect(result['review_reasons']).not_to include('team_change')
+    end
+
+    it 'pairs a target staged on a new team (nil team id) as a team change, still corrected in place by default' do
+      allow(import_rows.first).to receive_messages(team_id: nil, team_key: 'Ita 12001 ssd')
+      result = described_class.new(meeting_id: 19_854, import_rows:).discover.first
+
+      expect(result).to include('id' => 900, 'team_change' => true, 'merge_target_team_key' => 'Ita 12001 ssd', 'merge_target_team_id' => nil,
+                                'target_state' => 'target_unbound', 'action' => 'correct', 'review_required' => true)
+      expect(result['review_reasons']).to eq(['team_change'])
+    end
+
+    it 'skips an existing result already bound by a staged row of this source' do
+      allow(import_rows.first).to receive_messages(meeting_individual_result_id: 900, meeting_program_key: '1-100SL-M60-M')
+      expect(described_class.new(meeting_id: 19_854, import_rows:).discover).to be_empty
+    end
+
+    it 'never treats a staged row without a swimmer id as represented' do
+      allow(import_rows.first).to receive(:swimmer_id).and_return(nil)
+      expect(described_class.new(meeting_id: 19_854, import_rows:).discover).to be_empty
+    end
+
+    it 'records no target team for a candidate without a target' do
+      allow(import_rows.first).to receive_messages(team_id: nil, meeting_program_key: '1-100SL-M60-M')
+      result = described_class.new(meeting_id: 19_854, import_rows:).discover.first
+
+      expect(result).to include('reconciliation_kind' => 'absent', 'team_change' => false, 'merge_target_team_key' => nil)
+    end
+
     context 'when the correct-program MIR already exists' do
       let(:correct_category) { instance_double(GogglesDb::CategoryType, code: 'M60') }
       let(:correct_program) do
@@ -157,6 +190,110 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
         expect(result['target_prebound']).to be(true)
         expect(result['review_reasons']).to include('inconsistent_target_binding')
       end
+    end
+  end
+
+  # The incident of meeting 20144: the swimmer's results were first imported on a wrong team; the authoritative
+  # re-import puts the swimmer on a new team (nil id until the commit), in a corrected category.
+  describe '#discover across teams (real rows, real discovery query)' do
+    let(:old_mir) do
+      FactoryBot.create(:meeting_individual_result, minutes: 0, seconds: 40, hundredths: 10, rank: 2, disqualification_code_type: nil)
+    end
+    let(:old_program) { old_mir.meeting_program }
+    let(:event) { old_program.meeting_event }
+    let(:session) { event.meeting_session }
+    let(:new_category) { GogglesDb::CategoryType.eventable.individuals.where.not(code: old_program.category_type.code).first }
+    let(:new_program) do
+      FactoryBot.create(:meeting_program_individual, meeting_event: event, gender_type: old_program.gender_type, category_type: new_category)
+    end
+
+    before(:each) do
+      allow(GogglesDb::MeetingIndividualResult).to receive(:joins).and_call_original
+      allow(GogglesDb::DataImportLap).to receive(:where).and_call_original
+    end
+
+    def source_path = '/tmp/reconciler-spec/262/team-change-lt4.json'
+    def old_team_id = old_mir.team_id
+
+    def program_key_for(program, meeting_event: event)
+      [meeting_event.meeting_session.session_order, meeting_event.event_type.code, program.category_type.code, program.gender_type.code].join('-')
+    end
+
+    def stage_target!(team_id: nil, team_key: 'Ita 12001 ssd', mir_id: nil, program: new_program)
+      GogglesDb::DataImportMeetingIndividualResult.create!(
+        import_key: "#{program_key_for(program)}/team-change-target", phase_file_path: source_path,
+        swimmer_id: old_mir.swimmer_id, team_id:, team_key:, swimmer_key: 'F|LO PINTO|X|2006|Ita 12001 ssd',
+        meeting_program_id: program.id, meeting_program_key: program_key_for(program), meeting_individual_result_id: mir_id,
+        rank: 1, minutes: 0, seconds: 40, hundredths: 10
+      )
+    end
+
+    # Another existing result of the swimmer, on +team+.
+    def add_mir(program:, team:)
+      FactoryBot.create(:meeting_individual_result, meeting_program: program, swimmer: old_mir.swimmer, badge: old_mir.badge, team:,
+                                                    team_affiliation: old_mir.team_affiliation, disqualification_code_type: nil)
+    end
+
+    def discover(rows)
+      described_class.new(meeting_id: session.meeting_id, import_rows: rows).discover
+    end
+
+    it 'pairs the result on the old team (other category, same event) with the target on a new team: a team change corrected in place' do
+      candidates = discover([stage_target!])
+
+      expect(candidates.size).to eq(1)
+      expect(candidates.first).to include(
+        'id' => old_mir.id, 'team_id' => old_team_id, 'reconciliation_kind' => 'category_correction_exact',
+        'target_state' => 'target_unbound', 'action' => 'correct', 'team_change' => true,
+        'merge_target_team_key' => 'Ita 12001 ssd', 'merge_target_team_id' => nil, 'merge_target_program_key' => program_key_for(new_program)
+      )
+      expect(candidates.first['review_reasons']).to include('team_change')
+    end
+
+    it 'plans the in-place correction with the team change, the target team key and the old team' do
+      rows = [stage_target!]
+      snapshot = described_class.snapshot(discover(rows))
+      plan = described_class.commit_plan_for(meeting_id: session.meeting_id, import_rows: rows, snapshot:)
+
+      expect(plan['reassign_targets'][old_mir.id]).to include('team_id' => nil, 'team_key' => 'Ita 12001 ssd', 'team_change' => true,
+                                                              'from_team_id' => old_team_id, 'target_state' => 'target_unbound')
+    end
+
+    it 'never lists the same-program result bound by the second pass, and finds it as the correct-program result of the target' do
+      bound = add_mir(program: new_program, team: old_mir.team)
+      candidates = discover([stage_target!(mir_id: bound.id)])
+
+      expect(candidates.pluck('id')).to eq([old_mir.id])
+      expect(candidates.first).to include('target_state' => 'target_bound', 'target_mir_id' => bound.id, 'target_prebound' => false,
+                                          'correct_result_count' => 1, 'team_change' => true)
+    end
+
+    it 'fails closed (conflict) when the correct program holds results of the swimmer on two teams' do
+      add_mir(program: new_program, team: old_mir.team)
+      add_mir(program: new_program, team: FactoryBot.create(:team))
+      candidates = discover([stage_target!])
+
+      expect(candidates.pluck('id')).to eq([old_mir.id]) # (the program of the target is imported: its results are no candidates)
+      expect(candidates.first).to include('target_state' => 'target_conflict', 'correct_result_count' => 2, 'action' => 'keep')
+    end
+
+    it 'lists a result on the old team in an event missing from the import as absent' do
+      other_type = GogglesDb::EventsByPoolType.eventable.individuals.for_pool_type(session.pool_type)
+                                              .map(&:event_type).find { |type| type.id != event.event_type_id }
+      other_event = FactoryBot.create(:meeting_event_individual, meeting_session: session, event_type: other_type)
+      other_program = FactoryBot.create(:meeting_program_individual, meeting_event: other_event, gender_type: old_program.gender_type)
+      absent = add_mir(program: other_program, team: old_mir.team)
+
+      candidates = discover([stage_target!]).index_by { |candidate| candidate['id'] }
+
+      expect(candidates.keys).to contain_exactly(old_mir.id, absent.id)
+      expect(candidates[absent.id]).to include('reconciliation_kind' => 'absent', 'target_state' => 'target_missing', 'action' => 'keep',
+                                               'team_change' => false, 'merge_target_team_key' => nil, 'team_id' => old_team_id)
+    end
+
+    it 'leaves out the results of the other swimmers of the meeting' do
+      FactoryBot.create(:meeting_individual_result, meeting_program: old_program, disqualification_code_type: nil)
+      expect(discover([stage_target!]).pluck('id')).to eq([old_mir.id])
     end
   end
 
@@ -382,6 +519,39 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
       expect(plan['delete_ids']).to be_empty
     end
 
+    it 'carries the target team, the team change and the source team in the reassignment target' do
+      snapshot = described_class.snapshot(described_class.new(meeting_id: 19_854, import_rows:).discover)
+      plan = described_class.commit_plan_for(meeting_id: 19_854, import_rows:, snapshot:)
+
+      expect(plan['reassign_targets'][900]).to include('team_id' => team_id, 'team_key' => 'SAN MARINO MASTER', 'team_change' => false,
+                                                       'from_team_id' => team_id)
+    end
+
+    it 'fails closed when the team key of a planned target changes' do
+      snapshot = described_class.snapshot(described_class.new(meeting_id: 19_854, import_rows:).discover)
+      allow(import_rows.first).to receive(:team_key).and_return('Another team key')
+
+      expect do
+        described_class.commit_plan_for(meeting_id: 19_854, import_rows:, snapshot:)
+      end.to raise_error(ArgumentError, /Stale individual-result overwrite target/)
+    end
+
+    it 'fails closed when a stored correction becomes a team change' do
+      snapshot = described_class.snapshot(described_class.new(meeting_id: 19_854, import_rows:).discover)
+      allow(import_rows.first).to receive(:team_id).and_return(nil)
+
+      expect do
+        described_class.commit_plan_for(meeting_id: 19_854, import_rows:, snapshot:)
+      end.to raise_error(ArgumentError, /Stale individual-result overwrite review classification/)
+    end
+
+    it 'still accepts a v4 snapshot stored before the team fields existed' do
+      stored = described_class.new(meeting_id: 19_854, import_rows:).discover.map { |entry| entry.except('team_change', 'merge_target_team_key') }
+      plan = described_class.commit_plan_for(meeting_id: 19_854, import_rows:, snapshot: described_class.snapshot(stored))
+
+      expect(plan['reassign_targets'].keys).to eq([900])
+    end
+
     it 'fails closed when a planned target drifts' do
       candidates = described_class.new(meeting_id: 19_854, import_rows:).discover
       snapshot = described_class.snapshot(candidates)
@@ -404,7 +574,7 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
     it 'fails closed on a stored deletion of a conflicted target' do
       second = instance_double(
         GogglesDb::DataImportMeetingIndividualResult,
-        swimmer_id: swimmer_id, team_id: team_id, meeting_program_id: 101,
+        swimmer_id: swimmer_id, team_id: team_id, team_key: 'SAN MARINO MASTER', meeting_program_id: 101,
         meeting_program_key: '1-50SL-M65-M', meeting_individual_result_id: nil,
         import_key: 'import-target-2', to_timing: imported_timing,
         minutes: 0, seconds: 36, hundredths: 5, phase_file_path: '/tmp/source.json'

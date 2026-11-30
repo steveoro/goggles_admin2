@@ -138,6 +138,7 @@ Rails.application.routes.draw do
   post 'data_fix/add_team', to: 'data_fix/teams#add_team', as: 'data_fix_add_team'
   delete 'data_fix/delete_team', to: 'data_fix/teams#delete_team', as: 'data_fix_delete_team'
   patch 'data_fix/update_phase3_swimmer', to: 'data_fix/swimmers#update_phase3_swimmer', as: 'update_phase3_swimmer'
+  patch 'data_fix/update_phase3_badge_team_change', to: 'data_fix/swimmers#update_badge_team_change', as: 'update_phase3_badge_team_change'
   post 'data_fix/add_swimmer', to: 'data_fix/swimmers#add_swimmer', as: 'data_fix_add_swimmer'
   delete 'data_fix/delete_swimmer', to: 'data_fix/swimmers#delete_swimmer', as: 'data_fix_delete_swimmer'
   post 'data_fix/merge_phase3_swimmers', to: 'data_fix/swimmers#merge_phase3_swimmers', as: 'merge_phase3_swimmers'

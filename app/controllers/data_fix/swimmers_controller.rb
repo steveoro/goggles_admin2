@@ -64,14 +64,19 @@ module DataFix
       end
 
       swimmers = Array(@phase3_data['swimmers'])
+      sticky_warnings = []
       duplicate_summary = DataFix::Phase3Harmonizer.annotate_swimmer_badge_duplicates!(swimmers)
       if duplicate_summary[:swimmers_with_duplicates].positive?
-        flash.now[:warning] = {
-          body: I18n.t('data_fix.flash.duplicate_badges', count: duplicate_summary[:swimmers_with_duplicates],
-                                                          seasons: duplicate_summary[:duplicate_seasons].join(', ')),
-          sticky: true
-        }
+        sticky_warnings << I18n.t('data_fix.flash.duplicate_badges', count: duplicate_summary[:swimmers_with_duplicates],
+                                                                     seasons: duplicate_summary[:duplicate_seasons].join(', '))
       end
+      # (DataFix::BadgeTeamChange: a pending change keeps the swimmer in review even when confirmed)
+      team_changes = DataFix::Phase3Harmonizer.annotate_badge_team_changes!(swimmers, badge_team_change_detections(@phase3_data))
+      changes_count = team_changes[:moves] + team_changes[:creates]
+      if changes_count.positive?
+        sticky_warnings << I18n.t('data_fix.flash.badge_team_changes', count: changes_count, **team_changes.slice(:pending, :moves, :creates))
+      end
+      flash.now[:warning] = { body: sticky_warnings.join(' '), sticky: true } if sticky_warnings.any?
       # (swimmer_key => team_key of its badge, shown on the cards)
       @team_key_by_swimmer_key = team_keys_by_swimmer_key(@phase3_data)
 
@@ -173,9 +178,19 @@ module DataFix
         end
 
         # Always overwrite with deterministic resolution (or nil) to avoid stale bindings.
+        # (keys assigned in place: the operator's 'team_change_choice' survives, see DataFix::BadgeTeamChange)
         badge['badge_id'] = resolved_badge_id
       end
       data['badges'] = badges
+
+      # The badge team change choice of the card's panel (same checks as #update_badge_team_change; a refusal
+      # leaves the choice as it was and warns, the swimmer is saved anyway)
+      team_change_warning = nil
+      if params[:badge_team_change_action].present?
+        team_change_warning = store_badge_team_change_choice!(data, swimmer, action: params[:badge_team_change_action],
+                                                                             from_badge_id: params[:badge_team_change_from_badge_id],
+                                                                             team_key: params[:badge_team_change_team_key])
+      end
 
       meta = pfm.meta || {}
       pfm.write!(data: data, meta: meta)
@@ -194,12 +209,48 @@ module DataFix
 
       respond_to do |format|
         # (phase 12) saved in place: the card, the stepper and the toasts are replaced
-        format.turbo_stream { render_swimmer_saved(swimmer_key: canonical_swimmer_key.presence || swimmer_key, cascade_info:) }
+        format.turbo_stream do
+          render_swimmer_saved(swimmer_key: canonical_swimmer_key.presence || swimmer_key, cascade_info:, warning: team_change_warning)
+        end
         format.html do
           flash[:info] = cascade_info if cascade_info
+          if team_change_warning
+            # (the phase was written: marked now, since a warning flash makes the after_action skip the marker)
+            mark_phase_edited_now!
+            flash[:warning] = team_change_warning
+          end
           # Preserve pagination and filter params
           redirect_params = review_redirect_params(v2_flag: :phase3_v2, keep: %i[swimmers_page swimmers_per_page q filter_state])
           redirect_to review_swimmers_path(redirect_params), notice: I18n.t('data_import.messages.updated')
+        end
+      end
+    end
+
+    # Stores the operator's choice for the badge team change of a swimmer (DataFix::BadgeTeamChange): 'move' the old
+    # season badge to the new team, or 'create' a new badge. Params: swimmer_key, team_key (of its badge), card_index,
+    # team_change_action, from_badge_id (the old badge shown to the operator). The detection is recomputed first:
+    # when it is gone or names another old badge, or when a move is no longer possible, nothing is written (warning).
+    # The choice does not set 'confirmed'.
+    def update_badge_team_change
+      swimmer_key = params[:swimmer_key]
+      phase_path = source_resolver.default_phase_path_for(@source_path, 3)
+      pfm = PhaseFileManager.new(phase_path)
+      data = pfm.data || {}
+      swimmer = swimmer_key.present? ? Array(data['swimmers']).find { |row| row['key'] == swimmer_key } : nil
+      return badge_team_change_refused(I18n.t('data_import.data_fix.swimmer_not_found', key: swimmer_key)) unless swimmer
+
+      warning = store_badge_team_change_choice!(data, swimmer, action: params[:team_change_action].presence || params[:badge_team_change_action],
+                                                               from_badge_id: params[:from_badge_id] || params[:badge_team_change_from_badge_id],
+                                                               team_key: params[:team_key].presence || params[:badge_team_change_team_key])
+      return badge_team_change_refused(warning) if warning
+
+      pfm.write!(data:, meta: pfm.meta || {})
+      notice = I18n.t('data_fix.flash.badge_team_change_saved')
+      respond_to do |format|
+        format.turbo_stream { render_swimmer_saved(swimmer_key:, cascade_info: nil, notice:) }
+        format.html do
+          redirect_to(review_swimmers_path(review_redirect_params(v2_flag: :phase3_v2, keep: %i[swimmers_page swimmers_per_page q filter_state])),
+                      notice:)
         end
       end
     end
@@ -369,7 +420,7 @@ module DataFix
 
     # Turbo-stream answer of a swimmer saved in place (update_phase3_swimmer.turbo_stream.haml): the phase file is the
     # one the HTML path writes; the edit marker is written first, so that the replaced stepper shows it.
-    def render_swimmer_saved(swimmer_key:, cascade_info:)
+    def render_swimmer_saved(swimmer_key:, cascade_info:, notice: nil, warning: nil)
       mark_phase_edited_now!
       set_api_url
       phase3_data = PhaseFileManager.new(pipeline.phase_path(3)).data || {}
@@ -377,11 +428,58 @@ module DataFix
       DataFix::Phase3Harmonizer.annotate_swimmer_badge_duplicates!(swimmers)
       @swimmer_key = swimmer_key
       @swimmer_hash = swimmers.find { |swimmer| swimmer['key'] == swimmer_key } || {}
+      own_keys = swimmer_badges(phase3_data, @swimmer_hash).map { |badge| DataFix::BadgeTeamChange.key_for(badge) }
+      DataFix::Phase3Harmonizer.annotate_badge_team_changes!([@swimmer_hash], badge_team_change_detections(phase3_data, only_keys: own_keys)) if own_keys.any?
       @swimmer_team_key = team_keys_by_swimmer_key(phase3_data)[swimmer_key]
       @card_index = params[:card_index].presence&.to_i || swimmers.index(@swimmer_hash).to_i
-      flash.now[:notice] = I18n.t('data_import.messages.updated')
+      flash.now[:notice] = notice || I18n.t('data_import.messages.updated')
       flash.now[:info] = cascade_info if cascade_info
+      flash.now[:warning] = warning if warning
       render 'data_fix/update_phase3_swimmer'
+    end
+
+    # The DataFix::BadgeTeamChange detections of +phase3_data+ (in memory: possibly not written yet) for the current
+    # source: Phase 2, season, Phase 1 meeting and source path read through the pipeline.
+    def badge_team_change_detections(phase3_data, only_keys: nil)
+      DataFix::BadgeTeamChange.from_phase_data(phase3_data:, only_keys:, **DataFix::BadgeTeamChange.context_for(pipeline, phase3_data:))
+    end
+
+    # The phase3 badge entries of +swimmer+ (by swimmer key, exact or partial).
+    def swimmer_badges(phase3_data, swimmer)
+      return [] if swimmer.blank? || swimmer['key'].blank?
+
+      Array(phase3_data['badges']).select { |badge| DataFix::SwimmerKey.swimmer_key_match?(badge['swimmer_key'], swimmer['key'], swimmer['key']) }
+    end
+
+    # Recomputes the badge team change of +swimmer+'s badge entry (the one of +team_key+; the first one without a
+    # team key) in +phase3_data+ and stores the operator's +action+ on it (DataFix::BadgeTeamChange.store_choice!),
+    # unless the entry or the detection is gone, or the detection names another old badge than +from_badge_id+
+    # (stale), or the move is no longer possible. Returns nil once stored, else the warning (nothing changed).
+    def store_badge_team_change_choice!(phase3_data, swimmer, action:, from_badge_id:, team_key:)
+      action = action.to_s
+      return I18n.t('data_import.errors.invalid_request') unless DataFix::BadgeTeamChange::ACTIONS.include?(action)
+
+      badges = swimmer_badges(phase3_data, swimmer)
+      badge = team_key.present? ? badges.find { |row| row['team_key'] == team_key } : badges.first
+      key = badge && DataFix::BadgeTeamChange.key_for(badge)
+      detection = key && badge_team_change_detections(phase3_data, only_keys: [key])[key]
+      return I18n.t('data_fix.flash.badge_team_change_stale') if detection.nil? || detection['from_badge_id'].to_i != from_badge_id.to_i
+      return I18n.t('data_fix.flash.badge_team_change_not_movable') if action == 'move' && detection['movable'] != true
+
+      DataFix::BadgeTeamChange.store_choice!(badge, detection:, action:, user_id: current_user&.id)
+      nil
+    end
+
+    # A refused badge team change choice: nothing written (no edit marker), a warning toast (Turbo, 409) or a
+    # redirect back to Step 3 with the warning.
+    def badge_team_change_refused(message)
+      respond_to do |format|
+        format.turbo_stream { render_flash_stream(warning: message, status: :conflict) }
+        format.html do
+          redirect_to(review_swimmers_path(review_redirect_params(v2_flag: :phase3_v2, keep: %i[swimmers_page swimmers_per_page q filter_state])),
+                      flash: { warning: message })
+        end
+      end
     end
   end
 end

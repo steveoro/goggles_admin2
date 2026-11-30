@@ -23,6 +23,21 @@ RSpec.describe 'data_fix/commit_reports/_stats.html.haml' do
     expect(rendered).not_to include(I18n.t('data_import.data_fix.team_scores.skipped'))
   end
 
+  it 'shows the team changes card only when a badge or a result changed team', :aggregate_failures do
+    render_report(base_stats.merge(badges_team_moved: 0, badge_team_change_creates: 0, mirs_team_changed: 0, mirs_team_swept: 0,
+                                   laps_team_realigned: 0))
+    expect(rendered).not_to include('Team changes')
+
+    render_report(base_stats.merge(badges_team_moved: 2, badge_team_change_creates: 1, mirs_team_changed: 3, mirs_team_swept: 1,
+                                   laps_team_realigned: 5))
+    expect(rendered).to include('Team changes')
+    expect(rendered).to match(%r{<strong>2</strong>\s*Badges moved to the new team})
+    expect(rendered).to match(%r{<strong>1</strong>\s*New badges created next to an old one on another team})
+    expect(rendered).to match(%r{<strong>3</strong>\s*Imported results moved to another team})
+    expect(rendered).to match(%r{<strong>1</strong>\s*Results moved with their badge \(absent from the source\)})
+    expect(rendered).to match(%r{<strong>5</strong>\s*Laps realigned to the new team})
+  end
+
   it 'reports the skipped team scores in the auto-fix summary' do
     render_report(base_stats.merge(team_scores_skipped: 2))
 

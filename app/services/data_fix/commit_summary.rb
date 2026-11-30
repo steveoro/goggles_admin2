@@ -6,7 +6,9 @@ module DataFix
   #
   # Read model of the commit summary page (and of the 'summary' JSON stored on Ops::CommitReport): how the meeting
   # was matched, existing / new counts per entity, the confidently-new teams and swimmers (DataFix::ReviewRules),
-  # results to create or update, overwrite deletions and team scores. Reads only the phase files and the staging rows.
+  # results to create or update, overwrite deletions and team scores. Reads the phase files and the staging rows, plus
+  # the batched DB checks of DataFix::BadgeTeamChange (0.10.111: the badge team changes, a moved badge counts as an
+  # existing badge) and of DataFix::ResultOutcomePlanner (the results changing team).
   #
   class CommitSummary
     Row = Data.define(:key, :existing, :new)
@@ -42,11 +44,13 @@ module DataFix
       individual_existing = outcome_counts[:no_change].to_i + outcome_counts[:update].to_i +
                             outcome_counts[:reassign].to_i + outcome_counts[:merge_target].to_i + staged[:mrr_existing]
       individual_new = outcome_counts[:physical_creates].to_i + staged[:mrr_new]
+      moved = badge_team_change_detections.select { |_key, detection| detection['action'] == 'move' }
       [
         split(:sessions, Array(p1['meeting_session'])) { |row| row['id'].present? },
         split(:teams, Array(p2['teams'])) { |row| row['team_id'].present? },
         split(:swimmers, Array(p3['swimmers'])) { |row| row['swimmer_id'].present? },
-        split(:badges, Array(p3['badges'])) { |row| row['badge_id'].present? },
+        # (a badge moved to the new team keeps its id: existing, although its 'badge_id' is nil, i.e. "no exact match")
+        split(:badges, Array(p3['badges'])) { |row| row['badge_id'].present? || moved.key?(DataFix::BadgeTeamChange.key_for(row)) },
         split(:events, events) { |row| row['id'].present? || row['meeting_event_id'].present? },
         Row.new(key: :results, existing: individual_existing, new: individual_new)
       ]
@@ -69,11 +73,35 @@ module DataFix
         correction_enabled: DataFix::OverwriteMetadata.correction_enabled?(overwrite_metadata),
         purge_enabled: DataFix::OverwriteMetadata.purge_enabled?(overwrite_metadata),
         overwrite_candidates: overwrite_metadata.dig('snapshot', 'candidates') || [],
-        badge_rows: Array(pipeline.phase_data(3)['badges'])
+        badge_rows: Array(pipeline.phase_data(3)['badges']),
+        team_name_by_key: DataFix::BadgeTeamChange.team_name_by_key(pipeline.phase_data(2)),
+        badge_team_changes: badge_team_change_detections
       )
     end
 
     def outcome_counts = result_outcome_planner.counts
+
+    # { team_changes:, badge_moves:, badge_team_change_creates: } (DataFix::ResultOutcomePlanner counts): existing results
+    # changing team, old badges moved to the new team, new badges created next to a badge of another team.
+    def team_change_counts
+      %i[team_changes badge_moves badge_team_change_creates].index_with { |key| outcome_counts[key].to_i }
+    end
+
+    # { "swimmer_key|team_key" => detection } of DataFix::BadgeTeamChange for the source (computed once).
+    def badge_team_change_detections
+      @badge_team_change_detections ||= DataFix::BadgeTeamChange.for_pipeline(pipeline)
+    end
+
+    # The badge team changes, by swimmer name: { 'swimmer_key', 'swimmer_name', 'swimmer_id', 'badge_id' (the old badge),
+    # 'from_team_id', 'from_team_name', 'to_team_id' (nil = new team), 'to_team_name', 'to_team_label', 'action'
+    # (effective: 'move' | 'create'), 'blockers', 'resolved' (a valid Step 3 choice), 'choice_stale' }.
+    def badge_team_changes
+      @badge_team_changes ||= begin
+        names = swimmer_names_by_key
+        badge_team_change_detections.values.map { |detection| badge_team_change_entry(detection, names) }
+                                    .sort_by { |entry| [entry['swimmer_name'].to_s, entry['swimmer_key'].to_s] }
+      end
+    end
 
     # Every candidate outcome of DataFix::ResultOutcomePlanner: the *_inactive ones are actions set while their mode
     # (correction / purge) is off, so the commit leaves those MIRs untouched.
@@ -99,10 +127,30 @@ module DataFix
         'new_teams_count' => new_teams.size, 'new_swimmers_count' => new_swimmers.size,
         'overwrite_deletions' => overwrite_deletions, 'overwrite_breakdown' => overwrite_breakdown,
         'result_outcomes' => outcome_counts, 'result_warnings' => result_outcome_planner.warnings,
+        'badge_team_changes' => badge_team_changes.first(LIST_LIMIT), 'badge_team_changes_count' => badge_team_changes.size,
         'team_scores' => team_scores.size, 'result_free' => result_free? }
     end
 
     private
+
+    def swimmer_names_by_key
+      Array(pipeline.phase_data(3)['swimmers']).each_with_object({}) do |swimmer, index|
+        name = swimmer['complete_name'].presence || [swimmer['last_name'], swimmer['first_name']].compact.join(' ').presence
+        index[swimmer['key']] ||= name if swimmer['key'].present? && name
+      end
+    end
+
+    def badge_team_change_entry(detection, names)
+      to_team_name = detection['to_team_name'].presence || detection['team_key']
+      to_team_label = detection['to_team_id'] ? to_team_name : "#{to_team_name} (#{I18n.t('data_import.data_fix.new_team_label')})"
+      {
+        'swimmer_key' => detection['swimmer_key'], 'swimmer_name' => names[detection['swimmer_key']] || detection['swimmer_key'],
+        'swimmer_id' => detection['swimmer_id'], 'badge_id' => detection['from_badge_id'], 'from_team_id' => detection['from_team_id'],
+        'from_team_name' => detection['from_team_name'], 'to_team_id' => detection['to_team_id'], 'to_team_name' => to_team_name,
+        'to_team_label' => to_team_label, 'action' => detection['action'], 'blockers' => Array(detection['blockers']),
+        'resolved' => detection['resolved'] == true, 'choice_stale' => detection['choice_stale'] == true
+      }
+    end
 
     # (a malformed block reads as none: the commit preflight shown on the same page blocks it)
     def overwrite_metadata

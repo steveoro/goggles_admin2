@@ -47,6 +47,26 @@ RSpec.describe DataFix::Verdicts::Phase5 do
     expect(verdict.issues.pluck('code')).to include('parity')
   end
 
+  it 'is blocked by staged rows matching several existing results of the same swimmer (ambiguous bindings)' do
+    bindings = [{ 'meeting_program_id' => 7, 'swimmer_id' => 8, 'import_keys' => %w[k1], 'mir_ids' => [9, 10] },
+                { 'meeting_program_id' => 7, 'swimmer_id' => 11, 'import_keys' => %w[k2 k3], 'mir_ids' => [12] }]
+    write_phase5(meta: { 'populate' => { 'binding_version' => 2, 'ambiguous_bindings' => bindings, 'ambiguous_bindings_count' => 3 } })
+    stage_row!
+    verdict = described_class.new(pipeline.reload!).call
+
+    expect(verdict).to be_blocked
+    issue = verdict.issues.find { |row| row['code'] == 'ambiguous_mir_bindings' }
+    expect(issue).to include('level' => 'blocked', 'count' => 3)
+    expect(issue['details']).to eq(['program 7, swimmer 8: staged k1; existing MIRs 9, 10',
+                                    'program 7, swimmer 11: staged k2, k3; existing MIRs 12'])
+  end
+
+  it 'is not blocked when no binding is ambiguous' do
+    write_phase5(meta: { 'populate' => { 'binding_version' => 2, 'ambiguous_bindings' => [], 'ambiguous_bindings_count' => 0 } })
+    stage_row!
+    expect(described_class.new(pipeline.reload!).call).to be_clean
+  end
+
   it 'is blocked by the IssueDetector programs and by preflight errors' do
     write_phase5(programs: [{ 'session_order' => 1 }])
     stage_row!

@@ -4,7 +4,9 @@ module DataFix
   # OverwriteReviewClassifier: marks individual-result reconciliation candidates
   # that are too ambiguous for automatic correction. Category distance is read
   # from the ordered individual eventable categories of the meeting season;
-  # timing review uses a strict two-second threshold.
+  # timing review uses a strict two-second threshold. A correction moving the
+  # result to another team ('team_change') is listed for review too (its default
+  # action stays the one of its target state: a safe unique correction is corrected).
   class OverwriteReviewClassifier
     CATEGORY_JUMP_MINIMUM_STEPS = 2
     TIMING_REVIEW_THRESHOLD_HUNDREDTHS = 200
@@ -15,6 +17,7 @@ module DataFix
 
     def call(candidate)
       reasons = structural_reasons(candidate)
+      reasons << 'team_change' if candidate['team_change'] == true
       category_delta = category_step_delta(candidate)
       timing_delta = candidate['timing_delta_hundredths'].to_i
 

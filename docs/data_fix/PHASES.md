@@ -340,6 +340,33 @@ For relay events, an additional workflow allows enriching relay legs with swimme
 
 See [RELAY_IMPLEMENTATION.md](./RELAY_IMPLEMENTATION.md) for details.
 
+### Badge team changes (0.10.111)
+
+A phase3 `badge_id` is set only on an exact `(season, swimmer, team)` match. When a swimmer of the import already
+holds a badge **of the import season on another team** (typically: an earlier import of the same meeting matched the
+team key to a wrong team, and the authoritative re-import fixes the team, maybe to a new one), Phase 6 would otherwise
+create a second season badge next to the old one. `DataFix::BadgeTeamChange` detects it (in memory, against the live
+DB, on every Step 3 render, Phase 3 verdict, Step 5 / summary outcome and commit; nothing is stored but the
+operator's choice):
+
+- target team = the Phase 2 team of the badge's team key (nil = new team); only the import season counts;
+- one badge on another team is the old badge; two or more are `ambiguous`;
+- the old badge can **move** (change team in place at commit, keeping its id) only when nothing but the results of
+  this meeting uses it: no result of another meeting, relay swimmer, entry, reservation, payment, season score or
+  staging row of another source (`used_elsewhere`), no GoggleCup of the old team enlisting the swimmer
+  (`goggle_cup`), no other row of this import using it (`used_by_this_import`);
+- default action: **move** when movable and results of this meeting use it, otherwise **create** (a new badge, as
+  before; an unused movable badge can still be moved by choice).
+
+Step 3 shows a red card with a **TEAM CHANGE** pill and a panel (old badge, its team and category, the target team,
+the blockers) with the choice **Move this badge to the new team** / **Create a new badge instead**; the choice is saved
+with the card or with **Save badge choice** (`PATCH data_fix/update_phase3_badge_team_change`, an operator edit of
+Phase 3). It is stored on the phase3 badge entry as `team_change_choice`, together with the facts it was made on (old
+badge and team, candidate badges, target team key): a choice whose facts no longer match, or a move of a badge that
+can no longer move, is ignored and the swimmer returns to review. A pending (unsaved) team change keeps the swimmer
+in review even when confirmed, and the Phase 3 verdict lists it (`badge_team_changes`); an unconfirmed default still
+applies at commit (preflight warning).
+
 ### Output Structure
 ```json
 {
@@ -473,7 +500,13 @@ For **Individual Results** ✅:
 - Populates `data_import_meeting_individual_results`
 - Populates `data_import_laps`
 - Matches `meeting_program_id` from EventType + category + gender
-- Matches existing MIR by (program_id, swimmer_id, team_id)
+- Matches existing MIR by (program_id, swimmer_id, team_id), then (second pass, `bind_remaining_rows_by_swimmer!`)
+  binds a row still unbound to the **single** existing MIR of the same swimmer in the same program not yet claimed by
+  another row, whatever its team (a new team, nil id, included): within one meeting a swimmer swims for one team and
+  the import decides which, so Phase 6 updates that result in place (team, affiliation, badge, timing) instead of
+  creating a duplicate. Any other mix is recorded as an ambiguous binding (`_meta.populate.ambiguous_bindings`) and
+  blocks the Phase 5 verdict (`ambiguous_mir_bindings`). `_meta.populate.binding_version` (2) records these rules: a
+  Phase 5 staged with older ones is stale (`staging_rules`) and a commit refuses it (`staging_outdated`)
 
 For **Relay Results** 🟡:
 - Currently skipped (line 75: `next if event['relay'] == true`)
@@ -519,9 +552,9 @@ Both card kinds carry the "needs you" marker of the programs in the issue list (
 
 ### Individual-result correction and purge modes
 
-Phase 5 automatically discovers authoritative re-import reconciliation rows for an already imported meeting. For every swimmer/team pair with at least one resolved imported individual result, existing individual MIRs in the same meeting are compared with the imported meeting-wide set. Existing rows absent from the imported set are shown as reconciliation candidates, including rows in programs absent from the new source. Rows attached to another team, unresolved imported rows, and all relay entities are protected.
+Phase 5 automatically discovers authoritative re-import reconciliation rows for an already imported meeting. For every swimmer with at least one imported individual result (on any team, a new one included), the swimmer's existing individual MIRs in the same meeting, **whatever their team**, are compared with the imported meeting-wide set. Existing rows absent from the imported set are shown as reconciliation candidates, including rows in programs absent from the new source; a result bound by a staged row, or in a program imported for the swimmer, is not a candidate. Unresolved imported rows and all relay entities are protected.
 
-A candidate is not automatically destructive when a unique imported row exists for the same swimmer, team, session order, event code and gender in another category/program. That pair is a category correction even when timing differs. If no MIR already exists in the correct program, Phase 6 reassigns the existing MIR in place (same MIR ID), updating program, rank, timing and points. Exact total timing means compatible existing split lengths can be preserved and realigned; changed timing means stale split lengths absent from the authoritative lap set are deleted. If a correct-program MIR already exists, the pair is a true merge case instead: after the operator explicitly marks the source MIR for deletion, its merge checkbox controls whether compatible wrong-category laps are moved before deleting the source MIR. Ambiguous or conflicted targets fail closed: such a row can only be kept (correction and deletion are both refused).
+A candidate is not automatically destructive when a unique imported row exists for the same swimmer, session order, event code and gender in another category/program (the team may differ: the candidate then carries `team_change` and the target team key, is listed for review with the reason "Team change", and its correction moves the result to the imported team). That pair is a category correction even when timing differs. If no MIR already exists in the correct program, Phase 6 reassigns the existing MIR in place (same MIR ID), updating program, rank, timing and points. Exact total timing means compatible existing split lengths can be preserved and realigned; changed timing means stale split lengths absent from the authoritative lap set are deleted. If a correct-program MIR already exists, the pair is a true merge case instead: after the operator explicitly marks the source MIR for deletion, its merge checkbox controls whether compatible wrong-category laps are moved before deleting the source MIR. Ambiguous or conflicted targets fail closed: such a row can only be kept (correction and deletion are both refused).
 
 Snapshot v4 separates the two operator decisions. **Correction mode** is independent, non-destructive and enabled by default; **purge mode** is destructive and disabled by default. Every candidate carries an explicit action: **Correct in place**, **Keep**, or **Delete existing**. Unique correctable rows default to correction (including rows flagged only for category/timing review), rows missing from the source default to keep, and rows with minutes, seconds, and hundredths all equal to zero or disqualification markers also start kept because they may be DSQs omitted from the source. The operator can still choose correction or deletion manually after checking the official reports; correction is offered only when the target state allows in-place reassignment.
 
@@ -566,6 +599,28 @@ For result-free sources (see *Structure-only (result-free) sources* above):
 - The calendar committer stores the FIN event id (from `meetingURL`/`manifestURL`) in `calendars.results_code`, and finds an existing calendar by it first (then by meeting code / meeting id). A FIN `results_link` is never overwritten by a non-FIN URL, and a stored `results_code` is never replaced by a different id.
 - When the committed meeting has at least one individual or relay result, `meetings.results_acquired` is set to `true` (and logged in the SQL script). Result-free commits leave it untouched.
 
+### Badge team changes (0.10.111)
+
+`Main#prepare_badge_team_changes!` re-detects the badge team changes (`DataFix::BadgeTeamChange`, see Phase 3) at the
+start of the transaction; a stored choice that is no longer valid makes the commit fail (the preflight already refuses
+it: review the swimmer in Step 3). Then, for each Phase 3 badge entry:
+
+- **move** (`Committers::Badge#move_team!`): the old badge is locked and checked again (same swimmer and season, still
+  on the old team, target team and affiliation resolved, no badge of the swimmer already on the target team, nothing
+  but this meeting's results using it, no GoggleCup enlistment), then updated in place: `team_id`,
+  `team_affiliation_id` and, for FIN Master, the category. The SQL log gets a comment, the replay guard
+  (`Maintenance::BadgeReferences.move_guard_sql`, which aborts the production replay if the badge is no longer movable
+  there, see TECHNICAL.md *Transaction Safety*) and the UPDATE. The swimmer's result rows then use the moved badge;
+- **create**: the usual badge commit (a new badge next to the old one), noted in the SQL log.
+
+Results: a staged row bound across teams (Phase 5 second pass) updates its existing result in place to the imported
+team, affiliation and badge, and all the result's laps are realigned to its program, swimmer and team; a correction in
+place across teams (the reconciler's `team_change`) is accepted only for the planned source team and team key, and
+realigns its laps as every correction does. After the overwrite merges, `sweep_moved_badge_results!` moves the results
+of this meeting still on the old team of a moved badge (e.g. rows of the first import absent from the new source) and
+their laps. Report counters: `badges_team_moved`, `badge_team_change_creates`, `mirs_team_changed`, `mirs_team_swept`,
+`laps_team_realigned` (the "Team changes" card).
+
 ### Dependency-Aware Commit Order
 ```
 1. City
@@ -575,7 +630,7 @@ For result-free sources (see *Structure-only (result-free) sources* above):
 5. Team
 6. TeamAffiliation (requires team_id) - CREATE only if not pre-matched
 7. Swimmer
-8. Badge (requires swimmer_id, team_id) - CREATE only if not pre-matched
+8. Badge (requires swimmer_id, team_id) - CREATE only if not pre-matched (or MOVE the old badge of a team change)
 9. MeetingEvent (requires meeting_session_id, event_type_id) - CREATE only if not pre-matched
 10. MeetingProgram (requires meeting_event_id, category_type_id, gender_type_id)
 11. MeetingIndividualResult (requires meeting_program_id, swimmer_id, team_id)

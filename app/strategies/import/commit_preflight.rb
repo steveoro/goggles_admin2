@@ -16,7 +16,12 @@ module Import
   # - EXACT-NAME check: every nil-id team (editable name or name) and nil-id swimmer (complete name + year +
   #   gender) that would be created is looked up in the local DB: a hit is an error ("would duplicate team 123;
   #   refresh matches"), downgraded to a warning by +create_anyway+ (the operator's explicit override);
-  # - a team score whose team key has no Phase 2 team: warning.
+  # - a team score whose team key has no Phase 2 team: warning;
+  # - badge team changes (DataFix::BadgeTeamChange): a stored choice now stale, whatever its action, is an error (Main
+  #   would refuse the commit: the swimmer goes back to Step 3), the unconfirmed ones a warning (their default action
+  #   applies);
+  # - individual results staged by older Phase 5 binding rules ('_meta.populate.binding_version' lower than
+  #   Import::Phase5Populator::BINDING_VERSION): an error (rebuild phase 5).
   #
   # Runs in the Phase 5 verdict, on the commit summary page and again at commit job start.
   #
@@ -46,9 +51,11 @@ module Import
     def call
       check_fin_link
       check_exact_names
+      check_badge_team_changes
       unless pipeline.result_free?
         check_programs
         check_overwrite
+        check_staging_version
         check_team_scores
       end
       Result.new(errors: @errors, warnings: @warnings)
@@ -227,6 +234,32 @@ module Import
       return unless inactive.positive?
 
       warning!(:overwrite_purge_inactive, 'rows marked for deletion are inactive because purge mode is off', count: inactive, phase: 5)
+    end
+
+    # Stored choices made stale, whatever their action (error, as Import::Committers::Main refuses them: the operator
+    # decided on other facts, the default never replaces such a choice) and team changes without a choice (warning:
+    # the default action applies at commit; the stale choices are not counted twice).
+    def check_badge_team_changes
+      detections = DataFix::BadgeTeamChange.for_pipeline(pipeline).values
+      stale = detections.select { |detection| detection['choice_stale'] }
+      if stale.any?
+        error!(:badge_team_choice_stale, stale.pluck('swimmer_key').first(5).join(', '),
+               count: stale.size, phase: 3, details: stale.pluck('swimmer_key'))
+      end
+      unconfirmed = detections.reject { |detection| detection['resolved'] || detection['choice_stale'] }
+      return if unconfirmed.empty?
+
+      warning!(:badge_team_changes_unconfirmed, 'team changes without a confirmed choice: the default action applies',
+               count: unconfirmed.size, phase: 3, details: unconfirmed.pluck('swimmer_key'))
+    end
+
+    def check_staging_version
+      return unless pipeline.staging_rules_stale?(5)
+
+      populate = pipeline.phase_meta(5)['populate']
+      version = populate.is_a?(Hash) ? populate['binding_version'].to_i : 0
+      error!(:staging_outdated, "individual results staged with binding rules v#{version}, current v#{Import::Phase5Populator::BINDING_VERSION}: " \
+                                'rebuild phase 5', phase: 5)
     end
 
     def check_team_scores

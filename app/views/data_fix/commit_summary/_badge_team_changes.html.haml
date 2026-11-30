@@ -1,0 +1,32 @@
+-#
+  Commit summary: the badge team changes of the import (DataFix::CommitSummary#badge_team_changes): swimmer, old badge,
+  old team → import team, the effective action (old badge moved, or a new badge next to it), why a move is not possible,
+  and the defaults not confirmed in Step 3. Nothing without entries. Locals: entries (Array of Hash).
+:ruby
+  limit = DataFix::CommitSummary::LIST_LIMIT
+- if entries.any?
+  .row.g-3.mt-0
+    .col-12
+      .card#commit-summary-badge-team-changes
+        .card-header.d-flex
+          %strong= t('data_fix.commit_summary.badge_team_changes')
+          %span.badge.text-bg-warning.ms-auto= entries.size
+        .card-body
+          %ul.list-unstyled.small.mb-0
+            - entries.first(limit).each do |entry|
+              :ruby
+                action = entry['action'] == 'move' ? 'move' : 'create'
+                blockers = entry['blockers'].map { |code| t("data_fix.commit_summary.badge_team_change_blockers.#{code}", default: code.to_s.humanize) }
+                transition = t('data_import.data_fix.outcome_team_change', from: entry['from_team_name'].presence || '?', to: entry['to_team_label'])
+              %li{ data: { badge_team_change: entry['swimmer_key'] } }
+                %strong= entry['swimmer_name']
+                - if entry['badge_id']
+                  %span.text-body-secondary.ms-1 ##{entry['badge_id']}
+                %span.ms-1= transition
+                %span.badge.ms-1{ class: action == 'move' ? 'text-bg-info' : 'text-bg-warning' }= t("data_fix.commit_summary.badge_team_change_#{action}")
+                - if blockers.any?
+                  %span.text-body-secondary.ms-1 (#{blockers.join(', ')})
+                - unless entry['resolved']
+                  %span.text-warning-emphasis.ms-1= t('data_fix.commit_summary.badge_team_change_unconfirmed')
+          - if entries.size > limit
+            %p.small.text-body-secondary.mb-0= t('data_fix.commit_summary.more', count: entries.size - limit)

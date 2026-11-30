@@ -878,6 +878,31 @@ RSpec.describe DataFixController do
       end
     end
 
+    # 0.10.111: a staged row bound across teams (Import::Phase5Populator second pass) to an existing result, on a team
+    # new to the DB (nil team id): the Step 5 card names the new team after Phase 2.
+    describe 'a result changing team on review_results' do
+      it 'shows the TEAM CHANGE pill and the old team → the Phase 2 name of the new team' do
+        mir = FactoryBot.create(:meeting_individual_result, minutes: 0, seconds: 36, hundredths: 5)
+        File.write(phase1_file_a, JSON.pretty_generate({ 'data' => { 'season_id' => mir.season.id, 'id' => mir.meeting.id } }))
+        File.write(source_file_a.sub('.json', '-phase2.json'),
+                   JSON.pretty_generate({ 'data' => { 'teams' => [{ 'key' => 'Ita 12001 ssd', 'team_id' => nil, 'name' => 'Ita 12001 ssd',
+                                                                    'editable_name' => 'Italia 12001 SSD' }] } }))
+        GogglesDb::DataImportMeetingIndividualResult.create!(
+          import_key: '1-100SL-M25-M/ROSSI|MARIO|1980', phase_file_path: source_file_a, meeting_program_key: '1-100SL-M25-M',
+          meeting_program_id: mir.meeting_program_id, meeting_individual_result_id: mir.id, swimmer_id: mir.swimmer_id,
+          team_id: nil, team_key: 'Ita 12001 ssd', rank: mir.rank, minutes: 0, seconds: 36, hundredths: 5
+        )
+
+        get review_results_path(file_path: source_file_a, phase5_v2: 1, filter_issues: 0)
+
+        expect(response).to be_successful
+        team_cell = response.parsed_body.css('#program-card-0 tbody tr[id$="-row"] td')[3]
+        new_team = "Italia 12001 SSD (#{I18n.t('data_import.data_fix.new_team_label')})"
+        expect(team_cell.text.squish).to include(I18n.t('data_import.data_fix.outcome_team_change_badge'),
+                                                 I18n.t('data_import.data_fix.outcome_team_change', from: mir.team.editable_name, to: new_team))
+      end
+    end
+
     describe 'Phase 5 without the phase5_v2 flag' do
       it 'renders the v2 review page (the phase5_v2 flag is optional)' do
         get review_results_path(file_path: source_file_a)

@@ -119,6 +119,73 @@ RSpec.describe DataFix::Pipeline do
       expect(pipeline.reload!.stale?(2)).to include(include('key' => 'db'))
       expect(pipeline.stale?(1)).to be_empty
     end
+
+    context 'with individual results staged by older binding rules (staging_rules)' do
+      let(:staging_reason) { { 'upstream' => 5, 'what' => 'staging_rules', 'key' => 'populator' } }
+
+      def stamp_populate!(populate)
+        payload = JSON.parse(File.read(pipeline.phase_path(5)))
+        payload['_meta']['populate'] = populate
+        File.write(pipeline.phase_path(5), JSON.generate(payload))
+        pipeline.reload!
+      end
+
+      before(:each) do
+        GogglesDb::DataImportMeetingIndividualResult.create!(import_key: 'pipeline-staging-rules', phase_file_path: pipeline.source_path,
+                                                             rank: 1)
+      end
+
+      it 'marks Phase 5 stale when the populate stats carry no binding version or an older one' do
+        expect(pipeline.stale?(5)).to eq([staging_reason])
+        stamp_populate!('mir_created' => 1, 'binding_version' => 1)
+        expect(pipeline.stale?(5)).to eq([staging_reason])
+        expect(pipeline.verdict(5, refresh: true)).to be_stale
+        expect(pipeline.verdict(5).stale_reasons.pluck('what')).to eq(['staging_rules'])
+      end
+
+      it 'is fresh with the current binding version' do
+        stamp_populate!('mir_created' => 1, 'binding_version' => Import::Phase5Populator::BINDING_VERSION)
+        expect(pipeline.stale?(5)).to be_empty
+      end
+
+      it 'is fresh when no individual result is staged for the source' do
+        GogglesDb::DataImportMeetingIndividualResult.where(phase_file_path: pipeline.source_path).delete_all
+        expect(pipeline.stale?(5)).to be_empty
+      end
+
+      it 'never applies to the other phases' do
+        expect((1..4).map { |phase| pipeline.stale?(phase) }).to all(be_empty)
+      end
+
+      it 'lets a prepare rebuild an unedited Phase 5, and stops at an edited one (stale, holds edits)' do
+        stub_recipe
+        pipeline.prepare!(up_to: 5)
+        expect(DataFix::Pipeline::Recipes).to have_received(:build).once.with(pipeline, 5)
+
+        add_later_phases
+        pipeline.mark_edited!(5, action: 'update_individual_result_overwrite')
+        pipeline.reload!.prepare!(up_to: 5)
+        expect(DataFix::Pipeline::Recipes).to have_received(:build).once
+        expect(pipeline.verdict(5).issues.pluck('code')).to include('edited_stale')
+      end
+    end
+  end
+
+  describe 'VERDICT_VERSION' do
+    it 'is 2 (the Phase 3 badge team changes and the Phase 5 ambiguous bindings)' do
+      expect(described_class::VERDICT_VERSION).to eq(2)
+    end
+
+    # (SeasonBoard::PipelineIndex judges the stored verdicts of a source nobody opens by it)
+    it 'is recorded on every stored verdict row, failed verdicts included (counts _verdict_version)' do
+      pipeline.summary
+      rows = Ops::PhaseVerdict.where(pipeline_source: pipeline.source_row)
+      expect(rows.size).to eq(5)
+      expect(rows.map { |row| row.counts['_verdict_version'] }).to all(eq(described_class::VERDICT_VERSION))
+
+      pipeline.send(:store_failed_verdict, 1, StandardError.new('solver exploded'))
+      expect(rows.find_by(phase: 1).counts).to include('_verdict_version' => described_class::VERDICT_VERSION, '_message' => include('solver exploded'))
+    end
   end
 
   describe '#build_phase!' do
@@ -190,7 +257,8 @@ RSpec.describe DataFix::Pipeline do
           path = source_path.sub('.json', '-phase5.json')
           meta = File.exist?(path) ? JSON.parse(File.read(path))['_meta'] : nil
           PhaseFileManager.new(path).write_payload!({ '_meta' => meta, 'name' => 'phase5', 'programs' => [{ 'event_code' => '50SL' }] }.compact)
-          { mir_created: 1, laps_created: 0, errors: [] }
+          { mir_created: 1, laps_created: 0, errors: [], binding_version: Import::Phase5Populator::BINDING_VERSION, cross_team_bindings: 1,
+            ambiguous_bindings: [{ meeting_program_id: 7, swimmer_id: 8, import_keys: %w[k1 k2], mir_ids: [9] }], ambiguous_bindings_count: 1 }
         end
         populator
       end
@@ -210,6 +278,17 @@ RSpec.describe DataFix::Pipeline do
       expect(pipeline.phase_meta(5)['built']).to include('by' => 'auto')
       expect(pipeline.edited?(5)).to be false
       expect(pipeline.stale?(5)).to be_empty
+    end
+
+    it 'keeps the binding stats of the populate in _meta.populate' do
+      allow(reconciler).to receive(:new).and_return(instance_double(reconciler, discover: []))
+
+      pipeline.build_phase!(5, force: true)
+
+      expect(pipeline.reload!.phase_meta(5)['populate']).to include(
+        'binding_version' => 2, 'cross_team_bindings' => 1, 'ambiguous_bindings_count' => 1,
+        'ambiguous_bindings' => [{ 'meeting_program_id' => 7, 'swimmer_id' => 8, 'import_keys' => %w[k1 k2], 'mir_ids' => [9] }]
+      )
     end
 
     it 'refreshes the block at every rebuild: switches and operator choices kept, new candidates added, gone ones dropped' do
