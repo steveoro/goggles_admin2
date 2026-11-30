@@ -56,10 +56,9 @@ module DataFix
     delegate :new_swimmers, to: :summary
 
     def overwrite_deletions
-      overwrite = pipeline.phase_meta(5)['individual_result_overwrite']
-      return 0 unless overwrite.is_a?(Hash) && overwrite['enabled'] == true
+      return 0 unless DataFix::OverwriteMetadata.purge_enabled?(overwrite_metadata)
 
-      Array(overwrite.dig('snapshot', 'candidates')).count { |candidate| candidate['selected'] == true }
+      Array(overwrite_metadata.dig('snapshot', 'candidates')).count { |candidate| candidate['action'] == 'delete' }
     end
 
     def result_outcome_planner
@@ -67,20 +66,25 @@ module DataFix
         source_path: pipeline.source_path,
         meeting_id: meeting['id'] || pipeline.phase_data(1)['meeting_id'],
         season_id: pipeline.season&.id,
-        overwrite_enabled: pipeline.phase_meta(5).dig('individual_result_overwrite', 'enabled') == true,
-        overwrite_candidates: pipeline.phase_meta(5).dig('individual_result_overwrite', 'snapshot', 'candidates') || [],
+        correction_enabled: DataFix::OverwriteMetadata.correction_enabled?(overwrite_metadata),
+        purge_enabled: DataFix::OverwriteMetadata.purge_enabled?(overwrite_metadata),
+        overwrite_candidates: overwrite_metadata.dig('snapshot', 'candidates') || [],
         badge_rows: Array(pipeline.phase_data(3)['badges'])
       )
     end
 
     def outcome_counts = result_outcome_planner.counts
 
+    # Every candidate outcome of DataFix::ResultOutcomePlanner: the *_inactive ones are actions set while their mode
+    # (correction / purge) is off, so the commit leaves those MIRs untouched.
     def overwrite_breakdown
       {
         reassign: outcome_counts[:candidate_reassign].to_i,
         merge: outcome_counts[:candidate_merge].to_i,
         delete: outcome_counts[:candidate_delete].to_i,
-        ignored: outcome_counts[:candidate_ignored].to_i
+        ignored: outcome_counts[:candidate_ignored].to_i,
+        correction_inactive: outcome_counts[:candidate_correction_inactive].to_i,
+        delete_inactive: outcome_counts[:candidate_delete_inactive].to_i
       }
     end
 
@@ -99,6 +103,11 @@ module DataFix
     end
 
     private
+
+    # (a malformed block reads as none: the commit preflight shown on the same page blocks it)
+    def overwrite_metadata
+      @overwrite_metadata ||= DataFix::OverwriteMetadata.readable_overwrite(pipeline.phase_meta(5)['individual_result_overwrite']) || {}
+    end
 
     def split(key, list, &)
       existing = list.count(&)

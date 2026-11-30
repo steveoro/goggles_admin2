@@ -74,10 +74,11 @@ module Health
                                               actions: %i[review ignore]),
       check('meetings.results_flag', 'meetings', cost: :cheap, severities: %w[warning], subject_type: 'season',
                                                  rake: 'bin/rails season_board:backfill season=%<season_id>s'),
-      # badges (one Merge::BadgeSeasonChecker run)
-      check('badges.duplicate.sure', 'badges', cost: :heavy, severities: %w[error], subject_type: 'swimmer', rake: MERGE_BADGE),
+      # badges (one Merge::BadgeSeasonChecker run; version 2: payload 'deletable_ids' for 'badge.delete')
+      check('badges.duplicate.sure', 'badges', cost: :heavy, severities: %w[error], subject_type: 'swimmer', rake: MERGE_BADGE,
+                                               version: 2),
       check('badges.duplicate.possible', 'badges', cost: :heavy, severities: %w[warning], subject_type: 'swimmer', rake: MERGE_BADGE,
-                                                   actions: %i[ignore]),
+                                                   version: 2, actions: %i[ignore]),
       check('badges.relay_category', 'badges', cost: :heavy, severities: %w[error], subject_type: 'badge',
                                                rake: 'bin/rails merge:badge src=%<src>s autofix=1'),
       check('teams.possible_duplicates', 'badges', cost: :heavy, severities: %w[warning], subject_type: 'teams',

@@ -54,6 +54,7 @@ en:
       commit_report: "Commit report"
     params:
       badge_ids: "Badge IDs (comma separated)"
+      badge_id: "Badge ID"
       team_id: "Team ID"
       swimmer_id: "Swimmer ID"
       nuke_team: "Nuke team (reuse the wrong team's affiliations: may move rows beyond these badges)"
@@ -163,6 +164,16 @@ en:
       statements: "Statements"
       calendars_to_update: "Calendars to update"
       timing_mismatch_count: "Groups with different timings"
+      badge_id: "Badge"
+      swimmer_id: "Swimmer ID"
+      swimmer: "Swimmer"
+      team_id: "Team ID"
+      team: "Team"
+      category: "Category"
+      number: "Badge number"
+      entry_time_type: "Entry time type"
+      references: "Rows using the badge"
+      goggle_cups: "GoggleCups enlisting the swimmer"
       "yes": "yes"
       "no": "no"
     form:
@@ -303,6 +314,16 @@ en:
         label_fix: "Fix the category of badge %{id}"
         errors:
           checker: "The badge checker reported errors: set force or a keep_* option to go on."
+      badge_delete:
+        title: "Delete a badge"
+        description: "Deletes a badge nothing references: no result, relay swimmer, entry, reservation, payment or season score, no Data-Fix staging row, no GoggleCup of its team enlisting the swimmer for its season (saving the cup would create it again). Typically a badge created in advance and never used after a team change. The DELETE is guarded: on production it deletes nothing if a reference appeared there in the meantime."
+        fix_label: "Delete badge"
+        fix_label_for: "Delete badge %{id} (%{details})"
+        label: "Delete badge %{id}"
+        errors:
+          referenced: "%{count} rows of %{table} use this badge: it can't be deleted (merge it instead)."
+          staging: "%{count} Data-Fix staging rows (%{table}) use this badge: an import in progress is about to use it. Commit or discard that import first."
+          goggle_cup: "GoggleCup %{id} \"%{name}\" (%{year}) enlists the swimmer for this team and season: saving the cup would create the badge again. Remove the swimmer from the cup first."
       results_dedupe:
         title: "Delete duplicate results"
         description: "Deletes the duplicate results of one meeting (individual results, laps, relay swimmers, relay laps, relay results; the lowest id is kept). Same call as check:dup_mir_swimmers autofix=1."

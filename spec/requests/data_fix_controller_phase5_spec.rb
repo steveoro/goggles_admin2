@@ -310,13 +310,14 @@ RSpec.describe DataFixController do
 
         expect(response).to redirect_to(review_results_path(file_path: source_file_a, phase5_v2: 1))
         enabled_payload = JSON.parse(File.read(phase5_file_a))
-        expect(enabled_payload.dig('_meta', 'individual_result_overwrite', 'enabled')).to be true
+        expect(enabled_payload.dig('_meta', 'individual_result_overwrite', 'correction_enabled')).to be true
+        expect(enabled_payload.dig('_meta', 'individual_result_overwrite', 'purge_enabled')).to be false
         expect(enabled_payload.dig('_meta', 'individual_result_overwrite', 'snapshot', 'candidates')).to eq([])
 
         post toggle_individual_result_overwrite_path(file_path: source_file_a, enabled: '0')
 
         disabled_payload = JSON.parse(File.read(phase5_file_a))
-        expect(disabled_payload.dig('_meta', 'individual_result_overwrite', 'enabled')).to be false
+        expect(disabled_payload.dig('_meta', 'individual_result_overwrite', 'correction_enabled')).to be false
         expect(disabled_payload.dig('_meta', 'individual_result_overwrite', 'snapshot', 'candidates')).to eq([])
       end
 
@@ -325,12 +326,13 @@ RSpec.describe DataFixController do
         File.write(phase1_file_a, JSON.pretty_generate({ 'data' => { 'season_id' => season.id } }))
         get review_results_path(file_path: source_file_a, phase5_v2: 1)
         form = response.parsed_body.at_css("form[action='#{toggle_individual_result_overwrite_path}']")
-        expect(form.at_css('input#data-fix-overwrite-switch[role=switch][name=enabled]').to_h.slice('value', 'checked')).to eq('value' => '1')
+        expect(form.at_css('input#data-fix-correction-switch[role=switch][name=enabled]').to_h.slice('value',
+                                                                                                     'checked')).to eq('value' => '1', 'checked' => 'checked')
 
         post toggle_individual_result_overwrite_path(file_path: source_file_a, enabled: '1')
         follow_redirect!
         form = response.parsed_body.at_css("form[action='#{toggle_individual_result_overwrite_path}']")
-        expect(form.at_css('input#data-fix-overwrite-switch')['checked']).to be_present
+        expect(form.at_css('input#data-fix-correction-switch')['checked']).to be_present
         expect(form.at_css('input[type=hidden][name=file_path]')['value']).to be_present
       end
 
@@ -347,13 +349,14 @@ RSpec.describe DataFixController do
         )
 
         expect(response).to be_successful
-        expect(response.parsed_body).to include('success' => true, 'selected' => false, 'selected_count' => 0, 'total_count' => 2)
+        expect(response.parsed_body).to include('success' => true, 'action' => 'keep', 'keep_count' => 2,
+                                                'delete_count' => 0, 'total_count' => 2)
 
-        post bulk_update_individual_result_overwrite_path(file_path: source_file_a, operation: 'select_all')
-        expect(response.parsed_body).to include('success' => true, 'selected_count' => 2, 'total_count' => 2)
+        post bulk_update_individual_result_overwrite_path(file_path: source_file_a, operation: 'select_all_deletions')
+        expect(response.parsed_body).to include('success' => true, 'delete_count' => 2, 'total_count' => 2)
 
-        post bulk_update_individual_result_overwrite_path(file_path: source_file_a, operation: 'deselect_zero_timing')
-        expect(response.parsed_body).to include('success' => true, 'selected_count' => 1, 'total_count' => 2)
+        post bulk_update_individual_result_overwrite_path(file_path: source_file_a, operation: 'clear_zero_timing_deletions')
+        expect(response.parsed_body).to include('success' => true, 'delete_count' => 1, 'total_count' => 2)
       end
 
       it 'renders ignored candidates with full details' do
@@ -393,8 +396,39 @@ RSpec.describe DataFixController do
         expect(response.body).to include('Guerra Cristiano')
         expect(response.body).to include('SAN MARINO MASTER')
         expect(response.body).to include('Not present in imported source')
-        expect(response.body).to include('IGNORA')
-        expect(response.body).not_to include('>DELETE<')
+        expect(response.body).to include('Mantieni esistente')
+        expect(response.body).not_to include('>ELIMINA<')
+      end
+
+      it 'labels each candidate status with its action text and offers Delete only when the target is not conflicted' do
+        base = { 'meeting_program_id' => 200, 'swimmer_id' => 1, 'team_id' => 2, 'session_order' => 1, 'event_code' => '50SL',
+                 'category_code' => 'M55', 'gender_code' => 'M', 'minutes' => 0, 'seconds' => 36, 'hundredths' => 5 }
+        candidates = [
+          base.merge('id' => 900, 'target_state' => 'target_missing', 'action' => 'delete'),
+          base.merge('id' => 901, 'target_state' => 'target_conflict', 'action' => 'keep', 'merge_ambiguous' => true),
+          base.merge('id' => 902, 'target_state' => 'target_missing', 'action' => 'keep')
+        ]
+        payload = JSON.parse(File.read(phase5_file_a))
+        payload['_meta'] = { 'individual_result_overwrite' => { 'enabled' => true, 'purge_enabled' => true,
+                                                                'snapshot' => { 'version' => 4, 'candidates' => candidates } } }
+        File.write(phase5_file_a, JSON.pretty_generate(payload))
+        # (one staged row: a source without results renders no program card)
+        GogglesDb::DataImportMeetingIndividualResult.create!(import_key: 'status-spec-row', phase_file_path: source_file_a,
+                                                             meeting_program_key: '1-50SL-M55-M', swimmer_id: 3, team_id: 2,
+                                                             minutes: 0, seconds: 37, hundredths: 0)
+
+        get review_results_path(file_path: source_file_a, phase5_v2: 1, filter_issues: 0)
+
+        expect(response).to be_successful
+        page = response.parsed_body
+        status = ->(id) { page.at_css("tr#overwrite-candidate-#{id} [data-data-fix-overwrite-status]") }
+        delete_option = ->(id) { page.at_css("tr#overwrite-candidate-#{id} select option[value='delete']") }
+        expect(status.call(900).text.strip).to eq(I18n.t('data_import.data_fix.individual_result_action_delete'))
+        expect(status.call(900)['class']).to eq('badge text-bg-light text-danger')
+        expect(status.call(902).text.strip).to eq(I18n.t('data_import.data_fix.individual_result_action_keep'))
+        expect(status.call(902)['class']).to eq('badge text-bg-secondary')
+        expect(delete_option.call(901)).to have_attribute('disabled')
+        expect(delete_option.call(902)).not_to have_attribute('disabled')
       end
 
       it 'autosaves merge toggle state and updates the merge count' do
@@ -414,7 +448,7 @@ RSpec.describe DataFixController do
 
         expect(response).to be_successful
         expect(response.parsed_body).to include('success' => true, 'candidate_id' => 900, 'merge' => false,
-                                                'selected_count' => 2, 'merge_count' => 0, 'total_count' => 2)
+                                                'delete_count' => 2, 'merge_count' => 0, 'total_count' => 2)
       end
 
       it 'rejects merge toggle when the candidate has no merge target' do
@@ -436,6 +470,7 @@ RSpec.describe DataFixController do
         payload['_meta'] = {
           'individual_result_overwrite' => {
             'enabled' => true,
+            'purge_enabled' => true,
             'snapshot' => {
               'version' => 2,
               'candidates' => [{ 'id' => 123, 'meeting_program_id' => 1, 'swimmer_id' => 2, 'team_id' => 3, 'selected' => true }]
@@ -446,8 +481,239 @@ RSpec.describe DataFixController do
 
         post commit_phase6_path(file_path: source_file_a)
 
-        expect(response).to redirect_to(review_results_path(file_path: source_file_a, phase5_v2: 1))
-        expect(flash[:alert]).to include('Conferma l\'avviso di eliminazione')
+        expect(response).to redirect_to(data_fix_commit_summary_path(file_path: source_file_a))
+        expect(flash[:alert]).to include('conferma esplicita')
+      end
+    end
+
+    describe 'individual-result overwrite block: refresh, single-block writes and the build lease (0.10.109)' do
+      let(:reconciler) { DataFix::IndividualResultOverwriteReconciler }
+      let(:programs) { JSON.parse(File.read(phase5_file_a))['programs'] }
+      let(:base_candidate) do
+        { 'meeting_program_id' => 200, 'swimmer_id' => 1, 'team_id' => 2, 'session_order' => 1, 'event_code' => '50SL',
+          'category_code' => 'M55', 'gender_code' => 'M', 'minutes' => 0, 'seconds' => 36, 'hundredths' => 5,
+          'review_required' => false, 'review_reasons' => [], 'merge' => false }
+      end
+      let(:discovered) do
+        [base_candidate.merge('id' => 900, 'target_state' => 'target_unbound', 'merge_target_import_key' => 'refresh-spec-row',
+                              'action' => 'correct'),
+         base_candidate.merge('id' => 901, 'meeting_program_id' => 201, 'target_state' => 'target_missing', 'action' => 'keep')]
+      end
+
+      before(:each) do
+        season = GogglesDb::Season.first || FactoryBot.create(:season)
+        File.write(phase1_file_a, JSON.pretty_generate({ 'data' => { 'id' => 4242, 'season_id' => season.id } }))
+        # (a staged row: the source carries results, so Step 5 keeps its overwrite block)
+        GogglesDb::DataImportMeetingIndividualResult.create!(import_key: 'refresh-spec-row', phase_file_path: source_file_a,
+                                                             meeting_program_key: '1-50SL-M55-M', swimmer_id: 1, team_id: 2,
+                                                             minutes: 0, seconds: 36, hundredths: 5)
+        allow(reconciler).to receive(:new).and_return(instance_double(reconciler, discover: discovered))
+      end
+
+      def store_block!(block)
+        payload = JSON.parse(File.read(phase5_file_a))
+        payload['_meta'] = { 'individual_result_overwrite' => block }
+        File.write(phase5_file_a, JSON.pretty_generate(payload))
+      end
+
+      def stored_block
+        JSON.parse(File.read(phase5_file_a)).dig('_meta', 'individual_result_overwrite')
+      end
+
+      def stored_actions
+        stored_block.dig('snapshot', 'candidates').to_h { |row| [row['id'], row['action']] }
+      end
+
+      def v4_block(candidates, correction: true, purge: false)
+        { 'correction_enabled' => correction, 'purge_enabled' => purge, 'snapshot' => { 'version' => 4, 'candidates' => candidates } }
+      end
+
+      def hold_lease_elsewhere!
+        Ops::PipelineSource.for_path!(source_file_a).acquire_lease!('job:abc', ttl: 10.minutes)
+      end
+
+      describe 'GET review_results' do
+        it 'builds a missing block from the discovery, writing only that block of the file' do
+          original_programs = programs
+          get review_results_path(file_path: source_file_a, phase5_v2: 1, filter_issues: 0)
+
+          expect(response).to be_successful
+          expect(stored_block).to include('correction_enabled' => true, 'purge_enabled' => false)
+          expect(stored_actions).to eq(900 => 'correct', 901 => 'keep')
+          expect(JSON.parse(File.read(phase5_file_a))['programs']).to eq(original_programs)
+          expect(reconciler).to have_received(:new).with(meeting_id: 4242, import_rows: [an_object_having_attributes(import_key: 'refresh-spec-row')])
+                                                   .at_least(:once)
+        end
+
+        it 'keeps a current (v4) block as stored' do
+          block = v4_block([discovered.first.merge('action' => 'keep')])
+          store_block!(block)
+
+          get review_results_path(file_path: source_file_a, phase5_v2: 1, filter_issues: 0)
+
+          expect(response).to be_successful
+          expect(stored_block).to eq(block)
+        end
+
+        it 'refreshes a pre-v4 block, carrying the operator choices' do
+          legacy = base_candidate.merge('id' => 901, 'meeting_program_id' => 201, 'target_state' => 'target_missing', 'selected' => true)
+          store_block!('enabled' => true, 'snapshot' => { 'version' => 3, 'candidates' => [legacy] })
+
+          get review_results_path(file_path: source_file_a, phase5_v2: 1, filter_issues: 0)
+
+          expect(response).to be_successful
+          expect(stored_block['snapshot']['version']).to eq(4)
+          expect(stored_block).to include('correction_enabled' => true, 'purge_enabled' => false)
+          expect(stored_actions).to eq(900 => 'correct', 901 => 'delete')
+        end
+
+        it 'repairs a malformed block (switches kept, choices reset) and tells the operator' do
+          store_block!('correction_enabled' => false, 'purge_enabled' => true, 'snapshot' => { 'version' => 4 })
+
+          get review_results_path(file_path: source_file_a, phase5_v2: 1, filter_issues: 0)
+
+          expect(response).to be_successful
+          expect(stored_block).to include('correction_enabled' => false, 'purge_enabled' => true)
+          expect(stored_actions).to eq(900 => 'correct', 901 => 'keep')
+          expect(response.body).to include(CGI.escapeHTML(I18n.t('data_import.data_fix.individual_result_overwrite_repaired')))
+        end
+
+        it 'writes nothing while another build holds the lease, rendering the refreshed block from memory' do
+          hold_lease_elsewhere!
+
+          get review_results_path(file_path: source_file_a, phase5_v2: 1, filter_issues: 0)
+
+          expect(response).to be_successful
+          expect(stored_block).to be_nil
+          expect(response.parsed_body.at_css('tr#overwrite-candidate-900')).to be_present
+        end
+
+        it 'never writes back the program list it read earlier (a build finishing meanwhile wins)' do
+          rebuilt_programs = [programs.first.merge('result_count' => 7)]
+          allow(DataFix::StagingRows).to receive(:load_staging_rows).and_wrap_original do |original, *args|
+            payload = JSON.parse(File.read(phase5_file_a))
+            File.write(phase5_file_a, JSON.generate(payload.merge('programs' => rebuilt_programs))) if payload['programs'] != rebuilt_programs
+            original.call(*args)
+          end
+
+          get review_results_path(file_path: source_file_a, phase5_v2: 1, filter_issues: 0)
+
+          expect(response).to be_successful
+          expect(JSON.parse(File.read(phase5_file_a))['programs']).to eq(rebuilt_programs)
+          expect(stored_actions).to eq(900 => 'correct', 901 => 'keep')
+        end
+
+        it 'rebuilds a stale, unedited Phase 5 by itself even with correction actions (the build keeps the choices)' do
+          store_block!(v4_block(discovered))
+          DataFix::Pipeline.for(source_file_a).send(:stamp_built!, 5)
+          payload = JSON.parse(File.read(phase5_file_a))
+          payload['_meta']['built']['inputs']['source'] = 'an older source'
+          File.write(phase5_file_a, JSON.generate(payload))
+          allow(DataFix::Pipeline::Recipes).to receive(:build).and_return({})
+
+          get review_results_path(file_path: source_file_a, phase5_v2: 1)
+
+          expect(response).to redirect_to(review_results_path(file_path: source_file_a, phase5_v2: 1))
+          expect(flash[:notice]).to eq(I18n.t('data_fix.pipeline.phase5_auto_rebuilt'))
+          expect(DataFix::Pipeline::Recipes).to have_received(:build).with(anything, 5)
+        end
+      end
+
+      describe 'POST toggle_individual_result_overwrite' do
+        it 'stores a full snapshot in either mode (purge switched on without any block)' do
+          post toggle_individual_result_overwrite_path(file_path: source_file_a, mode: 'purge', enabled: '1')
+
+          expect(response).to redirect_to(review_results_path(file_path: source_file_a, phase5_v2: 1))
+          expect(stored_block).to include('correction_enabled' => true, 'purge_enabled' => true)
+          expect(stored_actions).to eq(900 => 'correct', 901 => 'keep')
+        end
+
+        it 'refreshes the snapshot when correction is switched on, keeping the operator choices and the other switch' do
+          store_block!(v4_block([discovered.last.merge('action' => 'delete')], correction: false, purge: true))
+
+          post toggle_individual_result_overwrite_path(file_path: source_file_a, enabled: '1')
+
+          expect(stored_block).to include('correction_enabled' => true, 'purge_enabled' => true)
+          expect(stored_actions).to eq(900 => 'correct', 901 => 'delete')
+        end
+
+        it 'rebuilds a malformed block instead of failing' do
+          store_block!('correction_enabled' => true, 'snapshot' => { 'version' => 4, 'candidates' => 'x' })
+
+          post toggle_individual_result_overwrite_path(file_path: source_file_a, mode: 'purge', enabled: '0')
+
+          expect(flash[:alert]).to be_nil
+          expect(stored_block).to include('correction_enabled' => true, 'purge_enabled' => false)
+          expect(stored_actions).to eq(900 => 'correct', 901 => 'keep')
+        end
+
+        it 'answers an alert and writes nothing when a build takes the lease first' do
+          allow_any_instance_of(Ops::PipelineSource).to receive(:acquire_lease!).and_return(false) # rubocop:disable RSpec/AnyInstance
+          before = File.binread(phase5_file_a)
+
+          post toggle_individual_result_overwrite_path(file_path: source_file_a, enabled: '1')
+
+          expect(response).to redirect_to(review_results_path(file_path: source_file_a, phase5_v2: 1))
+          expect(flash[:alert]).to eq(I18n.t('data_fix.pipeline.lease_busy'))
+          expect(File.binread(phase5_file_a)).to eq(before)
+        end
+      end
+
+      describe 'the JSON overwrite endpoints' do
+        before(:each) { store_block!(v4_block(discovered)) }
+
+        it 'replace only the overwrite block of the file re-read before the write' do
+          rebuilt_programs = [programs.first.merge('result_count' => 7)]
+          allow(reconciler).to receive(:update_action).and_wrap_original do |original, **kwargs|
+            payload = JSON.parse(File.read(phase5_file_a))
+            File.write(phase5_file_a, JSON.generate(payload.merge('programs' => rebuilt_programs)))
+            original.call(**kwargs)
+          end
+
+          post update_individual_result_overwrite_candidate_path(file_path: source_file_a, candidate_id: 900, candidate_action: 'keep')
+
+          expect(response.parsed_body).to include('success' => true, 'action' => 'keep')
+          expect(JSON.parse(File.read(phase5_file_a))['programs']).to eq(rebuilt_programs)
+          expect(stored_actions).to eq(900 => 'keep', 901 => 'keep')
+        end
+
+        it 'answer 409 with a clear error and write nothing while a build holds the lease' do
+          hold_lease_elsewhere!
+          before = File.binread(phase5_file_a)
+
+          post update_individual_result_overwrite_candidate_path(file_path: source_file_a, candidate_id: 900, candidate_action: 'keep')
+          expect(response).to have_http_status(:conflict)
+          expect(response.parsed_body).to include('success' => false, 'error' => I18n.t('data_fix.pipeline.lease_busy'))
+
+          post update_individual_result_merge_candidate_path(file_path: source_file_a, candidate_id: 900, merge: '0')
+          expect(response).to have_http_status(:conflict)
+
+          post bulk_update_individual_result_overwrite_path(file_path: source_file_a, operation: 'select_all_deletions')
+          expect(response).to have_http_status(:conflict)
+          expect(File.binread(phase5_file_a)).to eq(before)
+        end
+      end
+
+      describe 'commit pages' do
+        it 'build a missing block on the summary (a Phase 5 built before 0.10.109), so that the commit carries the corrections' do
+          get data_fix_commit_summary_path(file_path: source_file_a)
+
+          expect(response).to be_successful
+          expect(stored_actions).to eq(900 => 'correct', 901 => 'keep')
+        end
+
+        it 'refuse the commit of a malformed block without raising, and the summary repairs it' do
+          store_block!('purge_enabled' => true, 'snapshot' => { 'version' => 9, 'candidates' => [] })
+
+          post commit_phase6_path(file_path: source_file_a)
+          expect(response).to have_http_status(:redirect).or have_http_status(:unprocessable_content)
+          expect(stored_block['snapshot']['version']).to eq(9)
+
+          get data_fix_commit_summary_path(file_path: source_file_a)
+          expect(response).to be_successful
+          expect(stored_block).to include('correction_enabled' => false, 'purge_enabled' => true)
+          expect(stored_actions).to eq(900 => 'correct', 901 => 'keep')
+        end
       end
     end
 
@@ -495,18 +761,21 @@ RSpec.describe DataFixController do
     end
 
     describe 'merge target verification guards' do
-      def write_overwrite_metadata!(candidates)
+      def write_overwrite_metadata!(candidates, version:)
         payload = JSON.parse(File.read(phase5_file_a))
         payload['_meta'] = {
           'individual_result_overwrite' => {
             'enabled' => true,
-            'snapshot' => { 'version' => 2, 'candidates' => candidates }
+            'purge_enabled' => true,
+            'snapshot' => { 'version' => version, 'candidates' => candidates }
           }
         }
         File.write(phase5_file_a, JSON.pretty_generate(payload))
       end
 
-      def setup_merge_target! # rubocop:disable Metrics/AbcSize
+      # +version+: 2 (a legacy snapshot) for the JSON endpoints; the Step 5 GET refreshes a pre-v4 snapshot from the
+      # discovery, so the review pages get a v4 one (the stored merge target is not a discoverable one).
+      def setup_merge_target!(version: 2) # rubocop:disable Metrics/AbcSize
         season = GogglesDb::Season.first || FactoryBot.create(:season)
         File.write(phase1_file_a, JSON.pretty_generate({ 'data' => { 'season_id' => season.id } }))
         meeting = FactoryBot.create(:meeting, season: season)
@@ -542,7 +811,7 @@ RSpec.describe DataFixController do
                                       'merge' => true, 'merge_available' => true,
                                       'merge_target_import_key' => 'target-1-100SL-M25-M',
                                       'merge_target_program_key' => '1-100SL-M25-M' }
-                                  ])
+                                  ], version:)
 
         [source_mir, target_row]
       end
@@ -576,7 +845,7 @@ RSpec.describe DataFixController do
       end
 
       it 'renders the merge target detail line on review_results' do
-        source_mir, _target_row = setup_merge_target!
+        source_mir, _target_row = setup_merge_target!(version: 4)
 
         get review_results_path(file_path: source_file_a, phase5_v2: 1, filter_issues: 0)
 
@@ -589,7 +858,7 @@ RSpec.describe DataFixController do
       end
 
       it 'auto-activates the issue filter on first render when issues are detected' do
-        setup_merge_target!
+        setup_merge_target!(version: 4)
 
         get review_results_path(file_path: source_file_a, phase5_v2: 1)
 
@@ -599,7 +868,7 @@ RSpec.describe DataFixController do
       end
 
       it 'keeps the issue filter off when explicitly disabled' do
-        setup_merge_target!
+        setup_merge_target!(version: 4)
 
         get review_results_path(file_path: source_file_a, phase5_v2: 1, filter_issues: 0)
 

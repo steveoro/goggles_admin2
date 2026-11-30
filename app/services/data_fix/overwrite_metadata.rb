@@ -1,11 +1,19 @@
 # frozen_string_literal: true
 
 module DataFix
-  # OverwriteMetadata: accessor for the Phase 5 'individual_result_overwrite'
-  # metadata block used by the three overwrite actions and by verify/confirm
-  # result-duplicate lookups (merge targets).
+  # OverwriteMetadata: normalization/access layer for the Phase 5
+  # 'individual_result_overwrite' metadata block. Snapshot v4 separates
+  # non-destructive correction mode from destructive purge mode and stores a
+  # correct/keep/delete action per candidate.
+  #
+  # The block is (re)built from the current discovery by #refresh_overwrite: at the end of every Phase 5 build
+  # (Pipeline::Recipes.build_phase5), by the Step 5 toggle and by a Step 5 GET finding no current (valid v4) block.
+  # The switches and the operator choices (by source MIR id) survive a refresh. Every write replaces only this block
+  # of the file re-read right before it (#store_overwrite!), under the build lease of the source.
   module OverwriteMetadata
     module_function
+
+    META_KEY = 'individual_result_overwrite'
 
     def overwrite_phase5_path_for(file_path)
       raise ArgumentError, 'Missing file path' if file_path.blank?
@@ -21,14 +29,151 @@ module DataFix
     def read_overwrite_metadata!(phase5_path)
       payload = JSON.parse(File.read(phase5_path))
       meta = payload['_meta']
-      overwrite = meta.is_a?(Hash) ? meta['individual_result_overwrite'] : nil
+      overwrite = meta.is_a?(Hash) ? meta[META_KEY] : nil
       raise ArgumentError, 'Individual-result overwrite metadata not found' unless overwrite.is_a?(Hash)
 
-      [payload, overwrite]
+      [payload, normalize_overwrite(overwrite)]
+    end
+
+    def correction_enabled?(overwrite)
+      return false unless overwrite.is_a?(Hash)
+      return overwrite['correction_enabled'] == true if overwrite.key?('correction_enabled')
+
+      overwrite['enabled'] == true
+    end
+
+    def purge_enabled?(overwrite)
+      overwrite.is_a?(Hash) && overwrite['purge_enabled'] == true
+    end
+
+    def normalize_overwrite(overwrite)
+      copy = JSON.parse(JSON.generate(overwrite))
+      copy['correction_enabled'] = if copy.key?('correction_enabled')
+                                     copy['correction_enabled'] == true
+                                   else
+                                     copy['enabled'] == true
+                                   end
+      copy['purge_enabled'] = copy['purge_enabled'] == true
+      copy.delete('enabled')
+      copy['snapshot'] = DataFix::IndividualResultOverwriteReconciler.normalize_snapshot(copy['snapshot']) if copy['snapshot'].is_a?(Hash)
+      copy
+    end
+
+    # The normalized block, or nil when missing or malformed (a read path never raises: the commit preflight reports
+    # an unreadable block as 'overwrite_snapshot_invalid' and the committer fails closed on it).
+    def readable_overwrite(overwrite)
+      return nil unless overwrite.is_a?(Hash)
+
+      normalize_overwrite(overwrite)
+    rescue ArgumentError, JSON::JSONError
+      nil
+    end
+
+    # The block of a source never refreshed (shown, not stored, for a result-free source): correction on, purge off.
+    def default_overwrite
+      { 'correction_enabled' => true, 'purge_enabled' => false,
+        'snapshot' => DataFix::IndividualResultOverwriteReconciler.snapshot([]) }
+    end
+
+    # True for a readable block holding a v4 snapshot (no refresh needed by a review GET).
+    def current_overwrite?(overwrite)
+      overwrite.is_a?(Hash) && overwrite['snapshot'].is_a?(Hash) &&
+        overwrite['snapshot']['version'].to_i == DataFix::IndividualResultOverwriteReconciler::SNAPSHOT_VERSION &&
+        readable_overwrite(overwrite).present?
+    end
+
+    # The block rebuilt from the current discovery. Without a stored block: correction on, purge off and the default
+    # action of every candidate. With one: its two switches, and the stored action/merge of every candidate still
+    # discovered (same source MIR id) when it was an operator choice still valid for the current candidate; any other
+    # candidate takes its default. A malformed stored snapshot carries no choice.
+    def refresh_overwrite(overwrite:, meeting_id:, import_rows:)
+      candidates = DataFix::IndividualResultOverwriteReconciler.new(meeting_id:, import_rows:).discover
+      choices = stored_choices(overwrite)
+      snapshot = DataFix::IndividualResultOverwriteReconciler.snapshot(
+        candidates.map { |candidate| carry_choice(candidate, choices[candidate['id'].to_i]) }
+      )
+      stored_switches(overwrite).merge('snapshot' => snapshot)
+    end
+
+    # Refreshes the block of the Phase 5 file of +pipeline+ (staged rows and Phase 1 meeting read now) and stores it;
+    # the caller holds the build lease. Returns the block, or nil for a result-free source with nothing staged (left
+    # alone unless +skip_result_free+ is false). +keep_current+: a current block is returned as is (a review GET).
+    # An optional block receives the refreshed block and returns the one to store (the toggle sets its switch).
+    def refresh_phase5!(pipeline, keep_current: false, skip_result_free: true)
+      phase5_path = pipeline.phase_path(5)
+      stored = stored_overwrite(phase5_path)
+      return readable_overwrite(stored) if keep_current && current_overwrite?(stored)
+
+      import_rows = GogglesDb::DataImportMeetingIndividualResult.where(phase_file_path: pipeline.source_path).to_a
+      return nil if skip_result_free && import_rows.empty? && pipeline.source_resolver.source_result_free?(pipeline.source_path)
+
+      phase1 = PhaseFileManager.new(pipeline.phase_path(1)).data
+      overwrite = refresh_overwrite(overwrite: stored, meeting_id: phase1['id'] || phase1['meeting_id'], import_rows:)
+      overwrite = yield(overwrite) if block_given?
+      store_overwrite!(phase5_path, overwrite)
+    end
+
+    # Replaces only '_meta.individual_result_overwrite' of the Phase 5 file, re-read right before the atomic write:
+    # the programs, the build stamp and the edit markers written meanwhile (a build, another request) are kept.
+    # Callers hold the build lease of the source. Returns +overwrite+.
+    def store_overwrite!(phase5_path, overwrite)
+      payload = JSON.parse(File.read(phase5_path))
+      raise ArgumentError, 'Phase 5 file is not a JSON object' unless payload.is_a?(Hash)
+
+      payload['_meta'] = (payload['_meta'].is_a?(Hash) ? payload['_meta'] : {}).merge(META_KEY => overwrite)
+      write_phase5_payload!(phase5_path, payload)
+      overwrite
+    end
+
+    # The raw block stored in a Phase 5 file (nil when missing or unreadable).
+    def stored_overwrite(phase5_path)
+      return nil unless File.exist?(phase5_path)
+
+      payload = JSON.parse(File.read(phase5_path))
+      meta = payload.is_a?(Hash) ? payload['_meta'] : nil
+      meta.is_a?(Hash) ? meta[META_KEY] : nil
+    rescue JSON::ParserError
+      nil
+    end
+
+    def stored_switches(overwrite)
+      return default_overwrite.except('snapshot') unless overwrite.is_a?(Hash)
+
+      JSON.parse(JSON.generate(overwrite.except('enabled', 'snapshot')))
+          .merge('correction_enabled' => correction_enabled?(overwrite), 'purge_enabled' => purge_enabled?(overwrite))
+    end
+
+    # Stored candidates by source MIR id ({} without a readable snapshot).
+    def stored_choices(overwrite)
+      snapshot = overwrite.is_a?(Hash) ? overwrite['snapshot'] : nil
+      return {} unless snapshot.is_a?(Hash)
+
+      Array(DataFix::IndividualResultOverwriteReconciler.normalize_snapshot(snapshot)['candidates']).index_by { |row| row['id'].to_i }
+    rescue ArgumentError
+      {}
+    end
+
+    # The current candidate with the stored action when that was an operator choice (an action differing from the
+    # default of its stored row) still valid for it. The merge flag of a carried deletion survives only while the
+    # merge target is unchanged (else its default).
+    def carry_choice(current, stored)
+      reconciler = DataFix::IndividualResultOverwriteReconciler
+      action = stored && stored['action'].to_s
+      return current unless reconciler::ACTIONS.include?(action) && action != reconciler.default_action_for(stored)
+
+      begin
+        reconciler.validate_action_for_candidate!(current, action)
+      rescue ArgumentError
+        return current
+      end
+      chosen = current.merge('action' => action)
+      merge = reconciler.default_merge?(chosen)
+      merge &&= stored['merge'] == true if stored['merge_target_import_key'] == current['merge_target_import_key']
+      chosen.merge('merge' => merge)
     end
 
     # Returns the overwrite candidate (with 'id' as source MIR id) that has this
-    # data_import_row as its merge target, or nil when no active merge points here.
+    # data_import_row as its merge target, or nil when no active action points here.
     def merge_target_for(data_import_row)
       return nil unless data_import_row.is_a?(GogglesDb::DataImportMeetingIndividualResult) &&
                         data_import_row.phase_file_path.present? &&
@@ -38,13 +183,14 @@ module DataFix
       return nil unless File.exist?(phase5_path)
 
       _payload, overwrite = read_overwrite_metadata!(phase5_path)
-      return nil unless overwrite['enabled'] == true
-
       candidates = Array(overwrite.dig('snapshot', 'candidates'))
-      merge_candidate = candidates.find do |c|
-        c['selected'] == true && c['merge_target_import_key'] == data_import_row.import_key
+      correction_enabled = correction_enabled?(overwrite)
+      purge_enabled = purge_enabled?(overwrite)
+      merge_candidate = candidates.find do |candidate|
+        active = (candidate['action'] == 'correct' && correction_enabled) || (candidate['action'] == 'delete' && purge_enabled)
+        active && candidate['merge_target_import_key'] == data_import_row.import_key
       end
-      merge_candidate&.slice('id', 'merge_target_state', 'reconciliation_kind', 'merge_target_program_key')
+      merge_candidate&.slice('id', 'action', 'merge_target_state', 'reconciliation_kind', 'merge_target_program_key')
     rescue StandardError => e
       Rails.logger.warn("[DataFix::OverwriteMetadata] merge_target_for failed: #{e.message}")
       nil
@@ -60,12 +206,18 @@ module DataFix
 
     def overwrite_counts(snapshot)
       candidates = Array(snapshot['candidates'])
-      selected = candidates.select { |candidate| candidate['selected'] == true }
+      correct = candidates.count { |candidate| candidate['action'] == 'correct' }
+      delete = candidates.count { |candidate| candidate['action'] == 'delete' }
+      keep = candidates.count { |candidate| candidate['action'] == 'keep' }
+      merge = candidates.count { |candidate| candidate['action'] == 'delete' && candidate['merge'] == true && candidate['target_state'] == 'target_bound' }
+      review = candidates.count { |candidate| candidate['review_required'] == true || candidate['target_state'] == 'target_conflict' }
       {
-        selected_count: selected.size,
-        merge_count: selected.count { |candidate| candidate['merge'] == true && candidate['merge_target_state'] == 'target_bound' },
-        reassign_count: selected.count { |candidate| candidate['merge_target_state'] == 'target_unbound' },
-        delete_count: selected.count { |candidate| candidate['merge_target_import_key'].blank? },
+        selected_count: correct + delete,
+        correct_count: correct,
+        delete_count: delete,
+        keep_count: keep,
+        merge_count: merge,
+        review_count: review,
         total_count: candidates.size
       }
     end

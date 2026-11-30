@@ -32,7 +32,13 @@
   = form_with(url: commit_phase6_path(file_path: @file_path), method: :post, id: 'commit-summary-form', class: 'card mt-3',
               data: { turbo_confirm: t('data_fix.commit_summary.commit_confirm') }) do |form|
     .card-body.d-flex.flex-wrap.align-items-center.gap-3
-      = hidden_field_tag(:confirm_overwrite, '1')
+      - if @commit_summary.overwrite_deletions.positive?
+        .alert.alert-danger.w-100.mb-0.py-2
+          %strong= t('data_import.data_fix.individual_result_purge_required_title')
+          %small.d-block= t('data_import.data_fix.individual_result_purge_required_help', count: @commit_summary.overwrite_deletions)
+        .form-check
+          = check_box_tag(:purge_ack, '1', params[:purge_ack].to_s == '1', class: 'form-check-input', id: 'commit-purge-ack', required: true)
+          = label_tag('commit-purge-ack', t('data_import.data_fix.individual_result_purge_ack', count: @commit_summary.overwrite_deletions), class: 'form-check-label text-danger-emphasis fw-semibold')
       - if @guards.warn?
         .form-check
           = check_box_tag(:drift_ack, '1', params[:drift_ack].to_s == '1', class: 'form-check-input', id: 'commit-drift-ack')

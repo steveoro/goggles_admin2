@@ -78,7 +78,8 @@ runner*) builds each phase through one recipe, stamps it, checks it and stores a
   rewrites or deletes an edited phase. Only the operator's rebuilds (the step menu's rescan, or the stale banner with
   force), both with a confirmation, rebuild an edited phase.
 - **Stale steps.** A Phase 4 event edit makes Phase 5 stale. Opening Step 5 then rebuilds it by itself when it holds
-  no edits, fixes or overwrite selections; otherwise the step asks first (Rebuild button).
+  no edits or fixes (each saved reconciliation choice is an edit; the rebuild keeps the reconciliation switches and
+  choices); otherwise the step asks first (Rebuild button).
 - **Source changed under edits.** When the category normalization or a manifest supersede would delete phase files
   holding edits, nothing is deleted: the step header shows "the source file changed under your edits" with a
   "Rebuild (discard edits)" button (POST, with a confirmation; `.orig` backups are kept).
@@ -87,7 +88,7 @@ runner*) builds each phase through one recipe, stamps it, checks it and stores a
   `DataFix::ReviewRules`; confidently-new teams and swimmers do not send a step to review, they are listed by the
   commit summary.
 - **Commit summary.** Step 5 links to `GET data_fix/commit_summary`: how the meeting was matched, existing / new
-  counts per entity, the new teams and swimmers, overwrite deletions, team scores, a fresh preflight
+  counts per entity, the new teams and swimmers, active purge deletions, team scores, a fresh preflight
   (`Import::CommitPreflight`) and one Commit button. Step 5 keeps its own Commit button (same POST).
 - **Commit job.** The Commit click creates a queued `Ops::CommitReport` and enqueues `DataFixCommitJob` on the
   `pipeline` worker; the report page (`GET data_fix/commit_reports/:id`) refreshes until the job ends and can be
@@ -110,7 +111,8 @@ handler, no inline script, no `window.DataFix` global (the card controllers `mee
 - **Stale banner.** A stale step says which input changed and offers **Rebuild**: `POST data_fix/rebuild_phase`
   (`phase=N`), one click for an unedited phase; an edited one asks first and passes `force=1` (the action refuses an
   edited phase without it). Step 4 shows it when the Step 1 sessions changed; Step 5 keeps its automatic rebuild
-  (unedited, no fixes or overwrite selections), so its banner appears only when it holds edits or is result-free.
+  (unedited, no fixes; the reconciliation choices survive the rebuild), so its banner appears only when it holds edits
+  or is result-free.
 - **Needs you only.** Steps 2 and 3 open on the "Needs you" filter (`filter_state=review`) when no filter is
   remembered; an explicit "Unfiltered" (`filter_state=none`) wins and is remembered in the per-file cookie. Steps 1
   and 4 have a "Needs you only" switch (`issues_only=1|0`), on by default when a card needs the operator (Step 1
@@ -445,12 +447,14 @@ populator always rewrote its output)
 
 ### What It Does
 - **Phase5Populator**: Populates `data_import_*` DB tables with detailed data and writes the phase5.json program
-  list (keeping the existing `_meta`: overwrite snapshot, edit markers, build stamp)
+  list (keeping the existing `_meta`: reconciliation snapshot, edit markers, build stamp)
 - Truncate + insert run in one transaction; a key already staged by **another** source is reported as a collision
   (Phase 5 blocked until that source is committed) instead of reusing its row; a parity check compares the source
   rows with a category with the staged rows, per program
 - After each populate, `DataFix::ResultVerifier` binds the staged results having exactly one perfect duplicate in the
-  DB (never an overwrite merge target); `POST data_fix/verify_all_results` runs it again
+  DB (never the target of an active reconciliation/merge action); `POST data_fix/verify_all_results` runs it again
+- Last, the individual-result reconciliation snapshot is refreshed from the final staged rows (see *Individual-result
+  correction and purge modes* below), so an unattended build (`DataFixPrepareJob`) carries it too
 - Loads phases 1-4 to resolve all entity IDs
 - Matches existing MeetingIndividualResults for UPDATE vs INSERT decision
 
@@ -513,13 +517,19 @@ Created in goggles_db gem v0.8.11+:
 Both card kinds carry the "needs you" marker of the programs in the issue list (next / previous issue, see
 *Review pages*); "Verify all" sits in the step toolbar.
 
-### Individual-result overwrite mode
+### Individual-result correction and purge modes
 
-Phase 5 offers an opt-in overwrite mode for authoritative re-imports of an already imported meeting. For every swimmer/team pair with at least one resolved imported individual result, existing individual MIRs in the same meeting are compared with the imported meeting-wide set. Existing rows absent from the imported set are shown as deletion candidates, including rows in programs absent from the new source. Rows attached to another team, unresolved imported rows, and all relay entities are protected.
+Phase 5 automatically discovers authoritative re-import reconciliation rows for an already imported meeting. For every swimmer/team pair with at least one resolved imported individual result, existing individual MIRs in the same meeting are compared with the imported meeting-wide set. Existing rows absent from the imported set are shown as reconciliation candidates, including rows in programs absent from the new source. Rows attached to another team, unresolved imported rows, and all relay entities are protected.
 
-A candidate is not automatically destructive when a unique imported row exists for the same swimmer, team, session order, event code and gender in another category/program. That pair is a category correction even when timing differs. If no MIR already exists in the correct program, Phase 6 reassigns the existing MIR in place (same MIR ID), updating program, rank, timing and points. Exact total timing means compatible existing split lengths can be preserved and realigned; changed timing means stale split lengths absent from the authoritative lap set are deleted. If a correct-program MIR already exists, the pair is a true merge instead: the correct target survives and the merge checkbox controls whether compatible wrong-category laps are moved before deleting the source MIR. Ambiguous or conflicted targets fail closed.
+A candidate is not automatically destructive when a unique imported row exists for the same swimmer, team, session order, event code and gender in another category/program. That pair is a category correction even when timing differs. If no MIR already exists in the correct program, Phase 6 reassigns the existing MIR in place (same MIR ID), updating program, rank, timing and points. Exact total timing means compatible existing split lengths can be preserved and realigned; changed timing means stale split lengths absent from the authoritative lap set are deleted. If a correct-program MIR already exists, the pair is a true merge case instead: after the operator explicitly marks the source MIR for deletion, its merge checkbox controls whether compatible wrong-category laps are moved before deleting the source MIR. Ambiguous or conflicted targets fail closed: such a row can only be kept (correction and deletion are both refused).
 
-The toggle stores the candidate snapshot in Phase 5 metadata. Candidates are displayed in their individual program cards with MIR ID, timing, rank, lap count and outcome (`CORRECT IN PLACE`, merge removal, plain deletion or ignored). The imported target rows likewise explain whether they correct an existing MIR, create a physical replacement, survive as a merge target, or risk creating a duplicate when the candidate is ignored. Select All, Deselect All, and Deselect Zero-Timing update the snapshot without rediscovering candidates. Rows with minutes, seconds, and hundredths all equal to zero start ignored because they may be DSQs omitted from the source, but can be re-enabled manually. Phase 6 requires the normal commit confirmation plus a deletion-specific confirmation when active deletions exist, revalidates the snapshot, and fails closed if the database or target binding no longer matches the preview. SQL deletes dependent laps before MIRs inside the existing transaction, and every reassignment, lap realignment or deletion is mirrored in the SQL log.
+Snapshot v4 separates the two operator decisions. **Correction mode** is independent, non-destructive and enabled by default; **purge mode** is destructive and disabled by default. Every candidate carries an explicit action: **Correct in place**, **Keep**, or **Delete existing**. Unique correctable rows default to correction (including rows flagged only for category/timing review), rows missing from the source default to keep, and rows with minutes, seconds, and hundredths all equal to zero or disqualification markers also start kept because they may be DSQs omitted from the source. The operator can still choose correction or deletion manually after checking the official reports; correction is offered only when the target state allows in-place reassignment.
+
+Candidates are displayed in their individual program cards with MIR ID, timing, rank, lap count, action and outcome. The imported target rows likewise explain whether they correct an existing MIR, create a physical replacement, survive as a merge target, or risk creating a duplicate when the candidate is kept or its mode is disabled. Bulk operations update the snapshot without rediscovering candidates: select all deletions, clear all deletion marks, clear zero-timing deletions, clear missing/flagged deletions, or toggle flagged deletions. Select all and toggle flagged never turn a row set to **Correct in place** into a deletion (only its own action menu does) and leave conflicted targets unchanged. A review-required panel lists category jumps, timing deltas and structural conflicts. Delete marks are inert while purge mode is off; correction marks are inert while correction mode is off.
+
+The snapshot (`_meta.individual_result_overwrite` of `phase5.json`, one candidate per source MIR id) is built and then refreshed at **every Phase 5 build**, interactive or unattended, after the populate and the verify, inside the build lease: candidates come from a fresh discovery, while the two switches and every operator choice (an action other than the row's default) are carried over by MIR id as long as the choice is still valid for the current candidate; other rows take their default action, rows no longer discovered are dropped, new ones are added. A result-free source gets no snapshot. The Step 5 switches refresh it the same way (either mode), and opening Step 5 or the commit summary refreshes it only when it is missing (a Phase 5 built before 0.10.109), unreadable (rebuilt keeping the switches, with a warning) or older than v4. Each write replaces only this block of the file re-read just before it, under the build lease: while a build holds the lease Step 5 shows the refreshed snapshot without saving it, and a choice or switch is refused with "retry in a moment". Because a rebuild keeps the choices, Step 5 rebuilds a stale Phase 5 by itself whenever the phase holds no operator edit (every saved choice is an edit).
+
+Phase 6 revalidates only the rows with an action (**Correct in place** or **Delete existing**) and fails closed if the database, target binding or red-flag classification of such a row no longer matches the preview; a kept row does nothing, so its drift never blocks the commit. A row saved before snapshot v4 is checked only on the fields it stored, and the target state guessed for a v2 row is replaced by the current one. An unreadable snapshot blocks the commit (`overwrite_snapshot_invalid`); the review pages read it as no selection. Active purge deletions require the explicit acknowledgement checkbox on the commit summary; the normal commit confirmation alone is not enough. SQL deletes dependent laps before MIRs inside the existing transaction, and every reassignment, lap realignment or deletion is mirrored in the SQL log.
 
 For FIN Master (`MAS_FIN`) seasons, Phase 6 also corrects the category of an already-existing badge when Phase 3 computed the authoritative season-fixed category. Other badge fields are not rewritten.
 
@@ -579,7 +589,7 @@ For result-free sources (see *Structure-only (result-free) sources* above):
 15. RelayLap (requires meeting_relay_swimmer_id)
 ```
 
-**Team scores** (last, after the overwrite merge and before the `results_acquired` flag):
+**Team scores** (last, after the reconciliation merge/purge work and before the `results_acquired` flag):
 ```
 16. MeetingTeamScore (requires meeting_id, team_id, team_affiliation_id, season_id) - from phase2 `team_scores`
 ```

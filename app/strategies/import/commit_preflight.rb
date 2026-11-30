@@ -190,18 +190,43 @@ module Import
     end
 
     def check_overwrite
-      overwrite = pipeline.phase_meta(5)['individual_result_overwrite']
-      return unless overwrite.is_a?(Hash) && overwrite['enabled'] == true
+      raw_overwrite = pipeline.phase_meta(5)['individual_result_overwrite']
+      overwrite = raw_overwrite.is_a?(Hash) ? DataFix::OverwriteMetadata.normalize_overwrite(raw_overwrite) : nil
+      correction_enabled = DataFix::OverwriteMetadata.correction_enabled?(overwrite)
+      purge_enabled = DataFix::OverwriteMetadata.purge_enabled?(overwrite)
+      return unless overwrite.is_a?(Hash) && (correction_enabled || purge_enabled)
 
-      plan = DataFix::IndividualResultOverwriteReconciler.commit_plan_for(
-        meeting_id: phase1['id'] || phase1['meeting_id'],
-        import_rows: GogglesDb::DataImportMeetingIndividualResult.where(phase_file_path: pipeline.source_path).to_a,
-        snapshot: overwrite['snapshot']
-      )
-      timing_changes = Array(plan['reassign_targets'].values).count { |target| target['timing_exact'] == false }
-      warning!(:overwrite_timing_corrections, 'category corrections will replace stale laps', count: timing_changes, phase: 5) if timing_changes.positive?
+      overwrite_warnings(overwrite, overwrite_plan(overwrite, correction_enabled:, purge_enabled:))
     rescue ArgumentError => e
       error!(:overwrite_snapshot_invalid, e.message, phase: 5)
+    end
+
+    def overwrite_plan(overwrite, correction_enabled:, purge_enabled:)
+      DataFix::IndividualResultOverwriteReconciler.commit_plan_for(
+        meeting_id: phase1['id'] || phase1['meeting_id'],
+        import_rows: GogglesDb::DataImportMeetingIndividualResult.where(phase_file_path: pipeline.source_path).to_a,
+        snapshot: overwrite['snapshot'],
+        correction_enabled:,
+        purge_enabled:
+      )
+    end
+
+    def overwrite_warnings(overwrite, plan)
+      timing_changes = Array(plan['reassign_targets'].values).count { |target| target['timing_exact'] == false }
+      warning!(:overwrite_timing_corrections, 'category corrections will replace stale laps', count: timing_changes, phase: 5) if timing_changes.positive?
+      candidates = Array(overwrite.dig('snapshot', 'candidates'))
+      warn_inactive_deletions(candidates, plan)
+      review_rows = candidates.count { |candidate| candidate['review_required'] == true || candidate['target_state'] == 'target_conflict' }
+      return unless review_rows.positive?
+
+      warning!(:overwrite_review_required, 'reconciliation rows require manual review', count: review_rows, phase: 5)
+    end
+
+    def warn_inactive_deletions(candidates, plan)
+      inactive = candidates.count { |candidate| candidate['action'] == 'delete' } - plan['delete_ids'].size - plan['merge_targets'].size
+      return unless inactive.positive?
+
+      warning!(:overwrite_purge_inactive, 'rows marked for deletion are inactive because purge mode is off', count: inactive, phase: 5)
     end
 
     def check_team_scores

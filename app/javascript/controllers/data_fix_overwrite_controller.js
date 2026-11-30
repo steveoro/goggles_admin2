@@ -1,11 +1,26 @@
 import { Controller } from '@hotwired/stimulus'
 
-// Classes of an ignored (not selected) candidate row, as rendered by data_fix/_result_program_card
-const IGNORED_ROW_BG = 'bg-body-tertiary'
-const IGNORED_ROW_TEXT = 'text-body-secondary'
+// Row and status badge classes per candidate status, as rendered by data_fix/_result_program_card
+// ('merge' = delete with lap merge); the badge texts are the *LabelValue of the same status.
+const ROW_STATUS_CLASSES = {
+  correct: ['bg-primary-subtle', 'text-primary-emphasis'],
+  merge: ['bg-info-subtle', 'text-info-emphasis'],
+  delete: ['bg-danger-subtle', 'text-danger-emphasis'],
+  keep: ['bg-body-tertiary', 'text-body-secondary']
+}
+const ROW_CLASSES = Object.values(ROW_STATUS_CLASSES).flat()
+const BADGE_CLASSES = {
+  correct: 'badge text-bg-primary',
+  merge: 'badge text-bg-light text-info',
+  delete: 'badge text-bg-light text-danger',
+  keep: 'badge text-bg-secondary'
+}
 
 export default class extends Controller {
-  static targets = ['candidate', 'merge', 'selectedCount', 'mergeCount', 'toolbar']
+  static targets = [
+    'candidate', 'merge', 'selectedCount', 'correctCount', 'deleteCount', 'keepCount',
+    'mergeCount', 'mergeCountWrapper', 'toolbar'
+  ]
 
   static values = {
     updateUrl: String,
@@ -13,19 +28,22 @@ export default class extends Controller {
     bulkUrl: String,
     filePath: String,
     confirmation: String,
-    selectedLabel: String,
     mergedLabel: String,
-    ignoredLabel: String,
-    updateFailedMessage: String
+    correctLabel: String,
+    deleteLabel: String,
+    keepLabel: String,
+    updateFailedMessage: String,
+    correctionEnabled: Boolean,
+    purgeEnabled: Boolean
   }
 
   connect () {
     this.csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
     this.busy = false
-    // Per-row cache: avoids re-running closest()/querySelector() for every candidate on bulk updates
     this.rowCache = new WeakMap()
     this.bulkButtonNodes = null
     this.totalCountNodeList = null
+    this.candidateTargets.forEach((control) => { control.dataset.previousValue = control.value })
   }
 
   disconnect () {
@@ -35,25 +53,25 @@ export default class extends Controller {
   }
 
   confirmCommit (event) {
-    const selectedCount = this.candidateTargets.filter((checkbox) => checkbox.checked).length
-    if (selectedCount === 0) return
+    const deleteCount = this.candidateTargets.filter((control) => control.value === 'delete').length
+    if (!this.purgeEnabledValue || deleteCount === 0) return
 
-    const message = this.confirmationValue.replace('%{count}', selectedCount)
+    const message = this.confirmationValue.replace('%{count}', deleteCount)
     if (!window.confirm(message)) event.preventDefault()
   }
 
-  async toggle (event) {
+  async choose (event) {
     event.preventDefault()
-    const checkbox = event.currentTarget
+    const control = event.currentTarget
     await this.requestSelection({
       url: this.updateUrlValue,
       body: {
         file_path: this.filePathValue,
-        candidate_id: checkbox.dataset.candidateId,
-        selected: checkbox.checked ? '1' : '0'
+        candidate_id: control.dataset.candidateId,
+        candidate_action: control.value
       },
-      checkbox,
-      isMerge: false
+      control,
+      previousValue: control.dataset.previousValue
     })
   }
 
@@ -67,8 +85,9 @@ export default class extends Controller {
         candidate_id: checkbox.dataset.candidateId,
         merge: checkbox.checked ? '1' : '0'
       },
-      checkbox,
-      isMerge: true
+      control: checkbox,
+      isMerge: true,
+      previousChecked: !checkbox.checked
     })
   }
 
@@ -80,15 +99,15 @@ export default class extends Controller {
     await this.requestSelection({
       url: this.bulkUrlValue,
       body: { file_path: this.filePathValue, operation: button.dataset.operation },
-      operation: button.dataset.operation
+      bulk: true
     })
   }
 
-  async requestSelection ({ url, body, checkbox, operation, isMerge = false }) {
+  async requestSelection ({ url, body, control, isMerge = false, bulk = false, previousValue = null, previousChecked = null }) {
     if (this.busy) return
 
     this.busy = true
-    if (checkbox) checkbox.disabled = true
+    if (control) control.disabled = true
     this.setBulkButtonsDisabled(true)
 
     try {
@@ -103,125 +122,106 @@ export default class extends Controller {
       const data = await response.json()
       if (!response.ok || !data.success) throw new Error(data.error || 'Selection update failed')
 
-      if (checkbox && isMerge) this.updateMergeRow(checkbox, data.merge)
-      if (checkbox && !isMerge) this.updateCandidateRow(checkbox, data.selected, data.merge, true)
-      if (operation) this.updateBulkRows(operation)
-      this.updateCount(data.selected_count, data.total_count, data.merge_count)
+      if (bulk) this.applyBulkChanges(data.changes || {})
+      if (control && !isMerge && data.action) control.dataset.previousValue = data.action
+      if (control && isMerge) {
+        const actionControl = this.actionControlFor(checkboxCandidateId(control))
+        this.updateCandidateRow(actionControl || control, actionControl?.value || 'delete', data.merge)
+      } else if (control) {
+        this.updateCandidateRow(control, data.action, data.merge)
+      }
+      this.updateCounts(data)
     } catch (error) {
-      if (checkbox) checkbox.checked = !checkbox.checked
       window.alert(this.updateFailedMessageValue || error.message)
+      if (control && isMerge && previousChecked !== null) control.checked = previousChecked
+      if (control && !isMerge && previousValue) control.value = previousValue
     } finally {
-      if (checkbox) checkbox.disabled = false
+      if (control) control.disabled = false
       this.setBulkButtonsDisabled(false)
       this.busy = false
     }
   }
 
-  // Applies a bulk operation client-side, touching only the rows whose state actually changes
-  // and flushing all DOM writes in a single animation frame.
-  updateBulkRows (operation) {
-    const pending = []
-    this.candidateTargets.forEach((checkbox) => {
-      const { zeroTiming } = this.rowStateFor(checkbox)
-      const selected = operation === 'select_all' || (operation !== 'deselect_all' && !zeroTiming)
-      if (checkbox.checked !== selected) pending.push([checkbox, selected])
-    })
-    if (pending.length === 0) return
-
+  applyBulkChanges (changes) {
     window.requestAnimationFrame(() => {
-      pending.forEach(([checkbox, selected]) => this.updateCandidateRow(checkbox, selected, null, true))
+      Object.entries(changes).forEach(([candidateId, state]) => {
+        const control = this.candidateTargets.find((node) => node.dataset.candidateId === candidateId.toString())
+        if (control) this.updateCandidateRow(control, state.action, state.merge)
+      })
     })
   }
 
-  updateCandidateRow (checkbox, selected, merge = null, force = false) {
-    if (!force && checkbox.checked === selected) return
-
-    checkbox.checked = selected
-    const { row, status, merge: mergeCheckbox, mergeTarget } = this.rowStateFor(checkbox)
+  updateCandidateRow (control, action, merge = false) {
+    if (!control) return
+    control.value = action
+    const { row, rows, status, merge: mergeCheckbox, mergeTarget } = this.rowStateFor(control)
     if (!row) return
 
-    // Default merge to ON for newly selected rows that have an available target.
-    const isMerge = merge === true || (selected && merge === null && mergeCheckbox && !mergeCheckbox.disabled)
+    const statusKey = this.statusKeyFor(action, merge)
+    rows.forEach((node) => {
+      ROW_CLASSES.forEach((klass) => node.classList.remove(klass))
+      node.classList.add(...ROW_STATUS_CLASSES[statusKey])
+    })
 
     if (mergeCheckbox) {
-      mergeCheckbox.disabled = !selected
-      mergeCheckbox.checked = isMerge
+      mergeCheckbox.disabled = action !== 'delete'
+      mergeCheckbox.checked = action === 'delete' && merge === true
     }
-
-    // (the classes rendered by data_fix/_result_program_card: an ignored row is muted, a selected one red or blue)
-    row.classList.toggle('bg-info', selected && isMerge)
-    row.classList.toggle('text-white', selected)
-    row.classList.toggle('bg-danger', selected && !isMerge)
-    row.classList.toggle(IGNORED_ROW_BG, !selected)
-    row.classList.toggle(IGNORED_ROW_TEXT, !selected)
-
-    if (mergeTarget) {
-      mergeTarget.style.display = (selected && isMerge) ? '' : 'none'
-    }
+    if (mergeTarget) mergeTarget.style.display = action === 'keep' ? 'none' : ''
 
     if (status) {
-      if (selected && isMerge) {
-        status.textContent = this.mergedLabelValue
-        status.className = 'badge text-bg-light text-info'
-      } else if (selected) {
-        status.textContent = this.selectedLabelValue
-        status.className = 'badge text-bg-light text-danger'
-      } else {
-        status.textContent = this.ignoredLabelValue
-        status.className = 'badge text-bg-secondary'
-      }
+      status.textContent = this.statusLabelFor(statusKey)
+      status.className = BADGE_CLASSES[statusKey]
+      status.dataset.dataFixOverwriteStatus = statusKey
     }
   }
 
-  updateMergeRow (checkbox, merge) {
-    checkbox.checked = merge
-    const { row, status, merge: mergeCheckbox } = this.rowStateFor(checkbox)
-    if (!row) return
-
-    // merge is only valid when selected; the selected row toggles between delete and merge
-    row.classList.toggle('bg-info', merge)
-    row.classList.toggle('bg-danger', !merge)
-    row.classList.toggle('text-white', true)
-
-    if (mergeCheckbox) mergeCheckbox.checked = merge
-
-    if (status) {
-      if (merge) {
-        status.textContent = this.mergedLabelValue
-        status.className = 'badge text-bg-light text-info'
-      } else {
-        status.textContent = this.selectedLabelValue
-        status.className = 'badge text-bg-light text-danger'
-      }
-    }
+  statusKeyFor (action, merge) {
+    if (action === 'delete') return merge === true ? 'merge' : 'delete'
+    return action === 'correct' ? 'correct' : 'keep'
   }
 
-  // Memoizes the row/status/merge nodes and the zero-timing flag for a candidate checkbox
-  rowStateFor (checkbox) {
-    let state = this.rowCache.get(checkbox)
+  statusLabelFor (statusKey) {
+    return {
+      correct: this.correctLabelValue,
+      merge: this.mergedLabelValue,
+      delete: this.deleteLabelValue,
+      keep: this.keepLabelValue
+    }[statusKey]
+  }
+
+  rowStateFor (control) {
+    let state = this.rowCache.get(control)
     if (state) return state
 
-    const row = checkbox.closest('tr')
+    const row = control.closest('tr')
+    const candidateId = control.dataset.candidateId
     state = {
       row,
+      // (the candidate row plus its merge-target line, which share the candidate id and the row classes)
+      rows: candidateId ? Array.from(this.element.querySelectorAll(`tr[data-candidate-id="${candidateId}"]`)) : [row].filter(Boolean),
       status: row?.querySelector('[data-data-fix-overwrite-status]') || null,
       merge: row?.querySelector('input[data-data-fix-overwrite-target="merge"]') || null,
-      mergeTarget: row?.querySelector('[data-data-fix-overwrite-target="mergeTarget"]') || null,
-      zeroTiming: ['minutes', 'seconds', 'hundredths'].every((field) => Number(checkbox.dataset[field] || 0) === 0)
+      mergeTarget: row?.querySelector('[data-data-fix-overwrite-target="mergeTarget"]') || null
     }
-    this.rowCache.set(checkbox, state)
+    this.rowCache.set(control, state)
     return state
   }
 
-  updateCount (selectedCount, totalCount, mergeCount = null) {
-    this.selectedCountTargets.forEach((target) => { target.textContent = selectedCount })
-    this.totalCountNodes.forEach((target) => { target.textContent = totalCount })
-    if (mergeCount !== null) {
-      this.mergeCountTargets.forEach((target) => {
-        target.textContent = mergeCount
-        target.style.display = mergeCount > 0 ? '' : 'none'
-      })
-    }
+  actionControlFor (candidateId) {
+    return this.candidateTargets.find((node) => node.dataset.candidateId === candidateId?.toString())
+  }
+
+  updateCounts (data) {
+    this.selectedCountTargets.forEach((target) => { target.textContent = data.selected_count })
+    this.correctCountTargets.forEach((target) => { target.textContent = data.correct_count })
+    this.deleteCountTargets.forEach((target) => { target.textContent = data.delete_count })
+    this.keepCountTargets.forEach((target) => { target.textContent = data.keep_count })
+    this.totalCountNodes.forEach((target) => { target.textContent = data.total_count })
+    this.mergeCountWrapperTargets.forEach((target) => {
+      target.style.display = data.merge_count > 0 ? '' : 'none'
+      target.textContent = target.textContent.replace(/\d+/, data.merge_count)
+    })
   }
 
   setBulkButtonsDisabled (disabled) {
@@ -229,16 +229,16 @@ export default class extends Controller {
   }
 
   get bulkButtons () {
-    if (!this.bulkButtonNodes) {
-      this.bulkButtonNodes = Array.from(this.element.querySelectorAll('button[data-operation]'))
-    }
+    if (!this.bulkButtonNodes) this.bulkButtonNodes = Array.from(this.element.querySelectorAll('button[data-operation]'))
     return this.bulkButtonNodes
   }
 
   get totalCountNodes () {
-    if (!this.totalCountNodeList) {
-      this.totalCountNodeList = Array.from(this.element.querySelectorAll('[data-overwrite-total-count]'))
-    }
+    if (!this.totalCountNodeList) this.totalCountNodeList = Array.from(this.element.querySelectorAll('[data-overwrite-total-count]'))
     return this.totalCountNodeList
   }
+}
+
+function checkboxCandidateId (control) {
+  return control.dataset.candidateId
 }

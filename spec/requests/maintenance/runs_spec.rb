@@ -53,6 +53,14 @@ RSpec.describe 'Maintenance operation runs' do
       expect(Drift::Gate).not_to have_received(:check)
     end
 
+    it 'queues the posted badge of a Delete badge form, not the first deletable one of its finding' do
+      dup = FactoryBot.create(:ops_health_finding, season_id: season.id, check_key: 'badges.duplicate.possible', group_key: 'badges',
+                                                   subject_type: 'swimmer', payload: { 'deletable_ids' => [11, 12] })
+      post(operation_runs_path(key: 'badge.delete'), params: { operation: { badge_id: 12 }, finding_id: dup.id })
+      expect(Ops::OperationRun.previews.last).to have_attributes(operation_key: 'badge.delete', params: { 'badge_id' => 12 }, subject_type: 'badge',
+                                                                 subject_id: 12, health_finding_id: dup.id, origin: 'health')
+    end
+
     it 're-renders the form with the errors of invalid params (no run)' do
       post(operation_runs_path(key: 'badge.merge'), params: { operation: { source_id: 3, force: '0' } })
       expect(response).to have_http_status(:unprocessable_content)
@@ -189,7 +197,7 @@ RSpec.describe 'Maintenance operation runs' do
       expect(page_body.at_css('#operation-run-outcome').text).to include(I18n.t('maintenance.run.interrupted_running').split(':').first)
       expect(page_body.at_css('#operation-run-tmp-script')).to be_present
       expect(page_body.at_css('#operation-run-new-dry-run')['href'])
-        .to eq(new_operation_path(key: 'meeting.set_cancelled', finding_id: finding.id))
+        .to eq(new_operation_path(key: 'meeting.set_cancelled', finding_id: finding.id, meeting_id: meeting.id, calendar_id: calendar.id))
       expect(page_body.at_css('[data-live-busy="true"]')).to be_nil
       expect(enqueued_jobs).to be_empty
       expect(Ops::SqlScript.count).to eq(0)

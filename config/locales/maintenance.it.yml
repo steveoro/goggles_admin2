@@ -54,6 +54,7 @@ it:
       commit_report: "Report di commit"
     params:
       badge_ids: "ID dei tesserini (separati da virgola)"
+      badge_id: "ID badge"
       team_id: "ID squadra"
       swimmer_id: "ID nuotatore"
       nuke_team: "Nuke team (riusa le affiliazioni della squadra sbagliata: può spostare righe oltre a questi tesserini)"
@@ -163,6 +164,16 @@ it:
       statements: "Istruzioni"
       calendars_to_update: "Calendari da aggiornare"
       timing_mismatch_count: "Gruppi con tempi diversi"
+      badge_id: "Badge"
+      swimmer_id: "ID nuotatore"
+      swimmer: "Nuotatore"
+      team_id: "ID squadra"
+      team: "Squadra"
+      category: "Categoria"
+      number: "Numero di tessera"
+      entry_time_type: "Tipo di tempo d'iscrizione"
+      references: "Righe che usano il badge"
+      goggle_cups: "GoggleCup che iscrivono il nuotatore"
       "yes": "sì"
       "no": "no"
     form:
@@ -303,6 +314,16 @@ it:
         label_fix: "Correggi la categoria del badge %{id}"
         errors:
           checker: "Il controllo dei badge ha riportato errori: imposta force o un'opzione keep_* per proseguire."
+      badge_delete:
+        title: "Elimina un badge"
+        description: "Elimina un badge che nessuna riga usa: nessun risultato, staffettista, iscrizione, prenotazione, pagamento o punteggio di stagione, nessuna riga di staging Data-Fix, nessuna GoggleCup della sua squadra che iscriva il nuotatore per la sua stagione (salvare la coppa lo ricreerebbe). Di solito un badge creato in anticipo e mai usato dopo un cambio di squadra. Il DELETE è protetto: in produzione non elimina nulla se nel frattempo lì è comparso un riferimento."
+        fix_label: "Elimina badge"
+        fix_label_for: "Elimina badge %{id} (%{details})"
+        label: "Elimina il badge %{id}"
+        errors:
+          referenced: "%{count} righe di %{table} usano questo badge: non può essere eliminato (uniscilo invece)."
+          staging: "%{count} righe di staging Data-Fix (%{table}) usano questo badge: un'importazione in corso sta per usarlo. Conferma o scarta prima quell'importazione."
+          goggle_cup: "La GoggleCup %{id} \"%{name}\" (%{year}) iscrive il nuotatore per questa squadra e stagione: salvare la coppa ricreerebbe il badge. Togli prima il nuotatore dalla coppa."
       results_dedupe:
         title: "Elimina risultati duplicati"
         description: "Elimina i risultati duplicati di un meeting (risultati individuali, vasche, staffettisti, vasche staffetta, risultati staffetta; resta l'id più basso). Stessa chiamata di check:dup_mir_swimmers autofix=1."

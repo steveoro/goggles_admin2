@@ -45,6 +45,15 @@
   has_issues ||= gender.to_s.strip.blank?
   gender_display = gender.presence || '?'
 
+  # Status badge of a candidate action, [classes, i18n key]: data_fix_overwrite_controller.js writes the same ones
+  # after an action change (its correct/merged/delete/keep label values in review_results use the same keys).
+  overwrite_status_badges = {
+    'correct' => ['text-bg-primary', 'data_import.data_fix.individual_result_action_correct'],
+    'merge' => ['text-bg-light text-info', 'data_import.data_fix.individual_result_overwrite_merged'],
+    'delete' => ['text-bg-light text-danger', 'data_import.data_fix.individual_result_action_delete'],
+    'keep' => ['text-bg-secondary', 'data_import.data_fix.individual_result_action_keep']
+  }
+
   border_color = if has_issues
                    'border-danger'
                  elsif deletion_candidates.present?
@@ -230,25 +239,35 @@
                                 %small.badge.text-bg-primary NEW
           - deletion_candidates.each do |candidate|
             :ruby
-              selected = candidate['selected'] == true
-              merge = selected && candidate['merge'] == true
+              action = candidate['action'].presence || 'keep'
+              merge = action == 'delete' && candidate['merge'] == true
               merge_available = candidate['merge_available'] == true
               merge_ambiguous = candidate['merge_ambiguous'] == true
-              candidate_action = outcome_planner&.candidate_outcomes&.dig(candidate['id'].to_i)
-              is_reassign = candidate_action == :candidate_reassign
-              is_true_merge = candidate_action == :candidate_merge
+              correctable = candidate['target_state'] == 'target_unbound'
+              # (a conflicted target fails closed: its MIR can't be marked for deletion either)
+              deletable = candidate['target_state'] != 'target_conflict'
+              review_required = candidate['review_required'] == true || candidate['target_state'] == 'target_conflict'
+              status_key = action == 'delete' && merge ? 'merge' : action
+              status_key = 'keep' unless overwrite_status_badges.key?(status_key)
+              status_class, status_label_key = overwrite_status_badges[status_key]
               candidate_row_class = 'bg-body-tertiary text-body-secondary'
-              if selected
-                candidate_row_class = 'bg-danger-subtle text-danger-emphasis'
-                candidate_row_class = 'bg-primary-subtle text-primary-emphasis' if is_reassign
-                candidate_row_class = 'bg-info-subtle text-info-emphasis' if is_true_merge
-              end
-            %tr{ class: candidate_row_class, data: { candidate_id: candidate['id'] } }
+              candidate_row_class = 'bg-primary-subtle text-primary-emphasis' if action == 'correct'
+              candidate_row_class = 'bg-danger-subtle text-danger-emphasis' if action == 'delete'
+              candidate_row_class = 'bg-info-subtle text-info-emphasis' if action == 'delete' && merge
+            %tr{ id: "overwrite-candidate-#{candidate['id']}", class: candidate_row_class, data: { candidate_id: candidate['id'], target_state: candidate['target_state'], review_required: review_required } }
               %td.text-end.align-middle
                 .d-flex.flex-column.align-items-end.gap-1
-                  %input.form-check-input{ type: 'checkbox', checked: selected, aria: { label: "Select MIR #{candidate['id']} for deletion" }, title: t('data_import.data_fix.individual_result_overwrite_zero_timing_help'), data: { action: 'change->data-fix-overwrite#toggle', data_fix_overwrite_target: 'candidate', candidate_id: candidate['id'], minutes: candidate['minutes'], seconds: candidate['seconds'], hundredths: candidate['hundredths'] } }
-                  - if merge_available && is_true_merge
-                    %input.form-check-input{ type: 'checkbox', checked: merge, disabled: !selected, aria: { label: "Merge laps of MIR #{candidate['id']} into target result" }, title: t('data_import.data_fix.individual_result_overwrite_merge_label'), data: { action: 'change->data-fix-overwrite#toggleMerge', data_fix_overwrite_target: 'merge', candidate_id: candidate['id'] } }
+                  %select.form-select.form-select-sm{ aria: { label: "Choose reconciliation action for MIR #{candidate['id']}" },
+                    title: t('data_import.data_fix.individual_result_action_help'),
+                    data: { action: 'change->data-fix-overwrite#choose', data_fix_overwrite_target: 'candidate', candidate_id: candidate['id'],
+                            target_state: candidate['target_state'], review_required: review_required,
+                            minutes: candidate['minutes'], seconds: candidate['seconds'], hundredths: candidate['hundredths'] } }
+                    %option{ value: 'correct', selected: action == 'correct', disabled: !correctable }= t('data_import.data_fix.individual_result_action_correct')
+                    %option{ value: 'keep', selected: action == 'keep' }= t('data_import.data_fix.individual_result_action_keep')
+                    %option{ value: 'delete', selected: action == 'delete',
+                             disabled: !deletable }= t('data_import.data_fix.individual_result_action_delete')
+                  - if merge_available && candidate['target_state'] == 'target_bound'
+                    %input.form-check-input{ type: 'checkbox', checked: merge, disabled: action != 'delete', aria: { label: "Merge laps of MIR #{candidate['id']} into target result" }, title: t('data_import.data_fix.individual_result_overwrite_merge_label'), data: { action: 'change->data-fix-overwrite#toggleMerge', data_fix_overwrite_target: 'merge', candidate_id: candidate['id'] } }
               %td.text-center
                 - if candidate['disqualified']
                   %span -
@@ -265,21 +284,16 @@
                 %strong= candidate['timing']
                 %small.d-block= "#{candidate['lap_count']} lap(s)"
               %td.text-center
-                - if is_reassign && selected
-                  %span.badge.text-bg-primary{ data: { data_fix_overwrite_status: 'reassign' } }= t('data_import.data_fix.individual_result_overwrite_reassign')
-                - elsif is_true_merge && merge
-                  %span.badge.text-bg-light.text-info{ data: { data_fix_overwrite_status: 'merge' } }= t('data_import.data_fix.individual_result_overwrite_merged')
-                - elsif selected
-                  %span.badge.text-bg-light.text-danger{ data: { data_fix_overwrite_status: 'selected' } }= t('data_import.data_fix.individual_result_overwrite_selected')
-                - else
-                  %span.badge.text-bg-secondary{ data: { data_fix_overwrite_status: 'ignored' } }= t('data_import.data_fix.individual_result_overwrite_ignored')
+                %span.badge{ class: status_class, data: { data_fix_overwrite_status: status_key } }= t(status_label_key)
+                - if review_required
+                  %span.badge.text-bg-warning.ms-1= t('data_import.data_fix.individual_result_review_badge')
                 %small.d-block= t('data_import.data_fix.individual_result_overwrite_reason')
                 - if merge_ambiguous
                   %small.d-block.text-warning= t('data_import.data_fix.individual_result_overwrite_merge_ambiguous')
-                - elsif merge_available && selected
+                - elsif merge_available && action != 'keep'
                   %small.d-block.text-dark.fw-semibold{ data: { data_fix_overwrite_target: 'mergeTarget' } }
                     = t('data_import.data_fix.individual_result_overwrite_merge_target', program_key: candidate['merge_target_program_key'])
-                - elsif selected
+                - elsif action == 'delete'
                   %small.d-block.text-body-secondary= t('data_import.data_fix.individual_result_overwrite_no_merge_target')
             - if candidate['merge_target_import_key'].present?
               - target_parts = candidate['merge_target_program_key'].to_s.split('-')

@@ -93,11 +93,15 @@ module DataFix
       phase5_path = DataFix::SourceResolver.new.default_phase_path_for(source_path, 5)
       return Set.new unless File.exist?(phase5_path)
 
-      overwrite = JSON.parse(File.read(phase5_path)).dig('_meta', 'individual_result_overwrite')
-      return Set.new unless overwrite.is_a?(Hash) && overwrite['enabled'] == true
+      raw = JSON.parse(File.read(phase5_path)).dig('_meta', 'individual_result_overwrite')
+      return Set.new unless raw.is_a?(Hash)
 
+      overwrite = DataFix::OverwriteMetadata.normalize_overwrite(raw)
+      correction = DataFix::OverwriteMetadata.correction_enabled?(overwrite)
+      purge = DataFix::OverwriteMetadata.purge_enabled?(overwrite)
       Array(overwrite.dig('snapshot', 'candidates')).filter_map do |candidate|
-        candidate['merge_target_import_key'] if candidate['selected'] == true && candidate['merge_target_import_key'].present?
+        active = (candidate['action'] == 'correct' && correction) || (candidate['action'] == 'delete' && purge)
+        candidate['merge_target_import_key'] if active && candidate['merge_target_import_key'].present?
       end.to_set
     rescue StandardError
       Set.new

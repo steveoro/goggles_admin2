@@ -65,11 +65,28 @@ RSpec.describe Health::Checks::Badges do
         .to eq("bin/rails check:team src=#{team_ids.last} dest=#{team_ids.first}")
     end
 
+    it "lists the badges nothing references as 'deletable_ids', only when there is one (one reference pass per run)" do
+      allow(Maintenance::BadgeReferences).to receive(:deletable_ids).and_call_original
+      sure = by_key['badges.duplicate.sure'].index_by(&:subject_id)
+      expect(sure[same_team.id].payload['deletable_ids']).to eq(sure_badges.map(&:id).sort)
+      expect(sure[shared.id].payload).not_to have_key('deletable_ids')
+      expect(by_key['badges.duplicate.possible'].sole.payload['deletable_ids']).to eq(possible_badges.map(&:id).sort)
+      expect(Maintenance::BadgeReferences).to have_received(:deletable_ids).once
+
+      FactoryBot.create(:meeting_entry, badge: sure_badges.first)
+      rerun = run_check.select { |row| row.check_key == 'badges.duplicate.sure' }.index_by(&:subject_id)
+      expect(rerun[same_team.id].payload['deletable_ids']).to eq([sure_badges.second.id])
+    end
+
     it 'reports the relay-category badges, with stable identities across runs' do
       expect(by_key['badges.relay_category'].map(&:subject_id)).to eq([relay.id])
       expect(by_key['badges.relay_category'].first.payload).to include('relay_only' => true, 'category_code' => '160-199')
       expect(run_check.map(&:identity)).to match_array(findings.map(&:identity))
     end
+  end
+
+  it 'versions the duplicate checks for the deletable_ids payload' do
+    expect(Health::Registry.versions_for('badges')).to include('badges.duplicate.sure' => 2, 'badges.duplicate.possible' => 2)
   end
 
   it 'returns no finding for a season without duplicates (the checker analysis runs without its text log)' do

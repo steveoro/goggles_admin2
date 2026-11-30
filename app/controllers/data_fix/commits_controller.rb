@@ -12,7 +12,13 @@ module DataFix
 
     # GET data_fix/commit_summary?file_path=: how the meeting was matched, existing / new counts per entity, the new
     # teams and swimmers, a fresh preflight, the guards and one Commit button (same POST as the Step 5 button).
+    # Like Step 5, it first builds a missing (or repairs a malformed / pre-v4) individual-result overwrite block
+    # (BaseController#review_overwrite_block), so that the summary and the commit see the corrections.
     def summary
+      if pipeline.phase_exists?(5)
+        review_overwrite_block(pipeline.phase_meta(5)['individual_result_overwrite'])
+        pipeline.reload!
+      end
       load_summary
       render 'data_fix/commit_summary'
     end
@@ -25,12 +31,13 @@ module DataFix
       source_path = @source_path
 
       phase5_path = source_resolver.default_phase_path_for(source_path, 5)
-      overwrite_meta = (PhaseFileManager.new(phase5_path).meta&.dig('individual_result_overwrite') if File.exist?(phase5_path))
-      overwrite_candidates = Array(overwrite_meta&.dig('snapshot', 'candidates'))
-      overwrite_selected_count = overwrite_candidates.count { |candidate| candidate['selected'] == true }
-      if overwrite_meta&.dig('enabled') == true && overwrite_selected_count.positive? && params[:confirm_overwrite].to_s != '1'
-        flash[:alert] = I18n.t('data_import.data_fix.individual_result_overwrite_confirmation_required')
-        redirect_to(review_results_path(file_path: source_path, phase5_v2: 1)) && return
+      # (a malformed block reads as none here: the preflight below refuses it as 'overwrite_snapshot_invalid')
+      overwrite_meta = DataFix::OverwriteMetadata.readable_overwrite(DataFix::OverwriteMetadata.stored_overwrite(phase5_path)) || {}
+      overwrite_candidates = Array(overwrite_meta.dig('snapshot', 'candidates'))
+      purge_count = overwrite_candidates.count { |candidate| candidate['action'] == 'delete' }
+      if DataFix::OverwriteMetadata.purge_enabled?(overwrite_meta) && purge_count.positive? && params[:purge_ack].to_s != '1'
+        flash[:alert] = I18n.t('data_import.data_fix.individual_result_purge_confirmation_required', count: purge_count)
+        redirect_to(data_fix_commit_summary_path(file_path: source_path)) && return
       end
 
       runner = DataFix::CommitRunner.new(source_path:, file_path:, source_resolver:)

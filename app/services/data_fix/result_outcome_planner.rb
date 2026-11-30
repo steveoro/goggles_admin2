@@ -2,18 +2,19 @@
 
 module DataFix
   # Read-only Phase 5 outcome model. It explains what commit will do with each
-  # staged individual result instead of equating "unbound staging row" with
-  # "new MIR". Relay rows intentionally keep their existing simpler counting.
+  # staged individual result under the independent correction/purge modes.
   class ResultOutcomePlanner
     COMPARED_COLUMNS = %w[rank minutes seconds hundredths disqualified standard_points meeting_points goggle_cup_points].freeze
 
     attr_reader :source_path, :meeting_id, :season_id, :row_outcomes, :candidate_outcomes, :counts, :warnings
 
-    def initialize(source_path:, meeting_id:, season_id:, overwrite_enabled:, overwrite_candidates: [], badge_rows: [])
+    def initialize(source_path:, meeting_id:, season_id:, correction_enabled: nil, purge_enabled: nil, overwrite_enabled: nil, overwrite_candidates: [],
+                   badge_rows: [])
       @source_path = source_path
       @meeting_id = meeting_id.to_i
       @season_id = season_id.to_i
-      @overwrite_enabled = overwrite_enabled == true
+      @correction_enabled = correction_enabled.nil? ? overwrite_enabled == true : correction_enabled == true
+      @purge_enabled = purge_enabled.nil? ? overwrite_enabled == true : purge_enabled == true
       @stored_candidates = Array(overwrite_candidates)
       @badge_rows = Array(badge_rows)
       build!
@@ -37,18 +38,21 @@ module DataFix
     def build!
       rows = GogglesDb::DataImportMeetingIndividualResult.where(phase_file_path: source_path).to_a
       discovered = DataFix::IndividualResultOverwriteReconciler.new(meeting_id:, import_rows: rows).discover
-      discovered.index_by { |candidate| candidate['id'].to_i }
       stored_by_id = @stored_candidates.index_by { |candidate| candidate['id'].to_i }
       candidates = discovered.map do |current|
         stored = stored_by_id[current['id'].to_i] || {}
-        stored_selected = if @overwrite_enabled
-                            stored.key?('selected') ? stored['selected'] == true : false
-                          else
-                            current['selected'] == true
-                          end
-        current.merge('selected' => stored_selected,
-                      'merge' => stored.key?('merge') ? stored['merge'] == true : current['merge'] == true,
-                      'missing_from_stored_snapshot' => @overwrite_enabled && stored.empty?)
+        action = stored['action'].to_s
+        unless DataFix::IndividualResultOverwriteReconciler::ACTIONS.include?(action)
+          action = if stored['selected'] == true
+                     (current['target_state'] || current['merge_target_state']) == 'target_unbound' ? 'correct' : 'delete'
+                   else
+                     'keep'
+                   end
+        end
+        current['target_state'] ||= current['merge_target_state']
+        current.merge('action' => action,
+                      'merge' => stored.key?('merge') ? stored['merge'] == true : false,
+                      'missing_from_stored_snapshot' => stored.empty?)
       end
 
       target_by_import_key = candidates.index_by { |candidate| candidate['merge_target_import_key'] }.reject { |key, _| key.blank? }
@@ -83,32 +87,43 @@ module DataFix
         'meeting_individual_result_id' => row.meeting_individual_result_id,
         'program_key' => row.meeting_program_key
       }
-      if candidate && overwrite_enabled? && candidate['selected'] == true
-        if candidate['merge_target_state'] == 'target_unbound'
-          lap_effect_key = candidate['merge_target_timing_exact'] == true ? 'preserve' : 'replace'
-          return base.merge('outcome' => 'reassign', 'source_mir_id' => candidate['id'],
-                            'old_program_key' => candidate['meeting_program_key'],
-                            'timing_exact' => candidate['merge_target_timing_exact'] == true,
-                            'lap_effect' => lap_effect_key,
-                            'label' => I18n.t('data_import.data_fix.outcome_label_reassign',
-                                              mir_id: candidate['id'],
-                                              lap_effect: I18n.t("data_import.data_fix.outcome_lap_effect_#{lap_effect_key}")))
-        end
-        if candidate['merge'] == true
-          return base.merge('outcome' => 'merge_target', 'source_mir_id' => candidate['id'],
-                            'old_program_key' => candidate['meeting_program_key'],
-                            'label' => I18n.t('data_import.data_fix.outcome_label_merge_target', mir_id: candidate['id']))
-        end
-        return base.merge('outcome' => 'create', 'source_mir_id' => candidate['id'],
+      if candidate && candidate['action'] == 'correct' && correction_enabled?
+        lap_effect_key = candidate['merge_target_timing_exact'] == true ? 'preserve' : 'replace'
+        return base.merge('outcome' => 'reassign', 'source_mir_id' => candidate['id'],
                           'old_program_key' => candidate['meeting_program_key'],
-                          'label' => I18n.t('data_import.data_fix.outcome_label_create_replacement', mir_id: candidate['id']))
+                          'timing_exact' => candidate['merge_target_timing_exact'] == true,
+                          'lap_effect' => lap_effect_key,
+                          'label' => I18n.t('data_import.data_fix.outcome_label_reassign',
+                                            mir_id: candidate['id'],
+                                            lap_effect: I18n.t("data_import.data_fix.outcome_lap_effect_#{lap_effect_key}")))
       end
+      return purge_outcome(row, candidate, base, existing_rows) if candidate && candidate['action'] == 'delete' && purge_enabled?
+
       if candidate && row.meeting_individual_result_id.nil?
-        kind = overwrite_enabled? ? 'duplicate_risk' : 'reconciliation_available'
+        kind = candidate['action'] == 'correct' && !correction_enabled? ? 'reconciliation_available' : 'duplicate_risk'
         return base.merge('outcome' => kind, 'source_mir_id' => candidate['id'],
                           'old_program_key' => candidate['meeting_program_key'],
                           'label' => I18n.t(outcome_label_key_for(kind)))
       end
+
+      staged_outcome(row, base, existing_rows)
+    end
+
+    # Target row of a candidate marked for deletion with purge on. A real merge pair (target_bound) purged without
+    # lap merge creates nothing: the imported row keeps the existing correct-program MIR it is bound to.
+    def purge_outcome(row, candidate, base, existing_rows)
+      base = base.merge('source_mir_id' => candidate['id'], 'old_program_key' => candidate['meeting_program_key'])
+      if candidate['target_state'] == 'target_bound' && candidate['merge'] == true
+        return base.merge('outcome' => 'merge_target',
+                          'label' => I18n.t('data_import.data_fix.outcome_label_merge_target', mir_id: candidate['id']))
+      end
+      return staged_outcome(row, base, existing_rows) if row.meeting_individual_result_id.present?
+
+      base.merge('outcome' => 'create', 'label' => I18n.t('data_import.data_fix.outcome_label_create_replacement', mir_id: candidate['id']))
+    end
+
+    # What the commit does with the staged row itself: create it, or update / leave its bound MIR.
+    def staged_outcome(row, base, existing_rows)
       return base.merge('outcome' => 'create', 'label' => I18n.t('data_import.data_fix.outcome_label_create')) if row.meeting_individual_result_id.nil?
 
       existing = existing_rows[row.meeting_individual_result_id.to_i]
@@ -122,11 +137,17 @@ module DataFix
     end
 
     def candidate_outcome(candidate)
-      return :candidate_ignored unless overwrite_enabled? && candidate['selected'] == true
-      return :candidate_reassign if candidate['merge_target_state'] == 'target_unbound'
-      return :candidate_merge if candidate['merge_target_state'] == 'target_bound' && candidate['merge'] == true
+      case candidate['action']
+      when 'correct'
+        correction_enabled? ? :candidate_reassign : :candidate_correction_inactive
+      when 'delete'
+        return :candidate_delete_inactive unless purge_enabled?
+        return :candidate_merge if candidate['target_state'] == 'target_bound' && candidate['merge'] == true
 
-      :candidate_delete
+        :candidate_delete
+      else
+        :candidate_ignored
+      end
     end
 
     def comparable_value(row, column)
@@ -134,8 +155,12 @@ module DataFix
       value.respond_to?(:to_d) && %w[standard_points meeting_points goggle_cup_points].include?(column) ? value.to_d : value
     end
 
-    def overwrite_enabled?
-      @overwrite_enabled == true
+    def correction_enabled?
+      @correction_enabled == true
+    end
+
+    def purge_enabled?
+      @purge_enabled == true
     end
 
     def badge_category_update_count
@@ -152,16 +177,30 @@ module DataFix
 
     def build_warnings(candidates)
       candidates.each do |candidate|
-        next unless candidate['merge_target_import_key'].present? && candidate['selected'] != true
+        next unless ignored_correction?(candidate)
 
         warnings << I18n.t('data_import.data_fix.outcome_warning_ignored_correction', mir_id: candidate['id'])
       end
-      unless overwrite_enabled? || candidates.none? { |c| c['merge_target_import_key'].present? }
-        warnings << I18n.t('data_import.data_fix.outcome_warning_reconciliation_off')
-      end
-      return unless candidates.any? { |c| c['missing_from_stored_snapshot'] == true }
+      correction_rows = candidates.count { |candidate| candidate['action'] == 'correct' }
+      delete_rows = candidates.count { |candidate| candidate['action'] == 'delete' }
+      review_rows = candidates.count { |candidate| candidate['review_required'] == true || candidate['target_state'] == 'target_conflict' }
+      kept_pairs = candidates.count { |candidate| candidate['action'] == 'keep' && candidate['target_state'] == 'target_bound' }
+      warnings << I18n.t('data_import.data_fix.outcome_warning_reconciliation_off') if correction_rows.positive? && !correction_enabled?
+      warnings << I18n.t('data_import.data_fix.outcome_warning_purge_inactive', count: delete_rows) if delete_rows.positive? && !purge_enabled?
+      warnings << I18n.t('data_import.data_fix.outcome_warning_review_required', count: review_rows) if review_rows.positive?
+      warnings << I18n.t('data_import.data_fix.outcome_warning_kept_merge_pairs', count: kept_pairs) if kept_pairs.positive?
+      return unless candidates.any? { |candidate| candidate['missing_from_stored_snapshot'] == true }
 
       warnings << I18n.t('data_import.data_fix.outcome_warning_new_candidates')
+    end
+
+    # A correctable row (target_unbound: its imported row is not bound to any MIR) left uncorrected: the imported
+    # row is created while the old MIR remains. (A kept real merge pair, target_bound, creates nothing: it is
+    # reported once, as outcome_warning_kept_merge_pairs.)
+    def ignored_correction?(candidate)
+      return false unless candidate['target_state'] == 'target_unbound' && candidate['merge_target_import_key'].present?
+
+      candidate['action'] == 'keep' || (candidate['action'] == 'correct' && !correction_enabled?)
     end
   end
 end

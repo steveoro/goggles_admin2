@@ -167,6 +167,79 @@ RSpec.describe DataFix::Pipeline do
     end
   end
 
+  describe 'Phase 5 build: the individual-result overwrite block (0.10.109)' do
+    let(:reconciler) { DataFix::IndividualResultOverwriteReconciler }
+
+    def discovered(id, target_state)
+      row = { 'id' => id, 'meeting_program_id' => 200 + id, 'swimmer_id' => 1, 'team_id' => 2, 'minutes' => 0, 'seconds' => 36,
+              'hundredths' => 5, 'target_state' => target_state, 'merge_target_import_key' => "import-#{id}", 'merge' => false,
+              'review_required' => false, 'review_reasons' => [] }
+      row.merge('action' => reconciler.default_action_for(row))
+    end
+
+    def overwrite_meta(source = pipeline)
+      source.reload!.phase_meta(5)['individual_result_overwrite']
+    end
+
+    before(:each) do
+      add_later_phases
+      # (the populator rewrites the program list and keeps the '_meta' of the file, as Import::Phase5Populator does)
+      populator = instance_double(Import::Phase5Populator)
+      allow(Import::Phase5Populator).to receive(:new) do |source_path:, **|
+        allow(populator).to receive(:populate!) do
+          path = source_path.sub('.json', '-phase5.json')
+          meta = File.exist?(path) ? JSON.parse(File.read(path))['_meta'] : nil
+          PhaseFileManager.new(path).write_payload!({ '_meta' => meta, 'name' => 'phase5', 'programs' => [{ 'event_code' => '50SL' }] }.compact)
+          { mir_created: 1, laps_created: 0, errors: [] }
+        end
+        populator
+      end
+      allow(DataFix::ResultVerifier).to receive(:new).and_return(instance_double(DataFix::ResultVerifier, verify_all!: { 'verified' => 0 }))
+      GogglesDb::DataImportMeetingIndividualResult.create!(import_key: 'pipeline-overwrite-mir', phase_file_path: pipeline.source_path)
+    end
+
+    it 'builds the block from the discovery (defaults) without counting as an edit or making the phase stale' do
+      allow(reconciler).to receive(:new).and_return(instance_double(reconciler, discover: [discovered(1, 'target_unbound')]))
+
+      pipeline.build_phase!(5, force: true)
+
+      expect(reconciler).to have_received(:new).with(meeting_id: 19_001, import_rows: [an_object_having_attributes(import_key: 'pipeline-overwrite-mir')])
+                                               .at_least(:once) # (the build; the commit preflight of the verdict again)
+      expect(overwrite_meta).to include('correction_enabled' => true, 'purge_enabled' => false)
+      expect(overwrite_meta['snapshot']['candidates'].pluck('id', 'action')).to eq([[1, 'correct']])
+      expect(pipeline.phase_meta(5)['built']).to include('by' => 'auto')
+      expect(pipeline.edited?(5)).to be false
+      expect(pipeline.stale?(5)).to be_empty
+    end
+
+    it 'refreshes the block at every rebuild: switches and operator choices kept, new candidates added, gone ones dropped' do
+      allow(reconciler).to receive(:new).and_return(instance_double(reconciler, discover: [discovered(1, 'target_unbound'), discovered(2, 'target_missing')]))
+      pipeline.build_phase!(5, force: true)
+      block = overwrite_meta
+      block['purge_enabled'] = true
+      block['snapshot']['candidates'].each { |row| row['action'] = row['id'] == 1 ? 'keep' : 'delete' }
+      DataFix::OverwriteMetadata.store_overwrite!(pipeline.phase_path(5), block)
+
+      allow(reconciler).to receive(:new).and_return(instance_double(reconciler, discover: [discovered(1, 'target_unbound'), discovered(3, 'target_unbound')]))
+      pipeline.reload!.build_phase!(5, force: true)
+
+      expect(overwrite_meta).to include('correction_enabled' => true, 'purge_enabled' => true)
+      expect(overwrite_meta['snapshot']['candidates'].pluck('id', 'action')).to eq([[1, 'keep'], [3, 'correct']])
+    end
+
+    it 'leaves the Phase 5 file of a result-free source without any overwrite block' do
+      GogglesDb::DataImportMeetingIndividualResult.where(phase_file_path: pipeline.source_path).delete_all
+      File.write(pipeline.source_path, JSON.generate('layoutType' => 4, 'events' => []))
+      allow(reconciler).to receive(:new)
+      manifest = described_class.for(pipeline.source_path, progress: Import::Progress::Null.new, actor: :auto)
+
+      manifest.build_phase!(5, force: true)
+
+      expect(reconciler).not_to have_received(:new)
+      expect(manifest.reload!.phase_meta(5)).not_to have_key('individual_result_overwrite')
+    end
+  end
+
   describe '#prepare!' do
     before(:each) { stub_recipe }
 

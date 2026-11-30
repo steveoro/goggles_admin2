@@ -43,20 +43,33 @@
                 %td.ps-3= t("data_fix.commit_summary.#{row.key}")
                 %td.text-end= row.existing
                 %td.text-end.pe-3= row.new
+            -# (individual-result reconciliation: one row per non-zero candidate outcome; the inactive ones are the actions set while their mode is off)
+            - breakdown = commit_summary.overwrite_breakdown
             - if commit_summary.overwrite_deletions.positive?
-              %tr.table-warning
+              %tr.table-warning{ data: { overwrite_row: 'deletions' } }
                 %td.ps-3= t('data_fix.commit_summary.overwrite_deletions')
                 %td.text-end= commit_summary.overwrite_deletions
                 %td.pe-3
-              - breakdown = commit_summary.overwrite_breakdown
-              %tr.table-info
+            - if breakdown[:reassign].positive?
+              %tr.table-info{ data: { overwrite_row: 'reassign' } }
                 %td.ps-3= t('data_fix.commit_summary.outcome_reassignments')
                 %td.text-end= breakdown[:reassign]
                 %td.pe-3.text-body-secondary= t('data_fix.commit_summary.no_net_change')
-              %tr.table-warning
+            - if (breakdown[:delete] + breakdown[:merge]).positive?
+              %tr.table-warning{ data: { overwrite_row: 'plain_deletions' } }
                 %td.ps-3= t('data_fix.commit_summary.outcome_plain_deletions')
                 %td.text-end= breakdown[:delete] + breakdown[:merge]
                 %td.pe-3.text-body-secondary= t('data_fix.commit_summary.net_mir_delta', count: commit_summary.outcome_counts[:net_mir_delta].to_i)
+            - if breakdown[:correction_inactive].positive?
+              %tr{ data: { overwrite_row: 'correction_inactive' } }
+                %td.ps-3= t('data_fix.commit_summary.outcome_correction_inactive')
+                %td.text-end= breakdown[:correction_inactive]
+                %td.pe-3.text-body-secondary= t('data_fix.commit_summary.correction_off')
+            - if breakdown[:delete_inactive].positive?
+              %tr{ data: { overwrite_row: 'delete_inactive' } }
+                %td.ps-3= t('data_fix.commit_summary.outcome_delete_inactive')
+                %td.text-end= breakdown[:delete_inactive]
+                %td.pe-3.text-body-secondary= t('data_fix.commit_summary.purge_off')
             - if commit_summary.team_scores.any?
               %tr
                 %td.ps-3= t('data_fix.commit_summary.team_scores')

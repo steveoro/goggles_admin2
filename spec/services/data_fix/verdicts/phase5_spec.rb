@@ -57,13 +57,23 @@ RSpec.describe DataFix::Verdicts::Phase5 do
   end
 
   it 'asks for a review of an overwrite selection and of partial duplicates' do
-    write_phase5(meta: { 'individual_result_overwrite' => { 'enabled' => true, 'snapshot' => { 'candidates' => [{ 'id' => 1, 'selected' => true }] } },
+    write_phase5(meta: { 'individual_result_overwrite' => { 'enabled' => true, 'purge_enabled' => true,
+                                                            'snapshot' => { 'candidates' => [{ 'id' => 1, 'selected' => true }] } },
                          'populate' => { 'auto_verify' => { 'partial' => ['k1'], 'verified' => 2 } } })
     stage_row!
     verdict = described_class.new(pipeline.reload!).call
     expect(verdict).to be_review
     expect(verdict.issues.pluck('code')).to contain_exactly('overwrite_selected', 'partial_duplicates')
     expect(verdict.counts).to include('overwrite_deletions' => 1, 'auto_verified' => 2)
+  end
+
+  it 'reads a malformed overwrite block as no selection (the commit preflight blocks it), without failing the verdict' do
+    write_phase5(meta: { 'individual_result_overwrite' => { 'correction_enabled' => true, 'snapshot' => { 'version' => 4 } } })
+    stage_row!
+    verdict = described_class.new(pipeline.reload!).call
+    expect(verdict).to be_clean
+    expect(verdict.counts).not_to have_key('overwrite_deletions')
+    expect(pipeline.verdict(5, refresh: true).status).not_to eq('failed')
   end
 
   it 'is clean for a result-free source once Phase 1 is valid (result_free_manifest)' do

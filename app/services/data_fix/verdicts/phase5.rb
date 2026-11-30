@@ -65,12 +65,15 @@ module DataFix
         preflight.warnings.each { |row| info!(:"preflight_#{row[:code]}", message: row[:message], count: [row[:count].to_i, 1].max) }
       end
 
+      # (a malformed overwrite block reads as none here: check_preflight already blocks it as 'overwrite_snapshot_invalid')
       def check_overwrite_and_verify(populate)
-        overwrite = meta['individual_result_overwrite']
-        if overwrite.is_a?(Hash) && overwrite['enabled'] == true
-          selected = Array(overwrite.dig('snapshot', 'candidates')).count { |candidate| candidate['selected'] == true }
+        overwrite = DataFix::OverwriteMetadata.readable_overwrite(meta['individual_result_overwrite'])
+        if overwrite
+          candidates = Array(overwrite.dig('snapshot', 'candidates'))
+          selected = candidates.count { |candidate| candidate['action'] != 'keep' }
+          deletions = candidates.count { |candidate| candidate['action'] == 'delete' }
           review!(:overwrite_selected, count: selected)
-          counts['overwrite_deletions'] = selected
+          counts['overwrite_deletions'] = DataFix::OverwriteMetadata.purge_enabled?(overwrite) ? deletions : 0
         end
         partial = Array(populate.dig('auto_verify', 'partial')).size
         review!(:partial_duplicates, count: partial)

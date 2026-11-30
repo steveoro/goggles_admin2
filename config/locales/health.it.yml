@@ -177,6 +177,7 @@ it:
       year_of_birth: "Anno di nascita"
       same_team: "Stessa squadra"
       badges: "Badge"
+      deletable_ids: "Badge non usati da nessuna riga (eliminabili)"
       teams: "Squadre"
       swimmers: "Nuotatori"
       counts: "Conteggi duplicati"
@@ -234,11 +235,11 @@ it:
           sure:
             title: "Badge duplicati (certi)"
             finding: "%{name} (%{year}): %{count} badge da unire"
-            howto: "Lo stesso nuotatore ha più badge nella stagione con la stessa squadra (o squadre che condividono un meeting). Uniscili con il comando rake qui sotto (verificalo prima con 'check:badge src= dest='), poi riesegui il gruppo badge."
+            howto: "Lo stesso nuotatore ha più badge nella stagione con la stessa squadra (o squadre che condividono un meeting). Uniscili con il comando rake qui sotto (verificalo prima con 'check:badge src= dest='), poi riesegui il gruppo badge. Un badge che nessuna riga usa (nessun risultato, iscrizione, prenotazione, pagamento o punteggio, nessuna riga di staging Data-Fix, nessuna GoggleCup che iscriva il nuotatore per la sua squadra e stagione) ha un suo pulsante \"Elimina badge\": eliminalo invece di unirlo."
           possible:
             title: "Badge duplicati (possibili)"
             finding: "%{name} (%{year}): %{count} badge con nomi di squadra simili"
-            howto: "Lo stesso nuotatore ha badge con squadre dai nomi simili: o le squadre sono la stessa società (unisci prima le squadre, vedi la sezione squadre duplicate) o il nuotatore ha davvero cambiato squadra. Ignora con una nota se entrambi i badge sono corretti."
+            howto: "Lo stesso nuotatore ha badge con squadre dai nomi simili: o le squadre sono la stessa società (unisci prima le squadre, vedi la sezione squadre duplicate) o il nuotatore ha davvero cambiato squadra. Ignora con una nota se entrambi i badge sono corretti. Un badge che nessuna riga usa (ad es. creato in anticipo per una GoggleCup e mai usato dopo il cambio di squadra) ha un suo pulsante \"Elimina badge\"."
         relay_category:
           title: "Badge su una categoria staffetta"
           finding: "Badge %{id} di %{name} sulla categoria staffetta %{category}"

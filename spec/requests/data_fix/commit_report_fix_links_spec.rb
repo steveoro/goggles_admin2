@@ -39,6 +39,20 @@ RSpec.describe 'Commit report Fix links' do
     expect(rows.last.at_css('a[data-operation-key="badge.merge"]')['href']).to eq(new_operation_path(key: 'badge.merge', finding_id: sure.id))
   end
 
+  it 'adds one Delete badge button per deletable badge of a duplicate-badge finding, with its badge_id' do
+    run = FactoryBot.create(:ops_health_run, season_id:, group_key: 'badges', status: 'succeeded')
+    badges = [{ 'id' => 21, 'team_id' => 5, 'team_name' => 'COOPERNUOTO', 'category_code' => 'M35' }, { 'id' => 13, 'team_id' => 5 }]
+    sure = finding('badges.duplicate.sure', 'badges', subject_type: 'swimmer',
+                                                      payload: { 'badges' => badges, 'rake' => { 'src' => 21, 'dest' => 13 }, 'deletable_ids' => [21] })
+    get(data_fix_commit_report_health_path(report(health_run_ids: { 'badges' => run.id })))
+    expect(response).to have_http_status(:success)
+    row = response.parsed_body.at_css("#commit-report-fixes li[data-finding-id='#{sure.id}']")
+    expect(row.css('a[data-operation-key]').pluck('data-operation-key')).to eq(%w[badge.merge badge.delete season.badge_fix])
+    delete = row.at_css('a[data-operation-key="badge.delete"]')
+    expect(delete['href']).to eq(new_operation_path(key: 'badge.delete', finding_id: sure.id, badge_id: 21))
+    expect(delete.text.squish).to eq(I18n.t('maintenance.operations.badge_delete.fix_label_for', id: 21, details: 'COOPERNUOTO, M35'))
+  end
+
   it 'shows no Fix list while a health run is pending' do
     run = FactoryBot.create(:ops_health_run, season_id:, group_key: 'results', status: 'queued')
     finding('results.duplicates', 'results', subject_id: meeting_id)

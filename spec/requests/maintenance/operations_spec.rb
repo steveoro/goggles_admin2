@@ -52,6 +52,22 @@ RSpec.describe 'Maintenance operations pages' do
       expect(page_body.at_css('#operation-form-finding a')['href']).to eq(health_finding_path(finding))
     end
 
+    it 'prefills the badge of a per-badge Delete badge button (finding + badge_id), else the first deletable one' do
+      finding = FactoryBot.create(:ops_health_finding, season_id: season.id, check_key: 'badges.duplicate.possible', group_key: 'badges',
+                                                       subject_type: 'swimmer',
+                                                       payload: { 'badges' => [{ 'id' => 11, 'team_id' => 5 }, { 'id' => 12, 'team_id' => 6 }],
+                                                                  'deletable_ids' => [11, 12] })
+      get(new_operation_path(key: 'badge.delete', finding_id: finding.id, badge_id: 12))
+      expect(response).to have_http_status(:success)
+      form = page_body.at_css('#frm-operation')
+      expect(form['action']).to eq(operation_runs_path(key: 'badge.delete'))
+      expect(form.at_css('input[name="operation[badge_id]"]')['value']).to eq('12')
+      expect(form.at_css('input[name="finding_id"]')['value']).to eq(finding.id.to_s)
+
+      get(new_operation_path(key: 'badge.delete', finding_id: finding.id))
+      expect(page_body.at_css('#frm-operation input[name="operation[badge_id]"]')['value']).to eq('11')
+    end
+
     it 'prefills from the link params (commit report) and ignores a finding of another check' do
       finding = FactoryBot.create(:ops_health_finding, season_id: season.id)
       get(new_operation_path(key: 'results.dedupe', meeting_id: 77, origin: 'commit_report', finding_id: finding.id))

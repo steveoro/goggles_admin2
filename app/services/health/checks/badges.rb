@@ -31,6 +31,7 @@ module Health
         checker = QuietChecker.new(season:)
         checker.run
         @swimmers = load_swimmers(checker)
+        @deletable_ids = load_deletable_ids(checker)
         badge_merge_findings('badges.duplicate.sure', 'error', checker.sure_badge_merges) +
           badge_merge_findings('badges.duplicate.possible', 'warning', checker.possible_badge_merges) +
           relay_findings(checker) + team_findings(checker)
@@ -44,20 +45,29 @@ module Health
         GogglesDb::Swimmer.unscoped.where(id: ids).pluck(:id, :complete_name, :year_of_birth).to_h { |id, *rest| [id, rest] }
       end
 
+      # The ids of the sure and possible duplicate badges nothing references (one Maintenance::BadgeReferences pass).
+      def load_deletable_ids(checker)
+        badges = (checker.sure_badge_merges.values + checker.possible_badge_merges.values).flat_map(&:to_a)
+        Maintenance::BadgeReferences.deletable_ids(badges).to_set
+      end
+
       def badge_merge_findings(check_key, severity, merges)
         merges.map { |swimmer_id, badges| badge_merge_finding(check_key, severity, swimmer_id, badges.to_a.sort_by(&:id)) }
       end
 
-      # (+list+: the badges of the swimmer, by id)
+      # (+list+: the badges of the swimmer, by id). 'deletable_ids' (the badges 'badge.delete' may delete) is in the
+      # payload only when not empty: a finding without one keeps its payload digest (an acknowledged one stays so).
       def badge_merge_finding(check_key, severity, swimmer_id, list)
         name, year = @swimmers.fetch(swimmer_id, [nil, nil])
         ids = list.map(&:id)
+        deletable = ids.select { |id| @deletable_ids.include?(id) }
+        payload = { 'swimmer_id' => swimmer_id, 'swimmer_name' => name, 'year_of_birth' => year,
+                    'same_team' => list.map(&:team_id).uniq.one?, 'badges' => list.map { |badge| badge_payload(badge) },
+                    'rake' => { 'src' => ids.second, 'dest' => ids.first } }
+        payload['deletable_ids'] = deletable if deletable.any?
         finding(check_key, severity:, subject_type: 'swimmer', subject_id: swimmer_id, subject_ids: ids,
                            identity: "swimmer:#{swimmer_id}|badges:#{id_list(ids)}",
-                           title_args: { name: name || "##{swimmer_id}", year: year || '-', count: list.size },
-                           payload: { 'swimmer_id' => swimmer_id, 'swimmer_name' => name, 'year_of_birth' => year,
-                                      'same_team' => list.map(&:team_id).uniq.one?, 'badges' => list.map { |badge| badge_payload(badge) },
-                                      'rake' => { 'src' => ids.second, 'dest' => ids.first } })
+                           title_args: { name: name || "##{swimmer_id}", year: year || '-', count: list.size }, payload:)
       end
 
       def relay_findings(checker)

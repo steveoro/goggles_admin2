@@ -53,7 +53,10 @@ module DataFix
       end
 
       # Stages the results (data_import_* tables) and writes the Phase 5 program list; then verifies the staged
-      # rows that have exactly one perfect match in the DB (DataFix::ResultVerifier).
+      # rows that have exactly one perfect match in the DB (DataFix::ResultVerifier); last, refreshes the
+      # individual-result overwrite block from the final staged rows (DataFix::OverwriteMetadata.refresh_phase5!:
+      # switches and operator choices kept; a result-free source is left alone), so that an unattended build carries
+      # the corrections the commit applies. Runs inside the build lease, before the build stamp ('_meta' only: no edit).
       def build_phase5(pipeline)
         populator = Import::Phase5Populator.new(
           source_path: pipeline.source_path,
@@ -65,6 +68,7 @@ module DataFix
         stats = populator.populate!
         verify = DataFix::ResultVerifier.new(source_path: pipeline.source_path, season_id: pipeline.season&.id)
                                         .verify_all!(progress: pipeline.progress)
+        DataFix::OverwriteMetadata.refresh_phase5!(pipeline)
         {
           notice: "Phase 5 rebuilt. Populated DB: #{stats[:mir_created]} results, #{stats[:laps_created]} laps",
           stats: stats.merge(auto_verify: verify)

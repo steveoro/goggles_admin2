@@ -145,6 +145,22 @@ RSpec.describe 'Data health pages' do
       expect(page_body.at_css('a[data-health-entity="meeting"]')['href']).to start_with(api_meetings_path)
     end
 
+    it 'shows one Delete badge button per deletable badge on a duplicate-badge finding page, next to the merge buttons' do
+      badges = [{ 'id' => 11, 'team_id' => 5, 'team_name' => 'COOPERNUOTO', 'category_code' => 'M35' },
+                { 'id' => 12, 'team_id' => 6, 'team_name' => 'RARI NANTES', 'category_code' => 'M35' }]
+      dup = finding(check_key: 'badges.duplicate.possible', group_key: 'badges', severity: 'warning', subject_type: 'swimmer',
+                    payload: { 'badges' => badges, 'deletable_ids' => [11, 12],
+                               'title_args' => { 'name' => 'X', 'year' => 1970, 'count' => 2 } })
+      get(health_finding_path(dup))
+      expect(response).to have_http_status(:success)
+      links = page_body.css('a[data-operation-key="badge.delete"]')
+      expect(links.pluck('href')).to eq([new_operation_path(key: 'badge.delete', finding_id: dup.id, badge_id: 11),
+                                         new_operation_path(key: 'badge.delete', finding_id: dup.id, badge_id: 12)])
+      expect(links.last.text.squish).to eq(I18n.t('maintenance.operations.badge_delete.fix_label_for', id: 12, details: 'RARI NANTES, M35'))
+      expect(page_body.at_css('a[data-operation-key="badge.merge"]')['href']).to eq(new_operation_path(key: 'badge.merge', finding_id: dup.id))
+      expect(page_body.at_css('a[data-operation-key="team.merge"]')).to be_present
+    end
+
     it 'shows the stale-data mark and the NULL-swimmers warning when they apply' do
       run = FactoryBot.create(:ops_health_run, season_id: season.id, group_key: 'results', db_epoch: 0)
       dup = finding(check_key: 'results.duplicates', group_key: 'results', last_seen_run_id: run.id,

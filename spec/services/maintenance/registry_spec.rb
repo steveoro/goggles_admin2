@@ -6,9 +6,9 @@ RSpec.describe Maintenance::Registry do
   let(:locales) { %i[en it] }
   let(:texts) { %w[title description fix_label] }
 
-  it 'lists the eight phase 11 and the nine phase 13 operations with unique keys, known Outbox kinds and texts in en and it' do
-    expect(described_class.keys).to eq(%w[meeting.set_cancelled badge.merge results.null_swimmers_fix results.dedupe ranks.recompute
-                                          season_board.backfill swimmer.merge team.merge
+  it 'lists the eight phase 11 (plus badge.delete) and the nine phase 13 operations with unique keys, known Outbox kinds and texts in en and it' do
+    expect(described_class.keys).to eq(%w[meeting.set_cancelled badge.merge badge.delete results.null_swimmers_fix results.dedupe
+                                          ranks.recompute season_board.backfill swimmer.merge team.merge
                                           meeting.merge meeting.team_fix badge.team_fix badge.swimmer_fix meeting.purge
                                           coded_names.normalize categories.clone standard_timings.import season.badge_fix])
     expect(described_class.keys).to eq(described_class.keys.uniq)
@@ -71,6 +71,19 @@ RSpec.describe Maintenance::Registry do
     two_teams = FactoryBot.build(:ops_health_finding, check_key: 'badges.duplicate.possible',
                                                       payload: { 'badges' => [{ 'id' => 1, 'team_id' => 5 }, { 'id' => 2, 'team_id' => 6 }] })
     expect(described_class.for_finding(two_teams).map(&:key)).to eq(%w[badge.merge team.merge])
+  end
+
+  it 'offers badge.delete right after badge.merge only on the duplicate findings listing deletable badges' do
+    badges = [{ 'id' => 1, 'team_id' => 5 }, { 'id' => 2, 'team_id' => 6 }]
+    two_teams = FactoryBot.build(:ops_health_finding, check_key: 'badges.duplicate.possible', payload: { 'badges' => badges, 'deletable_ids' => [2] })
+    expect(described_class.for_finding(two_teams).map(&:key)).to eq(%w[badge.merge badge.delete team.merge])
+    sure = FactoryBot.build(:ops_health_finding, check_key: 'badges.duplicate.sure',
+                                                 payload: { 'badges' => badges, 'rake' => { 'src' => 2, 'dest' => 1 }, 'deletable_ids' => [1, 2] })
+    expect(described_class.for_finding(sure).map(&:key)).to eq(%w[badge.merge badge.delete season.badge_fix])
+    expect(described_class.for_finding(sure.tap { |row| row.payload = row.payload.merge('deletable_ids' => []) }).map(&:key))
+      .to eq(%w[badge.merge season.badge_fix])
+    relay = FactoryBot.build(:ops_health_finding, check_key: 'badges.relay_category', payload: { 'rake' => { 'src' => 1 }, 'deletable_ids' => [1] })
+    expect(described_class.for_finding(relay).map(&:key)).not_to include('badge.delete')
   end
 
   it 'fetches by key and raises for an unknown one' do

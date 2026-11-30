@@ -177,6 +177,7 @@ en:
       year_of_birth: "Year of birth"
       same_team: "Same team"
       badges: "Badges"
+      deletable_ids: "Badges nothing references (can be deleted)"
       teams: "Teams"
       swimmers: "Swimmers"
       counts: "Duplicate counts"
@@ -234,11 +235,11 @@ en:
           sure:
             title: "Duplicate badges (sure)"
             finding: "%{name} (%{year}): %{count} badges to merge"
-            howto: "The same swimmer has several badges in the season with the same team (or teams sharing a meeting). Merge them with the rake command below (check it first with 'check:badge src= dest='), then re-run the badges group."
+            howto: "The same swimmer has several badges in the season with the same team (or teams sharing a meeting). Merge them with the rake command below (check it first with 'check:badge src= dest='), then re-run the badges group. A badge nothing references (no result, entry, reservation, payment or score, no Data-Fix staging row, no GoggleCup enlisting the swimmer for its team and season) gets its own \"Delete badge\" button: delete it instead of merging."
           possible:
             title: "Duplicate badges (possible)"
             finding: "%{name} (%{year}): %{count} badges with similar team names"
-            howto: "The same swimmer has badges with teams whose names are similar: either the teams are the same club (merge the teams first, see the team duplicates section) or the swimmer really changed team. Ignore it with a note when both badges are right."
+            howto: "The same swimmer has badges with teams whose names are similar: either the teams are the same club (merge the teams first, see the team duplicates section) or the swimmer really changed team. Ignore it with a note when both badges are right. A badge nothing references (e.g. created in advance for a GoggleCup, never used after the team change) gets its own \"Delete badge\" button."
         relay_category:
           title: "Badges on a relay category"
           finding: "Badge %{id} of %{name} on relay category %{category}"

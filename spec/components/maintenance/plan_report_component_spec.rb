@@ -47,4 +47,11 @@ RSpec.describe Maintenance::PlanReportComponent, type: :component do
     expect(page).to have_link(I18n.t('maintenance.run.new_dry_run'), href: '/operations/meeting.set_cancelled/new?meeting_id=7&origin=ui')
     expect(page).to have_no_css('.spinner-border')
   end
+
+  it 'links the new dry run of an interrupted run started from a finding to the finding with the run params (the same badge)' do
+    run = FactoryBot.create(:ops_operation_run, operation_key: 'badge.delete', mode: 'apply', status: 'running', started_at: 1.hour.ago,
+                                                params: { 'badge_id' => 12 }, origin: 'health', health_finding_id: 77)
+    render_inline(described_class.new(run:))
+    expect(page).to have_link(I18n.t('maintenance.run.new_dry_run'), href: '/operations/badge.delete/new?badge_id=12&finding_id=77')
+  end
 end

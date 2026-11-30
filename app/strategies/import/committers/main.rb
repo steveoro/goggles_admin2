@@ -473,8 +473,11 @@ module Import
 
       # Validate and delete stale individual results selected during Phase 5.
       def prepare_overwrite_deletions!
-        overwrite = phase5_data&.dig('_meta', 'individual_result_overwrite')
-        unless overwrite.is_a?(Hash) && overwrite['enabled'] == true
+        raw_overwrite = phase5_data&.dig('_meta', 'individual_result_overwrite')
+        overwrite = raw_overwrite.is_a?(Hash) ? DataFix::OverwriteMetadata.normalize_overwrite(raw_overwrite) : nil
+        correction_enabled = DataFix::OverwriteMetadata.correction_enabled?(overwrite)
+        purge_enabled = DataFix::OverwriteMetadata.purge_enabled?(overwrite)
+        unless overwrite.is_a?(Hash) && (correction_enabled || purge_enabled)
           @overwrite_deletion_ids = []
           @overwrite_merge_targets = {}
           @overwrite_reassign_targets = {}
@@ -487,7 +490,9 @@ module Import
         plan = DataFix::IndividualResultOverwriteReconciler.commit_plan_for(
           meeting_id: meeting_id,
           import_rows: import_rows,
-          snapshot: overwrite['snapshot']
+          snapshot: overwrite['snapshot'],
+          correction_enabled: correction_enabled,
+          purge_enabled: purge_enabled
         )
         @overwrite_deletion_ids = plan['delete_ids']
         @overwrite_merge_targets = plan['merge_targets']

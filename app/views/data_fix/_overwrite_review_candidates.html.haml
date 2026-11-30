@@ -1,0 +1,27 @@
+- if candidates.present?
+  .card.mb-3.border-warning
+    .card-body.py-2
+      %details
+        %summary.fw-semibold.text-warning-emphasis
+          = t('data_import.data_fix.individual_result_review_summary', count: candidates.size)
+        .small.mt-2
+          %p.text-body-secondary= t('data_import.data_fix.individual_result_review_help')
+          %ul.list-unstyled.mb-0
+            - candidates.each do |candidate|
+              %li.border-top.py-2
+                %a.fw-semibold{ href: "#overwrite-candidate-#{candidate['id']}" }= "MIR #{candidate['id']}"
+                %span.ms-1= candidate['swimmer_name']
+                %span.ms-1.text-body-secondary= candidate['team_name']
+                %span.ms-2= candidate['meeting_program_key']
+                - if candidate['merge_target_program_key'].present?
+                  %span.ms-1 →
+                  %span.ms-1= candidate['merge_target_program_key']
+                :ruby
+                  known_action = DataFix::IndividualResultOverwriteReconciler::ACTIONS.include?(candidate['action'].to_s)
+                  action = known_action ? t("data_import.data_fix.individual_result_action_#{candidate['action']}") : candidate['action'].to_s
+                  category_delta = candidate['category_step_delta'] || '-'
+                  timing_delta = candidate['timing_delta_hundredths'].to_i / 100.0
+                %small.d-block.text-body-secondary
+                  = t('data_import.data_fix.individual_result_review_details', category_delta:, timing_delta:, action:)
+                - Array(candidate['review_reasons']).each do |reason|
+                  %span.badge.text-bg-warning.me-1= t("data_import.data_fix.overwrite_review_reasons.#{reason}", default: reason.to_s.humanize)

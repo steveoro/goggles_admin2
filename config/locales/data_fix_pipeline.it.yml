@@ -60,7 +60,7 @@ it:
         parity: Le righe in staging differiscono dalla sorgente
         nothing_staged: Nessun risultato in staging
         result_issues: Programmi con problemi
-        overwrite_selected: Risultati esistenti selezionati per l'eliminazione
+        overwrite_selected: Azioni di riconciliazione dei risultati individuali configurate
         partial_duplicates: Possibili duplicati (tempo diverso)
         preflight_fin_link_conflict: Evento FIN collegato a un altro meeting
         preflight_existing_team_name: Squadre nuove già presenti nel DB
@@ -70,6 +70,9 @@ it:
         preflight_relay_category_unresolved: Categorie staffetta da calcolare
         preflight_gender_unresolved: Sesso sconosciuto
         preflight_overwrite_snapshot_invalid: Selezione di sovrascrittura non aggiornata
+        preflight_overwrite_timing_corrections: Correzioni in place con tempo diverso (lap obsoleti sostituiti)
+        preflight_overwrite_review_required: Righe di riconciliazione da revisionare
+        preflight_overwrite_purge_inactive: Eliminazioni marcate con Purge disattivata (non applicate)
         preflight_team_score_without_team: Punteggi di squadra senza squadra
         preflight_preflight_failed: Preflight fallito
     pipeline:
@@ -103,6 +106,10 @@ it:
       outcome_plain_deletions: Eliminazioni distruttive / rimozioni per merge
       no_net_change: nessuna variazione netta
       net_mir_delta: variazione MIR netta %{count}
+      outcome_correction_inactive: Correzioni marcate ma non applicate
+      correction_off: Correzione disattivata, questi MIR restano come sono
+      outcome_delete_inactive: Eliminazioni marcate ma non applicate
+      purge_off: Purge disattivata, non viene eliminato nulla
       overwrite_deletions: Risultati esistenti da eliminare
       team_scores: Punteggi di squadra
       new_teams: Squadre nuove

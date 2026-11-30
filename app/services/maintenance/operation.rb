@@ -23,6 +23,9 @@ module Maintenance
   #
   # == Subclass interface
   # - .params_from_finding(finding) => Hash (String or Symbol keys), the prefilled params;
+  # - .fix_buttons(finding) => the Fix buttons of the operation on a finding it is offered on (.offer_for?): an Array
+  #   of { 'label' => String, 'params' => Hash with String keys }, the params added to the form link (each overlaid
+  #   on .params_from_finding). Default: one button, .fix_label, no extra params ('badge.delete': one per badge);
   # - #build_plan => Maintenance::Plan (called inside Maintenance::OutputCapture: strategies may print);
   # - #file_base => script name without the 'NNNN-' prefix (e.g. "merge_badges-12-34"); may use the state of the
   #   last #plan; #season_id, #subject, #typed_token, #confirmation_for(plan), #follow_ups(plan), #label.
@@ -102,9 +105,14 @@ module Maintenance
       # Text of the Fix button on a finding.
       def fix_label = I18n.t("maintenance.operations.#{i18n_key}.fix_label", default: title)
 
-      # The operation prefilled from a health finding (Ops::HealthFinding).
-      def from_finding(finding)
-        new(**params_from_finding(finding).to_h.symbolize_keys.slice(*param_names))
+      # The Fix buttons on +finding+ (see the class comment): one, with no extra params.
+      def fix_buttons(_finding) = [{ 'label' => fix_label, 'params' => {} }]
+
+      # The operation prefilled from a health finding (Ops::HealthFinding); the non-blank +overrides+ (e.g. the link
+      # params of a .fix_buttons entry, see .permitted) replace the prefilled values.
+      def from_finding(finding, overrides = {})
+        values = params_from_finding(finding).to_h.symbolize_keys.merge(overrides.to_h.symbolize_keys.compact_blank)
+        new(**values.slice(*param_names))
       end
 
       def params_from_finding(_finding)

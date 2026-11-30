@@ -3,18 +3,18 @@
 require 'set'
 
 module DataFix
-  # Finds individual results that are present for a represented swimmer/team in
-  # the database but absent from the imported meeting result set.
-  #
-  # Also classifies each deletion candidate. A unique imported row for the same
-  # swimmer/team/session/event/gender in a different program is a category
-  # correction: when no correct-program MIR exists it can be reassigned in
-  # place; when one exists it is a true duplicate merge. Exact total timing only
-  # decides whether old split data can be preserved.
+  # Finds individual results present for a represented swimmer/team in the DB but
+  # absent from the imported meeting result set, then classifies how each row can
+  # be reconciled. Snapshot v4 stores an explicit operator action for every row:
+  # correct in place, keep, or delete (the latter active only in purge mode).
   class IndividualResultOverwriteReconciler
-    SNAPSHOT_VERSION = 3
-    SUPPORTED_SNAPSHOT_VERSIONS = [2, 3].freeze
+    SNAPSHOT_VERSION = 4
+    SUPPORTED_SNAPSHOT_VERSIONS = [2, 3, 4].freeze
+    ACTIONS = %w[correct keep delete].freeze
     EMPTY_SET = Set.new.freeze
+    REVIEW_FINGERPRINT_KEYS = %w[
+      merge_target_timing_exact target_state review_required category_step_delta timing_delta_hundredths
+    ].freeze
 
     attr_reader :meeting_id, :import_rows
 
@@ -42,32 +42,47 @@ module DataFix
         'version' => SNAPSHOT_VERSION,
         'candidates' => Array(candidates).map do |candidate|
           stringify_keys(candidate).tap do |entry|
-            entry['selected'] = default_selected?(entry) unless entry.key?('selected')
+            entry['action'] = default_action_for(entry) unless ACTIONS.include?(entry['action'].to_s)
             entry['merge'] = default_merge?(entry) unless entry.key?('merge')
+            entry['review_reasons'] = Array(entry['review_reasons'])
           end
         end
       }
     end
 
-    def self.update_selection(snapshot:, candidate_id:, selected:)
-      validate_snapshot_shape!(snapshot)
-      candidates = Array(snapshot['candidates']).map(&:dup)
+    def self.update_action(snapshot:, candidate_id:, action:)
+      snapshot = normalize_snapshot(snapshot)
+      candidates = Array(snapshot['candidates'])
       candidate = candidates.find { |entry| entry['id'].to_i == candidate_id.to_i }
       raise ArgumentError, "Unknown individual-result overwrite candidate #{candidate_id}" unless candidate
 
-      candidate['selected'] = ActiveModel::Type::Boolean.new.cast(selected)
-      candidate['merge'] = candidate['selected'] == true ? default_merge?(candidate) : false
+      action = action.to_s
+      raise ArgumentError, "Unknown individual-result overwrite action: #{action}" unless ACTIONS.include?(action)
+
+      validate_action_for_candidate!(candidate, action)
+
+      candidate['action'] = action
+      candidate['merge'] = action == 'delete' ? default_merge?(candidate) : false
       snapshot.merge('version' => SNAPSHOT_VERSION, 'candidates' => candidates)
     end
 
+    # Compatibility wrapper for callers/specs still using the pre-v4 boolean API.
+    def self.update_selection(snapshot:, candidate_id:, selected:)
+      selected = ActiveModel::Type::Boolean.new.cast(selected)
+      normalized = normalize_snapshot(snapshot)
+      candidate = Array(normalized['candidates']).find { |entry| entry['id'].to_i == candidate_id.to_i }
+      action = selected ? legacy_selected_action(candidate) : 'keep'
+      update_action(snapshot:, candidate_id:, action:)
+    end
+
     def self.update_merge_selection(snapshot:, candidate_id:, merge:)
-      validate_snapshot_shape!(snapshot)
-      candidates = Array(snapshot['candidates']).map(&:dup)
+      snapshot = normalize_snapshot(snapshot)
+      candidates = Array(snapshot['candidates'])
       candidate = candidates.find { |entry| entry['id'].to_i == candidate_id.to_i }
       raise ArgumentError, "Unknown individual-result overwrite candidate #{candidate_id}" unless candidate
 
       merge_flag = ActiveModel::Type::Boolean.new.cast(merge)
-      if merge_flag && (candidate['merge_target_import_key'].blank? || candidate['merge_target_state'] == 'target_unbound')
+      if merge_flag && (candidate['action'] != 'delete' || candidate['target_state'] != 'target_bound')
         raise ArgumentError, "Cannot enable merge for candidate #{candidate_id}: no correct-program merge target"
       end
 
@@ -75,52 +90,91 @@ module DataFix
       snapshot.merge('version' => SNAPSHOT_VERSION, 'candidates' => candidates)
     end
 
-    def self.validate_snapshot!(meeting_id:, import_rows:, snapshot:)
-      validate_snapshot_shape!(snapshot)
+    # Applies one bulk deletion-selection operation. Returns [snapshot, changes],
+    # where changes maps candidate ids to their resulting action/merge state.
+    # The marking operations never touch a 'correct' row (only a per-row choice
+    # turns a correction into a deletion) nor a conflicted target (fails closed).
+    def self.apply_bulk_operation(snapshot:, operation:)
+      snapshot = normalize_snapshot(snapshot)
+      candidates = Array(snapshot['candidates'])
+      # (copies: the operations below mutate the candidate hashes in place)
+      before = candidates.to_h { |candidate| [candidate['id'].to_i, candidate.slice('action', 'merge')] }
 
-      reconciler = new(meeting_id:, import_rows:)
-      expected = reconciler.discover.index_by { |candidate| candidate['id'].to_i }
-      stored = Array(snapshot['candidates'])
+      case operation.to_s
+      when 'select_all_deletions', 'select_all'
+        candidates.each { |candidate| assign_action!(candidate, 'delete') if bulk_deletable?(candidate) }
+      when 'clear_all_deletions', 'deselect_all'
+        candidates.each { |candidate| reset_action!(candidate) if candidate['action'] == 'delete' }
+      when 'clear_zero_timing_deletions', 'deselect_zero_timing'
+        candidates.each { |candidate| reset_action!(candidate) if candidate['action'] == 'delete' && zero_timing?(candidate) }
+      when 'clear_missing_or_flagged_deletions'
+        candidates.each do |candidate|
+          next unless candidate['action'] == 'delete' && missing_or_flagged?(candidate)
 
-      validate_stored_candidates!(expected, stored)
-      stored.filter_map { |candidate| candidate['id'].to_i if candidate['selected'] == true }.uniq
+          reset_action!(candidate)
+        end
+      when 'toggle_flagged_deletions'
+        toggle_flagged_deletions!(candidates)
+      else
+        raise ArgumentError, "Unknown overwrite selection operation: #{operation}"
+      end
+
+      changes = candidates.each_with_object({}) do |candidate, result|
+        previous = before[candidate['id'].to_i]
+        next if previous && previous['action'] == candidate['action'] && previous['merge'] == candidate['merge']
+
+        result[candidate['id'].to_i] = { 'action' => candidate['action'], 'merge' => candidate['merge'] == true }
+      end
+      [snapshot.merge('version' => SNAPSHOT_VERSION, 'candidates' => candidates), changes]
     end
 
-    # Returns a commit plan splitting selected candidates into plain deletions,
-    # true correct-target merges, and in-place reassignments. Pairing data is
-    # recomputed from the current import rows/DB so stale or drifted metadata
-    # fails closed instead of silently changing semantics.
-    def self.commit_plan_for(meeting_id:, import_rows:, snapshot:)
-      validate_snapshot_shape!(snapshot)
+    def self.validate_snapshot!(meeting_id:, import_rows:, snapshot:)
+      validated_active_candidates(meeting_id:, import_rows:, snapshot:).map { |candidate, _current| candidate['id'].to_i }.uniq
+    end
 
-      reconciler = new(meeting_id:, import_rows:)
-      expected = reconciler.discover.index_by { |candidate| candidate['id'].to_i }
-      stored = Array(snapshot['candidates'])
+    # Builds the effective Phase 6 mutation plan. Correction and purge are
+    # independent modes; rows whose mode is disabled are inert review state.
+    # Targets come from the current discovery (checked equal to the stored ones).
+    def self.commit_plan_for(meeting_id:, import_rows:, snapshot:, correction_enabled: true, purge_enabled: false)
+      plan = { 'delete_ids' => [], 'merge_targets' => {}, 'reassign_targets' => {} }
+      validated_active_candidates(meeting_id:, import_rows:, snapshot:).each do |candidate, current|
+        add_to_commit_plan!(plan, candidate, current, correction_enabled:, purge_enabled:)
+      end
+      plan
+    end
 
-      validate_stored_candidates!(expected, stored)
+    def self.add_to_commit_plan!(plan, candidate, current, correction_enabled:, purge_enabled:)
+      id = candidate['id'].to_i
+      action = candidate['action']
+      # (the current state: equal to the stored one, unless normalization guessed that for a v2 row)
+      target_state = current['target_state']
+      validate_action_for_candidate!(candidate.merge('target_state' => target_state), action)
 
-      stored.each_with_object({ 'delete_ids' => [], 'merge_targets' => {}, 'reassign_targets' => {} }) do |candidate, plan|
-        next unless candidate['selected'] == true
-
-        id = candidate['id'].to_i
-        current = expected[id]
-        validate_target_snapshot!(candidate, current)
-
-        case current['target_state']
-        when 'target_unbound'
-          plan['reassign_targets'][id] = merge_target_snapshot(current)
-        when 'target_bound'
-          if candidate['merge'] == true
-            plan['merge_targets'][id] = merge_target_snapshot(current)
-          else
-            plan['delete_ids'] << id
-          end
-        when 'target_conflict'
-          raise ArgumentError, "Invalid individual-result overwrite target for MIR #{id}: #{current['target_state']}"
+      if action == 'correct' && correction_enabled
+        plan['reassign_targets'][id] = merge_target_snapshot(current)
+      elsif action == 'delete' && purge_enabled
+        if target_state == 'target_bound' && candidate['merge'] == true
+          plan['merge_targets'][id] = merge_target_snapshot(current)
         else
-          # No unique replacement: this is the explicit destructive absent-row case.
           plan['delete_ids'] << id
         end
+      end
+    end
+
+    # Returns the [stored, current] pairs of the candidates with an action (correct
+    # or delete), each one checked against the current discovery: a drifted active
+    # row fails closed. A kept row does nothing at commit, so its drift never blocks.
+    def self.validated_active_candidates(meeting_id:, import_rows:, snapshot:)
+      active = Array(normalize_snapshot(snapshot)['candidates']).reject { |candidate| candidate['action'] == 'keep' }
+      return [] if active.empty?
+
+      expected = new(meeting_id:, import_rows:).discover.index_by { |candidate| candidate['id'].to_i }
+      validate_stored_candidates!(expected, active)
+      active.map do |candidate|
+        current = expected[candidate['id'].to_i]
+        validate_target_snapshot!(candidate, current)
+        validate_review_fingerprint!(candidate, current)
+        [candidate, current]
       end
     end
 
@@ -143,6 +197,19 @@ module DataFix
       raise ArgumentError, "Stale individual-result overwrite target for MIR #{stored['id']}"
     end
 
+    # Compares only the fields the stored row really carries: a pre-v4 row was never
+    # classified (no review fields) and a v2 row's target state is a guess.
+    def self.validate_review_fingerprint!(stored, current)
+      keys = REVIEW_FINGERPRINT_KEYS.select { |key| stored.key?(key) }
+      keys -= ['target_state'] if stored['target_state_inferred'] == true
+      stale = keys.any? { |key| stored[key].to_s != current[key].to_s }
+      stale ||= stored.key?('review_reasons') &&
+                Array(stored['review_reasons']).map(&:to_s).sort != Array(current['review_reasons']).map(&:to_s).sort
+      return unless stale
+
+      raise ArgumentError, "Stale individual-result overwrite review classification for MIR #{stored['id']}"
+    end
+
     def self.merge_target_snapshot(current)
       {
         'import_key' => current['merge_target_import_key'],
@@ -158,23 +225,131 @@ module DataFix
       }
     end
 
-    def self.default_selected?(candidate)
-      return false if disqualified?(candidate) || candidate['disqualification_notes'].to_s.strip.present?
-
-      candidate['minutes'].to_i.positive? || candidate['seconds'].to_i.positive? || candidate['hundredths'].to_i.positive?
+    def self.normalize_snapshot(snapshot)
+      validate_snapshot_shape!(snapshot)
+      version = (snapshot['version'].presence || 2).to_i
+      candidates = Array(snapshot['candidates']).map do |source|
+        candidate = stringify_keys(JSON.parse(JSON.generate(source)))
+        infer_target_state!(candidate) if candidate['target_state'].blank?
+        candidate['action'] = normalized_action(candidate, version)
+        candidate['merge'] = candidate['merge'] == true
+        # (review fields only when stored: their presence tells a classified row from a pre-v4 one)
+        candidate['review_reasons'] = Array(candidate['review_reasons']).map(&:to_s) if candidate.key?('review_reasons')
+        candidate['review_required'] = candidate['review_required'] == true if candidate.key?('review_required')
+        candidate
+      end
+      snapshot.merge('version' => SNAPSHOT_VERSION, 'candidates' => candidates)
     end
 
-    def self.disqualified?(candidate)
-      value = candidate['disqualified']
-      !!ActiveModel::Type::Boolean.new.cast(value)
+    # A v2 row has no target state: guess one for the review page and record that it
+    # is a guess (the commit then plans with the current state, never compares the guess).
+    def self.infer_target_state!(candidate)
+      inferred_state = if candidate['merge_target_import_key'].present?
+                         'target_bound'
+                       elsif candidate['merge_ambiguous'] == true
+                         'target_conflict'
+                       else
+                         'target_missing'
+                       end
+      candidate['target_state'] = inferred_state
+      candidate['merge_target_state'] = inferred_state if candidate['merge_target_state'].blank?
+      candidate['target_state_inferred'] = true
+    end
+
+    def self.normalized_action(candidate, version)
+      action = candidate['action'].to_s
+      return action if ACTIONS.include?(action)
+
+      if version >= 4
+        # (a pre-v4 'selected' flag without an action: an unselected candidate is kept, never marked for deletion)
+        return candidate['selected'] == true ? legacy_selected_action(candidate) : 'keep' if candidate.key?('selected')
+
+        return default_action_for(candidate)
+      end
+      return 'keep' unless candidate['selected'] == true
+      return 'delete' if version <= 2
+
+      candidate['target_state'] == 'target_unbound' ? 'correct' : 'delete'
+    end
+
+    def self.legacy_selected_action(candidate)
+      candidate.to_h['target_state'] == 'target_unbound' ? 'correct' : 'delete'
+    end
+
+    def self.default_action_for(candidate)
+      return 'keep' unless candidate['target_state'] == 'target_unbound'
+      return 'keep' if disqualified?(candidate) || candidate['disqualification_notes'].to_s.strip.present?
+      return 'keep' if zero_timing?(candidate)
+
+      'correct'
     end
 
     def self.default_merge?(candidate)
-      candidate['selected'] == true && candidate['merge_target_import_key'].present? && candidate['merge_target_state'] == 'target_bound'
+      candidate['action'] == 'delete' && candidate['target_state'] == 'target_bound' && candidate['merge_target_import_key'].present?
     end
 
+    def self.default_selected?(candidate)
+      default_action_for(candidate) != 'keep'
+    end
+
+    def self.zero_timing?(candidate)
+      candidate['minutes'].to_i.zero? && candidate['seconds'].to_i.zero? && candidate['hundredths'].to_i.zero?
+    end
+
+    def self.disqualified?(candidate)
+      !!ActiveModel::Type::Boolean.new.cast(candidate['disqualified'])
+    end
+
+    def self.assign_action!(candidate, action)
+      validate_action_for_candidate!(candidate, action)
+      candidate['action'] = action
+      candidate['merge'] = action == 'delete' ? default_merge?(candidate) : false
+    end
+
+    def self.reset_action!(candidate)
+      candidate['action'] = default_action_for(candidate)
+      candidate['merge'] = candidate['action'] == 'delete' ? default_merge?(candidate) : false
+    end
+
+    def self.validate_action_for_candidate!(candidate, action)
+      if action == 'correct' && candidate['target_state'] != 'target_unbound'
+        raise ArgumentError, "Cannot correct MIR #{candidate['id']} in place: #{candidate['target_state']}"
+      end
+      # (an ambiguous or conflicted target fails closed: the row can only be kept)
+      return unless action == 'delete' && candidate['target_state'] == 'target_conflict'
+
+      raise ArgumentError, "Cannot delete MIR #{candidate['id']}: #{candidate['target_state']}"
+    end
+
+    # Rows a bulk marking operation may turn into deletions.
+    def self.bulk_deletable?(candidate)
+      candidate['action'] != 'correct' && candidate['target_state'] != 'target_conflict'
+    end
+
+    # Marks the flagged rows for deletion when any markable one isn't yet, else
+    # clears the flagged deletions (a stored conflicted deletion included).
+    def self.toggle_flagged_deletions!(candidates)
+      flagged = candidates.select { |candidate| flagged?(candidate) }
+      markable = flagged.select { |candidate| bulk_deletable?(candidate) }
+      if markable.any? { |candidate| candidate['action'] != 'delete' }
+        markable.each { |candidate| assign_action!(candidate, 'delete') }
+      else
+        flagged.each { |candidate| reset_action!(candidate) if candidate['action'] == 'delete' }
+      end
+    end
+
+    def self.flagged?(candidate)
+      candidate['review_required'] == true || candidate['target_state'] == 'target_conflict'
+    end
+
+    def self.missing_or_flagged?(candidate)
+      candidate['target_state'] == 'target_missing' || flagged?(candidate)
+    end
+
+    # (a snapshot without a version is a v2 one)
     def self.validate_snapshot_shape!(snapshot)
-      return if snapshot.is_a?(Hash) && SUPPORTED_SNAPSHOT_VERSIONS.include?(snapshot['version'].to_i) && snapshot['candidates'].is_a?(Array)
+      return if snapshot.is_a?(Hash) && snapshot['candidates'].is_a?(Array) && snapshot['candidates'].all?(Hash) &&
+                SUPPORTED_SNAPSHOT_VERSIONS.include?((snapshot['version'].presence || 2).to_i)
 
       raise ArgumentError, 'Invalid individual-result overwrite snapshot'
     end
@@ -223,13 +398,8 @@ module DataFix
                                     .group_by { |mir| [mir.swimmer_id.to_i, mir.team_id.to_i] }
     end
 
-    # Import rows indexed by the stable same-participation identity. Timing is
-    # deliberately not part of the key: an authoritative timing correction is
-    # still the same logical meeting entry.
     def import_rows_by_identity
-      @import_rows_by_identity ||= import_rows.group_by do |row|
-        identity_key_for(row)
-      end
+      @import_rows_by_identity ||= import_rows.group_by { |row| identity_key_for(row) }
     end
 
     def identity_key_for(row)
@@ -260,14 +430,18 @@ module DataFix
         candidate.merge!(no_merge_target_fields(targets.size > 1))
       end
 
-      candidate['merge'] = self.class.default_merge?(candidate)
+      candidate.merge!(review_classifier.call(candidate))
+      candidate['action'] = self.class.default_action_for(candidate)
+      candidate['merge'] = false
       candidate
     end
 
     def merge_target_fields(target, candidate)
       correct_results = correct_results_for(target, candidate)
       target_state = target_state_for(target, correct_results)
-      timing_exact = target.to_timing.to_hundredths == candidate_timing(candidate)
+      target_hundredths = target.to_timing.to_hundredths
+      candidate_hundredths = candidate_timing(candidate)
+      timing_exact = target_hundredths == candidate_hundredths
 
       {
         'merge_available' => true,
@@ -283,6 +457,9 @@ module DataFix
         'merge_target_state' => target_state,
         'target_state' => target_state,
         'target_mir_id' => correct_results.first&.id,
+        'correct_result_count' => correct_results.size,
+        'target_prebound' => bound_elsewhere?(target, correct_results),
+        'timing_delta_hundredths' => (target_hundredths - candidate_hundredths).abs,
         'reconciliation_kind' => timing_exact ? 'category_correction_exact' : 'category_correction_timing_change'
       }
     end
@@ -302,8 +479,18 @@ module DataFix
         'merge_target_state' => ambiguous ? 'target_conflict' : 'target_missing',
         'target_state' => ambiguous ? 'target_conflict' : 'target_missing',
         'target_mir_id' => nil,
+        'correct_result_count' => 0,
+        'target_prebound' => false,
+        'timing_delta_hundredths' => 0,
         'reconciliation_kind' => ambiguous ? 'ambiguous' : 'absent'
       }
+    end
+
+    # Phase 5 binds a target row to the existing MIR of its program (Phase5Populator#find_existing_mir),
+    # which is what makes the target bound: only a binding to any other MIR is inconsistent.
+    def bound_elsewhere?(target, correct_results)
+      bound_id = target.meeting_individual_result_id.to_i
+      bound_id.positive? && correct_results.none? { |mir| mir.id.to_i == bound_id }
     end
 
     def target_state_for(target, correct_results)
@@ -337,13 +524,6 @@ module DataFix
         'swimmer_name' => mir.swimmer&.complete_name,
         'swimmer_year_of_birth' => mir.swimmer&.year_of_birth,
         'team_name' => mir.team&.editable_name || mir.team&.name,
-        'selected' => self.class.default_selected?(
-          'minutes' => mir.minutes,
-          'seconds' => mir.seconds,
-          'hundredths' => mir.hundredths,
-          'disqualified' => mir.disqualified,
-          'disqualification_notes' => mir.disqualification_notes
-        ),
         'reason' => 'Not present in imported source'
       }
     end
@@ -388,6 +568,16 @@ module DataFix
         seconds: candidate['seconds'].to_i,
         hundredths: candidate['hundredths'].to_i
       ).to_hundredths
+    end
+
+    def review_classifier
+      @review_classifier ||= DataFix::OverwriteReviewClassifier.new(season_id: meeting&.season_id)
+    end
+
+    def meeting
+      return @meeting if defined?(@meeting)
+
+      @meeting = GogglesDb::Meeting.find_by(id: meeting_id)
     end
 
     def sort_key(candidate)

@@ -214,13 +214,35 @@ module DataFix
       nil
     end
 
-    # Step 5 rebuilds by itself only a stale phase 5 without operator edits, fixes or overwrite selections.
+    # Step 5 rebuilds by itself only a stale phase 5 without operator edits or fixes (every overwrite choice and
+    # duplicate fix is an edit, see EDIT_ACTIONS). The individual-result overwrite block needs no check: the build
+    # refreshes it keeping its switches and the operator choices (DataFix::OverwriteMetadata.refresh_phase5!), so the
+    # default 'correct' actions of a fresh discovery no longer hold a stale phase 5 back.
     def auto_rebuild_phase5?
       return false unless pipeline.phase_exists?(5) && pipeline.stale?(5).any?
-      return false if pipeline.edited?(5) || pipeline.result_free?
 
-      overwrite = pipeline.phase_meta(5)['individual_result_overwrite']
-      !(overwrite.is_a?(Hash) && Array(overwrite.dig('snapshot', 'candidates')).any? { |candidate| candidate['selected'] == true })
+      !pipeline.edited?(5) && !pipeline.result_free?
+    end
+
+    # The individual-result overwrite block of a review page (Step 5, commit summary), from its stored value +raw+:
+    # a current one (v4 snapshot) as stored, never written; for a result-free source the stored or default block,
+    # never written. Otherwise (missing, malformed or pre-v4: e.g. a Phase 5 built before 0.10.109) the block refreshed
+    # from the current discovery under the build lease and written alone (DataFix::OverwriteMetadata.refresh_phase5!:
+    # the file is re-read and only that block replaced; a malformed one keeps its switches and the page says so).
+    # Returns nil, writing nothing, while another build holds the lease (or when the Phase 5 file can't be rewritten).
+    def review_overwrite_block(raw)
+      readable = DataFix::OverwriteMetadata.readable_overwrite(raw)
+      return readable if DataFix::OverwriteMetadata.current_overwrite?(raw)
+      return readable || DataFix::OverwriteMetadata.default_overwrite if pipeline.result_free?
+
+      refreshed = pipeline.hold_lease! { DataFix::OverwriteMetadata.refresh_phase5!(pipeline, keep_current: true) }
+      flash.now[:warning] = I18n.t('data_import.data_fix.individual_result_overwrite_repaired') if refreshed && raw.present? && readable.nil?
+      refreshed || readable || DataFix::OverwriteMetadata.default_overwrite
+    rescue DataFix::Pipeline::LeaseBusyError
+      nil
+    rescue JSON::ParserError, ArgumentError => e
+      Rails.logger.warn("[DataFix] overwrite block not refreshed for #{@source_path}: #{e.class}: #{e.message}")
+      nil
     end
 
     # Runs +rebuild+, then redirects to +review_path+ (a callable returning the

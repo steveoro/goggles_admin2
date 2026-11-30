@@ -104,18 +104,38 @@ RSpec.describe 'Data-Fix review pages' do
                                             '_meta' => { 'individual_result_overwrite' => { 'enabled' => true, 'snapshot' => snapshot } }))
     end
 
-    it 'turns a ticked candidate row red (to be deleted) and muted again when unticked' do
+    it 'turns a candidate row red when set to delete and muted again when set back to keep' do
       visit(review_results_path(file_path: source_path, phase5_v2: 1))
       row = "tr[data-candidate-id='#{candidate['id']}']"
+      action_select = "#{row} select[data-data-fix-overwrite-target='candidate']"
+      # (a candidate stored as not selected starts as "keep": muted)
       expect(page).to have_css("#{row}.bg-body-tertiary.text-body-secondary")
+      expect(find(action_select).value).to eq('keep')
 
-      find("#{row} input[data-data-fix-overwrite-target='candidate']").click
-      expect(page).to have_css("#{row}.bg-danger.text-white")
+      find(action_select).select(I18n.t('data_import.data_fix.individual_result_action_delete'))
+      expect(page).to have_css("#{row}.bg-danger-subtle.text-danger-emphasis")
       expect(page).to have_no_css("#{row}.bg-body-tertiary, #{row}.text-body-secondary")
 
-      find("#{row} input[data-data-fix-overwrite-target='candidate']").click
+      find(action_select).select(I18n.t('data_import.data_fix.individual_result_action_keep'))
       expect(page).to have_css("#{row}.bg-body-tertiary.text-body-secondary")
-      expect(page).to have_no_css("#{row}.bg-danger, #{row}.text-white")
+      expect(page).to have_no_css("#{row}.bg-danger-subtle, #{row}.text-danger-emphasis")
+      expect_no_js_errors
+    end
+
+    it 'shows the same status badge (text and class) when rendered and after an action change' do
+      visit(review_results_path(file_path: source_path, phase5_v2: 1))
+      row = "tr[data-candidate-id='#{candidate['id']}']"
+      action_select = "#{row} select[data-data-fix-overwrite-target='candidate']"
+      keep_label = I18n.t('data_import.data_fix.individual_result_action_keep')
+      delete_label = I18n.t('data_import.data_fix.individual_result_action_delete')
+      keep_badge = "#{row} .badge.text-bg-secondary[data-data-fix-overwrite-status='keep']"
+      expect(page).to have_css(keep_badge, exact_text: keep_label)
+
+      find(action_select).select(delete_label)
+      expect(page).to have_css("#{row} .badge.text-bg-light.text-danger[data-data-fix-overwrite-status='delete']", exact_text: delete_label)
+
+      find(action_select).select(keep_label)
+      expect(page).to have_css(keep_badge, exact_text: keep_label)
       expect_no_js_errors
     end
   end

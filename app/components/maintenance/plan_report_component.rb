@@ -64,10 +64,11 @@ module Maintenance
       @display_status ||= outcome == :interrupted ? 'interrupted' : run.status
     end
 
-    # The form of a new dry run with the same params (and finding).
+    # The form of a new dry run with the same params (and finding: the run's params replace its prefilled values, e.g.
+    # the badge of a 'badge.delete' run, not the finding's first deletable one).
     def new_dry_run_path
       query = if run.health_finding_id
-                { finding_id: run.health_finding_id }
+                run.params_hash.merge('finding_id' => run.health_finding_id)
               else
                 run.params_hash.merge('origin' => run.origin == 'rake' ? 'ui' : run.origin)
               end

@@ -5,8 +5,9 @@
 #
 # /operations (phase 11): the maintenance operations (Maintenance::Registry), the read-only inspectors (13) and their run history
 # (OperationRunsGrid, ops DB); /operations/:key/new: the operation form, prefilled from a health finding
-# (+finding_id+, Maintenance::Operation.from_finding) or from explicit params (e.g. the commit report links). The form
-# posts to Maintenance::RunsController#create, which queues the dry run. Reads only the local DB and the ops DB.
+# (+finding_id+, Maintenance::Operation.from_finding, the link params on top) or from explicit params (e.g. the commit
+# report links). The form posts to Maintenance::RunsController#create, which queues the dry run with the posted
+# params. Reads only the local DB and the ops DB.
 #
 # POST operations/switch: the 'operations.enabled' switch (Maintenance.store_enabled!, an 'operations.switched' event),
 # from the dashboard system column (+return_to+ 'dashboard': a Turbo request is answered with a turbo stream replacing
@@ -34,13 +35,15 @@ class OperationsController < ApplicationController
   #
   # == Params
   # - finding_id: an Ops::HealthFinding fixed by the operation (prefills the params, origin 'health');
-  # - the operation params (prefill), origin ('commit_report' for the commit report links).
+  # - the operation params (prefill), origin ('commit_report' for the commit report links). With a finding, the
+  #   non-blank ones replace the finding's values (e.g. the badge_id of a per-badge 'badge.delete' Fix button).
   def new
     @finding = find_finding
+    link_params = @operation_class.permitted(params)
     @operation = if @finding
-                   @operation_class.from_finding(@finding)
+                   @operation_class.from_finding(@finding, link_params)
                  else
-                   @operation_class.new(**@operation_class.permitted(params))
+                   @operation_class.new(**link_params)
                  end
     @origin = origin_for(@finding)
   end

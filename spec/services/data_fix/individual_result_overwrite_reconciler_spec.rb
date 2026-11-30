@@ -57,6 +57,20 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
       expect(result['merge']).to be(false) # merge is meaningful only when the correct target already exists
     end
 
+    it 'defaults a safe correction to correct in place' do
+      result = described_class.new(meeting_id: 19_854, import_rows:).discover.first
+      expect(result['action']).to eq('correct')
+    end
+
+    it 'defaults a timing red-flag correction to correct while keeping it review-listed' do
+      allow(import_rows.first).to receive(:to_timing).and_return(Timing.new(minutes: 0, seconds: 39, hundredths: 6))
+      result = described_class.new(meeting_id: 19_854, import_rows:).discover.first
+
+      expect(result['review_required']).to be(true)
+      expect(result['review_reasons']).to include('timing_delta')
+      expect(result['action']).to eq('correct')
+    end
+
     it 'does not pair a row from another event even with identical timing' do
       allow(import_rows.first).to receive(:meeting_program_key).and_return('1-100SL-M60-M')
       result = described_class.new(meeting_id: 19_854, import_rows:).discover.first
@@ -96,12 +110,12 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
 
     it 'deselects zero timing candidates by default' do
       allow(candidate).to receive_messages(seconds: 0, hundredths: 0)
-      expect(described_class.new(meeting_id: 19_854, import_rows:).discover.first['selected']).to be(false)
+      expect(described_class.new(meeting_id: 19_854, import_rows:).discover.first['action']).to eq('keep')
     end
 
     it 'deselects disqualified candidates by default' do
       allow(candidate).to receive_messages(disqualified: true)
-      expect(described_class.new(meeting_id: 19_854, import_rows:).discover.first['selected']).to be(false)
+      expect(described_class.new(meeting_id: 19_854, import_rows:).discover.first['action']).to eq('keep')
     end
 
     it 'does not select an existing result whose program is imported' do
@@ -115,6 +129,130 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
 
       expect(result.pluck('id')).to include(900)
     end
+
+    context 'when the correct-program MIR already exists' do
+      let(:correct_category) { instance_double(GogglesDb::CategoryType, code: 'M60') }
+      let(:correct_program) do
+        instance_double(GogglesDb::MeetingProgram, meeting_event: event, category_type: correct_category, gender_type: gender)
+      end
+      let(:correct_mir) do
+        instance_double(GogglesDb::MeetingIndividualResult, id: 950, meeting_program_id: 100, swimmer_id: swimmer_id,
+                                                            team_id: team_id, meeting_program: correct_program)
+      end
+
+      before(:each) { allow(scope).to receive(:includes).and_return([candidate, correct_mir]) }
+
+      it 'does not flag the target row bound by Phase 5 to that same MIR' do
+        allow(import_rows.first).to receive(:meeting_individual_result_id).and_return(950)
+        result = described_class.new(meeting_id: 19_854, import_rows:).discover.first
+
+        expect(result).to include('target_state' => 'target_bound', 'target_mir_id' => 950, 'target_prebound' => false)
+        expect(result['review_reasons']).not_to include('inconsistent_target_binding')
+      end
+
+      it 'flags a target row bound to a different MIR' do
+        allow(import_rows.first).to receive(:meeting_individual_result_id).and_return(777)
+        result = described_class.new(meeting_id: 19_854, import_rows:).discover.first
+
+        expect(result['target_prebound']).to be(true)
+        expect(result['review_reasons']).to include('inconsistent_target_binding')
+      end
+    end
+  end
+
+  # (plain v4 candidate hashes: the bulk/per-row rules don't need a discovery)
+  def plain_candidate(id, action:, target_state:, review_required: false)
+    { 'id' => id, 'meeting_program_id' => 200 + id, 'swimmer_id' => swimmer_id, 'team_id' => team_id,
+      'minutes' => 1, 'seconds' => 0, 'hundredths' => 0, 'target_state' => target_state, 'action' => action,
+      'merge' => false, 'review_required' => review_required, 'review_reasons' => [] }
+  end
+
+  def v4_snapshot(*candidates)
+    { 'version' => described_class::SNAPSHOT_VERSION, 'candidates' => candidates }
+  end
+
+  def actions_of(snapshot)
+    snapshot['candidates'].to_h { |entry| [entry['id'], entry['action']] }
+  end
+
+  describe '.apply_bulk_operation' do
+    it 'reports the rows whose action changed' do
+      _snapshot, changes = described_class.apply_bulk_operation(
+        snapshot: v4_snapshot(plain_candidate(1, action: 'keep', target_state: 'target_missing'),
+                              plain_candidate(2, action: 'delete', target_state: 'target_missing')),
+        operation: 'select_all_deletions'
+      )
+      expect(changes).to eq(1 => { 'action' => 'delete', 'merge' => false })
+    end
+
+    it 'reports the rows a clear operation resets' do
+      _snapshot, changes = described_class.apply_bulk_operation(
+        snapshot: v4_snapshot(plain_candidate(1, action: 'delete', target_state: 'target_missing'),
+                              plain_candidate(2, action: 'keep', target_state: 'target_missing')),
+        operation: 'clear_all_deletions'
+      )
+      expect(changes).to eq(1 => { 'action' => 'keep', 'merge' => false })
+    end
+
+    it 'never turns a correction into a deletion when marking every row' do
+      snapshot, changes = described_class.apply_bulk_operation(
+        snapshot: v4_snapshot(plain_candidate(1, action: 'correct', target_state: 'target_unbound'),
+                              plain_candidate(2, action: 'keep', target_state: 'target_missing')),
+        operation: 'select_all_deletions'
+      )
+      expect(actions_of(snapshot)).to eq(1 => 'correct', 2 => 'delete')
+      expect(changes.keys).to eq([2])
+    end
+
+    it 'never turns a flagged correction into a deletion when toggling the flagged rows' do
+      snapshot, = described_class.apply_bulk_operation(
+        snapshot: v4_snapshot(plain_candidate(1, action: 'correct', target_state: 'target_unbound', review_required: true),
+                              plain_candidate(2, action: 'keep', target_state: 'target_missing', review_required: true)),
+        operation: 'toggle_flagged_deletions'
+      )
+      expect(actions_of(snapshot)).to eq(1 => 'correct', 2 => 'delete')
+    end
+
+    it 'skips conflicted targets when marking deletions (they fail closed)' do
+      conflict = plain_candidate(1, action: 'keep', target_state: 'target_conflict')
+      missing = plain_candidate(2, action: 'keep', target_state: 'target_missing', review_required: true)
+
+      all, = described_class.apply_bulk_operation(snapshot: v4_snapshot(conflict, missing), operation: 'select_all_deletions')
+      flagged, = described_class.apply_bulk_operation(snapshot: v4_snapshot(conflict, missing), operation: 'toggle_flagged_deletions')
+
+      expect(actions_of(all)).to eq(1 => 'keep', 2 => 'delete')
+      expect(actions_of(flagged)).to eq(1 => 'keep', 2 => 'delete')
+    end
+
+    it 'still clears a stored deletion of a conflicted target' do
+      snapshot, changes = described_class.apply_bulk_operation(
+        snapshot: v4_snapshot(plain_candidate(1, action: 'delete', target_state: 'target_conflict')),
+        operation: 'toggle_flagged_deletions'
+      )
+      expect(actions_of(snapshot)).to eq(1 => 'keep')
+      expect(changes).to eq(1 => { 'action' => 'keep', 'merge' => false })
+    end
+  end
+
+  describe '.update_action' do
+    it 'refuses to mark a conflicted target for deletion' do
+      expect do
+        described_class.update_action(snapshot: v4_snapshot(plain_candidate(1, action: 'keep', target_state: 'target_conflict')),
+                                      candidate_id: 1, action: 'delete')
+      end.to raise_error(ArgumentError, /Cannot delete MIR 1/)
+    end
+
+    it 'still lets the operator mark a single correction row for deletion' do
+      updated = described_class.update_action(snapshot: v4_snapshot(plain_candidate(1, action: 'correct', target_state: 'target_unbound')),
+                                              candidate_id: 1, action: 'delete')
+      expect(actions_of(updated)).to eq(1 => 'delete')
+    end
+
+    it 'raises ArgumentError for a missing snapshot' do
+      expect do
+        described_class.update_action(snapshot: nil, candidate_id: 1, action: 'keep')
+      end.to raise_error(ArgumentError, 'Invalid individual-result overwrite snapshot')
+    end
   end
 
   describe '.update_selection' do
@@ -123,8 +261,61 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
       updated = described_class.update_selection(snapshot:, candidate_id: 900, selected: false)
       reselected = described_class.update_selection(snapshot: updated, candidate_id: 900, selected: true)
 
-      expect(reselected['version']).to eq(3)
+      expect(reselected['version']).to eq(4)
       expect(reselected['candidates'].first['merge']).to be(false)
+    end
+  end
+
+  describe '.normalize_snapshot' do
+    # (a current-version candidate still carrying the pre-v4 'selected' flag and no 'action')
+    def legacy_flag_candidate(selected, target_state)
+      { 'id' => 900, 'meeting_program_id' => 100, 'swimmer_id' => swimmer_id, 'team_id' => team_id,
+        'selected' => selected, 'target_state' => target_state, 'minutes' => 1, 'seconds' => 0, 'hundredths' => 0 }
+    end
+
+    def normalized_action_of(candidate)
+      described_class.normalize_snapshot('version' => described_class::SNAPSHOT_VERSION, 'candidates' => [candidate])['candidates'].first['action']
+    end
+
+    it 'keeps a candidate whose legacy flag says not selected (never marks it for deletion)' do
+      expect(normalized_action_of(legacy_flag_candidate(false, 'target_missing'))).to eq('keep')
+      expect(normalized_action_of(legacy_flag_candidate(false, 'target_unbound'))).to eq('keep')
+    end
+
+    it 'maps a selected legacy flag to delete, or to correct for an unbound target' do
+      expect(normalized_action_of(legacy_flag_candidate(true, 'target_missing'))).to eq('delete')
+      expect(normalized_action_of(legacy_flag_candidate(true, 'target_unbound'))).to eq('correct')
+    end
+
+    it 'raises ArgumentError for a snapshot that is not a Hash' do
+      expect { described_class.normalize_snapshot(nil) }.to raise_error(ArgumentError, 'Invalid individual-result overwrite snapshot')
+    end
+
+    it 'raises ArgumentError for a snapshot without a candidates list' do
+      expect { described_class.normalize_snapshot('version' => 4) }.to raise_error(ArgumentError, 'Invalid individual-result overwrite snapshot')
+      expect do
+        described_class.normalize_snapshot('version' => 4, 'candidates' => 'x')
+      end.to raise_error(ArgumentError, 'Invalid individual-result overwrite snapshot')
+    end
+
+    it 'raises ArgumentError for an unsupported version' do
+      expect do
+        described_class.normalize_snapshot('version' => 9, 'candidates' => [])
+      end.to raise_error(ArgumentError, 'Invalid individual-result overwrite snapshot')
+    end
+
+    it 'does not invent review fields for a candidate stored without them' do
+      normalized = described_class.normalize_snapshot('version' => 3, 'candidates' => [legacy_flag_candidate(true, 'target_missing')])
+      expect(normalized['candidates'].first.keys).not_to include('review_reasons', 'review_required')
+    end
+
+    it 'records a target state guessed for a v2 candidate' do
+      v2 = legacy_flag_candidate(true, nil).except('target_state')
+      normalized = described_class.normalize_snapshot('version' => 2, 'candidates' => [v2])['candidates'].first
+      again = described_class.normalize_snapshot(described_class.normalize_snapshot('version' => 2, 'candidates' => [v2]))['candidates'].first
+
+      expect(normalized).to include('target_state' => 'target_missing', 'target_state_inferred' => true)
+      expect(again).to include('target_state' => 'target_missing', 'target_state_inferred' => true)
     end
   end
 
@@ -144,11 +335,20 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
       expect(described_class.validate_snapshot!(meeting_id: 19_854, import_rows:, snapshot:)).to eq([900])
     end
 
-    it 'rejects a candidate that is no longer present in the current discovery set' do
-      snapshot = described_class.snapshot([{ 'id' => 901, 'meeting_program_id' => 200, 'swimmer_id' => swimmer_id, 'team_id' => team_id }])
+    it 'rejects an active candidate that is no longer present in the current discovery set' do
+      snapshot = described_class.snapshot([{ 'id' => 901, 'meeting_program_id' => 200, 'swimmer_id' => swimmer_id, 'team_id' => team_id,
+                                             'action' => 'delete' }])
       expect do
         described_class.validate_snapshot!(meeting_id: 19_854, import_rows:, snapshot:)
       end.to raise_error(ArgumentError, /Stale individual-result overwrite snapshot/)
+    end
+
+    it 'ignores a kept candidate that is no longer present in the current discovery set' do
+      snapshot = described_class.snapshot(described_class.new(meeting_id: 19_854, import_rows:).discover)
+      snapshot['candidates'] << { 'id' => 901, 'meeting_program_id' => 200, 'swimmer_id' => swimmer_id, 'team_id' => team_id,
+                                  'action' => 'keep' }
+
+      expect(described_class.validate_snapshot!(meeting_id: 19_854, import_rows:, snapshot:)).to eq([900])
     end
   end
 
@@ -166,10 +366,20 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
     it 'plans an absent candidate as a plain deletion' do
       allow(import_rows.first).to receive(:meeting_program_key).and_return('1-100SL-M60-M')
       snapshot = described_class.snapshot(described_class.new(meeting_id: 19_854, import_rows:).discover)
-      plan = described_class.commit_plan_for(meeting_id: 19_854, import_rows:, snapshot:)
+      snapshot = described_class.update_action(snapshot:, candidate_id: 900, action: 'delete')
+      plan = described_class.commit_plan_for(meeting_id: 19_854, import_rows:, snapshot:, purge_enabled: true)
 
       expect(plan['delete_ids']).to eq([900])
       expect(plan['reassign_targets']).to be_empty
+    end
+
+    it 'does not plan deletion while purge mode is off' do
+      allow(import_rows.first).to receive(:meeting_program_key).and_return('1-100SL-M60-M')
+      snapshot = described_class.snapshot(described_class.new(meeting_id: 19_854, import_rows:).discover)
+      snapshot = described_class.update_action(snapshot:, candidate_id: 900, action: 'delete')
+      plan = described_class.commit_plan_for(meeting_id: 19_854, import_rows:, snapshot:, purge_enabled: false)
+
+      expect(plan['delete_ids']).to be_empty
     end
 
     it 'fails closed when a planned target drifts' do
@@ -180,6 +390,68 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
       expect do
         described_class.commit_plan_for(meeting_id: 19_854, import_rows:, snapshot:)
       end.to raise_error(ArgumentError, /Stale individual-result overwrite target/)
+    end
+
+    it 'does not let a drifted kept candidate block the commit' do
+      snapshot = described_class.snapshot(described_class.new(meeting_id: 19_854, import_rows:).discover)
+      snapshot = described_class.update_action(snapshot:, candidate_id: 900, action: 'keep')
+      allow(import_rows.first).to receive_messages(import_key: 'drifted-target-key', to_timing: Timing.new(minutes: 0, seconds: 39, hundredths: 6))
+
+      plan = described_class.commit_plan_for(meeting_id: 19_854, import_rows:, snapshot:, purge_enabled: true)
+      expect(plan).to eq('delete_ids' => [], 'merge_targets' => {}, 'reassign_targets' => {})
+    end
+
+    it 'fails closed on a stored deletion of a conflicted target' do
+      second = instance_double(
+        GogglesDb::DataImportMeetingIndividualResult,
+        swimmer_id: swimmer_id, team_id: team_id, meeting_program_id: 101,
+        meeting_program_key: '1-50SL-M65-M', meeting_individual_result_id: nil,
+        import_key: 'import-target-2', to_timing: imported_timing,
+        minutes: 0, seconds: 36, hundredths: 5, phase_file_path: '/tmp/source.json'
+      )
+      rows = import_rows + [second]
+      snapshot = described_class.snapshot(described_class.new(meeting_id: 19_854, import_rows: rows).discover)
+      expect(snapshot['candidates'].first['target_state']).to eq('target_conflict')
+      snapshot['candidates'].first['action'] = 'delete' # (as a legacy selection or a hand edit would store it)
+
+      expect do
+        described_class.commit_plan_for(meeting_id: 19_854, import_rows: rows, snapshot:, purge_enabled: true)
+      end.to raise_error(ArgumentError, /Cannot delete MIR 900/)
+    end
+
+    context 'with a pre-v4 snapshot' do
+      let(:v4_only_keys) do
+        %w[action review_required review_reasons category_step_delta timing_delta_hundredths correct_result_count target_prebound]
+      end
+
+      it 'accepts a v3 snapshot stored before the review classification existed' do
+        # (the current discovery flags the timing change, the v3 snapshot carries no review fields)
+        allow(import_rows.first).to receive(:to_timing).and_return(Timing.new(minutes: 0, seconds: 39, hundredths: 6))
+        v3_candidates = described_class.new(meeting_id: 19_854, import_rows:).discover.map do |entry|
+          entry.except(*v4_only_keys).merge('selected' => true)
+        end
+        v3 = { 'version' => 3, 'candidates' => v3_candidates }
+
+        [v3, described_class.normalize_snapshot(v3)].each do |snapshot|
+          plan = described_class.commit_plan_for(meeting_id: 19_854, import_rows:, snapshot:)
+          expect(plan['reassign_targets'].keys).to eq([900])
+        end
+      end
+
+      it 'never compares a v2 target state guessed by normalization and plans with the real one' do
+        v2 = { 'version' => 2, 'candidates' => [{
+          'id' => 900, 'meeting_program_id' => 200, 'swimmer_id' => swimmer_id, 'team_id' => team_id,
+          'minutes' => 0, 'seconds' => 36, 'hundredths' => 5, 'selected' => true, 'merge' => true,
+          'merge_target_import_key' => 'import-target', 'merge_target_program_key' => import_program_key,
+          'merge_target_timing' => imported_timing.to_s
+        }] }
+
+        [v2, described_class.normalize_snapshot(v2)].each do |snapshot|
+          # (guessed 'target_bound', really 'target_unbound': no correct-program MIR to merge into)
+          plan = described_class.commit_plan_for(meeting_id: 19_854, import_rows:, snapshot:, purge_enabled: true)
+          expect(plan).to eq('delete_ids' => [900], 'merge_targets' => {}, 'reassign_targets' => {})
+        end
+      end
     end
   end
 end

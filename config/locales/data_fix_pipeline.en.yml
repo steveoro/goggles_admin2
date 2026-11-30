@@ -60,7 +60,7 @@ en:
         parity: Staged rows differ from the source
         nothing_staged: No results staged
         result_issues: Programs with issues
-        overwrite_selected: Existing results selected for deletion
+        overwrite_selected: Individual-result reconciliation actions configured
         partial_duplicates: Possible duplicates (different timing)
         preflight_fin_link_conflict: FIN event linked to another meeting
         preflight_existing_team_name: New teams already in the DB
@@ -70,6 +70,9 @@ en:
         preflight_relay_category_unresolved: Relay categories to compute
         preflight_gender_unresolved: Unknown genders
         preflight_overwrite_snapshot_invalid: Overwrite selection out of date
+        preflight_overwrite_timing_corrections: In-place corrections with a different timing (stale laps replaced)
+        preflight_overwrite_review_required: Reconciliation rows to review
+        preflight_overwrite_purge_inactive: Deletions marked while Purge is off (not applied)
         preflight_team_score_without_team: Team scores without a team
         preflight_preflight_failed: Preflight failed
     pipeline:
@@ -103,6 +106,10 @@ en:
       outcome_plain_deletions: Destructive deletions / merge removals
       no_net_change: no net count change
       net_mir_delta: net MIR change %{count}
+      outcome_correction_inactive: Corrections marked but not applied
+      correction_off: Correction is off, these MIRs stay as they are
+      outcome_delete_inactive: Deletions marked but not applied
+      purge_off: Purge is off, nothing is deleted
       overwrite_deletions: Existing results to delete
       team_scores: Team scores
       new_teams: New teams

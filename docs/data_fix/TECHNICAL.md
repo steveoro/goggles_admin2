@@ -112,7 +112,8 @@ end
 orchestration of one source (its canonical LT4 working copy). The review actions are thin callers:
 `ensure_phase_file!` → `pipeline.build_phase!(n, force: true, strict_upstream: false)` when the file is missing,
 incomplete (`build_needed?`: no `teams` / `swimmers` list) or on rescan; Step 5 also rebuilds a stale phase 5 that
-holds no edits, fixes or overwrite selections.
+holds no edits or fixes (every reconciliation choice is an edit; the build keeps the reconciliation switches and
+choices, so default actions never hold the rebuild back).
 
 ```ruby
 pipeline = DataFix::Pipeline.for(source_path, progress: Import::Progress::Cable.new, actor: :operator, user_id: 1)
@@ -127,7 +128,8 @@ pipeline.refresh_new_entities!           # re-resolves only the nil-id teams / s
 ```
 
 - **Recipes** (`Pipeline::Recipes`): Phase1Solver, TeamSolver, SwimmerSolver, EventSolver, Phase5Populator (+
-  `DataFix::ResultVerifier`). Post-build: the Phase 2 <=> 3 harmonizer after a Phase 2 or 3 build, and after a
+  `DataFix::ResultVerifier`, then the reconciliation block refresh `DataFix::OverwriteMetadata.refresh_phase5!`, see
+  *Reconciliation block* below). Post-build: the Phase 2 <=> 3 harmonizer after a Phase 2 or 3 build, and after a
   Phase 2 save. Every build passes the pipeline's own sink to the solvers and the populator (`Recipes.progress_option`):
   an interactive request its `Import::Progress::Cable`; jobs `Import::Progress::Null` / `Import::Progress::Ops`
   (throttled ops row): **no job broadcasts on ImportStatusChannel**.
@@ -148,20 +150,43 @@ pipeline.refresh_new_entities!           # re-resolves only the nil-id teams / s
   `built` = `{ by: auto|operator|adopted, at, digest, inputs, db_generation }`, `operator_edit` =
   `{ at, user_id, actions (last 20) }`. `edited?` is true with an `operator_edit`, a data digest differing from
   `built.digest` (hand edits), or no `built` stamp: **files without a stamp are adopted as edited**. The digest
-  excludes `_meta` (retry flag, overwrite snapshot). Runner writes (cascades, harmonizer) call `restamp!`.
+  excludes `_meta` (retry flag, reconciliation snapshot). Runner writes (cascades, harmonizer) call `restamp!`.
   `BaseController#mark_phase_edited!` (after_action) maps every mutating action to its phase
   (`BaseController::EDIT_ACTIONS`) and runs only after a successful response.
 - **Inputs / staleness** (`Pipeline::Digests`): per-upstream SHA256 projections, so unrelated edits do not cascade
   (P3: P1 header date + season, P2 team ids/affiliations; P4: P1 meeting + session ids; P5: P1-P4 ids and events;
   all: source sha256 + season). New entities become stale (`db`) after a local commit bumps
   `Ops::Setting['data_fix.db_generation']`.
-- **Review GETs** write no phase data. The only GET writes are idempotent `_meta` syncs made once per file
-  (`settle!`: retry flag, adopted stamp) and the harmonizer's new conflict hints (re-stamped).
+- **Review GETs** write no user-facing phase data. The only GET writes are idempotent `_meta` syncs made once per file
+  (`settle!`: retry flag, adopted stamp), the harmonizer's new conflict hints (re-stamped), and the reconciliation
+  block of Step 5 and of the commit summary when it is missing, malformed or pre-v4 (refreshed as below,
+  `BaseController#review_overwrite_block`; a result-free source shows the defaults and writes nothing).
+- **Reconciliation block** (`_meta.individual_result_overwrite` of `phase5.json`: `correction_enabled`,
+  `purge_enabled`, `snapshot` v4 with one candidate per source MIR id; `DataFix::OverwriteMetadata`):
+  `refresh_overwrite` rediscovers the candidates (`IndividualResultOverwriteReconciler#discover`) and keeps the two
+  switches plus every operator choice (an action differing from the default of its stored row, carried by id while
+  `validate_action_for_candidate!` still accepts it; a deletion's merge flag only while its merge target is
+  unchanged); other rows take their default, a malformed snapshot carries no choice. It runs at the end of every
+  Phase 5 build (after populate + verify, inside the build lease, before the build stamp: interactive and
+  `DataFixPrepareJob` builds alike, so an unattended commit carries the corrections; a result-free source is left
+  without a block), on every Step 5 toggle (either mode) and on a Step 5 or commit summary GET without a current
+  block (a Phase 5 built before 0.10.109; a malformed one is rebuilt keeping its switches, with a warning). Every
+  write (`store_overwrite!`, also used by the JSON choice endpoints) re-reads the file and replaces only that block,
+  under the build lease: while a build holds it a review GET writes nothing (Step 5 renders the block refreshed in
+  memory), the JSON endpoints answer 409, the toggle an alert.
+  A `_meta` write is never an edit nor a staleness. Read paths (verdict, commit summary, commit click) read a
+  malformed block as none (`readable_overwrite`); `Import::CommitPreflight` blocks it (`overwrite_snapshot_invalid`)
+  and the committer fails closed on it. At commit (`commit_plan_for`, run by the preflight and by
+  `Committers::Main`) only the rows with an action (correct / delete) are revalidated against a fresh discovery
+  (scope, merge target, review classification): a kept row does nothing, so its drift never blocks. A row stored
+  before v4 is compared only on the fields it stored, and a v2 row's guessed target state is replaced by the current
+  one. A conflicted target can only be kept (correct and delete refused); the bulk "select all deletions" and
+  "toggle flagged deletions" leave the correction rows and the conflicted targets unchanged.
 - **Verdicts** (`DataFix::Verdicts::Phase1..5`, statuses `unbuilt clean review blocked stale failed`; precedence
   failed > stale > blocked > review): phase 1 structure / retry / FIN link; phase 2-3 `DataFix::ReviewRules`
   (+ shares, incomplete new swimmers, orphan badges, relay legs); phase 4 event types and session orders; phase 5
-  populate errors, collisions, parity, `IssueDetector`, nothing staged, `Import::CommitPreflight`, overwrite
-  selections, partial duplicates. Result-free sources: phases 2-5 clean when not built, phase 5 needs a valid Phase 1.
+  populate errors, collisions, parity, `IssueDetector`, nothing staged, `Import::CommitPreflight`,
+  reconciliation actions, partial duplicates. Result-free sources: phases 2-5 clean when not built, phase 5 needs a valid Phase 1.
 - **Lease**: `Ops::PipelineSource#acquire_lease!` (one conditional UPDATE, 10 minutes, re-entrant) around every build;
   without the ops DB the pipeline runs unleased and verdicts are computed on the fly.
 - **Ops rows** (rebuildable by `rake ops:rebuild` → `DataFix::PipelineReconciler`): `pipeline_sources`,
@@ -169,7 +194,7 @@ pipeline.refresh_new_entities!           # re-resolves only the nil-id teams / s
 
 ### Commit runner and job
 
-- `POST data_fix/commit_phase6` (the summary's form and the Step 5 button): overwrite confirmation, the synchronous
+- `POST data_fix/commit_phase6` (the summary's form and the Step 5 button): purge acknowledgement, the synchronous
   gates (`CommitRunner#precheck`), the ops DB check, `DataFix::Guards.check(:commit, acknowledged:)` (no-op-safe
   wrapper of `Drift::Gate` and `DbRestore::Lock`: block → refused, the summary links `/db_sync`; warn → the summary
   asks for the acknowledgement tick), `Import::CommitPreflight` (exact-name hits can be overridden with "Create

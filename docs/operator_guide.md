@@ -91,6 +91,8 @@ Details: [data_fix/README.md](data_fix/README.md) and [data_fix/PHASES.md](data_
 
 **Commit** on the board row (or the link at Step 5) opens the **Commit summary**: what the commit will create and update (meeting, sessions, teams, swimmers, badges, events, results), the new teams and swimmers by name, and a preflight check. Blocking problems are listed and the commit is refused until they are fixed.
 
+For an authoritative re-import, Step 5 separates **correction** from **purge**. Correction updates an existing MIR in place when only its category/program was wrong; it is non-destructive and normally already on. Purge deletes MIRs missing from the new source; it is off by default, missing rows start as **Keep**, and only rows you explicitly mark **Delete** can be purged. When any such deletion is active, the summary shows a red warning and you must tick its purge acknowledgement before pressing **Commit**.
+
 Press **Commit** once. The commit runs in the background on the local database, in a single transaction: either everything is written or nothing is. If the DB sync check is not green, you are asked to tick a confirmation first (red blocks the commit, see [DB sync](#db-sync-and-the-guided-restore)).
 
 ## 7. Commit report

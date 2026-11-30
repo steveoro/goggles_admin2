@@ -5,7 +5,9 @@ module Maintenance
   # = Maintenance::Registry
   #
   # Catalogue of the maintenance operations (Maintenance::Operation subclasses), in display order: the eight of phase
-  # 11, then the nine of phase 13; then the read-only inspectors of phase 13 (Maintenance::Inspector, dry run only).
+  # 11 (with 'badge.delete' right after 'badge.merge': the Fix buttons of a duplicate badge read Merge badges, Delete
+  # badge, Merge teams), then the nine of phase 13; then the read-only inspectors of phase 13 (Maintenance::Inspector,
+  # dry run only).
   #
   # == Usage
   #   Maintenance::Registry.fetch('badge.merge')             # => Maintenance::Operations::BadgeMerge
@@ -15,6 +17,7 @@ module Maintenance
     CLASS_NAMES = %w[
       Maintenance::Operations::MeetingSetCancelled
       Maintenance::Operations::BadgeMerge
+      Maintenance::Operations::BadgeDelete
       Maintenance::Operations::ResultsNullSwimmersFix
       Maintenance::Operations::ResultsDedupe
       Maintenance::Operations::RanksRecompute

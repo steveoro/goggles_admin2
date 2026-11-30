@@ -15,18 +15,34 @@ module DataFix
       # Load phase5 JSON with program groups
       if File.exist?(phase_path)
         phase5_json = JSON.parse(File.read(phase_path))
-        overwrite_meta = phase5_json.dig('_meta', 'individual_result_overwrite')
-        overwrite_meta = {} unless overwrite_meta.is_a?(Hash)
-        overwrite_snapshot = overwrite_meta['snapshot']
-        overwrite_snapshot = {} unless overwrite_snapshot.is_a?(Hash)
-        @overwrite_existing_results = overwrite_meta['enabled'] == true
-        @overwrite_candidates = if @overwrite_existing_results
-                                  Array(overwrite_snapshot['candidates'])
-                                else
-                                  []
-                                end
-        @overwrite_selected_count = @overwrite_candidates.count { |candidate| candidate['selected'] == true }
-        @overwrite_merge_count = @overwrite_candidates.count { |candidate| candidate['selected'] == true && candidate['merge'] == true }
+
+        # Load staging rows before overwrite metadata: a refresh without the build lease (rendered from memory) is
+        # derived from the same staged MIR rows.
+        staging = DataFix::StagingRows.load_staging_rows(source_path)
+        phase1_path = pipeline.phase_path(1)
+        phase3_path = pipeline.phase_path(3)
+        phase1_data = File.exist?(phase1_path) ? JSON.parse(File.read(phase1_path))['data'] || {} : {}
+        phase3_data = File.exist?(phase3_path) ? JSON.parse(File.read(phase3_path))['data'] || {} : {}
+
+        phase5_meta = phase5_json['_meta'].is_a?(Hash) ? phase5_json['_meta'] : {}
+        overwrite_meta = step5_overwrite_metadata(phase5_meta['individual_result_overwrite'],
+                                                  meeting_id: phase1_data['id'] || phase1_data['meeting_id'], import_rows: staging[:mirs])
+
+        overwrite_snapshot = overwrite_meta['snapshot'].is_a?(Hash) ? overwrite_meta['snapshot'] : {}
+        @overwrite_correction_enabled = DataFix::OverwriteMetadata.correction_enabled?(overwrite_meta)
+        @overwrite_purge_enabled = DataFix::OverwriteMetadata.purge_enabled?(overwrite_meta)
+        @overwrite_existing_results = @overwrite_correction_enabled || @overwrite_purge_enabled
+        @overwrite_candidates = Array(overwrite_snapshot['candidates'])
+        overwrite_counts = DataFix::OverwriteMetadata.overwrite_counts(overwrite_snapshot)
+        @overwrite_selected_count = overwrite_counts[:selected_count]
+        @overwrite_correct_count = overwrite_counts[:correct_count]
+        @overwrite_delete_count = overwrite_counts[:delete_count]
+        @overwrite_keep_count = overwrite_counts[:keep_count]
+        @overwrite_review_count = overwrite_counts[:review_count]
+        @overwrite_merge_count = overwrite_counts[:merge_count]
+        @overwrite_review_candidates = @overwrite_candidates.select do |candidate|
+          candidate['review_required'] == true || candidate['target_state'] == 'target_conflict'
+        end
         @overwrite_candidates_by_program_key = @overwrite_candidates.group_by do |candidate|
           [candidate['session_order'], candidate['event_code'], candidate['category_code'], candidate['gender_code']].join('-')
         end
@@ -57,19 +73,14 @@ module DataFix
         end
         @total_programs_count = all_programs.size # Track unfiltered count
 
-        # Load all staging rows once: issue detection, filters, pagination counts
-        # and the view all reuse these buckets instead of per-program LIKE queries.
-        staging = DataFix::StagingRows.load_staging_rows(source_path)
-
-        phase1_path = pipeline.phase_path(1)
-        phase3_path = pipeline.phase_path(3)
-        phase1_data = File.exist?(phase1_path) ? JSON.parse(File.read(phase1_path))['data'] || {} : {}
-        phase3_data = File.exist?(phase3_path) ? JSON.parse(File.read(phase3_path))['data'] || {} : {}
+        # The already-loaded staging rows are reused by issue detection, filters,
+        # pagination counts and the view instead of per-program LIKE queries.
         @result_outcome_planner = DataFix::ResultOutcomePlanner.new(
           source_path:,
           meeting_id: phase1_data['id'] || phase1_data['meeting_id'],
           season_id: pipeline.season&.id,
-          overwrite_enabled: @overwrite_existing_results,
+          correction_enabled: @overwrite_correction_enabled,
+          purge_enabled: @overwrite_purge_enabled,
           overwrite_candidates: @overwrite_candidates,
           badge_rows: phase3_data['badges'] || []
         )
@@ -252,7 +263,10 @@ module DataFix
       @relay_swimmer_names = DataFix::RelayNamesBuilder.new(source_resolver).build_from_source(source_path, relay_import_keys)
     end
 
-    # Toggle the opt-in Phase 5 individual-result overwrite reconciliation.
+    # Toggle correction or purge mode for Phase 5 individual-result reconciliation. Either way the block is refreshed
+    # from the current discovery (switches and operator choices kept, see DataFix::OverwriteMetadata.refresh_phase5!),
+    # so the stored block always holds a valid snapshot, and only that block of the file is written, under the build
+    # lease (a build taking it first: alert, nothing written).
     def toggle_individual_result_overwrite
       file_path = @file_path
       source_path = @source_path
@@ -263,124 +277,64 @@ module DataFix
                     alert: I18n.t('data_import.data_fix.individual_result_overwrite_phases_missing')) && return
       end
 
-      payload = JSON.parse(File.read(phase5_path))
-      phase_meta = payload['_meta'] = payload['_meta'].is_a?(Hash) ? payload['_meta'] : {}
       enabled = ActiveModel::Type::Boolean.new.cast(params[:enabled])
-
-      if enabled
-        phase1_data = PhaseFileManager.new(phase1_path).data
-        meeting_id = phase1_data['id'] || phase1_data['meeting_id']
-        import_rows = GogglesDb::DataImportMeetingIndividualResult.where(phase_file_path: source_path).to_a
-        candidates = DataFix::IndividualResultOverwriteReconciler.new(
-          meeting_id: meeting_id,
-          import_rows: import_rows
-        ).discover
-        phase_meta['individual_result_overwrite'] = {
-          'enabled' => true,
-          'snapshot' => DataFix::IndividualResultOverwriteReconciler.snapshot(candidates)
-        }
-        notice = I18n.t('data_import.data_fix.individual_result_overwrite_enabled', count: candidates.size)
-      else
-        phase_meta['individual_result_overwrite'] = {
-          'enabled' => false,
-          'snapshot' => DataFix::IndividualResultOverwriteReconciler.snapshot([])
-        }
-        notice = I18n.t('data_import.data_fix.individual_result_overwrite_disabled')
+      mode = params[:mode].presence || 'correction'
+      unless %w[correction purge].include?(mode)
+        redirect_to(review_results_path(file_path: source_path, phase5_v2: 1),
+                    alert: I18n.t('data_import.data_fix.individual_result_overwrite_invalid_mode')) && return
       end
 
-      File.write(phase5_path, JSON.pretty_generate(payload))
+      key = mode == 'purge' ? 'purge_enabled' : 'correction_enabled'
+      overwrite = pipeline.hold_lease! do
+        DataFix::OverwriteMetadata.refresh_phase5!(pipeline, skip_result_free: false) { |block| block.merge(key => enabled) }
+      end
+      count = Array(overwrite.dig('snapshot', 'candidates')).size
+      notice = I18n.t("data_import.data_fix.individual_result_#{mode}_#{enabled ? 'enabled' : 'disabled'}", count:)
       redirect_to(review_results_path(file_path: source_path, phase5_v2: 1), notice: notice)
-    rescue JSON::ParserError => e
+    rescue DataFix::Pipeline::LeaseBusyError
+      redirect_to(review_results_path(file_path: file_path, phase5_v2: 1), alert: I18n.t('data_fix.pipeline.lease_busy'))
+    rescue JSON::ParserError, ArgumentError => e
       redirect_to(review_results_path(file_path: file_path, phase5_v2: 1), alert: "Invalid Phase 5 metadata: #{e.message}")
     end
 
     def update_individual_result_overwrite_candidate
-      phase5_path = DataFix::OverwriteMetadata.overwrite_phase5_path_for(params[:file_path])
-      @edited_source_path = edited_source_for(phase5_path)
-      payload, overwrite = DataFix::OverwriteMetadata.read_overwrite_metadata!(phase5_path)
-      raise ArgumentError, 'Individual-result overwrite mode is disabled' unless overwrite['enabled'] == true
+      action = params[:candidate_action].presence
+      action ||= ActiveModel::Type::Boolean.new.cast(params[:selected]) ? 'correct' : 'keep'
+      snapshot = update_overwrite_snapshot! do |stored|
+        DataFix::IndividualResultOverwriteReconciler.update_action(snapshot: stored, candidate_id: params[:candidate_id], action:)
+      end
+      return if performed?
 
-      snapshot = DataFix::IndividualResultOverwriteReconciler.update_selection(
-        snapshot: overwrite['snapshot'],
-        candidate_id: params[:candidate_id],
-        selected: params[:selected]
-      )
-      overwrite['snapshot'] = snapshot
-      DataFix::OverwriteMetadata.write_phase5_payload!(phase5_path, payload)
       candidate = snapshot['candidates'].find { |entry| entry['id'].to_i == params[:candidate_id].to_i }
       render json: DataFix::OverwriteMetadata.overwrite_counts(snapshot).merge(success: true, candidate_id: params[:candidate_id].to_i,
-                                                                               selected: candidate['selected'],
+                                                                               action: candidate['action'],
                                                                                merge: candidate['merge'])
-    rescue ArgumentError => e
-      render json: { success: false, error: e.message }, status: :unprocessable_content
-    rescue JSON::ParserError => e
-      render json: { success: false, error: "Invalid Phase 5 metadata: #{e.message}" }, status: :unprocessable_content
     end
 
     def update_individual_result_merge_candidate
-      phase5_path = DataFix::OverwriteMetadata.overwrite_phase5_path_for(params[:file_path])
-      @edited_source_path = edited_source_for(phase5_path)
-      payload, overwrite = DataFix::OverwriteMetadata.read_overwrite_metadata!(phase5_path)
-      raise ArgumentError, 'Individual-result overwrite mode is disabled' unless overwrite['enabled'] == true
+      snapshot = update_overwrite_snapshot! do |stored|
+        DataFix::IndividualResultOverwriteReconciler.update_merge_selection(snapshot: stored, candidate_id: params[:candidate_id],
+                                                                            merge: params[:merge])
+      end
+      return if performed?
 
-      snapshot = DataFix::IndividualResultOverwriteReconciler.update_merge_selection(
-        snapshot: overwrite['snapshot'],
-        candidate_id: params[:candidate_id],
-        merge: params[:merge]
-      )
-      overwrite['snapshot'] = snapshot
-      DataFix::OverwriteMetadata.write_phase5_payload!(phase5_path, payload)
       candidate = snapshot['candidates'].find { |entry| entry['id'].to_i == params[:candidate_id].to_i }
       render json: DataFix::OverwriteMetadata.overwrite_counts(snapshot).merge(
         success: true,
         candidate_id: params[:candidate_id].to_i,
         merge: candidate['merge']
       )
-    rescue ArgumentError => e
-      render json: { success: false, error: e.message }, status: :unprocessable_content
-    rescue JSON::ParserError => e
-      render json: { success: false, error: "Invalid Phase 5 metadata: #{e.message}" }, status: :unprocessable_content
     end
 
     def bulk_update_individual_result_overwrite
-      phase5_path = DataFix::OverwriteMetadata.overwrite_phase5_path_for(params[:file_path])
-      @edited_source_path = edited_source_for(phase5_path)
-      payload, overwrite = DataFix::OverwriteMetadata.read_overwrite_metadata!(phase5_path)
-      raise ArgumentError, 'Individual-result overwrite mode is disabled' unless overwrite['enabled'] == true
-
-      snapshot = overwrite['snapshot']
-      DataFix::IndividualResultOverwriteReconciler.validate_snapshot_shape!(snapshot)
-      operation = params[:operation].to_s
-      candidates = Array(snapshot['candidates'])
-      case operation
-      when 'select_all'
-        candidates.each do |candidate|
-          candidate['selected'] = true
-          candidate['merge'] = DataFix::IndividualResultOverwriteReconciler.default_merge?(candidate)
-        end
-      when 'deselect_all'
-        candidates.each do |candidate|
-          candidate['selected'] = false
-          candidate['merge'] = false
-        end
-      when 'deselect_zero_timing'
-        candidates.each do |candidate|
-          next unless candidate['minutes'].to_i.zero? && candidate['seconds'].to_i.zero? && candidate['hundredths'].to_i.zero?
-
-          candidate['selected'] = false
-          candidate['merge'] = false
-        end
-      else
-        raise ArgumentError, "Unknown overwrite selection operation: #{operation}"
+      changes = nil
+      snapshot = update_overwrite_snapshot! do |stored|
+        updated, changes = DataFix::IndividualResultOverwriteReconciler.apply_bulk_operation(snapshot: stored, operation: params[:operation])
+        updated
       end
+      return if performed?
 
-      overwrite['snapshot'] = snapshot
-      DataFix::OverwriteMetadata.write_phase5_payload!(phase5_path, payload)
-      render json: DataFix::OverwriteMetadata.overwrite_counts(snapshot).merge(success: true)
-    rescue ArgumentError => e
-      render json: { success: false, error: e.message }, status: :unprocessable_content
-    rescue JSON::ParserError => e
-      render json: { success: false, error: "Invalid Phase 5 metadata: #{e.message}" }, status: :unprocessable_content
+      render json: DataFix::OverwriteMetadata.overwrite_counts(snapshot).merge(success: true, changes:)
     end
 
     # AJAX endpoint: verify if a result already exists in the DB (duplicate detection).
@@ -561,6 +515,35 @@ module DataFix
     end
 
     private
+
+    # Step 5 overwrite block (BaseController#review_overwrite_block); while another build holds the lease nothing is
+    # written and the block refreshed in memory is rendered.
+    def step5_overwrite_metadata(raw, meeting_id:, import_rows:)
+      review_overwrite_block(raw) || DataFix::OverwriteMetadata.refresh_overwrite(overwrite: raw, meeting_id:, import_rows:)
+    end
+
+    # The JSON overwrite endpoints: under the build lease of the source, reads the stored block (normalized), lets the
+    # block return the updated snapshot and stores only that block (DataFix::OverwriteMetadata.store_overwrite!: the
+    # file is re-read right before the write). Returns the snapshot, or renders the JSON error and returns nil
+    # (422: no or a malformed block, a refused change; 409: a build holds the lease).
+    def update_overwrite_snapshot!
+      phase5_path = DataFix::OverwriteMetadata.overwrite_phase5_path_for(params[:file_path])
+      @edited_source_path = edited_source_for(phase5_path)
+      lease_pipeline = DataFix::Pipeline.for(@edited_source_path, progress: Import::Progress::Null.new, user_id: current_user&.id,
+                                                                  source_resolver:)
+      lease_pipeline.hold_lease! do
+        _payload, overwrite = DataFix::OverwriteMetadata.read_overwrite_metadata!(phase5_path)
+        snapshot = yield(overwrite['snapshot'])
+        DataFix::OverwriteMetadata.store_overwrite!(phase5_path, overwrite.merge('snapshot' => snapshot))
+        snapshot
+      end
+    rescue DataFix::Pipeline::LeaseBusyError
+      render(json: { success: false, error: I18n.t('data_fix.pipeline.lease_busy') }, status: :conflict) && nil
+    rescue ArgumentError => e
+      render(json: { success: false, error: e.message }, status: :unprocessable_content) && nil
+    rescue JSON::ParserError => e
+      render(json: { success: false, error: "Invalid Phase 5 metadata: #{e.message}" }, status: :unprocessable_content) && nil
+    end
 
     def scoped_import_row(model_class, import_key)
       scope = model_class.where(import_key:)
