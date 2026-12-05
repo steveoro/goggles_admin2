@@ -45,6 +45,10 @@ module PdfResults
       /\A(?:NC|NONCLASSIFICAT[OAIE]|FG|FUORIGARA|NT)\z/ => 'NC'
     }.freeze
 
+    # Out-of-race markers (the result stands but is not ranked: "FC", fuori concorso / fuori classifica; FIN prints it
+    # in the year column of a relay made of swimmers who may not compete together), matched without dots and spaces.
+    OUT_OF_RACE_RE = /\A(?:FC|FUORICONCORSO|FUORICLASSIFICA)\z/
+
     # Relay age-sum lower bound => canonical relay category code (CategoryType codes of the season).
     RELAY_CODES = {
       60 => '60-79', 80 => '80-99', 100 => '100-119', 120 => '120-159', 160 => '160-199',
@@ -115,6 +119,9 @@ module PdfResults
       STATUS_MAP.each { |re, code| return code if re.match?(key) }
       nil
     end
+
+    # True when +text+ is an out-of-race marker (see OUT_OF_RACE_RE): "FC", "F.C.", "Fuori Concorso".
+    def out_of_race?(text) = OUT_OF_RACE_RE.match?(text.to_s.upcase.gsub(/[.\s]/, ''))
 
     # Score (points) as Float: "814,15", "(777,52)", "909.09", "661". Timings are rejected.
     # Integers need 3-4 digits (shorter ones are ranks).

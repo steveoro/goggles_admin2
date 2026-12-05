@@ -14,6 +14,13 @@ module PdfResults
     RELAY_RE = /(?<phases>\d)\s?x\s?(?<len>\d{2,3})/i
     INDIVIDUAL_RE = /\A\s*(?<len>\d{2,4})\s?(?:m\b|mt\b|metri\b)?(?!\d)/i
     MONTH_ALIASES = { 'may' => 'mag', 'aug' => 'ago', 'sep' => 'set', 'oct' => 'ott', 'dec' => 'dic' }.freeze
+    # Numeric day ranges across two months, read before Parser::SessionDate (which takes their first numbers for a
+    # day, a month and a 2-digit year): "31-08/10-11/2026" (days 31-08, months 10-11: 31 Oct to 8 Nov, the FIN Lazio
+    # footer) and "31/10-08/11/2026". Groups: the last day.
+    NUMERIC_RANGES = [
+      %r{(?<!\d)\d{1,2}-(?<day>\d{1,2})/\d{1,2}-(?<month>\d{1,2})/(?<year>\d{4}|\d{2})(?!\d)},
+      %r{(?<!\d)\d{1,2}[./]\d{1,2}\s?-\s?(?<day>\d{1,2})[./](?<month>\d{1,2})[./](?<year>\d{4}|\d{2})(?!\d)}
+    ].freeze
 
     # Stroke words as scanned in titles: the Lt4Builder label regexp plus "Stile L." (abbreviated).
     STROKE_RE = PdfManifests::Lt4Builder::LABEL_STROKE_RE
@@ -42,9 +49,10 @@ module PdfResults
     end
 
     # Date text => "YYYY-MM-DD" or nil. Handles "Verolanuova, 25/10/2026", "FIRENZE --- 8 Novembre 2026",
-    # "01/11/2026", "24 ott 2026" (last day of a range, as Parser::SessionDate.from_eu_text does).
+    # "01/11/2026", "24 ott 2026"; a range gives its last day ("24-25 Ott 2026", as Parser::SessionDate.from_eu_text
+    # does; "31-08/10-11/2026" and "31/10-08/11/2026": 2026-11-08, see NUMERIC_RANGES).
     def meeting_date(text)
-      parts = Parser::SessionDate.from_eu_text(text)
+      parts = numeric_range_end(text) || Parser::SessionDate.from_eu_text(text)
       return unless parts
 
       day, month, year = parts
@@ -89,6 +97,12 @@ module PdfResults
       mal ? 'M' : nil
     end
 
+    # [day, month, year] of the last day of a NUMERIC_RANGES range in +text+, or nil.
+    def numeric_range_end(text)
+      found = NUMERIC_RANGES.lazy.filter_map { |regexp| regexp.match(text.to_s) }.first
+      found && [found[:day], found[:month], found[:year]]
+    end
+
     def month_number(month)
       return month.to_i if month.to_s.match?(/\A\d+\z/) && month.to_i.between?(1, 12)
 
@@ -98,6 +112,6 @@ module PdfResults
       idx && (idx + 1)
     end
 
-    private_class_method :split_length, :gender_in, :month_number
+    private_class_method :split_length, :gender_in, :numeric_range_end, :month_number
   end
 end

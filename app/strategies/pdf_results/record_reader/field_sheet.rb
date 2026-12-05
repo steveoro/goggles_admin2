@@ -16,16 +16,19 @@ module PdfResults
     #   the record has no value for it and no column of the line takes it (a relay swimmer row: the fields of
     #   +relay.swimmer_rows+).
     #
+    # Besides the values: #unused (words no field takes) and #markers (out-of-race marker words, LineCells#markers).
+    #
     class FieldSheet
       PEELABLE = { year: :year, category: :nation_or_category }.freeze
 
-      attr_reader :values, :unused
+      attr_reader :values, :unused, :markers
 
       # +append+: continuation.text == :append.
       def initialize(append:)
         @append = append
         @values = {}
         @unused = []
+        @markers = []
       end
 
       def [](field) = values[field]&.map(&:text)&.join(' ')

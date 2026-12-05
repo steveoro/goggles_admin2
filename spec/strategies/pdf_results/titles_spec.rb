@@ -66,12 +66,20 @@ RSpec.describe PdfResults::Titles do
       '01/11/2026' => '2026-11-01',
       '24 ott 2026' => '2026-10-24',
       '24-25 Ott 2026' => '2026-10-25',
-      '5/3/2026' => '2026-03-05'
+      '5/3/2026' => '2026-03-05',
+      # A range across two months gives its last day: FIN Lazio prints "days-days/months-months/year"
+      # (the calendar says 2026-10-31; 2026-11-08), not day 31 of month 08 of 2010.
+      'Anzio, 31-08/10-11/2026' => '2026-11-08',
+      '31-08/10-11/26' => '2026-11-08',
+      '31/10-08/11/2026' => '2026-11-08',
+      '31.10 - 08.11.2026' => '2026-11-08',
+      '31 ottobre - 8 novembre 2026' => '2026-11-08',
+      'TRIESTE, 08.11.2026' => '2026-11-08'
     }.each do |text, expected|
       it("reads #{text.inspect}") { expect(described_class.meeting_date(text)).to eq(expected) }
     end
 
-    ['', nil, 'Verolanuova', '31/02/2026', '12 Foo 2026'].each do |text|
+    ['', nil, 'Verolanuova', '31/02/2026', '12 Foo 2026', '31-08/10-13/2026', '1 Novembre', 'Centro Federale Napoli | 1 Novembre'].each do |text|
       it("returns nil for #{text.inspect}") { expect(described_class.meeting_date(text)).to be_nil }
     end
   end

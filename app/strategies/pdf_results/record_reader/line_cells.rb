@@ -13,15 +13,18 @@ module PdfResults
     #   pages print the laps without their labels, inside the team column);
     # - a typed band (year, NAZ, rank...) gives a cell when one of the labels of its column accepts the value;
     # - a word of a text column whose right edge reaches into the typed column on its right that takes its value
-    #   (a right-aligned "13" under BATT) belongs to that column;
+    #   (a right-aligned "13" under BATT) belongs to that column (Straddle);
     # - a word no band accepts (or overlapping no band) is spilled, by runs of neighbouring words: to the nearest column
     #   on its left that takes its strong type and has a label still free on the line (NAZ printed under the lap
-    #   labels), else to the nearest text column on its left, as a separate cell, with a :spill note (a team printed on
-    #   the rank line of an unranked row); a timing overlapping no band is a lap timing with no band.
+    #   labels: a stacked label of its own column, so no :spill note), else to the nearest text column on its left, as a
+    #   separate cell, with a :spill note (a team printed on the rank line of an unranked row); a timing overlapping no
+    #   band is a lap timing with no band; an out-of-race marker no band takes (Tokens.out_of_race?: the "FC" FIN prints
+    #   under ANNO on a relay row) is a marker, not a value.
     #
     # Results: #cells (Cell: column = the top Band of its column, words, spilled), #laps (LapWord: word, band or nil),
     # #timing (words), #used (words), #unused (words no column takes), #leading (words no column takes, left of the first
-    # text column: a lane printed where the header has no column for it), #spills (texts moved).
+    # text column: a lane printed where the header has no column for it), #spills (texts moved), #markers (out-of-race
+    # marker words, also in #used).
     #
     class LineCells
       RUN_GAP = 0.6
@@ -32,7 +35,7 @@ module PdfResults
       end
       LapWord = Data.define(:word, :band)
 
-      attr_reader :line, :bands, :cells, :laps, :timing, :used, :unused, :spills, :leading
+      attr_reader :line, :bands, :cells, :laps, :timing, :used, :unused, :spills, :leading, :markers
 
       # The fields of every column of +bands+ ({ Band => [field, ...] }, stack order; [:lap] for a lap column).
       def self.fields_of(bands) = bands.bands.index_with { |band| band.lap? ? [:lap] : bands.stack(band).map(&:field) }
@@ -49,6 +52,7 @@ module PdfResults
         @unused = []
         @spills = []
         @leading = []
+        @markers = []
         sort_words
       end
 
@@ -66,30 +70,9 @@ module PdfResults
 
       def sort_words
         rejected = []
-        straddling(@bands.assign(line)).each { |band, words| rejected.concat(sort_band(band, words)) unless words.empty? }
+        Straddle.call(@bands.assign(line), self).each { |band, words| rejected.concat(sort_band(band, words)) unless words.empty? }
         @bands.unassigned(line).each { |word| Tokens.timing?(word.text) ? add_lap(word, nil) : rejected << word }
         runs(rejected.sort_by(&:left)).each { |run| spill(run) }
-      end
-
-      # Moves a word of a text band reaching into the typed band on its right (a right-aligned "13" under BATT whose
-      # left edge passes the end of the team column) to that band, when the band takes its value.
-      def straddling(assigned)
-        assigned.each_key.select { |band| text_column?(band) }.each do |band|
-          assigned[band].select { |word| word.right > band.right }.each do |word|
-            target = straddle_target(assigned.keys, band, word)
-            next unless target
-
-            assigned[band] -= [word]
-            assigned[target] = (assigned[target] + [word]).sort_by(&:left)
-          end
-        end
-        assigned
-      end
-
-      # The typed band on the right of +band+ where +word+ ends, when it takes the value.
-      def straddle_target(bands, band, word)
-        target = bands.find { |other| other.left > band.left && other.left < word.right && word.right <= other.right + 0.5 }
-        target if target && !text_column?(target) && fields(target).any? { |field| FieldTypes.accepts?(field, word.text) }
       end
 
       # Sorts the words of one band; returns the rejected ones.
@@ -150,12 +133,37 @@ module PdfResults
         end.to_a
       end
 
-      def spill(run)
-        column = (run.size == 1 && typed_target(run.first)) || text_target(run.first)
+      # Moves +run+ to a column (see the class notes).
+      def spill(run) = run.size == 1 ? spill_word(run.first) : spill_to(text_target(run.first), run)
+
+      # A single word: an out-of-race marker, else a value for a free label of a column on its left (placed, with no
+      # :spill note, when that is a stacked label of the column: the NAZ under ANNO of a 1500 m header, printed under
+      # the lap labels), else a text spill.
+      def spill_word(word)
+        return mark(word) if Tokens.out_of_race?(word.text)
+
+        column = typed_target(word)
+        return spill_to(column || text_target(word), [word]) unless column && stacked_label?(column, word)
+
+        add_cell(column, [word], spilled: true)
+      end
+
+      def mark(word)
+        @markers << word
+        used << word
+      end
+
+      # Adds +run+ to +column+ with a :spill note; with no column, to the leading words or the unused ones.
+      def spill_to(column, run)
         return (leading?(run.last) ? leading : unused).concat(run) unless column
 
         add_cell(column, run, spilled: true)
         @spills << "#{run.map(&:text).join(' ')} -> #{column.key}"
+      end
+
+      # True when the label of +column+ taking +word+ is not its top one.
+      def stacked_label?(column, word)
+        fields(column).index(FieldTypes.field_for(FieldTypes.strong_type(word.text), fields(column))).to_i.positive?
       end
 
       # The nearest column on the left of +word+ taking its strong type and still empty on this line.

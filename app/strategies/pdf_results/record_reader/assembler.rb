@@ -14,8 +14,9 @@ module PdfResults
     # - Category: the row's, else the section's (+defaults.category: from_row_or_section+). Gender
     #   (+defaults.gender: from_event_or_category+): the row category's letter, else the section's, else the event's
     #   (individual events: only F or M, a mixed event says nothing of its swimmers).
-    # - Flags: the lap flags, :spill (values moved to another column), :unused_words (a name on a relay row, such as
-    #   the "FC" marker, is one), :no_timing.
+    # - Flags: the lap flags, :spill (values moved to another column), :out_of_race (an out-of-race marker such as the
+    #   "FC" FIN prints on a relay row: the result stands, the federation does not rank it), :unused_words (a name on a
+    #   relay row is one), :no_timing.
     #
     class Assembler
       NATION_RE = FieldTypes::NATION_RE
@@ -88,15 +89,17 @@ module PdfResults
       def event_gender = @context.event&.gender
 
       def flags(lap_flags, spills, page)
-        result = lap_flags.dup
-        result << flag(:spill, "moved: #{spills.join('; ')}", page) if spills.any?
-        unused = @sheet.unused + ((@relay && @sheet.values[:name]) || [])
-        result << flag(:unused_words, "unused: #{unused.map(&:text).join(' ')}", page) if unused.any?
-        result << flag(:no_timing, 'record without a timing or a status', page) if timing.nil? && status.nil?
-        result
+        notes = {
+          spill: spills.any? && "moved: #{spills.join('; ')}", out_of_race: words_note('out of race', @sheet.markers),
+          unused_words: words_note('unused', unused_words), no_timing: timing.nil? && status.nil? && 'record without a timing or a status'
+        }
+        lap_flags + notes.filter_map { |code, message| Records::Flag.new(code:, message:, page:, severity: :warn) if message }
       end
 
-      def flag(code, message, page) = Records::Flag.new(code:, message:, page:, severity: :warn)
+      # The words no field takes (a name on a relay row included).
+      def unused_words = @sheet.unused + ((@relay && @sheet.values[:name]) || [])
+
+      def words_note(label, words) = words.any? && "#{label}: #{words.map(&:text).join(' ')}"
     end
   end
 end

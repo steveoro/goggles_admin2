@@ -84,6 +84,16 @@ RSpec.describe PdfResults::Tokens do
     end
   end
 
+  describe '.out_of_race?' do
+    ['FC', 'F.C.', 'fc', 'Fuori Concorso', 'fuori classifica'].each do |input|
+      it("recognises #{input.inspect}") { expect(described_class.out_of_race?(input)).to be(true) }
+    end
+
+    ['', nil, 'FG', 'NC', 'FCN', 'Sintesi ssd FC', '120'].each do |input|
+      it("rejects #{input.inspect}") { expect(described_class.out_of_race?(input)).to be(false) }
+    end
+  end
+
   describe '.score' do
     { '814,15' => 814.15, '(777,52)' => 777.52, '909.09' => 909.09, '661' => 661.0, '1004.5' => 1004.5 }.each do |input, expected|
       it("reads #{input.inspect}") { expect(described_class.score(input)).to eq(expected) }

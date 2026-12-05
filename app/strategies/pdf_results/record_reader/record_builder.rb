@@ -57,6 +57,7 @@ module PdfResults
         @words.concat(cells.used)
         @spills.concat(cells.spills)
         @sheet.unused.concat(cells.unused)
+        @sheet.markers.concat(cells.markers)
       end
 
       # An unranked row prints no rank: a number in the rank column is its lane (FIN riepilogo, NON CLASSIFICATI).

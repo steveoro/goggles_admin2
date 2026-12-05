@@ -59,6 +59,8 @@ module PdfResults
         found ? text.sub(found[0], '') : text
       end
 
+      # Titles.meeting_date of +text+, kept only when its 4-digit year is printed: a day/month pair with no year
+      # ("31-08/10-11", "1-2/11") would otherwise read as a 2-digit year (2010-08-31, 2011-02-01).
       def date_of(text)
         date = Titles.meeting_date(text)
         date if date && text.include?(date[0, 4])

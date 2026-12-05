@@ -115,7 +115,7 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(document.pages.first.to_h.values_at(:words, :assigned_words, :anchors, :records)).to eq([193, 193, 16, 16])
       expect(document.flags.map(&:code)).to eq([:no_event]) # its title is on p5
       expect(document.meeting.place).to eq('Anzio')
-      expect(document.meeting.date).to be_nil # "31-08/10-11/2026": no single date
+      expect(document.meeting.date).to eq('2026-11-08') # "31-08/10-11/2026": 31 Oct to 8 Nov, the last day
     end
   end
 
@@ -159,7 +159,8 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(pezzoli.laps.map(&:length)).to eq((1..14).map { |index| index * 100 })
       expect(pezzoli.laps).to all(have_attributes(solved: true))
       expect(pezzoli.laps.last.to_h).to eq(length: 1400, timing: "27'46.80", delta: "2'01.00", solved: true)
-      expect(pezzoli.flags.map(&:message)).to eq(['moved: ITA -> ANNO']) # the nation printed under the 100 m label
+      expect(pezzoli.nation).to eq('ITA')
+      expect(pezzoli.flags).to be_empty # the nation printed under the 100 m label goes to NAZ, stacked under ANNO
     end
 
     it 'splits the nation from the team on an unranked row' do
@@ -167,6 +168,7 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(pettolino.to_h.slice(:status, :lane, :year, :nation, :team)).to eq(
         status: 'DNS', lane: '4', year: '1966', nation: 'ITA', team: 'Acsd Pentotary - Foggia'
       )
+      expect(pettolino.flags.map(&:message)).to eq(['moved: Acsd Pentotary - Foggia -> COGNOME E NOME']) # the team: a real move
       expect(document.pages.first.to_h.values_at(:words, :assigned_words, :anchors, :records)).to eq([549, 549, 14, 14])
     end
   end
@@ -197,6 +199,8 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(broken.words.map(&:page).uniq).to eq([5, 6])
       expect(document.pages.map { |stat| stat.to_h.values_at(:words, :assigned_words, :anchors, :records) }).to eq([[353, 353, 12, 12], [75, 75, 1, 1]])
       expect(document.flags.map(&:code)).to eq([:heat_ranks])
+      marked = results_of(document).select { |result| result.flags.map(&:code).include?(:out_of_race) }
+      expect(marked.map { |result| [result.page, result.relay_name] }).to eq([[5, 'Sintesi ssd'], [6, 'Sintesi ssd']])
     end
 
     it 'flags the orphan swimmer rows as unknown lines when the page is read alone, without raising' do
@@ -208,7 +212,33 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(relay.to_h.slice(:status, :dsq_reason, :relay_name, :category)).to eq(
         status: 'DSQ', dsq_reason: "1° Cambio anticipato (3'15.05)", relay_name: 'Sintesi ssd', category: '120'
       )
-      expect(relay.flags.map(&:code)).to include(:spill, :unused_words) # "FC", printed under ANNO
+      # "FC" (fuori concorso), printed under ANNO: a marker, counted as assigned, neither a spill nor unused (the lap
+      # lengths are unknown with no event title on the page)
+      expect(relay.flags.map { |flag| [flag.code, flag.message, flag.severity] }).to eq(
+        [[:lap_lengths, 'lap lengths unknown for 2 laps of ? m', :warn], [:out_of_race, 'out of race: FC', :warn]]
+      )
+      expect(relay.words.map(&:text)).to include('FC')
+    end
+  end
+
+  describe PdfResults::RecordReader::MeetingReader do
+    let(:profile) { PdfResults::ProfileRegistry.find('fin') }
+
+    def date_from(text)
+      reader = described_class.new([], profile:, first_header: nil)
+      reader.place!(PdfResults::Profile.match(profile.meeting_place_date, text))
+      reader.meeting.date
+    end
+
+    it 'keeps a date whose 4-digit year is printed, a range giving its last day' do
+      expect(date_from('Anzio, 31-08/10-11/2026')).to eq('2026-11-08')
+      expect(date_from('Cagliari - Terramaini / 22 novembre 2026')).to eq('2026-11-22')
+    end
+
+    it 'drops a date read from a day/month pair with no year (Parser::SessionDate takes a number for a 2-digit year)' do
+      expect(PdfResults::Titles.meeting_date('31-08/10-11')).to eq('2010-08-31')
+      expect(date_from('Anzio, 31-08/10-11')).to be_nil
+      expect(date_from('Centro Federale Napoli | 1 Novembre')).to be_nil
     end
   end
 
