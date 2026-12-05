@@ -8,15 +8,16 @@ module PdfResults
     # Turns the field values of a record (FieldSheet) and its context into a Records::Result (used by RecordBuilder).
     #
     # - Status (canonical, Tokens.status): a status token where the time (or the rank) should be, else the status the
-    #   heading of an unranked section stands for ("NON CLASSIFICATI" => NC). A rank that is not a rank ('-') is nil.
+    #   heading of an unranked section stands for ("NON CLASSIFICATI" => NC); a not-classified result with a DSQ reason
+    #   is disqualified (DBMEETING 'nc' + "Falsa partenza"). A rank that is not a rank ('-', 'fc') is nil.
     # - NAZ (+nation_or_category+): a 3-letter code is the nation; anything else the category as printed ("20M"), whose
     #   letter gives the gender (individual results; a relay prints an age sum there).
     # - Category: the row's, else the section's (+defaults.category: from_row_or_section+). Gender
     #   (+defaults.gender: from_event_or_category+): the row category's letter, else the section's, else the event's
     #   (individual events: only F or M, a mixed event says nothing of its swimmers).
     # - Flags: the lap flags, :spill (values moved to another column), :out_of_race (an out-of-race marker such as the
-    #   "FC" FIN prints on a relay row: the result stands, the federation does not rank it), :unused_words (a name on a
-    #   relay row is one), :no_timing.
+    #   "FC" FIN prints on a relay row, or DBMEETING's 'fc' in the rank column: the result stands, the federation does
+    #   not rank it), :unused_words (a name on a relay row is one), :no_timing.
     #
     class Assembler
       NATION_RE = FieldTypes::NATION_RE
@@ -50,7 +51,10 @@ module PdfResults
 
       def status_of(field) = @profile.status_fields.include?(field) ? Tokens.status(@sheet[field]) : nil
 
-      def status = status_of(:timing) || status_of(:rank) || @context.unranked
+      def status
+        found = status_of(:timing) || status_of(:rank) || @context.unranked
+        found == 'NC' && @sheet[:dsq_reason] ? 'DSQ' : found
+      end
 
       def rank
         text = @sheet[:rank]
@@ -90,11 +94,14 @@ module PdfResults
 
       def flags(lap_flags, spills, page)
         notes = {
-          spill: spills.any? && "moved: #{spills.join('; ')}", out_of_race: words_note('out of race', @sheet.markers),
+          spill: spills.any? && "moved: #{spills.join('; ')}", out_of_race: words_note('out of race', @sheet.markers + rank_marker),
           unused_words: words_note('unused', unused_words), no_timing: timing.nil? && status.nil? && 'record without a timing or a status'
         }
         lap_flags + notes.filter_map { |code, message| Records::Flag.new(code:, message:, page:, severity: :warn) if message }
       end
+
+      # The rank cell when it holds an out-of-race marker (DBMEETING 'fc'), else nothing.
+      def rank_marker = Tokens.out_of_race?(@sheet[:rank]) ? @sheet.values[:rank] : []
 
       # The words no field takes (a name on a relay row included).
       def unused_words = @sheet.unused + ((@relay && @sheet.values[:name]) || [])

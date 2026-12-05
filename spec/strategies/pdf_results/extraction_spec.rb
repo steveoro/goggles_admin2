@@ -87,7 +87,7 @@ RSpec.describe PdfResults::Extraction, type: :strategy do
   end
 
   describe 'no matching profile' do
-    let(:fixture_pages) { %w[firenze_p1] }
+    let(:fixture_pages) { %w[verolanuova_p3] }
 
     it 'writes nothing and says so' do
       expect(extract).to have_attributes(status: :no_profile, profile_id: nil, report: nil)

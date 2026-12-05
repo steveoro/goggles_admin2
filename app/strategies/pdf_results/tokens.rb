@@ -29,8 +29,12 @@ module PdfResults
     MAX_AGE = 110
     FIRST_YEAR = 1900
 
-    RANK_RE = /\A(?<rank>\d{1,3})\s?(?:°|º|\.{1,2})?\z/
+    RANK_RE = /\A(?<rank>\d{1,3})\s?(?:°|º|\.{1,2}|\))?\z/
     SCORE_RE = /\A\(?(?<score>\d{1,4}(?:[.,]\d{1,2})?)\)?\z/
+    # A score with a thousands dot and a decimal comma: "75.057,25" (DBMEETING team ranking).
+    THOUSANDS_SCORE_RE = /\A\(?(?<int>\d{1,3}(?:\.\d{3})+),(?<dec>\d{1,2})\)?\z/
+    # A time printed in seconds and hundredths only, any number of seconds: "74,40" (= 1'14.40).
+    SECONDS_RE = /\A(?<sec>\d{1,3})[.,](?<hun>\d{2})\z/
 
     # Canonical outcome codes and the strings seen in the PDFs (compared upcased, without dots, spaces
     # or trailing dashes):
@@ -46,8 +50,9 @@ module PdfResults
     }.freeze
 
     # Out-of-race markers (the result stands but is not ranked: "FC", fuori concorso / fuori classifica; FIN prints it
-    # in the year column of a relay made of swimmers who may not compete together), matched without dots and spaces.
-    OUT_OF_RACE_RE = /\A(?:FC|FUORICONCORSO|FUORICLASSIFICA)\z/
+    # in the year column of a relay made of swimmers who may not compete together; "FG", fuori gara: Niagara prints it
+    # in the points column), matched without dots and spaces.
+    OUT_OF_RACE_RE = /\A(?:FC|FG|FUORICONCORSO|FUORICLASSIFICA|FUORIGARA)\z/
 
     # Relay age-sum lower bound => canonical relay category code (CategoryType codes of the season).
     RELAY_CODES = {
@@ -77,6 +82,13 @@ module PdfResults
       !timing_hundredths(text).nil?
     end
 
+    # Hundredths of a time printed in seconds only ("35,21", "74,40" = 1'14.40, "116,30"): the DBMEETING lap deltas,
+    # whose seconds may pass 59. +nil+ otherwise. Not a timing? by itself: alone, such a token reads as a score.
+    def seconds_hundredths(text)
+      m = SECONDS_RE.match(text.to_s.strip)
+      m && ((m[:sec].to_i * 100) + m[:hun].to_i)
+    end
+
     # Timing in the crawler LT4 format: "4'43.38" (minutes with apostrophe, 2-digit seconds), "34.18"
     # when under a minute. Minutes are never converted to hours ("61'02.10" stays so).
     def timing_lt4(text)
@@ -102,7 +114,7 @@ module PdfResults
       end
     end
 
-    # Rank as Integer ("1", "12", "3..", "1°"); nil for 0 or anything else.
+    # Rank as Integer ("1", "12", "3..", "1°", "1)"); nil for 0 or anything else.
     def rank(text)
       m = RANK_RE.match(text.to_s.strip)
       return unless m
@@ -123,10 +135,13 @@ module PdfResults
     # True when +text+ is an out-of-race marker (see OUT_OF_RACE_RE): "FC", "F.C.", "Fuori Concorso".
     def out_of_race?(text) = OUT_OF_RACE_RE.match?(text.to_s.upcase.gsub(/[.\s]/, ''))
 
-    # Score (points) as Float: "814,15", "(777,52)", "909.09", "661". Timings are rejected.
-    # Integers need 3-4 digits (shorter ones are ranks).
+    # Score (points) as Float: "814,15", "(777,52)", "909.09", "661", "75.057,25" (thousands dot, decimal comma).
+    # Timings are rejected. Integers need 3-4 digits (shorter ones are ranks).
     def score(text)
       str = text.to_s.strip
+      thousands = THOUSANDS_SCORE_RE.match(str)
+      return "#{thousands[:int].delete('.')}.#{thousands[:dec]}".to_f if thousands
+
       m = SCORE_RE.match(str)
       return if m.nil? || timing?(str)
 

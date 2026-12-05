@@ -11,7 +11,9 @@ module PdfResults
     #   one that overlaps nothing above starts a column of its own;
     # - refinement: a band takes the median left and right edges of its cells in the data rows (a cell = the words of
     #   one row overlapping the band, plus the words overlapping no band that follow them at a word-space distance, so
-    #   that a team name running past its label counts whole); the edge that varies less gives the alignment: an edge
+    #   that a team name running past its label counts whole; a word overlapping no band that joins no cell on its left
+    #   starts a cell of the next band on its right when that one is a text band: Niagara centres the 'Società' label
+    #   of its relay pages far right of the relay names, which start under nothing); the edge that varies less gives the alignment: an edge
     #   varies by the share of cells farther than EDGE_TOLERANCE from its median, and the two shares must differ by more
     #   than ALIGN_MARGIN (a few cells a long team name spills into do not make a column of times look like text), else
     #   the alignment is nil (fixed-width values such as '30.88', where either edge would do);
@@ -51,12 +53,14 @@ module PdfResults
       end
 
       # The cells of one data line: { Band => [left, right] }. The block gives the band of a word (or nil); +join_gap+ is
-      # the widest gap (points) that lets a word overlapping no band join the cell on its left.
-      def cells(line, join_gap)
+      # the widest gap (points) that lets a word overlapping no band join the cell on its left; +text_after+ (callable,
+      # optional) gives the text band starting right of a word, for a word that joins no cell.
+      def cells(line, join_gap, text_after: nil)
         result = {}
         current = nil
         line.words.each_with_index do |word, index|
           current = yield(word) || (current if current && word.left - line.words[index - 1].right <= join_gap)
+          current ||= text_after&.call(word)
           widen(result, current, word) if current
         end
         result

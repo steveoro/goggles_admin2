@@ -60,7 +60,7 @@ RSpec.describe PdfResults::Tokens do
   end
 
   describe '.rank' do
-    { '1' => 1, '12' => 12, '3..' => 3, '1°' => 1, '10.' => 10 }.each do |input, expected|
+    { '1' => 1, '12' => 12, '3..' => 3, '1°' => 1, '10.' => 10, '1)' => 1, '27)' => 27 }.each do |input, expected|
       it("reads #{input.inspect}") { expect(described_class.rank(input)).to eq(expected) }
     end
 
@@ -85,17 +85,28 @@ RSpec.describe PdfResults::Tokens do
   end
 
   describe '.out_of_race?' do
-    ['FC', 'F.C.', 'fc', 'Fuori Concorso', 'fuori classifica'].each do |input|
+    ['FC', 'F.C.', 'fc', 'Fuori Concorso', 'fuori classifica', 'FG', 'Fuori Gara'].each do |input|
       it("recognises #{input.inspect}") { expect(described_class.out_of_race?(input)).to be(true) }
     end
 
-    ['', nil, 'FG', 'NC', 'FCN', 'Sintesi ssd FC', '120'].each do |input|
+    ['', nil, 'NC', 'FCN', 'FGA', 'Sintesi ssd FC', '120'].each do |input|
       it("rejects #{input.inspect}") { expect(described_class.out_of_race?(input)).to be(false) }
     end
   end
 
+  describe '.seconds_hundredths' do
+    { '74,40' => 7440, '35,21' => 3521, '128.86' => 12_886, '5,07' => 507 }.each do |input, expected|
+      it("reads #{input.inspect}") { expect(described_class.seconds_hundredths(input)).to eq(expected) }
+    end
+
+    [',00', '1:02.33', '00.35.21', '1234,00', '74,4', nil].each do |input|
+      it("rejects #{input.inspect}") { expect(described_class.seconds_hundredths(input)).to be_nil }
+    end
+  end
+
   describe '.score' do
-    { '814,15' => 814.15, '(777,52)' => 777.52, '909.09' => 909.09, '661' => 661.0, '1004.5' => 1004.5 }.each do |input, expected|
+    { '814,15' => 814.15, '(777,52)' => 777.52, '909.09' => 909.09, '661' => 661.0, '1004.5' => 1004.5, '75.057,25' => 75_057.25,
+      '1.430,31' => 1430.31, '(1.234.567,5)' => 1_234_567.5 }.each do |input, expected|
       it("reads #{input.inspect}") { expect(described_class.score(input)).to eq(expected) }
     end
 

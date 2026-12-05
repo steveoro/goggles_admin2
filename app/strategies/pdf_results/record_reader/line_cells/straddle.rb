@@ -7,9 +7,11 @@ module PdfResults
       # = PdfResults::RecordReader::LineCells::Straddle
       #
       # Moves a word of a text band reaching into the typed band on its right (a right-aligned "13" under BATT whose
-      # left edge passes the end of the team column) to that band, when the band takes its value. Band refinement
-      # cannot do it: a column with few two-digit heats is not :right aligned, and widening the bands it leaves nil
-      # aligned breaks the stacked columns of other layouts.
+      # left edge passes the end of the team column) to that band, when a label of the band left free by the band's own
+      # words on the line takes its value (a long team ending in "SSD" just past the end of its column, before the "ITA"
+      # of a stacked ANNO / NAZ column, stays in the team: NAZ is taken). Band refinement cannot do it: a column with few
+      # two-digit heats is not :right aligned, and widening the bands it leaves nil aligned breaks the stacked columns
+      # of other layouts.
       #
       module Straddle
         module_function
@@ -19,7 +21,7 @@ module PdfResults
         def call(assigned, cells)
           assigned.each_key.select { |band| cells.text_column?(band) }.each do |band|
             assigned[band].select { |word| word.right > band.right }.each do |word|
-              target = target(assigned.keys, band, word, cells)
+              target = target(assigned, band, word, cells)
               next unless target
 
               assigned[band] -= [word]
@@ -29,10 +31,19 @@ module PdfResults
           assigned
         end
 
-        # The typed band on the right of +band+ where +word+ ends, when it takes the value.
-        def target(bands, band, word, cells)
-          found = bands.find { |other| other.left > band.left && other.left < word.right && word.right <= other.right + 0.5 }
-          found if found && !cells.text_column?(found) && cells.fields(found).any? { |field| FieldTypes.accepts?(field, word.text) }
+        # The typed band on the right of +band+ where +word+ ends, when a label it has free takes the value.
+        def target(assigned, band, word, cells)
+          found = assigned.keys.find { |other| other.left > band.left && other.left < word.right && word.right <= other.right + 0.5 }
+          found if found && !cells.text_column?(found) && free_fields(assigned[found], cells.fields(found)).any? { |field| FieldTypes.accepts?(field, word.text) }
+        end
+
+        # The labels of a column (+fields+, stack order) its own +words+ on the line leave free (each word takes the
+        # first free label accepting it).
+        def free_fields(words, fields)
+          words.each_with_object(fields.dup) do |word, free|
+            taken = free.index { |field| FieldTypes.accepts?(field, word.text) }
+            free.delete_at(taken) if taken
+          end
         end
       end
     end

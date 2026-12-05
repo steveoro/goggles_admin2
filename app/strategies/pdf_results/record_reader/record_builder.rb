@@ -16,7 +16,11 @@ module PdfResults
     # - The timing band gives the final time (or a status) the first time it holds a value, then the final delta.
     # - Relays (header label +relay.when.header_has+, or a relay event): the lines below the relay row are swimmer rows
     #   (up to +relay.swimmer_rows.count+), their timings relay legs.
-    # - A text-only line after a record with a status is the DSQ note (+continuation.note: dsq_reason+).
+    # - A text-only line after a record with a status is the DSQ note (+continuation.note: dsq_reason+); so is the text
+    #   printed within or after the timing column of a line with a status (LineCells#notes: DBMEETING prints the reason
+    #   over its points and region columns).
+    # - Packed lap tokens (+continuation.laps: { token: }+, see Profile#lap_token) are taken out of any line of the
+    #   record before its cells are read: each one is a lap (Laps#packed).
     #
     class RecordBuilder
       def self.call(...) = new(...).call
@@ -38,9 +42,13 @@ module PdfResults
 
       def call
         @entries.each_with_index do |(line, bands), index|
+          line = take_packed_laps(line)
+          next unless line
+
           cells = LineCells.new(line, bands:, fields_of: @fields_of[bands] ||= LineCells.fields_of(bands))
           next read_note(cells) if index.positive? && note_row?(cells)
 
+          trailing_note(cells)
           collect(cells)
           index.zero? ? read_anchor(cells) : read_continuation(cells)
         end
@@ -134,6 +142,33 @@ module PdfResults
       end
 
       def status? = %i[timing rank].any? { |field| Tokens.status(@sheet[field]) } || @context.unranked
+
+      # True when the cells of the line print a status in the timing or in the rank column.
+      def line_status?(cells)
+        cells.timing.any? { |word| Tokens.status(word.text) } ||
+          cells.cells.any? { |cell| cells.fields(cell.column).first == :rank && Tokens.status(cell.text) }
+      end
+
+      # The text held by +cells+ as a note (LineCells#notes): the DSQ note of a record with a status, else spilled.
+      def trailing_note(cells)
+        return if cells.notes.empty?
+        return cells.spill_notes! unless @profile.continuation(:note) == :dsq_reason && @sheet[:dsq_reason].nil? && (status? || line_status?(cells))
+
+        words = cells.notes.flatten
+        @sheet.set(:dsq_reason, words)
+        @words.concat(words)
+      end
+
+      # Takes the packed lap tokens out of +line+ (Laps#packed); returns the line of the other words, nil when none is left.
+      def take_packed_laps(line)
+        matches = line.words.index_with { |word| @profile.lap_token_match(word.text) }.compact
+        return line if matches.empty?
+
+        @laps.packed(matches.values)
+        @words.concat(matches.keys)
+        rest = line.words - matches.keys
+        Geometry::Line.new(page: line.page, words: rest) if rest.any?
+      end
 
       def read_note(cells)
         @sheet.set(:dsq_reason, cells.line.words)

@@ -33,12 +33,17 @@ module PdfResults
 
       # The event for a title (+info+: Titles.event) printed on +line_text+; starts a new listing of it.
       def open(line_text, info)
-        key = [info[:length], info[:stroke], info[:gender], info[:relay]]
-        event = @events.find { |known| [known.length, known.stroke, known.gender, known.relay] == key }
+        event = @events.find { |known| same_event?(known, info) }
         event ||= Records::Event.new(title: line_text, length: info[:length], stroke: info[:stroke], gender: info[:gender],
                                      relay: info[:relay], results: []).tap { |created| @events << created }
         @listing[event] = event.results.size
         event
+      end
+
+      # True when +event+ (a Records::Event or nil) is the event of the title +info+ (same length, stroke, gender and
+      # relay flag).
+      def same_event?(event, info)
+        !event.nil? && [event.length, event.stroke, event.gender, event.relay] == [info[:length], info[:stroke], info[:gender], info[:relay]]
       end
 
       # Adds +result+ to +event+ (or to a placeholder event when nil); +summary+: it comes from a summary listing.

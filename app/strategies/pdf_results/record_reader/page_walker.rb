@@ -14,11 +14,16 @@ module PdfResults
     # 4. a line that is not an anchor is an event title when Titles.event reads it (+sections.event+);
     # 5. any other line continues the open record when it follows it closely (CONTINUATION_GAP median word heights)
     #    with no other line in between, or when it is the first line of a page and the record is incomplete (a relay
-    #    with fewer swimmer rows than the profile says, a record with no timing and no status yet); else it is an
-    #    unknown line (flagged, its words unassigned).
+    #    with fewer swimmer rows than the profile says, a record with no timing and no status yet), or when it holds
+    #    only packed lap tokens (Profile#lap_token); else it is an unknown line (flagged, its words unassigned).
     #
     # A record ends at the next anchor, section, title or unknown line, or at the end of the document; a header, an
-    # ignored line or a footer do not end it, so a record broken by a page break goes on on the next page.
+    # ignored line or a footer do not end it, so a record broken by a page break goes on on the next page. Nor does the
+    # title of its own event or the heading of its own category printed again, when the first line read after the
+    # lines taken whole that follow goes on with the record (DBMEETING prints the title, the category heading and the
+    # header again at the top of a page, then the packed laps of the record broken by the page break).
+    #
+    # A record read under the header of a team ranking table (PagePlan#ranking_at?) becomes a Records::TeamRank.
     #
     class PageWalker
       CONTINUATION_GAP = 2.5
@@ -32,9 +37,16 @@ module PdfResults
 
         state.record = nil
         result = RecordBuilder.call(entries, profile: state.profile, context: state.context, page: entries.first.first.page)
-        state.book.add(state.context.event, result, summary: summary?(entries.first.last))
+        file(state, result, entries.first.last)
         count(state.stats, result)
         result
+      end
+
+      # Files +result+ (read under +bands+) into the team rankings or into its event.
+      def self.file(state, result, bands)
+        return state.rankings << Records::TeamRank.new(rank: result.rank, team: result.team, score: result.score) if state.ranking_bands.key?(bands)
+
+        state.book.add(state.context.event, result, summary: summary?(bands))
       end
 
       # Counts a record on the page of its anchor, its words on their own pages.
@@ -51,7 +63,8 @@ module PdfResults
       end
 
       # State: +bands+ in force, +record+ (open record: [line, bands] pairs), +context+, +book+ (EventBook), +meeting+
-      # (MeetingReader), +stats+ (page => Records::PageStat), +flags+.
+      # (MeetingReader), +stats+ (page => Records::PageStat), +flags+, +rankings+ (Records::TeamRank list),
+      # +ranking_bands+ (identity Hash: the bands of the team ranking headers).
       def initialize(lines, plan:, profile:, state:, page:)
         @lines = lines
         @plan = plan
@@ -69,7 +82,9 @@ module PdfResults
         @lines.each_with_index do |line, index|
           bands = @plan.bands_at(index)
           @state.bands = bands if bands
+          @state.ranking_bands[bands] = true if bands && @plan.ranking_at?(index)
           kind = @plan.kinds[index]
+          @index = index
           TAKEN_WHOLE.include?(kind&.type) ? take(line, kind) : read(line, kind)
         end
         @stat
@@ -89,25 +104,47 @@ module PdfResults
         @state.flags << Records::Flag.new(code: :unknown_line, message: line.text, page: @page, severity: :warn)
       end
 
-      # A line taken whole: a section ends the open record, a header, an ignored or a meeting line only interrupt it.
+      # A line taken whole: a section ends the open record, a header, an ignored or a meeting line only interrupt it (so
+      # does the heading of the current category printed again over an open record).
       def take(line, kind)
-        kind.type == :section ? close : (@interrupted = true)
+        section = kind.type == :section && !repeated_category?(kind)
+        section ? close : (@interrupted = true)
         @stat.assigned_words += line.words.size
         case kind.type
-        when :section then @state.context.enter(kind.rule.kind, section_value(kind))
+        when :section then @state.context.enter(kind.rule.kind, section_value(kind)) if section
         when :place then @state.meeting.place!(kind.match)
         end
       end
 
+      # A title ends the open record, unless it is the title of the current event printed again over it (see #resumed?).
       def take_title(line, info)
-        close
         @stat.assigned_words += line.words.size
+        return @interrupted = true if @state.book.same_event?(@state.context.event, info) && resumed?
+
+        close
         @state.context.enter_event(@state.book.open(line.text, info))
+      end
+
+      def repeated_category?(kind)
+        kind.rule.kind == :category && @state.context.category == section_value(kind) && resumed?
+      end
+
+      # True when a record is open and the first line after the current one that is not taken whole by its text (nor a
+      # title) goes on with it: a line of packed lap tokens.
+      def resumed?
+        return false unless @state.record && @profile.lap_token
+
+        following = @lines[(@index + 1)..].each_with_index.find do |line, offset|
+          kind = @plan.kinds[@index + 1 + offset]
+          !(TAKEN_WHOLE.include?(kind&.type) || kind || event_title(line))
+        end
+        following && packed_laps?(following.first)
       end
 
       def continues?(line)
         record = @state.record
         return false unless record
+        return true if packed_laps?(line)
         return line.center_y - record.last.first.center_y <= @gap unless @interrupted
 
         record.last.first.page != @page && incomplete?(record)
@@ -117,6 +154,9 @@ module PdfResults
         @interrupted = false
         @state.record << [line, @state.bands]
       end
+
+      # True when every word of +line+ is a packed lap token.
+      def packed_laps?(line) = !@profile.lap_token.nil? && line.words.all? { |word| @profile.lap_token_match(word.text) }
 
       # True when the record built so far lacks swimmer rows (relay) or a timing and a status.
       def incomplete?(record)

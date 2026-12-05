@@ -5,8 +5,9 @@ module PdfResults
     #
     # = PdfResults::RecordReader::MeetingReader
     #
-    # The meeting header of the first page: the first +meeting.name_lines+ lines above the first header (ignored lines
-    # left out) give the name, with the pool length (+meeting.pool+, named group +pool+, else Titles.pool_length) cut
+    # The meeting header of the first page: the first +meeting.name_lines+ lines above the first header (ignored lines,
+    # section headings and event titles left out: a page read on its own from the middle of a document, as a fixture,
+    # has no meeting name) give the name, with the pool length (+meeting.pool+, named group +pool+, else Titles.pool_length) cut
     # out of it; the place and the date come from the first +meeting.place_date+ line of the document (named groups
     # +place+ and +date+; the date only when Titles.meeting_date reads it with the year printed). Fields the PDF does
     # not print stay nil.
@@ -19,7 +20,7 @@ module PdfResults
       # +lines+: the lines of the first page; +first_header+: index of its first header line (nil: no header).
       def initialize(lines, profile:, first_header:)
         @profile = profile
-        top = lines.first(first_header || lines.size).reject { |line| ignored?(line.text) }
+        top = lines.first(first_header || lines.size).reject { |line| ignored?(line.text) || heading?(line.text) }
         @texts = top.first(profile.meeting_name_lines).map(&:text).freeze
         @meeting = Records::Meeting.new(name: name_of(@texts), pool_length: pool_of(@texts), place: nil, date: nil)
       end
@@ -37,6 +38,13 @@ module PdfResults
       private
 
       def ignored?(text) = (@profile.ignore + @profile.page_text).any? { |pattern| Profile.match(pattern, text) }
+
+      # True for a section heading (a section rule with a pattern) or an event title (when the profile reads them).
+      def heading?(text)
+        @profile.sections.any? do |rule|
+          rule.event_title? ? Titles.event(text) : Profile.match(rule.pattern, text)
+        end
+      end
 
       def pool_of(texts)
         texts.each do |text|

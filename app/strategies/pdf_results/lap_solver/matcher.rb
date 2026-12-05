@@ -7,7 +7,8 @@ module PdfResults
     #
     # Gives the printed deltas of one result to its lap Drafts (used by LapSolver):
     #
-    # 1. by value: a delta equal to the delta a lap expects solves it (the lap of the delta's own length first);
+    # 1. by value: a delta equal to the delta a lap expects solves it (the lap of the delta's own length first; with
+    #    +paired+, only that lap: the delta was printed with it);
     # 2. by length: a delta whose length names a lap goes to it, unchecked (flagged :lap_mismatch when the lap expected
     #    another value);
     # 3. by position: the deltas left go to the laps left in order when the counts agree, else they are flagged
@@ -16,8 +17,9 @@ module PdfResults
     # The first lap without a printed delta takes its cumulative as delta. Problems go to +flag+ (code, message).
     #
     class Matcher
-      def initialize(flag:)
+      def initialize(flag:, paired: false)
         @flag = flag
+        @paired = paired
       end
 
       # Fills the +delta+ and +solved+ of the +drafts+ from +deltas+ (Tokens).
@@ -31,7 +33,8 @@ module PdfResults
 
       def place_by_value?(drafts, token)
         open = drafts.select { |draft| draft.delta.nil? && draft.expected == token.value }
-        draft = open.find { |candidate| candidate.meters == token.meters } || open.first
+        draft = open.find { |candidate| candidate.meters == token.meters }
+        draft ||= open.first unless @paired && token.meters
         return false unless draft
 
         draft.delta = token

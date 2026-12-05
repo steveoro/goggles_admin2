@@ -24,7 +24,7 @@ module PdfResults
   # LapSolver.
   #
   class RecordReader
-    State = Struct.new(:profile, :bands, :record, :context, :book, :meeting, :stats, :flags, keyword_init: true)
+    State = Struct.new(:profile, :bands, :record, :context, :book, :meeting, :stats, :flags, :rankings, :ranking_bands, keyword_init: true)
 
     def self.call(pages, profile: nil) = new(pages, profile:).call
 
@@ -32,7 +32,7 @@ module PdfResults
     def initialize(pages, profile: nil)
       @pages = Array(pages)
       @forced = profile.nil? || profile.is_a?(Profile) ? profile : ProfileRegistry.find(profile)
-      @state = State.new(context: Context.new, book: EventBook.new, stats: {}, flags: [])
+      @state = State.new(context: Context.new, book: EventBook.new, stats: {}, flags: [], rankings: [], ranking_bands: {}.compare_by_identity)
       @used = Hash.new(0)
     end
 
@@ -44,7 +44,7 @@ module PdfResults
       end
       PageWalker.close(@state)
       Records::Document.new(meeting: @state.meeting&.meeting || Records::Meeting.new, events: @state.book.finish.events,
-                            team_rankings: [], pages: stats, profile_id: main_profile&.id, profile_version: main_profile&.version,
+                            team_rankings: @state.rankings, pages: stats, profile_id: main_profile&.id, profile_version: main_profile&.version,
                             flags: @state.flags + @state.book.flags)
     end
 

@@ -11,6 +11,8 @@ module PdfResults
     class ResultChecks
       Values = Lt4Writer::Values
       GROUNDED_FIELDS = %i[rank name relay_name team year nation timing score lane badge_code dsq_reason].freeze
+      # A number printed inside a word: a lap value may be one (a packed lap token, '-50m00.35.21(35,21)').
+      NUMBER_RE = /\d[\d.,:'"’”]*\d|\d/
 
       # - reference_year: the FIN age reference year of the meeting (see Validation#reference_year).
       def initialize(reference_year:)
@@ -38,10 +40,16 @@ module PdfResults
         return if words.empty?
 
         texts = words.to_set { |word| grounding_form(word.text) }
+        lap_texts = texts | words.flat_map { |word| word.text.scan(NUMBER_RE) }
         printed_values.each do |label, value|
-          missing = value.to_s.split.map { |token| grounding_form(token) }.reject { |token| token.empty? || texts.include?(token) }
+          missing = missing_tokens(value, label.start_with?('lap ') ? lap_texts : texts)
           add('ungrounded', :error, "#{label} '#{value}' is not on the page (#{missing.join(' ')})") if missing.any?
         end
+      end
+
+      # The tokens of +value+ (grounding forms) not in +known+.
+      def missing_tokens(value, known)
+        value.to_s.split.map { |token| grounding_form(token) }.reject { |token| token.empty? || known.include?(token) }
       end
 
       # [[label, printed value], ...] of the values a reader takes from the record's own words.

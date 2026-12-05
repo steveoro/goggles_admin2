@@ -11,6 +11,9 @@ module PdfResults
     # record). A token in a lap band takes the length of the label stacked at the row's level (row / 2); one with no
     # band is unassigned. A relay leg (swimmer row n) passes its timings as unassigned with the length n x leg.
     #
+    # Packed lap tokens (#packed: DBMEETING's '-50m00.35.21(35,21)', one word per lap) give the length, the cumulative
+    # time and its delta at once: the solver then checks each delta against its own lap only (LapSolver::Paired).
+    #
     class Laps
       def initialize(event:, page:)
         @event = event
@@ -19,6 +22,18 @@ module PdfResults
         @cumulative = []
         @deltas = []
         @unassigned = []
+        @paired = false
+      end
+
+      # The MatchData of packed lap tokens (named groups +len+, +timing+, optional +delta+).
+      def packed(matches)
+        @paired = true
+        matches.each do |match|
+          length = match[:len].to_i
+          @cumulative << LapSolver::Candidate.new(text: match[:timing], length:)
+          delta = match[:delta] if match.names.include?('delta')
+          @deltas << LapSolver::Candidate.new(text: delta, length:) if delta
+        end
       end
 
       def cumulative_row(cells)
@@ -55,7 +70,8 @@ module PdfResults
 
       # LapSolver::Outcome for the final time +final+ (text or nil), its flags on the record's page.
       def solve(final)
-        outcome = LapSolver.call(cumulative: @cumulative, deltas: @deltas, unassigned: @unassigned, final:, event_length:)
+        solver = @paired ? LapSolver::Paired : LapSolver
+        outcome = solver.call(cumulative: @cumulative, deltas: @deltas, unassigned: @unassigned, final:, event_length:)
         outcome.flags.each { |flag| flag.page = @page }
         outcome
       end

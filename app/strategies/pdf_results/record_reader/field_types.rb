@@ -47,7 +47,9 @@ module PdfResults
         labels.find { |field| accepts?(field, SAMPLES.fetch(type)) && (type != :timing || field == :timing) }
       end
 
-      def rank?(text) = !Tokens.rank(text).nil? || text == '-' || !Tokens.status(text).nil?
+      # A rank, '-' (Niagara: a disqualified row), a status (FICR 'NP', DBMEETING 'nc') or an out-of-race marker
+      # (DBMEETING 'fc': the rank column of a result outside the ranking).
+      def rank?(text) = !Tokens.rank(text).nil? || text == '-' || !Tokens.status(text).nil? || Tokens.out_of_race?(text)
       def nation?(text) = NATION_RE.match?(text)
       def category?(text) = !Tokens.category(text).nil? || !Tokens.category(text, relay: true).nil? || RELAY_SUM_RE.match?(text)
 
@@ -61,6 +63,7 @@ module PdfResults
         heat: ->(text) { HEAT_RE.match?(text) },
         year: ->(text) { YEAR_RE.match?(text) || (text.match?(/\A'?\d{2}\z/) && !Tokens.year(text).nil?) },
         nation: ->(text) { nation?(text) },
+        region: ->(text) { nation?(text) },
         category: ->(text) { category?(text) },
         nation_or_category: ->(text) { nation?(text) || category?(text) },
         timing: ->(text) { Tokens.timing?(text) || !Tokens.status(text).nil? },

@@ -11,7 +11,8 @@ module PdfResults
     #   rules), :meeting (a meeting name line of the first page printed again), :place (+meeting.place_date+), :header
     #   (the lines of a header block);
     # - the header blocks (ColumnBands.detect_all), each refined from the lines below it down to the next header,
-    #   leaving out the lines of a known kind (a footer must not move a band).
+    #   leaving out the lines of a known kind (a footer must not move a band); with a team ranking table in the profile
+    #   (+sections.ranking.table+), the headers of its labels too (#ranking_at?).
     #
     class PagePlan
       Kind = Data.define(:type, :rule, :match)
@@ -24,6 +25,7 @@ module PdfResults
         @meeting_texts = meeting_texts
         @kinds = lines.map { |line| static_kind(line.text) }
         @bands_at = {}
+        @ranking_at = {}
         plan_headers
       end
 
@@ -38,6 +40,9 @@ module PdfResults
       def bands_at(index) = @bands_at[index]
 
       def header_lines? = @bands_at.any?
+
+      # True when the header block starting at line +index+ is a team ranking table.
+      def ranking_at?(index) = @ranking_at.key?(index)
 
       private
 
@@ -55,14 +60,28 @@ module PdfResults
       end
 
       def plan_headers
-        headers = Geometry::ColumnBands.detect_all(@lines, labels: @profile.labels, lap_label: @profile.lap_label)
-        starts = headers.map { |header| @lines.index(header.header_lines.first) } + [@lines.size]
-        headers.each_with_index do |header, position|
+        headers = detect_headers
+        starts = headers.map { |header, _ranking| @lines.index(header.header_lines.first) } + [@lines.size]
+        headers.each_with_index do |(header, ranking), position|
           first = starts[position]
           last = @lines.index(header.header_lines.last)
           (first..last).each { |index| @kinds[index] = Kind.new(type: :header, rule: nil, match: nil) }
           @bands_at[first] = header.refine(data_lines((last + 1)...starts[position + 1]))
+          @ranking_at[first] = true if ranking
         end
+      end
+
+      # [[ColumnBands, ranking?], ...] top to bottom: the result headers, then the ranking table headers that share no
+      # line with them.
+      def detect_headers
+        found = Geometry::ColumnBands.detect_all(@lines, labels: @profile.labels, lap_label: @profile.lap_label).map { |header| [header, false] }
+        return found unless @profile.ranking_labels
+
+        taken = found.flat_map { |header, _ranking| header.header_lines }
+        Geometry::ColumnBands.detect_all(@lines, labels: @profile.ranking_labels).each do |header|
+          found << [header, true] unless header.header_lines.intersect?(taken)
+        end
+        found.sort_by { |header, _ranking| @lines.index(header.header_lines.first) }
       end
 
       # The lines of +range+ whose kind is not known by their text.

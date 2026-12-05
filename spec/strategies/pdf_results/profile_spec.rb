@@ -66,6 +66,61 @@ RSpec.describe PdfResults::Profile, type: :strategy do
       expect(invalid_message(minimal.merge(defaults: { gender: 'guess' }))).to start_with("'defaults.gender' must be one of")
       expect(invalid_message(minimal.merge(ignore: ['(unclosed']))).to start_with("'ignore.0' is not a valid regexp")
     end
+
+    it 'gives no packed lap token and no team ranking table by default' do
+      profile = described_class.from_hash(minimal)
+      expect([profile.lap_token, profile.lap_token_match('-50m00.35.21(35,21)'), profile.ranking_labels]).to eq([nil, nil, nil])
+      expect(profile.continuation(:laps)).to be_nil
+    end
+  end
+
+  describe 'packed lap tokens (record.continuation.laps.token)' do
+    let(:token) { '^-(?<len>\d{2,4})m(?<timing>\d{2}\.\d{2}\.\d{2})\((?<delta>[\d,]*)\)$' }
+
+    it 'compiles the token with the match timeout and tells the :token continuation' do
+      profile = described_class.from_hash(minimal.merge(record: { anchor: 'rank', continuation: { laps: { token: } } }))
+      expect(profile.continuation(:laps)).to eq(:token)
+      expect(profile.lap_token.timeout).to eq(described_class::REGEXP_TIMEOUT)
+      expect(profile.lap_token_match('-800m10.22.01(37,63)').named_captures).to eq('len' => '800', 'timing' => '10.22.01', 'delta' => '37,63')
+      expect(profile.lap_token_match('10.22.01')).to be_nil
+    end
+
+    it 'keeps delta_row and rejects a token without the len and timing groups, or with another key' do
+      expect(described_class.from_hash(minimal.merge(record: { continuation: { laps: 'delta_row' } })).continuation(:laps)).to eq(:delta_row)
+      expect(invalid_message(minimal.merge(record: { continuation: { laps: { token: '^-(?<len>\d+)m' } } })))
+        .to eq("'record.continuation.laps.token' needs the named group(s) timing")
+      expect(invalid_message(minimal.merge(record: { continuation: { laps: { token: token, split: true } } })))
+        .to eq("'record.continuation.laps.split' is not a profile key")
+      expect(invalid_message(minimal.merge(record: { continuation: { laps: 'packed' } })))
+        .to eq("'record.continuation.laps' must be one of delta_row")
+    end
+  end
+
+  describe 'team ranking table (sections.ranking)' do
+    let(:ranking) do
+      { match: "^CLASSIFICA SOCIETA'", table: { 'Ord' => 'rank', 'Società' => { field: 'team', align: 'left' }, 'Punti' => 'score', 'Oro' => 'ignore' } }
+    end
+
+    it 'reads the title rule and the table labels' do
+      profile = described_class.from_hash(minimal.merge(sections: { ranking: }))
+      expect(profile.section(:ranking).pattern).to match("CLASSIFICA SOCIETA' - Finale")
+      expect(profile.ranking_labels).to eq('Ord' => { field: :rank }, 'Società' => { field: :team, align: :left }, 'Punti' => { field: :score },
+                                           'Oro' => { field: :ignore })
+    end
+
+    it 'takes only the rank, team, score and ignore fields, and needs both a match and a table' do
+      expect(invalid_message(minimal.merge(sections: { ranking: ranking.deep_merge(table: { 'Anno' => 'year' }) })))
+        .to eq("'sections.ranking.table.Anno' must be one of the fields rank, team, score, ignore")
+      expect(invalid_message(minimal.merge(sections: { ranking: ranking.except(:table) })))
+        .to eq("'sections.ranking' must be a mapping with a match and a table")
+      expect(invalid_message(minimal.merge(sections: { ranking: ranking.merge(when: 'end') })))
+        .to eq("'sections.ranking.when' is not a profile key")
+    end
+
+    it 'accepts the region field in the header labels' do
+      profile = described_class.from_hash(minimal.deep_merge(header: { labels: { 'Reg.' => 'region' } }))
+      expect(profile.labels['Reg.']).to eq(field: :region)
+    end
   end
 
   describe '.load' do

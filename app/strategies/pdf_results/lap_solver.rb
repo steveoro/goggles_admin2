@@ -30,6 +30,8 @@ module PdfResults
   #   token that is not a timing, a sequence going backwards, lengths that cannot be placed, a missing lap, a delta
   #   with no lap) are reported as flags (severity :warn, no page: the caller sets it), never guessed away.
   # - The final distance is not a lap (the crawler LT4 convention).
+  # - A delta may be printed in seconds only, past 59 ("74,40": Tokens.seconds_hundredths).
+  # - Deltas printed each with its own lap (DBMEETING packed tokens): LapSolver::Paired.
   #
   #   LapSolver.call(cumulative: [Candidate.new(text: "1'08.08", length: 100), ...],
   #                  deltas: [Candidate.new(text: "1'12.30", length: 200), ...], final: "4'43.38", event_length: 400)
@@ -59,7 +61,7 @@ module PdfResults
     end
 
     def call
-      cumulative, deltas, unknown = @inputs.map { |candidates| parse(candidates) }
+      cumulative, deltas, unknown = @inputs.each_with_index.map { |candidates, index| parse(candidates, seconds: index == 1) }
       classify(unknown, cumulative, deltas)
       cumulative = without_final(cumulative)
       return Outcome.new(laps: delta_only_laps(deltas), flags: @flags) if cumulative.empty?
@@ -67,15 +69,19 @@ module PdfResults
       @lengths.assign(cumulative)
       check_order(cumulative)
       drafts = drafts_for(cumulative)
-      Matcher.new(flag: method(:flag)).call(drafts, deltas)
+      matcher.call(drafts, deltas)
       Outcome.new(laps: drafts.filter_map { |draft| lap(draft) }, flags: @flags)
     end
 
     private
 
-    def parse(candidates)
+    # The Matcher giving the printed deltas to the laps.
+    def matcher = Matcher.new(flag: method(:flag))
+
+    # +seconds+: also read a time printed in seconds only (deltas).
+    def parse(candidates, seconds: false)
       candidates.filter_map do |candidate|
-        value = Tokens.timing_hundredths(candidate.text)
+        value = Tokens.timing_hundredths(candidate.text) || (Tokens.seconds_hundredths(candidate.text) if seconds)
         flag(:lap_token, "not a timing: #{candidate.text}") unless value
         value && Token.new(text: candidate.text.to_s.strip, meters: candidate.length&.to_i, value:)
       end

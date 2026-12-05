@@ -105,6 +105,29 @@ RSpec.describe PdfResults::LapSolver, type: :strategy do
     end
   end
 
+  context 'with paired deltas (packed lap tokens: each delta printed with its own lap)' do
+    let(:cumulative) { candidates([['00.33.56', 50], ['01.14.40', 100], ['01.56.30', 150]]) }
+
+    it 'checks each delta against its own lap only, where value placement would swap them' do
+      deltas = candidates([['33,56', 50], ['41,90', 100], ['40,84', 150]])
+      paired = described_class::Paired.call(cumulative:, deltas:, final: '02.40.00', event_length: 200)
+      expect(laps_of(paired)).to eq([[50, '00.33.56', '33,56', true], [100, '01.14.40', '41,90', false], [150, '01.56.30', '40,84', false]])
+      expect(codes_of(paired)).to eq(%i[lap_mismatch lap_mismatch])
+      by_value = described_class.call(cumulative:, deltas:, final: '02.40.00', event_length: 200)
+      expect(laps_of(by_value).map(&:third)).to eq(%w[33,56 40,84 41,90])
+    end
+
+    it 'reads a delta printed in seconds past 59, keeps a junk one as printed and flags a token that is no time' do
+      deltas = candidates([['33,56', 50], ['74,40', 100], ['41,90', 150], [',00', 200]])
+      outcome = described_class::Paired.call(cumulative:, deltas:, final: '02.40.00', event_length: 200)
+      expect(laps_of(outcome)).to eq([[50, '00.33.56', '33,56', true], [100, '01.14.40', '74,40', false], [150, '01.56.30', '41,90', true]])
+      expect(outcome.flags.map(&:message)).to eq(['not a timing: ,00', "delta 74,40 does not add up for 100 m (expected 0'40.84)"])
+      sixty = described_class::Paired.call(cumulative: candidates([['00.44.00', 50], ['01.44.59', 100]]),
+                                           deltas: candidates([['44,00', 50], ['60,59', 100]]), final: '02.30.00', event_length: 150)
+      expect(laps_of(sixty).map(&:last)).to eq([true, true])
+    end
+  end
+
   context 'with deltas only' do
     it 'gives laps with no timing, solved when the deltas add up to the final time' do
       outcome = described_class.call(deltas: candidates([['30.00'], ['31.00'], ['32.00'], ['33.00']]), final: "2'06.00", event_length: 200)

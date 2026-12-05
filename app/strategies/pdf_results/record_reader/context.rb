@@ -12,7 +12,7 @@ module PdfResults
     # - <tt>unranked</tt>: the canonical status of the current unranked section ("NC" for "NON CLASSIFICATI"), or nil.
     #
     # A new event clears the category, the heat and the unranked state; a category or heat section clears the unranked
-    # state.
+    # state; the title of a team ranking table clears everything (its rows belong to no event).
     #
     Context = Struct.new(:event, :category, :heat, :unranked, keyword_init: true) do
       def enter_event(event)
@@ -25,6 +25,7 @@ module PdfResults
         when :category then self.category = value
         when :heat then self.heat = value
         when :unranked then return self.unranked = value
+        when :ranking then return enter_event(nil)
         end
         self.unranked = nil
       end

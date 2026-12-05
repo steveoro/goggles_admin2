@@ -14,7 +14,8 @@ module PdfResults
   # == Checks (code, severity)
   # - 'ungrounded' (error): a printed value of a result (rank, name, relay name, team, year, nation, timing, score,
   #   lane, badge, DSQ reason, lap timings, relay members) with a token missing from the texts of Result#words
-  #   (skipped when the result has no words): the reader produced something the page does not hold;
+  #   (skipped when the result has no words; a lap value may also be a number printed inside a word, as in the packed
+  #   lap token '-50m00.35.21(35,21)'): the reader produced something the page does not hold;
   # - 'lap_sum' (warn): a cumulative minus the previous one differs from the printed delta, the cumulative at the
   #   final distance differs from the final time, or the deltas of a complete lap list do not add up to it
   #   (0 hundredths of tolerance; only where both sides are printed and readable);

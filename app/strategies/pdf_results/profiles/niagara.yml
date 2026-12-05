@@ -1,0 +1,43 @@
+# NIAGARA by Siteland ("Foglio n. N" on every page): the header printed once per event, its columns moving from event
+# to event; name over team on the lap pages (cumulative row, then delta row; the last delta in an unlabelled column);
+# '-' as the rank of a disqualified row, the reason on a line of its own; relays: the relay row, then one row per
+# swimmer (name, year, cumulative time, leg time). No category column: the writer computes it from the year.
+id: niagara
+name: "NIAGARA results (Siteland)"
+version: 1
+detect:
+  page_text: ['^Risultati completi$']
+  footer_text: ['^Foglio n\. \d+$']
+meeting:
+  name_lines: 1
+  place_date: '^(?<place>[^,]+), (?<date>\S+ \d{1,2}/\d{1,2}/\d{4}) ore \d'
+header:
+  labels:
+    Pos:              {field: rank}
+    "Cognome e nome": {field: name, align: left}
+    "Società":        {field: team, align: left}
+    Anno:             {field: year}
+    Naz:              {field: nation}
+    Reg:              {field: nation}
+    Frazionista:      {field: name, align: left}
+    FINALE:           {field: timing, align: right}
+    Punti:            {field: score}
+  lap_labels: '^(?<len>\d{2,4})m$'
+sections:
+  event: {match: event_title}
+ignore:
+  - '^Risultati completi$'
+  - '^Foglio n\. \d+$'
+  - '^\d{2}/\d{2}/\d{4}$'
+  - '^Cron: '
+  - '^Risultati disponibili online'
+record:
+  anchor: [rank]
+  status_in: [timing, rank]
+  continuation: {laps: delta_row, text: append, note: dsq_reason}
+relay:
+  when: {header_has: Frazionista}
+  swimmer_rows: {count: 4, fields: [name, year]}
+defaults:
+  gender: from_event_or_category
+  category: from_row_or_section

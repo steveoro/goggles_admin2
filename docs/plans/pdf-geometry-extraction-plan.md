@@ -14,7 +14,7 @@
 | P5 entry point, first end-to-end run | 3 | done (0.10.113) |
 | P6 job + Sources UI | 4 | done (0.10.114) |
 | P7 `ficr` profile, benchmark against crawler truth | 4 | todo |
-| P8 `dbmeeting`, `niagara` profiles | 4 | todo |
+| P8 `dbmeeting`, `niagara` profiles | 4 | done (0.10.115) |
 | P10 LLM-drafted profiles + review page | 5 | todo |
 | P11 docs, skill, automation switch, legacy decision | 5 | todo |
 
@@ -179,6 +179,13 @@ Gaps in Data-Fix found by P4, for P5 (`app/strategies/import/phase5_populator.rb
 - Still open: a relay leg without a split is nil in staging but 0 after the commit (the model requires a time); lane, heat and heat position have no column.
 - Fixed after the first run: on 50 m heat sheets the nation is printed at the end of the name column, before the year; it is now moved to its field by type, so heat and summary rows merge (Lalla Cecchi 728 → 498 results, Sardinia 606 → 404, no `rank_order` warnings left). `out_of_race` is staged by Phase 5 when the LT4 result carries the key.
 - Left flagged: Flegreo p.62, where the footer is printed over a relay swimmer row (no data lost: the heat-sheet copy of that relay has all four swimmers).
+
+### As built in P8 (binding for the later phases)
+
+- Profiles: `fin.yml` (51 lines), `dbmeeting.yml` (55), `niagara.yml` (43). Scratch runs: Firenze 53 pages, 957 results, 56 ranking rows, coverage 100%; Belluno 40 pages, 1,280 results, 83 relays with 332 swimmers, coverage 99.99%; anchors equal records on every page; ten field-by-field spot checks against `pdftotext -layout` all match; the six FIN outputs are unchanged.
+- Schema additions: field `region` (read, then dropped); `record.continuation.laps: {token: regexp}` (named groups `len`, `timing`, optional `delta`) for laps packed one per word; `sections.ranking: {match:, table:}` for a team ranking table (fields `rank`, `team`, `score`, `ignore`).
+- Engine rules added without a profile key: a line made only of lap tokens continues the open record; a reprinted event title or category heading does not close a record split by a page break (profiles with a lap token only); `LapSolver::Paired` checks each printed delta against its own lap and never moves or corrects it; a run of words with a letter in or after the timing column of a row with a status is its DSQ note; a run without a letter never joins a text column; `fc` / `FG` mark out of race; a word just before a text band starts a cell of that band (Niagara relay names sit far left of their centred label).
+- Open: Data-Fix reads no FIN athlete code (`source_badge` is kept on the result only); Niagara prints no gender for individuals in mixed events (502 Belluno swimmer keys), left to the Step 3 match; a DBMEETING `nc` row keeps its printed time with `disqualified: true`.
 
 ### Records (P0 creates `records.rb`; P3 produces them, P4 consumes them)
 

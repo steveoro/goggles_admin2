@@ -51,6 +51,15 @@ RSpec.describe PdfResults::Validation, type: :strategy do
       validate([pdf_event('100 m Stile Libero Femmine', [punctuated, no_words])])
       expect(codes(punctuated) + codes(no_words)).to be_empty
     end
+
+    it 'grounds a lap value on a number printed inside a word (a packed lap token), never another value' do
+      result = ok_result('ZZONE Ada', '1', '1:10.00', laps: pdf_laps([50, '00.35.21', '35,21'])).tap { |r| r.words << pdf_word('-50m00.35.21(35,21)') }
+      other = ok_result('ZZTWO Bea', '2', '1:11.00').tap { |r| r.words << pdf_word('-50m00.35.21(35,21)') }
+      other.team = '00.35.21'
+      validate([pdf_event('100 m Stile Libero Femmine', [result, other])])
+      expect(codes(result)).to be_empty
+      expect(other.flags.map(&:message)).to eq(["team '00.35.21' is not on the page (00.35.21)"])
+    end
   end
 
   describe 'lap_sum and lap_order' do

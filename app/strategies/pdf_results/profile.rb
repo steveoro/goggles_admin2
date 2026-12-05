@@ -9,7 +9,8 @@ module PdfResults
   # (Profile::Schema): an unknown key raises Profile::Invalid with its key path.
   #
   # Profiles hold no cell-content regexps (the types of the values come from Tokens): regexps only for detection,
-  # section titles, ignored lines, the meeting header and the lap label. Every regexp is compiled with a match timeout
+  # section titles, ignored lines, the meeting header, the lap label and the packed lap token (a whole word holding
+  # one lap, +record.continuation.laps.token+). Every regexp is compiled with a match timeout
   # (REGEXP_TIMEOUT); use Profile.match to apply one (a timeout counts as no match).
   #
   #   profile = PdfResults::Profile.load('app/strategies/pdf_results/profiles/fin.yml')
@@ -22,8 +23,8 @@ module PdfResults
 
     REGEXP_TIMEOUT = 0.25
 
-    # One section rule: +kind+ is :event, :category, :heat or :unranked; +pattern+ a Regexp, or nil for an event title
-    # recognised by Titles.event.
+    # One section rule: +kind+ is :event, :category, :heat, :unranked or :ranking (the title of a team ranking table);
+    # +pattern+ a Regexp, or nil for an event title recognised by Titles.event.
     SectionRule = Data.define(:kind, :pattern) do
       def event_title? = pattern.nil?
     end
@@ -75,8 +76,30 @@ module PdfResults
     # Fields whose band may hold a status token instead of a value (default: timing).
     def status_fields = symbols(@data.dig('record', 'status_in')).presence || [:timing]
 
-    # The continuation rule for +key+ (:laps, :text or :note) as a Symbol, or nil.
-    def continuation(key) = @data.dig('record', 'continuation', key.to_s)&.to_sym
+    # The continuation rule for +key+ (:laps, :text or :note) as a Symbol, or nil (:token for packed lap tokens, see
+    # #lap_token).
+    def continuation(key)
+      rule = @data.dig('record', 'continuation', key.to_s)
+      rule.is_a?(Hash) ? :token : rule&.to_sym
+    end
+
+    # The packed lap token Regexp (+record.continuation.laps.token+), or nil.
+    def lap_token
+      return @lap_token if defined?(@lap_token)
+
+      laps = @data.dig('record', 'continuation', 'laps')
+      @lap_token = laps.is_a?(Hash) ? compile(laps['token']) : nil
+    end
+
+    # MatchData of the packed lap token regexp on +text+, or nil.
+    def lap_token_match(text) = lap_token && self.class.match(lap_token, text)
+
+    # The labels of the team ranking table (+sections.ranking.table+, the shape of #labels), or nil.
+    def ranking_labels
+      return @ranking_labels if defined?(@ranking_labels)
+
+      @ranking_labels = @data.dig('sections', 'ranking', 'table')&.then { |table| build_labels(table).freeze }
+    end
 
     # The header label telling a relay table (relay.when.header_has), or nil.
     def relay_label = @data.dig('relay', 'when', 'header_has')

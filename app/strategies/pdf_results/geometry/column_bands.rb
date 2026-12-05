@@ -106,7 +106,13 @@ module PdfResults
       def data_rows(data_lines)
         lines = (data_lines - header_lines).select { |line| line.words.any? { |word| band_for(word) == bands.first } }
         join_gap = BandLayout::JOIN_GAP * LineBuilder.median_height(lines.flat_map(&:words))
-        lines.map { |line| BandLayout.cells(line, join_gap) { |word| band_for(word) } }
+        lines.map { |line| BandLayout.cells(line, join_gap, text_after: method(:text_band_after)) { |word| band_for(word) } }
+      end
+
+      # The band right of +word+ (the nearest one starting after it) when it is a text band (aligned :left), else nil.
+      def text_band_after(word)
+        band = bands.select { |candidate| candidate.left >= word.right }.min_by(&:left)
+        band if band&.text?
       end
 
       # The columns sorted by their top bands laid out (BandLayout.layout), the geometry copied down each stack (a stacked

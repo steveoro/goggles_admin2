@@ -26,10 +26,15 @@ RSpec.describe PdfResults::ProfileRegistry, type: :strategy do
       end
     end
 
-    %w[belluno_p1 firenze_p1 verolanuova_p3].each do |name|
-      it "detects no profile on #{name} (another results software)" do
-        expect(described_class.detect(lines_of(name))).to be_nil
+    { 'firenze_p1' => 'dbmeeting', 'firenze_p13' => 'dbmeeting', 'firenze_p52' => 'dbmeeting',
+      'belluno_p1' => 'niagara', 'belluno_p9' => 'niagara', 'belluno_p15' => 'niagara', 'belluno_p32' => 'niagara' }.each do |name, id|
+      it "detects the #{id} profile on #{name}" do
+        expect(described_class.detect(lines_of(name))&.id).to eq(id)
       end
+    end
+
+    it 'detects no profile on verolanuova_p3 (FICR / GoAndSwim, no profile yet)' do
+      expect(described_class.detect(lines_of('verolanuova_p3'))).to be_nil
     end
 
     it 'needs the page text, not only the header labels' do
