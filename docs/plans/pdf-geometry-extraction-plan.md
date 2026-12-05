@@ -17,6 +17,7 @@
 | P8 `dbmeeting`, `niagara` profiles | 4 | done (0.10.115) |
 | P10 LLM-drafted profiles + review page | 5 | todo |
 | P11 docs, skill, automation switch, legacy decision | 5 | todo |
+| P12 corrections from the PDFs (after the plan; operator decision 2026-12-06) | 6 | todo |
 
 ## Context
 
@@ -49,6 +50,8 @@ Outcome wanted: a new layout costs one small profile (drafted by an LLM, reviewe
 1. Approach 1.
 2. Work on a feature branch created from `main` in the main working folder (no separate worktree).
 3. Extraction is an operator click. An automatic mode comes in the last phase, behind its own kill switch, off by default.
+
+4. (2026-12-06) Where a result PDF and a crawled file disagree, **the PDF is the source of truth**. Once the plan is done, the meetings imported before the category fix are corrected from their PDFs and the updates pushed (P12).
 
 ## Defaults taken
 
@@ -380,6 +383,23 @@ Root: `layoutType: 4`, `meetingName`, `meetingURL`, `resultsPdfURL`, `dates`, `p
 ### P11: docs, skill, automation switch (wave 5, Sonnet)
 
 - **Scope:** `docs/pdf_processing/*` (mark the grammar guide as legacy), `docs/operator_guide.md`, `docs/data_fix/DATA_STRUCTURES.md`, `CLAUDE.md`, `AGENTS.md`, the `goggles-pdf-format` skill; the switch `auto_pdf_extract` (off) in `DataFix::Automation`, through `SeasonBoard::Scheduler` only; a note on retiring `FormatParser`.
+
+### P12: corrections from the PDFs (after P11; commit and push only on the operator's go)
+
+Decided by the operator on 2026-12-06: the PDF is the source of truth, and the meetings imported from crawler files before the category fix are corrected from their PDFs, then pushed.
+
+Scope measured on the local DB (read-only, script `db_vs_pdf.rb` of the P7 session; pairing by event, birth year, final time and name prefix; rows without a time, NP and DSQ, not compared):
+
+| Meeting (id) | Paired results | Category differs | Rank differs |
+|---|---|---|---|
+| Verolanuova (20135) | 618 | 2 | 0 |
+| Saronno (20137) | 1,269 | 2 | 7 |
+| Solidarietà (20151) | 471 | 2 | not printed per category |
+| Sporting (20144) | 525 | 0 | 3 |
+
+So the DB already follows the PDFs for 2,867 of 2,883 rows. The 6 category differences are all swimmers at a five-year boundary (born 1957, 1962, 1967, 1972) filed one category too low in a single event; the 10 rank differences are off by one.
+
+Steps: (1) a read-only report "PDF against DB" per meeting (`rake pdf_results:compare_db pdf= meeting_id=`), listing every differing row, also for NP / DSQ rows and relays; (2) the operator reviews it; (3) the correction itself, either as a Data-Fix re-import of the PDF LT4 (check first that it updates the existing rows instead of duplicating them: FICR cuts names at about 20 characters, and Solidarietà prints no gender) or as a small generated SQL script through the Outbox; (4) push. Extend to the other meetings of the season that have a PDF.
 
 ## Verification
 
