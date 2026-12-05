@@ -54,6 +54,9 @@ module Shell
       # (0.10.104: the clean-up of the redundant files, a contextual child of Sources reached from its Results tab and the board)
       item(:sources_cleanup, :import, 'fa-broom', 'sources.cleanup.nav', -> { sources_results_path },
            match: %w[sources/cleanups], parent: :sources, sidebar: false, keywords: %w[clean cleanup redundant duplicate tidy backup]),
+      # (P10: the layout profile review of a result PDF no profile matches, reached from the PDF page and the inbox)
+      item(:sources_pdf_profile, :import, 'fa-ruler-combined', 'sources.pdf_profiles.nav', -> { sources_pdfs_path },
+           match: %w[sources/pdf_profiles], parent: :sources, sidebar: false, keywords: %w[pdf profile layout draft llm]),
       item(:data_fix, :import, 'fa-wand-magic', 'shell.nav.data_fix', -> { sources_results_path },
            match: %w[data_fix data_fix/sessions data_fix/teams data_fix/swimmers data_fix/events data_fix/results data_fix/commits
                      data_fix/commit_reports],

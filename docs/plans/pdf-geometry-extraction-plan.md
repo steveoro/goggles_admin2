@@ -15,7 +15,7 @@
 | P6 job + Sources UI | 4 | done (0.10.114) |
 | P7 `ficr` profile, benchmark against crawler truth | 4 | done (0.10.116) |
 | P8 `dbmeeting`, `niagara` profiles | 4 | done (0.10.115) |
-| P10 LLM-drafted profiles + review page | 5 | todo |
+| P10 LLM-drafted profiles + review page | 5 | done (0.10.117) |
 | P11 docs, skill, automation switch, legacy decision | 5 | todo |
 | P12 corrections from the PDFs (after the plan; operator decision 2026-12-06) | 6 | todo |
 
@@ -198,6 +198,14 @@ Gaps in Data-Fix found by P4, for P5 (`app/strategies/import/phase5_populator.rb
 - Engine rules the benchmark forced (general, no profile key): bracketed deltas; a value the timing column rejects goes to the label stacked under it; a time printed only under the full-distance lap label becomes the final time of a status row; a relay leg time is read once; a right-aligned note is a note only when it reaches into the timing column; a text-only line aligned with the text above is a wrapped team, not a DSQ note; a relay swimmer row needs a swimmer-field value in its own column; `EventBook` merges two listings of a swim only when their printed laps agree, and keeps a swim printed twice once; a blank-rank row tied on time with the row above takes its rank; `anchor: [rank, lane]` anchors tie rows printed without a rank.
 - Risks it leaves: a layout printing left-aligned notes at the team column under NP rows would read them as team text; blank-rank ties are only anchored when the profile also anchors on the lane.
 - For Data-Fix (not done): FICR-style files without gender headings (Solidarietà) give gender-less rows; cut names need prefix matching.
+
+### As built in P10: drafted profiles
+
+- `ProfileDraft.call(pages, id:)` (deterministic: label dictionary, repeated lines, headings, lap columns) → `ProfileTrial.call(pages, hash)` (real `RecordReader` + `Validation`; score = records ÷ rank lines and coverage, less errors + 0.1 × warnings over results, capped) → optional `ProfileAssist.call(pages, draft:, id:)` (engines of `PdfManifests::ClientFactory`; prompt ≤ about 20k characters with the schema guide, the shipped profiles, the draft, its trial and one or two pages as lines with cells; answer validated by `Profile.from_hash`, one corrective retry) → the better of the two. `ProfileDraftRun` chains them; `PdfProfileDraftJob` (queue `background` with an engine, `pipeline` without) stores the outcome in `Ops::Snapshot` `pdf_profile_draft:<sha1>` (`ProfileDraftState`).
+- `ProfileStore.save!` writes `profiles/<id>.yml` (id `/\A[a-z][a-z0-9_]{1,30}\z/`, ≤ 80 lines, round trip checked, atomic rename; an existing id only with `overwrite` and a higher version) and reloads `ProfileRegistry`; the jobs reload it before each run.
+- Review page `GET sources/pdfs/profile?path=` (`Sources::PdfProfilesController`: show, status, draft, try, save; navigation child `:sources_pdf_profile`).
+- Measured with the family's profile hidden (draft only, records ÷ hand-written profile): Calvino, Firenze, Belluno, Verolanuova, Campania, Lazio, Sporting, Lalla Cecchi, Flegreo 100%; Sardinia 99.9%, Saronno 99.5%, Solidarietà 99.0%. LLM runs (5 real calls): Devin on Calvino valid at once, equal to the draft; Devin on De Akker (no profile) coverage 84% → 96%; Devin on Verolanuova valid but worse than the draft (category regexp without the full heading), so the draft was kept; Ollama `gemma4:e4b` on CPU invalid twice in 284 s.
+- Open: `Titles.event` does not take a title printed after a mark (Go&Swim ". 50 STILE LIBERO MASTER 80 FEMMINILE - Serie …"), which is what holds De Akker and Coopernuoto at 68-76; `Profile::Invalid` names the refused key, not where it belongs (the corrective prompt adds a hint); the placement hint was not retried on a real Ollama model.
 
 ### Records (P0 creates `records.rb`; P3 produces them, P4 consumes them)
 

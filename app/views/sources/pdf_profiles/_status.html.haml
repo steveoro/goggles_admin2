@@ -1,0 +1,50 @@
+-#
+  The last profile draft of the PDF (PdfResults::ProfileDraftState) inside the frame 'sources-pdf-profile-status'.
+  Locals: state (nil: never drafted), reload (true when the page was opened while the draft was pending: the finished
+  draft refreshes the whole page, so the editor shows the proposal).
+:ruby
+  pending = state&.pending?
+  llm = state&.llm
+  badge = pending ? 'text-bg-info' : 'text-bg-secondary'
+  badge = 'text-bg-danger' if state&.failed?
+.card#sources-pdf-profile-draft
+  .card-header.d-flex.flex-wrap.align-items-center.gap-2
+    %span.fw-semibold= t('sources.pdf_profiles.status.title')
+    %span.badge#sources-pdf-profile-draft-status{ class: badge }
+      - if pending
+        %i.fa-solid.fa-spinner.fa-spin{ 'aria-hidden' => 'true' }
+      = t("sources.pdf_profiles.status.states.#{state ? state.status : 'none'}")
+    %span.d-none{ data: { live_busy: pending.to_s } }
+  .card-body
+    - if state.nil?
+      %p.text-body-secondary.mb-0#sources-pdf-profile-none= t('sources.pdf_profiles.status.never')
+    - elsif pending
+      %p.text-body-secondary.mb-0#sources-pdf-profile-pending
+        = t('sources.pdf_profiles.status.pending', engine: t("sources.pdf_profiles.draft.engines.#{state.engine}"))
+    - elsif state.failed?
+      .alert.alert-danger.mb-0#sources-pdf-profile-error{ role: 'alert' }= state.error
+    - else
+      - if reload
+        %turbo-stream{ action: 'refresh' }
+      %p.mb-2#sources-pdf-profile-winner
+        %i.fa-solid.fa-circle-check.text-success{ 'aria-hidden' => 'true' }
+        - if state.winner == 'llm'
+          - scores = { score: llm.dig('trial', 'score'), draft: state.draft.dig('trial', 'score') }
+          = t('sources.pdf_profiles.status.winner_llm', engine: llm['engine'], model: llm['model'], **scores)
+        - else
+          = t('sources.pdf_profiles.status.winner_draft', score: state.draft.dig('trial', 'score'))
+      - if llm && state.winner != 'llm'
+        %p.small.text-body-secondary.mb-2#sources-pdf-profile-llm
+          - if llm['trial']
+            = t('sources.pdf_profiles.status.llm_lost', engine: llm['engine'], model: llm['model'], score: llm.dig('trial', 'score'))
+          - else
+            = t('sources.pdf_profiles.status.llm_none', engine: llm['engine'], message: llm['message'])
+      - if llm
+        %p.small.text-body-secondary.mb-2
+          = t('sources.pdf_profiles.status.llm_stats', attempts: llm['attempts'], seconds: llm['seconds'], chars: llm['prompt_chars'])
+      - notes = Array(state.draft['notes'])
+      - if notes.any?
+        %h3.h6.mt-3= t('sources.pdf_profiles.status.notes_title')
+        %ul.small.mb-0#sources-pdf-profile-notes
+          - notes.each do |note|
+            %li.text-break= note

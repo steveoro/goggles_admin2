@@ -15,7 +15,9 @@ RSpec.describe 'Automation boundary' do # rubocop:disable RSpec/DescribeClass
        app/services/data_fix/automation.rb app/services/inbox/**/*.rb app/controllers/season_board_controller.rb
        app/controllers/automation_controller.rb app/services/sources.rb app/services/sources/**/*.rb app/controllers/sources/**/*.rb
        app/services/crawler/**/*.rb app/strategies/pdf_manifests/**/*.rb app/strategies/pdf_results/scan_*.rb
-       app/services/federnuoto_watch.rb app/services/federnuoto_watch/**/*.rb app/controllers/federnuoto_watch_controller.rb]
+       app/services/federnuoto_watch.rb app/services/federnuoto_watch/**/*.rb app/controllers/federnuoto_watch_controller.rb
+       app/strategies/pdf_results/profile_{draft,assist,store}*.rb app/strategies/pdf_results/profile_{draft,assist,store}/**/*.rb
+       app/strategies/pdf_results/profile_trial.rb]
   end
 
   # Files allowed to name them: the two jobs themselves, and the failed-job list that refuses to retry them.
@@ -95,6 +97,17 @@ RSpec.describe 'Automation boundary' do # rubocop:disable RSpec/DescribeClass
     expect(enqueues.uniq.sort).to eq(%w[app/controllers/sources/crawls_controller.rb app/controllers/sources/pdfs_controller.rb
                                         app/services/season_board/scheduler.rb app/services/sources/manifest_queue.rb])
     expect([SourceCrawlJob, PdfScanJob, PdfExtractJob, ManifestExtractJob].map(&:rescue_handlers)).to all(be_empty)
+  end
+
+  # P10: the layout profile draft (deterministic draft, optional LLM proposal) is queued only by an operator click on
+  # the profile review of a PDF; it saves nothing (the operator saves the reviewed profile).
+  it 'enqueues PdfProfileDraftJob only from the Sources PDF profiles controller' do
+    enqueues = Rails.root.glob('{app,lib}/**/*.rb').flat_map do |file|
+      path = file.relative_path_from(Rails.root).to_s
+      file.readlines.filter_map { |line| path if line.chomp.sub(/#(?!\{).*\z/, '').match?(/\bPdfProfileDraftJob\b.*\.perform_(?:later|now)\b/) }
+    end
+    expect(enqueues.uniq).to eq(%w[app/controllers/sources/pdf_profiles_controller.rb])
+    expect(PdfProfileDraftJob.rescue_handlers).to be_empty
   end
 
   # 0.10.103: the calendar automation chain (FIN change -> 'Eventi' calendar crawl -> meeting crawls -> prepares ->

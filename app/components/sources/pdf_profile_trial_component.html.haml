@@ -1,0 +1,68 @@
+.card.mt-3#sources-pdf-profile-trial
+  .card-header.d-flex.flex-wrap.align-items-center.gap-2
+    %span.fw-semibold= title
+    - if valid?
+      %span.badge#sources-pdf-profile-score{ class: score_class }= t('sources.pdf_profiles.trial.score', score: score)
+  .card-body
+    - if valid?
+      %dl.row.mb-2#sources-pdf-profile-trial-counts
+        %dt.col-6.col-md-4.fw-normal.text-body-secondary= t('sources.pdf_profiles.trial.detected')
+        %dd.col-6.col-md-8.mb-1= t('sources.pdf_profiles.trial.detected_value', detected: @trial['detected_pages'].to_i, pages: @trial['pages'].to_i)
+        %dt.col-6.col-md-4.fw-normal.text-body-secondary= t('sources.pdf_profiles.trial.records')
+        %dd.col-6.col-md-8.mb-1= records_note
+        %dt.col-6.col-md-4.fw-normal.text-body-secondary= t('sources.pdf_profiles.trial.results')
+        %dd.col-6.col-md-8.mb-1
+          = t('sources.pdf_profiles.trial.results_value', events: @trial['events'].to_i, results: @trial['results'].to_i, relays: @trial['relays'].to_i)
+        - if coverage
+          %dt.col-6.col-md-4.fw-normal.text-body-secondary= t('sources.pdfs.extract.coverage')
+          %dd.col-6.col-md-8.mb-1#sources-pdf-profile-coverage
+            = percentage(coverage)
+            - if worst_page
+              %span.text-body-secondary= t('sources.pdf_profiles.trial.worst_page', page: worst_page['page'], ratio: percentage(worst_page['ratio']))
+      %p.mb-2
+        %span.badge{ class: @trial['errors'].to_i.positive? ? 'text-bg-danger' : 'text-bg-success' }
+          = t('sources.pdfs.extract.errors', count: @trial['errors'].to_i)
+        %span.badge.text-bg-warning= t('sources.pdfs.extract.warnings', count: @trial['warnings'].to_i)
+      - if flag_counts.any?
+        %h3.h6.mt-3= t('sources.pdfs.extract.flags_title')
+        %ul.list-unstyled.small.mb-2#sources-pdf-profile-flags
+          - flag_counts.each do |label, count|
+            %li
+              %span.badge.text-bg-secondary.me-1= count
+              = label
+      - if unknown_lines.any?
+        %h3.h6.mt-3= t('sources.pdf_profiles.trial.unknown_title')
+        %ul.list-unstyled.small.font-monospace.mb-2#sources-pdf-profile-unknown
+          - unknown_lines.each do |line|
+            %li.text-break
+              %span.text-body-secondary= t('sources.pdf_profiles.trial.page_short', page: line['page'])
+              = line['text']
+      - if preview.any?
+        %h3.h6.mt-3= t('sources.pdf_profiles.trial.preview_title', count: preview.size)
+        .table-responsive
+          %table.table.table-sm.align-middle.small.mb-0#sources-pdf-profile-preview
+            %thead
+              %tr
+                %th.text-end{ scope: 'col' }= t('sources.pdf_profiles.trial.columns.page')
+                %th{ scope: 'col' }= t('sources.pdf_profiles.trial.columns.event')
+                %th.text-end{ scope: 'col' }= t('sources.pdf_profiles.trial.columns.rank')
+                %th{ scope: 'col' }= t('sources.pdf_profiles.trial.columns.name')
+                %th{ scope: 'col' }= t('sources.pdf_profiles.trial.columns.year')
+                %th{ scope: 'col' }= t('sources.pdf_profiles.trial.columns.team')
+                %th.text-end{ scope: 'col' }= t('sources.pdf_profiles.trial.columns.timing')
+                %th.text-end{ scope: 'col' }= t('sources.pdf_profiles.trial.columns.laps')
+            %tbody
+              - preview.each do |row|
+                %tr
+                  %td.text-end= row['page']
+                  %td.text-break= row['event']
+                  %td.text-end= row['rank']
+                  %td.text-break= row['name']
+                  %td= row['year']
+                  %td.text-break= row['team']
+                  %td.text-end.font-monospace= row['timing']
+                  %td.text-end= row['laps']
+    - else
+      .alert.alert-danger.mb-0#sources-pdf-profile-invalid{ role: 'alert' }
+        %i.fa-solid.fa-circle-xmark{ 'aria-hidden' => 'true' }
+        = t('sources.pdf_profiles.trial.invalid', error: @trial['error'])

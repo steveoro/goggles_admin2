@@ -1,0 +1,2 @@
+= turbo_frame_tag('sources-pdf-profile-status', target: '_top') do
+  = render(partial: 'sources/pdf_profiles/status', locals: { state: @state, reload: params[:reload].present? })

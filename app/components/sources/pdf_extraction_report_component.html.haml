@@ -18,9 +18,15 @@
     - when 'failed'
       .alert.alert-danger.mb-0#sources-pdf-extract-error{ role: 'alert' }= @state.error || @state.message
     - when 'no_profile'
-      .alert.alert-warning.mb-0#sources-pdf-extract-no-profile{ role: 'alert' }
+      .alert.alert-warning#sources-pdf-extract-no-profile{ role: 'alert' }
         %i.fa-solid.fa-triangle-exclamation{ 'aria-hidden' => 'true' }
         = t('sources.pdfs.extract.no_profile')
+      - if @draft
+        = link_to(helpers.sources_pdf_profile_path(path: @relative), class: 'btn btn-sm btn-outline-primary mb-3', id: 'btn-sources-pdf-profile-review',
+                                                                     data: { turbo_frame: '_top' }) do
+          %i.fa-solid.fa-ruler-combined{ 'aria-hidden' => 'true' }
+          = t('sources.pdf_profiles.nav')
+      = render(Sources::PdfProfileDraftFormComponent.new(relative: @relative, busy: @draft&.pending?, again: @draft.present?))
     - else
       - if outcome == 'exists'
         .alert.alert-info#sources-pdf-extract-exists{ role: 'alert' }

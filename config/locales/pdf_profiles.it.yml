@@ -1,0 +1,87 @@
+it:
+  sources:
+    pdf_profiles:
+      nav: "Revisione profilo"
+      title: "Revisione del profilo di impaginazione"
+      back: "Torna al PDF"
+      intro: "Un profilo di impaginazione indica all'estrazione dove stanno le colonne, le intestazioni e gli elementi fissi di pagina di una famiglia di PDF. La bozza qui sotto è stata proposta in automatico: le righe non vengono mai trascritte da un modello, le legge l'estrazione con il profilo. Prova le modifiche, poi salva il profilo ed estrai il PDF."
+      draft:
+        title: "Bozza di profilo"
+        engine: "Motore"
+        engines:
+          devin: "Devin CLI (LLM)"
+          ollama: "Ollama, locale (LLM)"
+          none: "Nessuno: solo la bozza deterministica"
+        not_installed: "%{engine}: non installato"
+        submit: "Prepara una bozza di profilo"
+        again: "Rifai la bozza"
+        note: "La bozza deterministica richiede pochi secondi sul worker pipeline. Con un LLM il job gira sul worker background e può richiedere qualche minuto; si tiene la migliore delle due proposte. Nulla viene salvato finché non la rivedi."
+        queued: "Bozza di profilo di %{name} in coda."
+        already_queued: "Una bozza di profilo di questo PDF è già in coda o in corso."
+      status:
+        title: "Ultima bozza"
+        never: "Nessuna bozza: scegli un motore e prepara una bozza di profilo."
+        pending: "Bozza in preparazione (%{engine}). Questo riquadro si aggiorna da solo quando la bozza termina."
+        states:
+          none: "mai preparata"
+          queued: "in coda"
+          running: "in preparazione"
+          done: "pronta"
+          failed: "fallita"
+        winner_draft: "Proposta: la bozza deterministica (punteggio %{score})."
+        winner_llm: "Proposta: la risposta di %{engine} (%{model}), punteggio %{score} contro %{draft} della bozza deterministica."
+        llm_lost: "%{engine} (%{model}) ha proposto un profilo con punteggio %{score}: si è tenuta la bozza deterministica."
+        llm_none: "%{engine} non ha dato un profilo utilizzabile: %{message}"
+        llm_stats: "LLM: %{attempts} risposta/e in %{seconds} s, prompt di %{chars} caratteri."
+        notes_title: "Note della bozza"
+      editor:
+        title: "Profilo proposto"
+        id: "Id del profilo"
+        id_hint: "Lettere minuscole, cifre e _, prima una lettera (es. goandswim). Dà il nome al file profiles/<id>.yml."
+        yaml: "Profilo (YAML)"
+        yaml_hint: "Schema chiuso: una chiave sconosciuta viene rifiutata indicandone il percorso. Le espressioni regolari si ancorano con ^ quando valgono dall'inizio della riga."
+        try: "Prova"
+        save: "Salva il profilo"
+        note: "Prova esegue l'estrazione vera con il profilo modificato su tutte le pagine e non scrive nulla. Salva scrive il file del profilo dopo averlo validato."
+        empty: "Nessuna proposta: prepara prima una bozza di profilo."
+        waiting: "La proposta compare qui al termine della bozza."
+      trial:
+        title: "Prova della proposta"
+        title_tried: "Prova del profilo modificato"
+        score: "punteggio %{score}"
+        detected: "Pagine riconosciute"
+        detected_value: "%{detected} su %{pages}"
+        records: "Record"
+        records_value: "%{records} record, %{anchors} ancore, %{rank_lines} righe con posizione"
+        results: "Letti"
+        results_value: "%{events} gare, %{results} risultati, %{relays} staffette"
+        worst_page: "(pagina peggiore %{page}: %{ratio})"
+        unknown_title: "Prime righe non riconosciute"
+        page_short: "p. %{page}"
+        preview_title:
+          one: "Primo record letto"
+          other: "Primi %{count} record letti"
+        invalid: "Il profilo non è valido: %{error}"
+        columns:
+          page: "Pagina"
+          event: "Gara"
+          rank: "Pos."
+          name: "Nome"
+          year: "Anno"
+          team: "Società"
+          timing: "Tempo"
+          laps: "Passaggi"
+      save:
+        saved: "Profilo %{id} salvato (%{file})."
+        saved_note: "Profilo %{id} salvato: la prossima estrazione di questo PDF lo userà."
+        extract: "Estrai il PDF"
+        refused: "Non salvato: %{error}"
+        overwrite: "Sostituisci il profilo salvato (la sua versione deve essere maggiore di quella salvata)"
+  inbox:
+    pdf_needs_profile:
+      draft: "Prepara un profilo"
+  ops:
+    events:
+      sources:
+        pdf_profile_draft_finished: "Bozza di profilo PDF terminata"
+        pdf_profile_draft_failed: "Bozza di profilo PDF fallita"

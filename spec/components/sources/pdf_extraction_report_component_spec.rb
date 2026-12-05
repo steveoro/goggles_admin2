@@ -49,6 +49,17 @@ RSpec.describe Sources::PdfExtractionReportComponent, type: :component do
     expect(page).to have_no_css('#btn-sources-pdf-extract-again')
   end
 
+  it 'offers the draft of a layout profile with no profile, and the review page once a draft exists' do
+    render_state(state(outcome: 'no_profile'))
+    expect(page).to have_css('#frm-sources-pdf-profile-draft[action="/sources/pdfs/profile/draft"] input[name="path"][value="pdfs/262/x.pdf"]', visible: :all)
+    expect(page).to have_button(I18n.t('sources.pdf_profiles.draft.submit'))
+    expect(page).to have_no_css('#btn-sources-pdf-profile-review')
+    draft = PdfResults::ProfileDraftState.new({ 'status' => 'done', 'engine' => 'none' })
+    render_inline(described_class.new(state: state(outcome: 'no_profile'), relative: 'pdfs/262/x.pdf', draft:))
+    expect(page).to have_link(I18n.t('sources.pdf_profiles.nav'), href: '/sources/pdfs/profile?path=pdfs%2F262%2Fx.pdf')
+    expect(page).to have_button(I18n.t('sources.pdf_profiles.draft.again'))
+  end
+
   context 'with an ok extraction' do
     before(:each) do
       File.write(lt4, '{}')

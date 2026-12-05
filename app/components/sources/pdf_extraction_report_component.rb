@@ -6,19 +6,23 @@ module Sources
   #
   # The report card of the last extraction of a result PDF (PdfResults::ScanState of engine 'profile', written by
   # PdfExtractJob): queued / running (busy marker for the live-frames reload), failed (the error), no profile (the
-  # legacy scan stays available), exists (the LT4 is there already) or ok: the profile, the counts, the word coverage,
-  # the flag counts by code and the first flagged rows of the validation report. "Open in Data-Fix" when an LT4 file
+  # legacy scan stays available; the "Draft a profile" form of P10), exists (the LT4 is there already) or ok: the
+  # profile, the counts, the word coverage, the flag counts by code and the first flagged rows of the validation
+  # report. "Open in Data-Fix" when an LT4 file
   # was written (or found) and "Extract again" (forced, confirmed: it replaces the file after backing it up).
   #
   class PdfExtractionReportComponent < ViewComponent::Base
     COUNTS = %w[pages events results relays relay_swimmers].freeze
 
     # - state: the PdfResults::ScanState of the PDF when it is an extraction (nil: never extracted);
-    # - relative: the PDF path relative to the data root (the 'path' of the Extract again form).
-    def initialize(state:, relative:)
+    # - relative: the PDF path relative to the data root (the 'path' of the Extract again form);
+    # - draft: the PdfResults::ProfileDraftState of the PDF (P10: with no profile, the "Draft a profile" form, and the
+    #   link to the profile review once a draft exists).
+    def initialize(state:, relative:, draft: nil)
       super()
       @state = state
       @relative = relative
+      @draft = draft
     end
 
     protected

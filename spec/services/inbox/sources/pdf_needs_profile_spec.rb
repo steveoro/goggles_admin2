@@ -37,6 +37,7 @@ RSpec.describe Inbox::Sources::PdfNeedsProfile do
                                     subject: hash_including(file_path: pdf.to_s, season_id: 262))
     expect(item.title).to eq('Lazio-res.pdf: no layout profile matches this PDF')
     expect(item.action).to have_attributes(label: 'Open the PDF', http_method: :get, path: '/sources/pdfs/show?path=pdfs%2F262%2FLazio-res.pdf')
+    expect(item.secondary_action).to have_attributes(label: 'Draft a profile', http_method: :get, path: '/sources/pdfs/profile?path=pdfs%2F262%2FLazio-res.pdf')
   end
 
   it 'emits nothing for a successful extraction, a legacy scan, a failure, or once the PDF is gone' do

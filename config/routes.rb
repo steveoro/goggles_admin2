@@ -80,6 +80,12 @@ Rails.application.routes.draw do
     post 'pdfs/scan', to: 'pdfs#scan', as: 'pdf_scan'
     get 'pdfs/extract_result', to: 'pdfs#extract_result', as: 'pdf_extract_result'
     post 'pdfs/extract', to: 'pdfs#extract', as: 'pdf_extract'
+    # (P10: the layout profile review of a PDF no profile matches)
+    get 'pdfs/profile', to: 'pdf_profiles#show', as: 'pdf_profile'
+    get 'pdfs/profile/status', to: 'pdf_profiles#status', as: 'pdf_profile_status'
+    post 'pdfs/profile/draft', to: 'pdf_profiles#create', as: 'pdf_profile_draft'
+    post 'pdfs/profile/try', to: 'pdf_profiles#try', as: 'pdf_profile_try'
+    post 'pdfs/profile/save', to: 'pdf_profiles#save', as: 'pdf_profile_save'
     get 'crawler', to: 'crawler#show', as: 'crawler'
     get 'crawler/activity', to: 'crawler#activity', as: 'crawler_activity'
     post 'crawler/start', to: 'crawler#start', as: 'crawler_start'

@@ -25,6 +25,8 @@ class PdfExtractJob < ApplicationJob
 
   # - pdf_path: the PDF (a real path in 'pdfs/<season>'); force: replace the LT4 of a previous extraction (backed up).
   def perform(pdf_path:, force: false)
+    # (a profile saved from the review page lands in another process: the worker reloads the registry)
+    PdfResults::ProfileRegistry.reload!
     PdfResults::ScanState.start!(pdf_path, { force: }.compact_blank, engine: 'profile')
     result = PdfResults::Extraction.call(pdf_path: pdf_path.to_s, data_root: root, force: force ? true : false)
     PdfResults::ScanState.finish_extraction!(pdf_path, result)
