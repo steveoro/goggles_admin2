@@ -57,8 +57,10 @@ namespace :pdf_results do # rubocop:disable Metrics/BlockLength
   end
 
   desc <<~DESC
-    Scores an extracted LT4 file against a truth LT4 file (result recall, times, names, laps, ...).
-    Args: candidate=<lt4.json> truth=<lt4.json>
+    Scores an extracted LT4 file against a truth LT4 file (result recall, times, names, laps, relays, ...), each
+    measure next to the plan's target (PdfResults::Scoring).
+    Args: candidate=<lt4.json> truth=<lt4.json> [limit=<n>|all]
+      - limit: how many missing / extra / mismatch samples to print (default 20; 'all' prints every one).
     Prints the report; exits with 1 when a file is missing.
   DESC
   task score: :environment do
@@ -71,7 +73,9 @@ namespace :pdf_results do # rubocop:disable Metrics/BlockLength
       exit 1
     end
 
-    report = PdfResults::Scoring.call(JSON.parse(File.read(candidate)), JSON.parse(File.read(truth)))
+    limit = ENV.fetch('limit', nil).to_s
+    limit = limit == 'all' ? nil : (limit.to_i.nonzero? || PdfResults::Scoring::SAMPLE_LIMIT)
+    report = PdfResults::Scoring.call(JSON.parse(File.read(candidate)), JSON.parse(File.read(truth)), limit:)
     puts PdfResults::Scoring.format(report)
   end
 

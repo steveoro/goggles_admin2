@@ -171,6 +171,16 @@ RSpec.describe PdfResults::Lt4Writer, type: :strategy do
       expect(rows.pluck('ranking')).to eq([1, 2, 1])
     end
 
+    it 'gives a tied row with no printed rank the ranking of the row before it (same category, gender and time)' do
+      rows, event = rows_and_event([individual('ZZA Ada', '1980', rank: '1', timing: '1:10.00', category: 'M45'),
+                                    individual('ZZB Bea', '1980', timing: '1:10.00', category: 'M45'),
+                                    individual('ZZC Cleo', '1980', rank: '3', timing: '1:11.00', category: 'M45'),
+                                    individual('ZZD Dea', '1980', timing: '1:12.00', category: 'M45'),
+                                    individual('ZZE Eva', '1970', timing: '1:12.00', category: 'M55')])
+      expect(event).not_to have_key('ranks')
+      expect(rows.pluck('ranking')).to eq([1, 1, 3, nil, nil])
+    end
+
     it "marks a heat sheet without a summary 'heat': no ranking, the printed position kept as heat position" do
       rows, event = rows_and_event([individual('ZZA Ada', '1980', rank: '1', timing: '1:20.00', category: 'M45', heat: '1'),
                                     individual('ZZB Bea', '1970', rank: '2', timing: '1:25.00', category: 'M55', heat: '1'),

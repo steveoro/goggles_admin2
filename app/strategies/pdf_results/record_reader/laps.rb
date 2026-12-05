@@ -14,7 +14,14 @@ module PdfResults
     # Packed lap tokens (#packed: DBMEETING's '-50m00.35.21(35,21)', one word per lap) give the length, the cumulative
     # time and its delta at once: the solver then checks each delta against its own lap only (LapSolver::Paired).
     #
+    # A timing printed in brackets ("(33.43)": the FICR deltas) is read without them. The word of a cumulative row
+    # printed under the lap label of the event's full distance is kept (#full_distance_word): it is the final time when
+    # the timing column prints none (a FICR disqualified row). A relay leg time equal to the delta already printed for
+    # that leg (FICR prints the deltas on the row below the relay row, then again on each swimmer row) is not read twice.
+    #
     class Laps
+      attr_reader :full_distance_word
+
       def initialize(event:, page:)
         @event = event
         @page = page
@@ -23,6 +30,7 @@ module PdfResults
         @deltas = []
         @unassigned = []
         @paired = false
+        @full_distance_word = nil
       end
 
       # The MatchData of packed lap tokens (named groups +len+, +timing+, optional +delta+).
@@ -40,6 +48,7 @@ module PdfResults
         cells.laps.each do |lap|
           length = length_at(cells.bands, lap.band)
           lap.band && length ? @cumulative << candidate(lap, length) : @unassigned << candidate(lap, nil)
+          @full_distance_word ||= lap.word if lap.band && length && length == event_length
         end
       end
 
@@ -62,7 +71,7 @@ module PdfResults
       # the relay time at the end of the leg ("50 m" and "Totale"); anything else is left to the solver.
       def leg(cells, index)
         length = leg_length && (leg_length * index)
-        return cells.laps.each { |lap| @unassigned << candidate(lap, length) } unless leg_pair?(cells.laps)
+        return leg_times(cells.laps, length) unless leg_pair?(cells.laps)
 
         @deltas << candidate(cells.laps.first, length)
         @cumulative << candidate(cells.laps.last, length)
@@ -83,7 +92,17 @@ module PdfResults
         laps.size == 2 && first && last && last >= first
       end
 
-      def candidate(lap, length) = LapSolver::Candidate.new(text: lap.word.text, length:)
+      def leg_times(laps, length)
+        laps.each { |lap| @unassigned << candidate(lap, length) unless printed_delta?(lap, length) }
+      end
+
+      def candidate(lap, length) = LapSolver::Candidate.new(text: Tokens.bracketed_timing(lap.word.text) || lap.word.text, length:)
+
+      # True when the delta row of the record already gave the same time for +length+.
+      def printed_delta?(lap, length)
+        text = Tokens.bracketed_timing(lap.word.text) || lap.word.text
+        length && @deltas.any? { |delta| delta.length == length && Tokens.timing_hundredths(delta.text) == Tokens.timing_hundredths(text) }
+      end
 
       def length_at(bands, band) = band && bands.stack(band)[@row / 2]&.lap_length
 

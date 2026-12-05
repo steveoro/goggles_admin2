@@ -84,33 +84,49 @@ module PdfResults
 
       def sort_words
         rejected = []
+        @soft = []
         Straddle.call(@bands.assign(line), self).each { |band, words| rejected.concat(sort_band(band, words)) unless words.empty? }
         @bands.unassigned(line).each { |word| Tokens.timing?(word.text) ? add_lap(word, nil) : rejected << word }
-        runs(rejected.sort_by(&:left)).each { |run| spill(run) }
+        spill_runs(rejected, @soft)
       end
 
       # Sorts the words of one band; returns the rejected ones.
       def sort_band(band, words)
         fields = fields(band)
-        return used.concat(words) && [] if fields.first == :ignore
+        return ignore_words(words) if fields.first == :ignore
         return lap_words(band, words) if band.lap?
-        return timing_words(words) if fields.first == :timing
+        return timing_words(band, words) if fields.first == :timing
         return text_words(band, words) if FieldTypes.text?(fields.first)
 
         typed_words(band, words, fields)
       end
 
+      # The words of an ignore column are used and dropped, but those with a letter (see Spilling#spill_runs).
+      def ignore_words(words)
+        lettered, other = words.partition { |word| word.text.match?(/\p{L}/) }
+        used.concat(other)
+        @soft.concat(lettered)
+        []
+      end
+
+      # A timing in a lap band, or one printed in brackets (Tokens.bracketed_timing: the FICR deltas), is a lap timing;
+      # an empty pair of brackets (the delta of a row with no time) is used and dropped.
       def lap_words(band, words)
-        timings, rejected = words.partition { |word| Tokens.timing?(word.text) }
+        timings, rejected = words.partition { |word| Tokens.timing?(word.text) || Tokens.bracketed_timing(word.text) }
         timings.each { |word| add_lap(word, band) }
+        empty, rejected = rejected.partition { |word| word.text == '()' }
+        used.concat(empty)
         rejected
       end
 
-      def timing_words(words)
+      # The timings and statuses of the timing column; what they reject goes to a label stacked under the timing one
+      # when it takes it (the FICR "FINA" points printed under "Arrivo"), else it is rejected.
+      def timing_words(band, words)
         accepted, rejected = words.partition { |word| FieldTypes.accepts?(:timing, word.text) }
         @timing.concat(accepted)
         used.concat(accepted)
-        rejected
+        stacked = fields(band).drop(1) - [:ignore]
+        rejected.empty? || stacked.empty? ? rejected : typed_words(band, rejected, stacked)
       end
 
       def text_words(band, words)

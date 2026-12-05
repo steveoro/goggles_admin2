@@ -40,6 +40,26 @@ module PdfResults
     # - the meeting name lines skip section headings and event titles: RecordReader::MeetingReader;
     # - a lap value is grounded by a number printed inside a word: Validation::ResultChecks.
     #
+    # Engine rules of P7 (FICR), for every profile (no schema key added; each documented where it lives):
+    # - a timing in brackets ("(37.08)") in a lap band is a lap delta, read without them; an empty "()" is dropped:
+    #   Tokens.bracketed_timing, LineCells, Laps;
+    # - a value the timing column rejects goes to a label stacked under the timing one that takes it (FINA points
+    #   under 'Arrivo'): LineCells;
+    # - with no time in the timing column, the time printed under the lap label of the full distance is the final
+    #   time (a disqualified FICR row): Laps#full_distance_word, RecordBuilder;
+    # - a note right-aligned to the margin, starting between the column left of the timing one and the timing column,
+    #   is held as a note; lettered words of an ignore column join the note they go on with: LineCells::Spilling;
+    # - a text-only line starting where the text above it in the same column starts is wrapped text, not a DSQ note;
+    #   a line holding a note past the timing column keeps the rest as text: RecordBuilder;
+    # - relay swimmer rows need a swimmer-field value in a swimmer-field column or standing apart at the end of the name;
+    #   a line of swimmer-field values only completes the last swimmer row (the FICR year line); a word touching the
+    #   column on its left that takes it is placed without a spill note: SwimmerRows, LineCells::Spilling;
+    # - a relay whose header has no relay-name column takes the name printed on its relay row as relay name: Assembler;
+    # - a swim printed twice in one listing is kept once, preferring the heading that tells the gender; listings merge
+    #   only when the laps both print agree, the gendered heading giving category and gender: EventBook;
+    # - a category-ranked row with no printed rank tied (same time, category, gender) with the row before it takes its
+    #   ranking: Lt4Writer::Events.
+    #
     module Schema
       FIELDS = %w[rank lane heat heat_rank name relay_name team year nation category nation_or_category timing score
                   badge_code region ignore].freeze

@@ -36,26 +36,31 @@ RSpec.describe PdfResults::Scoring do
 
   def pct(report, name) = measures(report)[name][:pct]
 
+  # Relays have measures of their own (relay recall, extra relays, relay time): result recall counts individual
+  # results only.
   it 'scores an identical file at 100% on every scored measure' do
     report = described_class.call(truth, truth)
-    scored = measures(report).reject { |name, m| name == :extra_results || m[:status] == :not_scored }
+    extras = %i[extra_results relay_extra]
+    scored = measures(report).reject { |name, m| extras.include?(name) || m[:status] == :not_scored }
     expect(scored.values.pluck(:pct)).to all(eq(100.0))
     expect(measures(report)[:extra_results][:matched]).to eq(0)
-    expect(measures(report)[:result_recall][:total]).to eq(3)
+    expect(measures(report)[:result_recall][:total]).to eq(2)
+    expect(measures(report)[:relay_recall]).to include(matched: 1, total: 1)
     expect(report[:missing]).to be_empty
   end
 
-  it 'reports a missing result' do
+  it 'reports a missing result and a missing relay' do
     report = described_class.call(lt4(rossi), truth)
-    expect(measures(report)[:result_recall]).to include(matched: 1, total: 3)
+    expect(measures(report)[:result_recall]).to include(matched: 1, total: 2)
+    expect(measures(report)[:relay_recall]).to include(matched: 0, total: 1)
     expect(report[:missing].size).to eq(2)
-    expect(report[:missing].join).to include('BIANCHI')
+    expect(report[:missing].join).to include('BIANCHI', 'relay TEAM A')
   end
 
   it 'reports an extra result' do
     extra = result('VERDI PAOLO', 1970, '35.00', rank: 3)
     report = described_class.call(lt4(rossi, bianchi, extra, relays: [relay('TEAM A', '100-119', "1'51.44")]), truth)
-    expect(measures(report)[:extra_results]).to include(matched: 1, total: 4)
+    expect(measures(report)[:extra_results]).to include(matched: 1, total: 3)
     expect(report[:extra].join).to include('VERDI')
     expect(pct(report, :result_recall)).to eq(100.0)
   end
@@ -114,18 +119,63 @@ RSpec.describe PdfResults::Scoring do
     expect(measures(report)[:dsq]).to include(matched: 0, total: 1)
   end
 
-  it 'matches a relay by team and category' do
-    other = lt4(relays: [relay('Team  A', '100-119', "1'51.44"), relay('TEAM B', '100-119', "2'00.00", rank: 2)])
+  # The relay category is no part of the key any more: the crawler files every relay of a FICR event under one
+  # category when its category filter fails.
+  it 'matches a relay by team, whatever its category, and scores its time' do
+    other = lt4(relays: [relay('Team  A', '120-159', "1'51.45"), relay('TEAM B', '100-119', "2'00.00", rank: 2)])
     report = described_class.call(other, truth)
-    expect(measures(report)[:result_recall]).to include(matched: 1, total: 3)
-    expect(measures(report)[:extra_results]).to include(matched: 1, total: 2)
+    expect(measures(report)[:relay_recall]).to include(matched: 1, total: 1)
+    expect(measures(report)[:relay_extra]).to include(matched: 1, total: 2)
+    expect(measures(report)[:relay_time]).to include(matched: 0, total: 1)
+    expect(measures(report)[:result_recall]).to include(matched: 0, total: 2)
     expect(measures(report)[:name_prefix][:total]).to eq(0)
   end
 
-  it 'formats a compact table' do
+  it 'matches a relay by its relay name, a truncated one included, before its team' do
+    relays = [relay('CLUB NUOTO 2', '100-119', "1'51.44"), relay('CLUB NUOTO 1', '100-119', "2'00.00", rank: 2)]
+    printed = [relay('CLUB NUOTO', '100-119', "2'00.00").merge('relay_name' => 'CLUB NUOTO 1'),
+               relay('CLUB NUOTO', '100-119', "1'51.44").merge('relay_name' => 'CLUB NUOTO 2')]
+    report = described_class.call(lt4(relays: printed), lt4(relays:))
+    expect(measures(report)[:relay_recall]).to include(matched: 2, total: 2)
+    expect(measures(report)[:relay_time]).to include(matched: 2, total: 2)
+  end
+
+  it 'matches events by code alone and scores the gender on its own' do
+    female = rossi.merge('swimmer' => 'F|ROSSI|MARIO ALBERTO|1990|TEAM A')
+    candidate = { 'events' => [{ 'eventCode' => '50SL', 'eventGender' => 'F', 'results' => [female] },
+                               { 'eventCode' => '50SL', 'eventGender' => 'M', 'results' => [bianchi] }] }
+    report = described_class.call(candidate, lt4(rossi, bianchi))
+    expect(measures(report)[:result_recall]).to include(matched: 2, total: 2)
+    expect(measures(report)[:gender]).to include(matched: 1, total: 2)
+    expect(report[:mismatches]).to include(include(measure: :gender, field: 'gender', truth: 'M', candidate: 'F'))
+  end
+
+  it 'counts the truth laps missing on the candidate side in the laps recall only' do
+    candidate = lt4(rossi.merge('laps' => [{ 'distance' => '25m', 'timing' => '14.00' }]))
+    report = described_class.call(candidate, lt4(rossi))
+    expect(measures(report)[:laps]).to include(matched: 1, total: 1)
+    expect(measures(report)[:laps_recall]).to include(matched: 1, total: 2)
+  end
+
+  it 'counts the truth disqualifications the candidate flags' do
+    dsq = rossi.merge('disqualified' => true)
+    report = described_class.call(lt4(dsq), lt4(dsq))
+    expect(measures(report)[:dsq_recall]).to include(matched: 1, total: 1)
+    expect(described_class.call(lt4(rossi), lt4(dsq))[:measures][:dsq_recall]).to include(matched: 0, total: 1)
+  end
+
+  it 'keeps every sample with limit nil, the first ones only otherwise' do
+    swimmers = (1..3).map { |idx| result("NERI LUCA#{'A' * idx}", 1970 + idx, '40.00', rank: idx) }
+    expect(described_class.call(lt4, lt4(*swimmers), limit: 2)[:missing].size).to eq(2)
+    expect(described_class.call(lt4, lt4(*swimmers), limit: nil)[:missing].size).to eq(3)
+  end
+
+  it 'formats a compact table with the targets of the plan, flagging a measure below its target' do
     bare = lt4(result('ROSSI MARIO ALBERTO', 1990, '30.10', rank: 1))
     text = described_class.format(described_class.call(bare, bare))
-    expect(text).to include('Result recall', 'n/s')
-    expect(described_class.format(described_class.call(lt4(rossi), truth))).to include('Missing (first 2):')
+    expect(text).to include('Result recall', 'n/s', '>= 99.0')
+    missing = described_class.format(described_class.call(lt4(rossi), truth))
+    expect(missing).to include('Missing (first 2):')
+    expect(missing.lines.find { |line| line.start_with?('Result recall') }).to end_with(">= 99.0 below\n")
   end
 end

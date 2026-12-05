@@ -13,7 +13,7 @@
 | P9 duplicate PDFs | 2 | done |
 | P5 entry point, first end-to-end run | 3 | done (0.10.113) |
 | P6 job + Sources UI | 4 | done (0.10.114) |
-| P7 `ficr` profile, benchmark against crawler truth | 4 | todo |
+| P7 `ficr` profile, benchmark against crawler truth | 4 | done (0.10.116) |
 | P8 `dbmeeting`, `niagara` profiles | 4 | done (0.10.115) |
 | P10 LLM-drafted profiles + review page | 5 | todo |
 | P11 docs, skill, automation switch, legacy decision | 5 | todo |
@@ -186,6 +186,15 @@ Gaps in Data-Fix found by P4, for P5 (`app/strategies/import/phase5_populator.rb
 - Schema additions: field `region` (read, then dropped); `record.continuation.laps: {token: regexp}` (named groups `len`, `timing`, optional `delta`) for laps packed one per word; `sections.ranking: {match:, table:}` for a team ranking table (fields `rank`, `team`, `score`, `ignore`).
 - Engine rules added without a profile key: a line made only of lap tokens continues the open record; a reprinted event title or category heading does not close a record split by a page break (profiles with a lap token only); `LapSolver::Paired` checks each printed delta against its own lap and never moves or corrects it; a run of words with a letter in or after the timing column of a row with a status is its DSQ note; a run without a letter never joins a text column; `fc` / `FG` mark out of race; a word just before a text band starts a cell of that band (Niagara relay names sit far left of their centred label).
 - Open: Data-Fix reads no FIN athlete code (`source_badge` is kept on the result only); Niagara prints no gender for individuals in mixed events (502 Belluno swimmer keys), left to the Step 3 match; a DBMEETING `nc` row keeps its printed time with `disqualified: true`.
+
+### As built in P7: the benchmark against crawler truth
+
+- `profiles/ficr.yml` (46 lines, no new schema key). Scores of the four FICR PDFs of season 262 against the crawler LT4 files (Verolanuova, Saronno, Solidarietà, Sporting): result recall 99.85 / 100 / 100 / 100%; final time 100 / 100 / 99.79 / 99.62%; laps 100% in all four (3,282 laps); team 100%; name prefix 100%; DSQ recall 7/7, 7/7, 10/10, 8/8; relays 18/18, 84/84, 18/18 with the same time; word coverage 100%.
+- Below target, and why: category 78-83% and rank 0-49%, because the crawler file carries the FICR site's grouping (age by calendar year, both genders ranked together, NP and DSQ rows ranked) while the PDF prints FIN season categories; checked on the local DB, where the committed results of these meetings carry the PDF's category and rank (Data-Fix recomputes them). Name exact 88% at Verolanuova: FICR cuts names at about 20 characters. So the crawler truth is valid for presence, times, laps, teams and DSQ, not for category and rank.
+- `Scoring` now matches events by code only (the truth files every FICR event under gender X), relays by relay name, counts relays apart, and adds gender, laps recall and DSQ recall; `rake pdf_results:score` prints the targets.
+- Engine rules the benchmark forced (general, no profile key): bracketed deltas; a value the timing column rejects goes to the label stacked under it; a time printed only under the full-distance lap label becomes the final time of a status row; a relay leg time is read once; a right-aligned note is a note only when it reaches into the timing column; a text-only line aligned with the text above is a wrapped team, not a DSQ note; a relay swimmer row needs a swimmer-field value in its own column; `EventBook` merges two listings of a swim only when their printed laps agree, and keeps a swim printed twice once; a blank-rank row tied on time with the row above takes its rank; `anchor: [rank, lane]` anchors tie rows printed without a rank.
+- Risks it leaves: a layout printing left-aligned notes at the team column under NP rows would read them as team text; blank-rank ties are only anchored when the profile also anchors on the lane.
+- For Data-Fix (not done): FICR-style files without gender headings (Solidarietà) give gender-less rows; cut names need prefix matching.
 
 ### Records (P0 creates `records.rb`; P3 produces them, P4 consumes them)
 

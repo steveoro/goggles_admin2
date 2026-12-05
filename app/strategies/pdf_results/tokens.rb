@@ -35,6 +35,8 @@ module PdfResults
     THOUSANDS_SCORE_RE = /\A\(?(?<int>\d{1,3}(?:\.\d{3})+),(?<dec>\d{1,2})\)?\z/
     # A time printed in seconds and hundredths only, any number of seconds: "74,40" (= 1'14.40).
     SECONDS_RE = /\A(?<sec>\d{1,3})[.,](?<hun>\d{2})\z/
+    # A value in round brackets: "(33.43)".
+    BRACKETED_RE = /\A\((?<inner>[^()]+)\)\z/
 
     # Canonical outcome codes and the strings seen in the PDFs (compared upcased, without dots, spaces
     # or trailing dashes):
@@ -80,6 +82,13 @@ module PdfResults
 
     def timing?(text)
       !timing_hundredths(text).nil?
+    end
+
+    # The timing inside the brackets of "(33.43)" / "(1:00.99)" (FICR prints its lap deltas so), +nil+ for anything
+    # else (a bare timing included: not timing? itself, so a bracketed time is never taken for a final time).
+    def bracketed_timing(text)
+      m = BRACKETED_RE.match(text.to_s.strip)
+      m[:inner].strip if m && timing?(m[:inner])
     end
 
     # Hundredths of a time printed in seconds only ("35,21", "74,40" = 1'14.40, "116,30"): the DBMEETING lap deltas,

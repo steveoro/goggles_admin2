@@ -20,7 +20,9 @@ module PdfResults
     # count something else (PdfResults::Validation::RankScope: :heat, the position in the heat; :event, the position
     # across the categories of the event), its rows leave the printed rank out (a heat position goes to
     # 'heat_position' when the row has none) and the event gets "ranks" => "heat" | "event": Import::Phase5Populator
-    # then ranks the staged rows of each program by timing.
+    # then ranks the staged rows of each program by timing. A row of a :category event with no printed rank and no
+    # status, right after a ranked row of the same category and gender with the same timing, takes its ranking: a tie
+    # whose rank is printed once (FICR leaves the rank of the second swimmer blank).
     #
     # The flags of each record are copied to the warnings with their context.
     #
@@ -65,7 +67,7 @@ module PdfResults
 
         event_gender = info[:gender] || gender || ''
         group = (groups[[info[:code], event_gender]] ||= event_hash(info, event_gender))
-        group['results'] << computed_rank!(row, scope)
+        group['results'] << (scope == :category ? tie_rank!(row, group['results'].last) : computed_rank!(row, scope))
         group['ranks'] = scope.to_s unless scope == :category
       end
 
@@ -76,6 +78,15 @@ module PdfResults
 
         printed = row.delete('ranking')
         row['heat_position'] ||= printed if scope == :heat && printed
+        row
+      end
+
+      # The ranking of +previous+ for an unranked +row+ tied with it (see the class notes).
+      def tie_rank!(row, previous)
+        return row unless previous && row['ranking'].nil? && previous['ranking'] && row['timing'] && !row['disqualified']
+
+        tied = %w[timing category gender].all? { |key| previous[key] == row[key] }
+        row['ranking'] = previous['ranking'] if tied
         row
       end
 

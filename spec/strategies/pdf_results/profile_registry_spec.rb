@@ -33,8 +33,14 @@ RSpec.describe PdfResults::ProfileRegistry, type: :strategy do
       end
     end
 
-    it 'detects no profile on verolanuova_p3 (FICR / GoAndSwim, no profile yet)' do
-      expect(described_class.detect(lines_of('verolanuova_p3'))).to be_nil
+    %w[verolanuova_p3 verolanuova_p46 solidarieta_p1].each do |name|
+      it "detects the ficr profile on #{name}" do
+        expect(described_class.detect(lines_of(name))&.id).to eq('ficr')
+      end
+    end
+
+    it 'detects no profile on deakker_p1 (a layout with no profile yet)' do
+      expect(described_class.detect(lines_of('deakker_p1'))).to be_nil
     end
 
     it 'needs the page text, not only the header labels' do

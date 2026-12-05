@@ -15,9 +15,11 @@ module PdfResults
     # - Category: the row's, else the section's (+defaults.category: from_row_or_section+). Gender
     #   (+defaults.gender: from_event_or_category+): the row category's letter, else the section's, else the event's
     #   (individual events: only F or M, a mixed event says nothing of its swimmers).
+    # - Relay name: the relay-name column (FIN 'STAFFETTA'), else, in a header without one, the name printed on the
+    #   relay row (FICR prints the relay, cut short, under 'Nominativo').
     # - Flags: the lap flags, :spill (values moved to another column), :out_of_race (an out-of-race marker such as the
     #   "FC" FIN prints on a relay row, or DBMEETING's 'fc' in the rank column: the result stands, the federation does
-    #   not rank it), :unused_words (a name on a relay row is one), :no_timing.
+    #   not rank it), :unused_words (a name on a relay row with a relay-name value is one), :no_timing.
     #
     class Assembler
       NATION_RE = FieldTypes::NATION_RE
@@ -40,7 +42,7 @@ module PdfResults
 
       def result(page:, laps:, swimmers:, words:, spills:)
         Records::Result.new(
-          page:, rank:, status:, dsq_reason: @sheet[:dsq_reason], name: (@sheet[:name] unless @relay), relay_name: @sheet[:relay_name],
+          page:, rank:, status:, dsq_reason: @sheet[:dsq_reason], name: (@sheet[:name] unless @relay), relay_name:,
           year: @sheet[:year], gender:, nation:, category:, team: @sheet[:team], timing:, score: @sheet[:score],
           lane: @sheet[:lane], heat: @sheet[:heat] || @context.heat, heat_rank: @sheet[:heat_rank], badge_code: @sheet[:badge_code],
           laps: laps.laps, swimmers: @relay ? swimmers : [], words:, flags: flags(laps.flags, spills, page)
@@ -48,6 +50,8 @@ module PdfResults
       end
 
       private
+
+      def relay_name = @sheet[:relay_name] || (@sheet[:name] if @relay)
 
       def status_of(field) = @profile.status_fields.include?(field) ? Tokens.status(@sheet[field]) : nil
 
@@ -103,8 +107,8 @@ module PdfResults
       # The rank cell when it holds an out-of-race marker (DBMEETING 'fc'), else nothing.
       def rank_marker = Tokens.out_of_race?(@sheet[:rank]) ? @sheet.values[:rank] : []
 
-      # The words no field takes (a name on a relay row included).
-      def unused_words = @sheet.unused + ((@relay && @sheet.values[:name]) || [])
+      # The words no field takes (a name on a relay row with a relay-name value included).
+      def unused_words = @sheet.unused + ((@relay && @sheet.key?(:relay_name) && @sheet.values[:name]) || [])
 
       def words_note(label, words) = words.any? && "#{label}: #{words.map(&:text).join(' ')}"
     end

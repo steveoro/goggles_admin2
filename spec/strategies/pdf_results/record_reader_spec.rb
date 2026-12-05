@@ -328,6 +328,43 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(book.finish.flags).to be_empty
     end
 
+    def lap(length, timing) = PdfResults::Records::Lap.new(length:, timing:, delta: nil, solved: false)
+
+    it 'never merges two results of the same name and time whose laps differ (two relays of one club)' do
+      relay_info = info.merge(length: '4x50', relay: true, gender: 'X')
+      event = book.open('4x50 m Misti', relay_info)
+      first = result(relay_name: 'NUOTO CLUB', timing: '2:53.55', category: 'Master Misti 120 - 159', laps: [lap(50, '49.67')])
+      book.add(event, first, summary: false)
+      book.add(book.open('4x50 m Misti', relay_info),
+               result(relay_name: 'NUOTO CLUB', timing: '2:53.55', category: 'Master Misti 160 - 199', laps: [lap(50, '40.67')]), summary: false)
+      book.add(event, result(relay_name: 'NUOTO CLUB', timing: '2:53.55', laps: [lap(100, '1:41.66')]), summary: false)
+      expect(event.results.map(&:category)).to eq(['Master Misti 120 - 159', 'Master Misti 160 - 199'])
+      expect(book.finish.flags.map(&:code)).to eq([:repeated])
+    end
+
+    it 'keeps one copy of a swim printed twice in a listing, preferring the heading that tells the gender' do
+      event = book.open('200 m Dorso Master Misti', info.merge(gender: 'X'))
+      book.add(event, result(rank: '2', name: 'MERCATI GHERARDO', year: '1939', timing: '6:57.52', category: 'M80 Master Misti 80 - 99'), summary: false)
+      book.add(event, result(rank: '1', name: 'MERCATI GHERARDO', year: '1939', timing: '6:57.52', gender: 'M', category: 'M85 Master Maschi 85 - 89'),
+               summary: false)
+      book.add(event, result(rank: '1', name: 'MERCATI GHERARDO', year: '1939', timing: '6:57.52', gender: 'M', category: 'M85'), summary: false)
+      expect(event.results.map { |kept| kept.to_h.values_at(:rank, :category) }).to eq([['1', 'M85 Master Maschi 85 - 89']])
+      expect(book.finish.flags.map(&:message)).to eq(
+        ['200 m Dorso Master Misti: MERCATI GHERARDO printed again (M80 Master Misti 80 - 99), left out',
+         '200 m Dorso Master Misti: MERCATI GHERARDO printed again (M85), left out']
+      )
+    end
+
+    it 'gives the category and gender of a gendered heading to a match of an earlier listing printed under a mixed one' do
+      event = book.open('400 m Stile Libero Master Misti', info.merge(gender: 'X'))
+      book.add(event, result(rank: '1', name: 'BITTO ALESSANDRO', year: '1941', timing: '10:14.69', category: 'M80 Master Misti 80 - 99'), summary: false)
+      book.add(book.open('400 m Stile Libero Master Misti', info.merge(gender: 'X')),
+               result(rank: '1', name: 'BITTO ALESSANDRO', year: '1941', timing: '10:14.69', gender: 'M', category: 'M85 Master Maschi 85 - 89'),
+               summary: false)
+      expect(event.results.map { |kept| kept.to_h.values_at(:category, :gender) }).to eq([['M85 Master Maschi 85 - 89', 'M']])
+      expect(book.finish.flags).to be_empty
+    end
+
     it 'flags the results of several heats with no summary listing, and results before any title' do
       event = book.open('100 m Stile Libero - Master Maschi', info)
       book.add(event, result(rank: '1', name: 'A', timing: '58.00', heat: '1'), summary: false)

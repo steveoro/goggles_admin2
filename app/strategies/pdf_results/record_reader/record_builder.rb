@@ -14,11 +14,15 @@ module PdfResults
     #   The lengths come from the lap band labels (the label stacked at the row's level for the second pair of rows of a
     #   1500 m); timings with no band go to the LapSolver as unassigned.
     # - The timing band gives the final time (or a status) the first time it holds a value, then the final delta.
+    # - A time printed under the lap label of the event's full distance is the final time when the timing column prints
+    #   none (FICR: a disqualified row keeps its time in the last lap column, the crawlers keep it as the result time).
     # - Relays (header label +relay.when.header_has+, or a relay event): the lines below the relay row are swimmer rows
-    #   (up to +relay.swimmer_rows.count+), their timings relay legs.
-    # - A text-only line after a record with a status is the DSQ note (+continuation.note: dsq_reason+); so is the text
-    #   printed within or after the timing column of a line with a status (LineCells#notes: DBMEETING prints the reason
-    #   over its points and region columns).
+    #   (up to +relay.swimmer_rows.count+, see SwimmerRows), their timings relay legs.
+    # - A text-only line after a record with a status is the DSQ note (+continuation.note: dsq_reason+), unless it starts
+    #   where the text above it in the same column starts (a wrapped team: FICR "MANTOVA NUOTO" / "MASTER ASD" under an
+    #   NP row; a FIN note is indented); so is the text printed within or after the timing column of a line with a
+    #   status (LineCells#notes: DBMEETING prints the reason over its points and region columns, FICR on the line of a
+    #   wrapped team): the rest of such a line is read as usual.
     # - Packed lap tokens (+continuation.laps: { token: }+, see Profile#lap_token) are taken out of any line of the
     #   record before its cells are read: each one is a lap (Laps#packed).
     #
@@ -35,7 +39,8 @@ module PdfResults
         @sheet = FieldSheet.new(append: profile.continuation(:text) == :append)
         @laps = Laps.new(event: context.event, page:)
         @fields_of = {}.compare_by_identity
-        @swimmers = []
+        @swimmers = SwimmerRows.new(profile:, unused: @sheet.unused)
+        @text_lefts = {}
         @words = []
         @spills = []
       end
@@ -52,16 +57,18 @@ module PdfResults
           collect(cells)
           index.zero? ? read_anchor(cells) : read_continuation(cells)
         end
+        @sheet.set(:timing, [@laps.full_distance_word]) if @laps.full_distance_word
         Assembler.new(sheet: @sheet, context: @context, profile: @profile, relay: relay?).result(**parts)
       end
 
       private
 
       def parts
-        { page: @page, laps: @laps.solve(@sheet[:timing]), swimmers: @swimmers, words: @words, spills: @spills }
+        { page: @page, laps: @laps.solve(@sheet[:timing]), swimmers: @swimmers.to_a, words: @words, spills: @spills }
       end
 
       def collect(cells)
+        cells.text_cells.each { |cell| @text_lefts[cell.column] = cell.left unless cell.spilled }
         @words.concat(cells.used)
         @spills.concat(cells.spills)
         @sheet.unused.concat(cells.unused)
@@ -88,11 +95,15 @@ module PdfResults
       def read_continuation(cells)
         @sheet.unused.concat(cells.leading)
         return read_swimmer(cells) if swimmer_row?(cells)
+        return @swimmers.complete(cells) if relay? == :yes && @swimmers.tail?(cells)
 
-        lap_row = @profile.continuation(:laps) == :delta_row && (cells.laps.any? || (cells.timing.any? && @sheet.key?(:timing)))
-        delta = lap_row && @laps.next_row(cells)
+        delta = lap_row?(cells) && @laps.next_row(cells)
         @sheet.add_line(cells)
         delta ? @sheet.unused.concat(@laps.final_delta(cells.timing)) : read_timing(cells.timing)
+      end
+
+      def lap_row?(cells)
+        @profile.continuation(:laps) == :delta_row && (cells.laps.any? || (cells.timing.any? && @sheet.key?(:timing)))
       end
 
       # The first timing-band value of the record is the final time (or a status); later ones are unused.
@@ -111,34 +122,40 @@ module PdfResults
         label && @entries.first.last.label_bands.any? { |band| Geometry::LabelMatcher.normalize(band.key) == label }
       end
 
-      # A relay continuation line with a name and a year, a category or a nation (a DSQ note has none of them).
-      def swimmer_row?(cells)
-        return false unless relay? == :yes && @swimmers.size < @profile.relay_swimmer_count && cells.text_cells.any?
-
-        cells.typed_cells.any? || cells.text_cells.any? { |cell| cell.words.drop(1).any? { |word| FieldTypes.strong_type(word.text) && !Tokens.timing?(word.text) } }
-      end
+      # A relay continuation line with a name and a value of a swimmer field (SwimmerRows#row?).
+      def swimmer_row?(cells) = relay? == :yes && @swimmers.row?(cells)
 
       def read_swimmer(cells)
-        fields = {}
-        text = cells.text_cells.flat_map { |cell| @sheet.peel(cell, cells, target: fields, allowed: @profile.relay_swimmer_fields) }
-        cells.typed_cells.each { |cell| typed_swimmer_field(cell, cells, fields) }
-        @swimmers << Assembler.swimmer(fields.merge(name: text).transform_values { |words| words.map(&:text).join(' ') })
+        @swimmers.read(cells, @sheet)
         @laps.leg(cells, @swimmers.size)
         @sheet.unused.concat(cells.timing)
       end
 
-      def typed_swimmer_field(cell, cells, fields)
-        field = cells.fields(cell.column).reverse.find { |name| !fields.key?(name) && FieldTypes.accepts?(name, cell.text) }
-        field ? fields[field] = cell.words : @sheet.unused.concat(cell.words)
+      # A line with no timing and no typed value but in a spill (a DSQ note reaching under NAZ), after a record with a
+      # status (or in an unranked section), when the record has no note yet. A relay swimmer row is never a note, nor
+      # the wrapped text of a column (#wrapped?), nor a line holding its note within or after the timing column
+      # (LineCells#notes: #trailing_note takes it).
+      def note_row?(cells)
+        return false unless note_open? && status?
+        return false if valued?(cells)
+
+        !wrapped?(cells) && !swimmer_row?(cells)
       end
 
-      # A line with no timing and no typed value but in a spill (a DSQ note reaching under NAZ), after a record with a
-      # status (or in an unranked section), when the record has no note yet. A relay swimmer row is never a note.
-      def note_row?(cells)
-        return false unless @profile.continuation(:note) == :dsq_reason && @sheet[:dsq_reason].nil? && status?
-        return false if cells.laps.any? || cells.timing.any? || cells.typed_cells.any? { |cell| !cell.spilled }
+      # True when the profile reads DSQ notes and the record has none yet.
+      def note_open? = @profile.continuation(:note) == :dsq_reason && @sheet[:dsq_reason].nil?
 
-        !swimmer_row?(cells)
+      # True when the line holds a held note, a lap, a timing or a typed value in its own column.
+      def valued?(cells) = cells.notes.any? || cells.laps.any? || cells.timing.any? || cells.typed_cells.any? { |cell| !cell.spilled }
+
+      # True when every text cell of the line starts where the last text of its column read for the record starts
+      # (within BandLayout::EDGE_TOLERANCE): the wrap of a left-aligned text.
+      def wrapped?(cells)
+        texts = cells.text_cells
+        texts.any? && texts.all? do |cell|
+          left = @text_lefts[cell.column]
+          !cell.spilled && left && (cell.left - left).abs <= Geometry::BandLayout::EDGE_TOLERANCE
+        end
       end
 
       def status? = %i[timing rank].any? { |field| Tokens.status(@sheet[field]) } || @context.unranked
@@ -152,7 +169,7 @@ module PdfResults
       # The text held by +cells+ as a note (LineCells#notes): the DSQ note of a record with a status, else spilled.
       def trailing_note(cells)
         return if cells.notes.empty?
-        return cells.spill_notes! unless @profile.continuation(:note) == :dsq_reason && @sheet[:dsq_reason].nil? && (status? || line_status?(cells))
+        return cells.spill_notes! unless note_open? && (status? || line_status?(cells))
 
         words = cells.notes.flatten
         @sheet.set(:dsq_reason, words)

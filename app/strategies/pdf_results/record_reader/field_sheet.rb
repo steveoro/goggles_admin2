@@ -25,6 +25,22 @@ module PdfResults
 
       attr_reader :values, :unused, :markers
 
+      # True when +word+ stands apart from the word before it: a gap wider than LineCells::RUN_GAP word heights, or
+      # overlapping boxes (the words of one text never overlap: "AMPATZOGL." running into the "ITA" next to it).
+      def self.apart?(previous, word)
+        gap = word.left - previous.right
+        gap.negative? || gap > LineCells::RUN_GAP * word.height
+      end
+
+      # The field the type of +word+ (the last word of a text cell, +previous+ the one before it) can be peeled into
+      # (see #peel: a nation code only when it stands apart), or nil; +sums+: a relay age sum is one too.
+      def self.peelable(previous, word, sums: false)
+        type = FieldTypes.strong_type(word.text)
+        return if type == :nation && !apart?(previous, word)
+
+        PEELABLE[type] || (:nation_or_category if sums && FieldTypes::RELAY_SUM_RE.match?(word.text))
+      end
+
       # +append+: continuation.text == :append.
       def initialize(append:)
         @append = append
@@ -96,20 +112,7 @@ module PdfResults
       end
 
       # The field the type of the last of +words+ points to (a nation code only when it stands apart), or nil.
-      def typed_field(words, sums)
-        word = words.last
-        type = FieldTypes.strong_type(word.text)
-        return if type == :nation && !apart?(words[-2], word)
-
-        PEELABLE[type] || (:nation_or_category if sums && FieldTypes::RELAY_SUM_RE.match?(word.text))
-      end
-
-      # True when +word+ stands apart from the word before it: a gap wider than LineCells::RUN_GAP word heights, or
-      # overlapping boxes (the words of one text never overlap: "AMPATZOGL." running into the "ITA" next to it).
-      def apart?(previous, word)
-        gap = word.left - previous.right
-        gap.negative? || gap > LineCells::RUN_GAP * word.height
-      end
+      def typed_field(words, sums) = self.class.peelable(words[-2], words.last, sums:)
 
       # True when a typed column of the line takes +word+ (its value is printed where it belongs).
       def taken_on_line?(word, line_cells)

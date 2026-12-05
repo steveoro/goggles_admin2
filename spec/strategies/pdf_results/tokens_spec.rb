@@ -59,6 +59,16 @@ RSpec.describe PdfResults::Tokens do
     end
   end
 
+  describe '.bracketed_timing' do
+    { '(33.43)' => '33.43', '(1:00.99)' => '1:00.99', "( 1'02.10 )" => "1'02.10" }.each do |input, expected|
+      it("reads #{input.inspect}") { expect(described_class.bracketed_timing(input)).to eq(expected) }
+    end
+
+    ['33.43', '()', '(906,69)', '(ITA)', '(33.43', nil].each do |input|
+      it("rejects #{input.inspect}") { expect(described_class.bracketed_timing(input)).to be_nil }
+    end
+  end
+
   describe '.rank' do
     { '1' => 1, '12' => 12, '3..' => 3, '1°' => 1, '10.' => 10, '1)' => 1, '27)' => 27 }.each do |input, expected|
       it("reads #{input.inspect}") { expect(described_class.rank(input)).to eq(expected) }
