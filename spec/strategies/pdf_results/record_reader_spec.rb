@@ -1,0 +1,271 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe PdfResults::RecordReader, type: :strategy do
+  let(:fixtures_dir) { Rails.root.join('spec/fixtures/pdf_results/tsv') }
+
+  def pages_of(*names) = names.flat_map { |name| PdfResults::Geometry::WordSource.parse_tsv(File.read(fixtures_dir.join("#{name}.tsv"))) }
+
+  def read(*names, **options) = described_class.call(pages_of(*names), **options)
+
+  def results_of(document) = document.events.flat_map(&:results)
+
+  def find_result(document, name) = results_of(document).find { |result| result.name == name || result.relay_name == name }
+
+  def laps_of(result) = result.laps.map { |lap| [lap.length, lap.timing, lap.delta, lap.solved] }
+
+  describe 'Calvino p1 (400 m heat sheet, laps on a delta row)' do
+    subject(:document) { read('calvino_p1') }
+
+    let(:guardascione) { results_of(document).first }
+
+    it 'turns every rank anchor into a record' do
+      lines = PdfResults::Geometry::LineBuilder.call(pages_of('calvino_p1').flatten)
+      rank_lines = lines.count { |line| line.words.first.left < 35 && PdfResults::Tokens.rank(line.words.first.text) }
+      expect(rank_lines).to eq(24)
+      expect(document.pages.first.to_h).to eq(page: 1, profile_id: 'fin', words: 465, assigned_words: 465, anchors: 24, records: 24)
+      expect(results_of(document).size).to eq(24)
+      expect(document.profile_id).to eq('fin')
+      expect(document.profile_version).to eq(1)
+    end
+
+    it 'reads the first swimmer: stacked name and team, category from NAZ, heat from the section' do
+      expect(guardascione.to_h.except(:words, :laps, :flags, :swimmers)).to eq(
+        page: 1, rank: '1', status: nil, dsq_reason: nil, name: 'GUARDASCIONE Vincenzo', relay_name: nil, year: '2005',
+        gender: 'M', nation: nil, category: '20M', team: 'C.S.Portici asd', timing: "4'43.38", score: nil, lane: '3',
+        heat: '1', heat_rank: nil, badge_code: nil
+      )
+      expect(laps_of(guardascione)).to eq(
+        [[100, "1'08.08", "1'08.08", true], [200, "2'20.38", "1'12.30", true], [300, "3'32.95", "1'12.57", true]]
+      )
+      expect(guardascione.words.map(&:text)).to include('GUARDASCIONE', "1'10.43", 'C.S.Portici')
+      expect(guardascione.flags).to be_empty
+    end
+
+    it 'reads the event, the heats and the meeting header' do
+      event = document.events.first
+      expect([event.title, event.length, event.stroke, event.relay]).to eq(['400 m Stile Libero - Master Mixed', '400', 'SL', false])
+      expect(event.results.map(&:heat).tally).to eq('1' => 8, '2' => 8, '3' => 8)
+      expect(document.meeting.to_h).to eq(
+        name: 'XVII Memorial F.Calvino 2° Edizione Circuito Supermaster', date: nil, place: 'Centro Federale Napoli', pool_length: '50'
+      )
+      expect(document.flags.map(&:code)).to eq([:heat_ranks])
+    end
+
+    it 'keeps the bands of the last header on a page with no header' do
+      words = pages_of('calvino_p1').first
+      split = PdfResults::Geometry::LineBuilder.call(words).find { |line| line.text.start_with?('Serie 2') }.words.first.top - 1
+      pages = words.partition { |word| word.top < split }.then { |above, below| [above, below.map { |word| word.with(page: 2) }] }
+      document_split = described_class.call(pages)
+
+      expect(document_split.pages.map { |stat| [stat.page, stat.anchors, stat.records, stat.words == stat.assigned_words] })
+        .to eq([[1, 8, 8, true], [2, 16, 16, true]])
+      comparable = ->(doc) { results_of(doc).map { |result| result.to_h.except(:page, :words) } }
+      expect(comparable.call(document_split)).to eq(comparable.call(document))
+    end
+  end
+
+  describe 'Calvino p7 (relays with swimmer rows, NON CLASSIFICATI)' do
+    subject(:document) { read('calvino_p7') }
+
+    it 'gives five relay results of four swimmers each' do
+      results = results_of(document)
+      expect(results.size).to eq(5)
+      expect(results.map { |result| result.swimmers.size }).to eq([4, 4, 4, 4, 4])
+      expect(results.map(&:relay_name)).to start_with('Poseidon 2.0 ssd', 'Nantes Club Vomero')
+      expect(results.first.to_h.slice(:rank, :category, :gender, :team, :timing, :lane, :heat, :name)).to eq(
+        rank: '1', category: '100', gender: 'X', team: 'Poseidon 2.0 ssd', timing: "2'07.87", lane: '3', heat: 'unica', name: nil
+      )
+      expect(results.first.swimmers.first.to_h).to eq(name: 'MOLINARO Carlo', year: '1994', gender: 'M', category: '30M', nation: nil)
+      expect(document.pages.first.to_h.values_at(:words, :assigned_words, :anchors, :records)).to eq([200, 200, 5, 5])
+    end
+
+    it 'reads the unranked relays: the DSQ with its note, the no-show' do
+      dsq, no_show = results_of(document).last(2)
+      expect(dsq.to_h.slice(:rank, :status, :dsq_reason, :timing, :lane)).to eq(
+        rank: nil, status: 'DSQ', dsq_reason: "1° Cambio anticipato (2'02.76)", timing: nil, lane: '5'
+      )
+      expect(no_show.status).to eq('DNS')
+      expect(dsq.flags + no_show.flags).to be_empty
+    end
+  end
+
+  describe 'Lazio riepilogo (category sections, three-line records)' do
+    it 'reads p1: category sections MASTER 20F..., heat, lane and heat position columns' do
+      document = read('lazio_p1')
+      first = results_of(document).first
+      expect(first.to_h.slice(:rank, :name, :nation, :year, :team, :category, :gender, :heat, :lane, :heat_rank, :timing, :score)).to eq(
+        rank: '1', name: 'MELCHIONDA Luna Costanza', nation: 'ITA', year: '2003', team: 'Villa Aurelia SC', category: '20F',
+        gender: 'F', heat: '3', lane: '7', heat_rank: '3..', timing: "10'40.00", score: '815.97'
+      )
+      expect(find_result(document, 'AMICIZIA Sara').to_h.slice(:team, :heat)).to eq(team: 'Forum Sport Center', heat: '13')
+      expect(results_of(document).map(&:category).uniq.first(3)).to eq(%w[20F 20M 25F])
+      expect(document.pages.first.to_h.values_at(:words, :assigned_words, :anchors, :records)).to eq([570, 570, 39, 39])
+    end
+
+    it 'reads p6: rank and name, then team and year, then time and points' do
+      document = read('lazio_p6')
+      expect(results_of(document).first.to_h.slice(:rank, :name, :nation, :team, :year, :timing, :score, :category, :gender)).to eq(
+        rank: '1', name: "CALO' Manuel", nation: 'ITA', team: 'Nautilus ssd', year: '1994', timing: "24'09.60", score: '681.92',
+        category: '30M', gender: 'M'
+      )
+      expect(results_of(document).size).to eq(16)
+      expect(results_of(document).flat_map(&:flags)).to be_empty
+      expect(document.pages.first.to_h.values_at(:words, :assigned_words, :anchors, :records)).to eq([193, 193, 16, 16])
+      expect(document.flags.map(&:code)).to eq([:no_event]) # its title is on p5
+      expect(document.meeting.place).to eq('Anzio')
+      expect(document.meeting.date).to be_nil # "31-08/10-11/2026": no single date
+    end
+  end
+
+  describe 'Campania p1 + p2 (800 m heats going on over the page break)' do
+    subject(:document) { read('campania_p1', 'campania_p2') }
+
+    it 'carries the event and the heat over to the next page, where the laps have no labels' do
+      expect(document.events.size).to eq(1)
+      cristiano = find_result(document, 'CRISTIANO Giuseppina')
+      expect(cristiano.to_h.slice(:page, :rank, :heat, :timing)).to eq(page: 2, rank: '5', heat: '5 SX', timing: "14'47.20")
+      expect(cristiano.laps.map(&:length)).to eq([100, 200, 300, 400, 500, 600, 700])
+      expect(cristiano.laps).to all(have_attributes(solved: true))
+      expect(document.pages.map { |stat| stat.to_h.values_at(:anchors, :records) }).to eq([[21, 21], [24, 24]])
+      expect(document.pages).to all(satisfy { |stat| stat.words == stat.assigned_words })
+    end
+
+    it 'reads an unranked row whose team is printed on the rank line (spilled, flagged)' do
+      giuga = find_result(document, 'GIUGA Floriana')
+      expect(giuga.to_h.slice(:rank, :status, :lane, :nation, :team, :heat)).to eq(
+        rank: nil, status: 'DNS', lane: '7', nation: 'ITA', team: 'Ecumano Space Pool & Fitness ss', heat: '5 DX'
+      )
+      expect(giuga.flags.map(&:code)).to eq([:spill])
+    end
+
+    it 'flags a row with missing cells instead of guessing' do
+      chiarolanza = find_result(document, 'CHIAROLANZA Sara')
+      expect(chiarolanza.timing).to eq("14'56.90")
+      expect(chiarolanza.flags.map(&:code)).to include(:lap_unplaced)
+      expect(chiarolanza.flags.map(&:page).uniq).to eq([2])
+    end
+  end
+
+  describe 'Campania p8 (1500 m, four-line records, stacked lap labels)' do
+    subject(:document) { read('campania_p8') }
+
+    it 'reads 14 laps per swimmer from two pairs of lap rows' do
+      pezzoli = results_of(document).first
+      expect(pezzoli.to_h.slice(:rank, :name, :year, :nation, :team, :timing, :heat)).to eq(
+        rank: '1', name: 'PEZZOLI Rinaldo', year: '1952', nation: 'ITA', team: "Club L 'Aquila Nuoto", timing: "29'43.90", heat: '5 SX'
+      )
+      expect(pezzoli.laps.map(&:length)).to eq((1..14).map { |index| index * 100 })
+      expect(pezzoli.laps).to all(have_attributes(solved: true))
+      expect(pezzoli.laps.last.to_h).to eq(length: 1400, timing: "27'46.80", delta: "2'01.00", solved: true)
+      expect(pezzoli.flags.map(&:message)).to eq(['moved: ITA -> ANNO']) # the nation printed under the 100 m label
+    end
+
+    it 'splits the nation from the team on an unranked row' do
+      pettolino = find_result(document, 'PETTOLINO Savino')
+      expect(pettolino.to_h.slice(:status, :lane, :year, :nation, :team)).to eq(
+        status: 'DNS', lane: '4', year: '1966', nation: 'ITA', team: 'Acsd Pentotary - Foggia'
+      )
+      expect(document.pages.first.to_h.values_at(:words, :assigned_words, :anchors, :records)).to eq([549, 549, 14, 14])
+    end
+  end
+
+  describe 'Sardinia p28 (riepilogo with DSQ notes and NON CLASSIFICATI rows)' do
+    subject(:document) { read('sardinia_p28') }
+
+    it 'gives the DSQ reasons and the unranked rows' do
+      unranked = results_of(document).last(4)
+      expect(unranked.map { |result| result.to_h.values_at(:name, :status, :dsq_reason, :lane) }).to eq(
+        [
+          ['DETTORI Stefano', 'DSQ', 'Arrivo irregolare frazione rana', '2'],
+          ['LOBINA Angelo', 'DSQ', 'Arrivo irregolare frazione dorso', '7'],
+          ['PILLONI Stefano', 'NC', nil, '0'],
+          ['VACCA Pier Luigi', 'NC', nil, '0']
+        ]
+      )
+      expect(unranked.flat_map(&:flags)).to be_empty
+      expect(document.pages.first.to_h.values_at(:words, :assigned_words, :anchors, :records)).to eq([456, 456, 32, 32])
+    end
+  end
+
+  describe 'Flegreo p5 + p6 (a relay broken by the page break)' do
+    it 'goes on with the swimmer rows printed on the next page' do
+      document = read('flegreo_p5', 'flegreo_p6')
+      broken = results_of(document)[-2]
+      expect(broken.swimmers.map(&:name)).to eq(['FORNO Andrea', 'ROMANO Domenico', 'IZZO Alex', 'DEL GIUDICE Giuseppe'])
+      expect(broken.words.map(&:page).uniq).to eq([5, 6])
+      expect(document.pages.map { |stat| stat.to_h.values_at(:words, :assigned_words, :anchors, :records) }).to eq([[353, 353, 12, 12], [75, 75, 1, 1]])
+      expect(document.flags.map(&:code)).to eq([:heat_ranks])
+    end
+
+    it 'flags the orphan swimmer rows as unknown lines when the page is read alone, without raising' do
+      document = read('flegreo_p6')
+      expect(document.flags.map(&:code)).to eq(%i[unknown_line unknown_line unknown_line no_event])
+      expect(document.flags.first.message).to eq('ROMANO Domenico 1973 50M')
+      expect(document.pages.first.to_h.values_at(:words, :assigned_words)).to eq([75, 62])
+      relay = results_of(document).first
+      expect(relay.to_h.slice(:status, :dsq_reason, :relay_name, :category)).to eq(
+        status: 'DSQ', dsq_reason: "1° Cambio anticipato (3'15.05)", relay_name: 'Sintesi ssd', category: '120'
+      )
+      expect(relay.flags.map(&:code)).to include(:spill, :unused_words) # "FC", printed under ANNO
+    end
+  end
+
+  describe 'robustness' do
+    it 'flags a page no profile matches and never raises on empty pages' do
+      stray = [PdfResults::Geometry::Word.new(page: 1, left: 10, top: 10, width: 20, height: 8, text: 'Hello')]
+      document = described_class.call([stray, []])
+      expect(document.flags.map(&:code)).to eq(%i[no_profile no_profile])
+      expect(document.pages.map(&:to_h)).to eq(
+        [
+          { page: 1, profile_id: nil, words: 1, assigned_words: 0, anchors: 0, records: 0 },
+          { page: 2, profile_id: nil, words: 0, assigned_words: 0, anchors: 0, records: 0 }
+        ]
+      )
+      expect(document.events).to be_empty
+      expect(document.profile_id).to be_nil
+    end
+
+    it 'reads a page with a forced profile (by id) and keeps the profile of the previous page' do
+      document = described_class.call(pages_of('calvino_p1'), profile: 'fin')
+      expect(document.profile_id).to eq('fin')
+      expect(results_of(document).size).to eq(24)
+    end
+  end
+
+  describe PdfResults::RecordReader::EventBook do
+    subject(:book) { described_class.new }
+
+    let(:info) { { length: '100', stroke: 'SL', gender: 'M', relay: false } }
+
+    def result(**fields) = PdfResults::Records::Result.new(page: 1, laps: [], swimmers: [], words: [], flags: [], **fields)
+
+    it 'merges the summary listing of an event into its heat listing' do
+      event = book.open('100 m Stile Libero - Master Maschi', info)
+      book.add(event, result(rank: '2', name: 'ROSSI Marco', year: '1998', timing: '59.10', heat: '1', lane: '4',
+                             laps: [PdfResults::Records::Lap.new(length: 50, timing: '28.00', delta: '28.00', solved: true)]), summary: false)
+      book.add(event, result(rank: '1', name: 'BIANCHI Luca', year: '1990', timing: '58.00', heat: '2', lane: '4'), summary: false)
+      again = book.open('100 m Stile Libero - Master Maschi', info)
+      book.add(again, result(rank: '3', name: 'ROSSI Marco', year: '1998', timing: '59.10', category: '25M', score: '800.0'), summary: true)
+
+      expect(again).to be(event)
+      expect(event.results.size).to eq(2)
+      rossi = event.results.first
+      expect(rossi.to_h.slice(:rank, :heat_rank, :heat, :lane, :category, :score)).to eq(
+        rank: '3', heat_rank: '2', heat: '1', lane: '4', category: '25M', score: '800.0'
+      )
+      expect(rossi.laps.size).to eq(1)
+      expect(book.finish.flags).to be_empty
+    end
+
+    it 'flags the results of several heats with no summary listing, and results before any title' do
+      event = book.open('100 m Stile Libero - Master Maschi', info)
+      book.add(event, result(rank: '1', name: 'A', timing: '58.00', heat: '1'), summary: false)
+      book.add(event, result(rank: '1', name: 'B', timing: '59.00', heat: '2'), summary: false)
+      book.add(nil, result(rank: '1', name: 'C', timing: '59.00'), summary: false)
+      expect(book.finish.flags.map(&:code)).to eq(%i[no_event heat_ranks])
+      expect(book.events.first.title).to be_nil
+    end
+  end
+end

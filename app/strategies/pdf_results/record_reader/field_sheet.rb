@@ -1,0 +1,98 @@
+# frozen_string_literal: true
+
+module PdfResults
+  class RecordReader
+    #
+    # = PdfResults::RecordReader::FieldSheet
+    #
+    # The field values of one record as its cells come in, line by line (used by RecordBuilder):
+    #
+    # - stacked labels: the first value of a column goes to its upper label, the next one to the label below (name over
+    #   team, NAZ over ANNO); a typed value goes to the first free label of its column that accepts it;
+    # - a text value with no free label left is appended to the last text label of its column (wrapped names and teams,
+    #   joined with one space) when +append+ is on, else it is unused;
+    # - a trailing year or category code printed inside a text cell (the PDF swaps or omits the columns), or the age sum
+    #   printed inside the name of a relay ("Sintesi ssd 120"), is moved to its field when the header has that field,
+    #   the record has no value for it and no column of the line takes it (a relay swimmer row: the fields of
+    #   +relay.swimmer_rows+).
+    #
+    class FieldSheet
+      PEELABLE = { year: :year, category: :nation_or_category }.freeze
+
+      attr_reader :values, :unused
+
+      # +append+: continuation.text == :append.
+      def initialize(append:)
+        @append = append
+        @values = {}
+        @unused = []
+      end
+
+      def [](field) = values[field]&.map(&:text)&.join(' ')
+      delegate :key?, to: :values
+
+      # Adds the text and typed cells of +line_cells+ (LineCells); +sums+: the anchor line of a relay (its name may end
+      # with the age sum).
+      def add_line(line_cells, sums: false)
+        line_cells.cells.each do |cell|
+          line_cells.text_column?(cell.column) ? add_text(cell, line_cells, sums) : add_typed(cell, line_cells)
+        end
+      end
+
+      # Sets +field+ to +words+ unless it already has a value; returns the words when set, else nil.
+      def set(field, words)
+        return if words.empty? || key?(field)
+
+        values[field] = words
+      end
+
+      # Moves the value of +from+ to +to+ when +to+ has none.
+      def move(from, to)
+        return if key?(to) || !key?(from)
+
+        values[to] = values.delete(from)
+      end
+
+      # The words of +cell+ (a text cell) left once a trailing year / category code has been moved to +target+ (a Hash
+      # field => words: the record values by default), among the +allowed+ fields (default: those of the line's header).
+      def peel(cell, line_cells, target: values, allowed: nil, sums: false)
+        allowed ||= line_cells.all_fields
+        words = cell.words.dup
+        while words.size > 1 && (field = peel_field(words.last, line_cells, target, sums))
+          break unless allowed.include?(field)
+
+          target[field] = [words.pop]
+        end
+        words
+      end
+
+      private
+
+      def add_text(cell, line_cells, sums)
+        words = peel(cell, line_cells, sums:)
+        labels = line_cells.fields(cell.column).select { |field| FieldTypes.text?(field) }
+        free = labels.find { |field| !key?(field) }
+        return values[free] = words if free
+        return unused.concat(words) unless @append && labels.any?
+
+        values[labels.last] = values[labels.last] + words
+      end
+
+      def add_typed(cell, line_cells)
+        free = line_cells.fields(cell.column).find { |field| !key?(field) && FieldTypes.accepts?(field, cell.text) }
+        free ? values[free] = cell.words : unused.concat(cell.words)
+      end
+
+      def peel_field(word, line_cells, target, sums)
+        field = PEELABLE[FieldTypes.strong_type(word.text)]
+        field ||= :nation_or_category if sums && FieldTypes::RELAY_SUM_RE.match?(word.text)
+        field unless field.nil? || target.key?(field) || taken_on_line?(word, line_cells)
+      end
+
+      # True when a typed column of the line takes +word+ (its value is printed where it belongs).
+      def taken_on_line?(word, line_cells)
+        line_cells.typed_cells.any? { |cell| line_cells.fields(cell.column).any? { |other| FieldTypes.accepts?(other, word.text) } }
+      end
+    end
+  end
+end

@@ -1,0 +1,156 @@
+# frozen_string_literal: true
+
+module PdfResults
+  class RecordReader
+    #
+    # = PdfResults::RecordReader::PageWalker
+    #
+    # Reads the lines of one page, top to bottom, against the reader State:
+    #
+    # 1. a header block sets the bands in force (they stay until the next header, on the next pages too);
+    # 2. ignored lines, sections (category, heat, unranked) and meeting lines are taken whole;
+    # 3. an anchor line (a value of the right type in an anchor band: a rank, a lane, a status, '-'; or a lane printed
+    #    left of the first text band where the header has no column for it) starts a record;
+    # 4. a line that is not an anchor is an event title when Titles.event reads it (+sections.event+);
+    # 5. any other line continues the open record when it follows it closely (CONTINUATION_GAP median word heights)
+    #    with no other line in between, or when it is the first line of a page and the record is incomplete (a relay
+    #    with fewer swimmer rows than the profile says, a record with no timing and no status yet); else it is an
+    #    unknown line (flagged, its words unassigned).
+    #
+    # A record ends at the next anchor, section, title or unknown line, or at the end of the document; a header, an
+    # ignored line or a footer do not end it, so a record broken by a page break goes on on the next page.
+    #
+    class PageWalker
+      CONTINUATION_GAP = 2.5
+
+      TAKEN_WHOLE = %i[header ignore section].freeze
+
+      # Builds the open record of +state+ (if any) into its event; returns the Records::Result or nil.
+      def self.close(state)
+        entries = state.record
+        return unless entries
+
+        state.record = nil
+        result = RecordBuilder.call(entries, profile: state.profile, context: state.context, page: entries.first.first.page)
+        state.book.add(state.context.event, result, summary: summary?(entries.first.last))
+        count(state.stats, result)
+        result
+      end
+
+      # Counts a record on the page of its anchor, its words on their own pages.
+      def self.count(stats, result)
+        stats[result.page].records += 1
+        result.words.group_by(&:page).each { |page, words| stats[page] && (stats[page].assigned_words += words.size) }
+      end
+
+      # A summary listing (the FIN "riepilogo"): a header with a heat or heat-position column, or with no lane column (a
+      # heat sheet always prints the lane).
+      def self.summary?(bands)
+        fields = bands.label_bands.map(&:field)
+        fields.intersect?(%i[heat heat_rank]) || fields.exclude?(:lane)
+      end
+
+      # State: +bands+ in force, +record+ (open record: [line, bands] pairs), +context+, +book+ (EventBook), +meeting+
+      # (MeetingReader), +stats+ (page => Records::PageStat), +flags+.
+      def initialize(lines, plan:, profile:, state:, page:)
+        @lines = lines
+        @plan = plan
+        @profile = profile
+        @state = state
+        @page = page
+        @gap = CONTINUATION_GAP * Geometry::LineBuilder.median_height(lines.flat_map(&:words))
+        @interrupted = true
+        @stat = state.stats[page] = Records::PageStat.new(page:, profile_id: profile.id, words: lines.sum { |line| line.words.size },
+                                                          assigned_words: 0, anchors: 0, records: 0)
+      end
+
+      # Walks the page; returns its Records::PageStat (completed when the open record is closed).
+      def call
+        @lines.each_with_index do |line, index|
+          bands = @plan.bands_at(index)
+          @state.bands = bands if bands
+          kind = @plan.kinds[index]
+          TAKEN_WHOLE.include?(kind&.type) ? take(line, kind) : read(line, kind)
+        end
+        @stat
+      end
+
+      private
+
+      def read(line, kind)
+        return start(line) if @state.bands && Anchor.new(@state.bands, @profile, @state.context).anchor?(line)
+        return take(line, kind) if kind
+
+        info = event_title(line)
+        return take_title(line, info) if info
+        return continue(line) if continues?(line)
+
+        close
+        @state.flags << Records::Flag.new(code: :unknown_line, message: line.text, page: @page, severity: :warn)
+      end
+
+      # A line taken whole: a section ends the open record, a header, an ignored or a meeting line only interrupt it.
+      def take(line, kind)
+        kind.type == :section ? close : (@interrupted = true)
+        @stat.assigned_words += line.words.size
+        case kind.type
+        when :section then @state.context.enter(kind.rule.kind, section_value(kind))
+        when :place then @state.meeting.place!(kind.match)
+        end
+      end
+
+      def take_title(line, info)
+        close
+        @stat.assigned_words += line.words.size
+        @state.context.enter_event(@state.book.open(line.text, info))
+      end
+
+      def continues?(line)
+        record = @state.record
+        return false unless record
+        return line.center_y - record.last.first.center_y <= @gap unless @interrupted
+
+        record.last.first.page != @page && incomplete?(record)
+      end
+
+      def continue(line)
+        @interrupted = false
+        @state.record << [line, @state.bands]
+      end
+
+      # True when the record built so far lacks swimmer rows (relay) or a timing and a status.
+      def incomplete?(record)
+        result = RecordBuilder.call(record, profile: @profile, context: @state.context, page: @page)
+        return result.swimmers.size < @profile.relay_swimmer_count if result.relay_name || result.swimmers.any?
+
+        result.timing.nil? && result.status.nil?
+      end
+
+      def section_value(kind)
+        names = kind.match.names
+        case kind.rule.kind
+        when :category then names.include?('cat') ? kind.match[:cat] : kind.match[0]
+        when :heat then names.include?('heat') ? kind.match[:heat] : kind.match[0]
+        when :unranked then Tokens.status(kind.match[0]) || 'NC'
+        end
+      end
+
+      def event_title(line)
+        rule = @profile.section(:event)
+        return unless rule
+        return if rule.pattern && !Profile.match(rule.pattern, line.text)
+
+        Titles.event(line.text)
+      end
+
+      def start(line)
+        close
+        @stat.anchors += 1
+        @interrupted = false
+        @state.record = [[line, @state.bands]]
+      end
+
+      def close = self.class.close(@state)
+    end
+  end
+end

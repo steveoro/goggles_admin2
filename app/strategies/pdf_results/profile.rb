@@ -1,0 +1,116 @@
+# frozen_string_literal: true
+
+module PdfResults
+  #
+  # = PdfResults::Profile
+  #
+  # One layout profile: the small declarative description of a family of result PDFs that drives the RecordReader
+  # (a YAML file under +profiles/+, or a Hash, e.g. an LLM answer parsed from JSON). The keys form a closed schema
+  # (Profile::Schema): an unknown key raises Profile::Invalid with its key path.
+  #
+  # Profiles hold no cell-content regexps (the types of the values come from Tokens): regexps only for detection,
+  # section titles, ignored lines, the meeting header and the lap label. Every regexp is compiled with a match timeout
+  # (REGEXP_TIMEOUT); use Profile.match to apply one (a timeout counts as no match).
+  #
+  #   profile = PdfResults::Profile.load('app/strategies/pdf_results/profiles/fin.yml')
+  #   profile.labels    # => { 'POS' => { field: :rank }, 'ARRIVO' => { field: :timing, align: :right }, ... }
+  #   profile.lap_label # => /^(?<len>\d{2,4}) ?m$/
+  #
+  class Profile
+    # Raised by Profile.load / Profile.from_hash on a profile that does not fit the schema.
+    class Invalid < StandardError; end
+
+    REGEXP_TIMEOUT = 0.25
+
+    # One section rule: +kind+ is :event, :category, :heat or :unranked; +pattern+ a Regexp, or nil for an event title
+    # recognised by Titles.event.
+    SectionRule = Data.define(:kind, :pattern) do
+      def event_title? = pattern.nil?
+    end
+
+    # Loads and validates the profile at +path+.
+    def self.load(path)
+      from_hash(YAML.safe_load_file(path.to_s))
+    rescue Psych::Exception => e
+      raise Invalid, "#{File.basename(path.to_s)}: #{e.message}"
+    end
+
+    # Validates +hash+ (string or symbol keys) and returns a Profile.
+    def self.from_hash(hash) = new(Schema.validate!(hash))
+
+    # MatchData of +regexp+ on +text+, or nil (also on a regexp timeout).
+    def self.match(regexp, text)
+      regexp&.match(text.to_s)
+    rescue Regexp::TimeoutError
+      nil
+    end
+
+    attr_reader :id, :name, :version, :labels, :lap_label, :sections, :ignore
+
+    def initialize(data)
+      @data = data.freeze
+      @id = data['id']
+      @name = data['name']
+      @version = data['version']
+      @labels = build_labels(data.dig('header', 'labels')).freeze
+      @lap_label = compile(data.dig('header', 'lap_labels'))
+      @sections = build_sections(data['sections'] || {}).freeze
+      @ignore = Array(data['ignore']).map { |source| compile(source) }.freeze
+    end
+
+    # The validated profile as a Hash with string keys (what Profile.from_hash accepts).
+    def to_h = @data
+
+    def header_labels = Array(@data.dig('detect', 'header_labels'))
+    def page_text = @page_text ||= Array(@data.dig('detect', 'page_text')).map { |source| compile(source) }
+    def footer_text = @footer_text ||= Array(@data.dig('detect', 'footer_text')).map { |source| compile(source) }
+
+    def meeting_name_lines = @data.dig('meeting', 'name_lines') || 0
+    def meeting_pool = @meeting_pool ||= compile(@data.dig('meeting', 'pool'))
+    def meeting_place_date = @meeting_place_date ||= compile(@data.dig('meeting', 'place_date'))
+
+    # Fields whose band may hold the value that starts a record (default: rank).
+    def anchor_fields = symbols(@data.dig('record', 'anchor')).presence || [:rank]
+
+    # Fields whose band may hold a status token instead of a value (default: timing).
+    def status_fields = symbols(@data.dig('record', 'status_in')).presence || [:timing]
+
+    # The continuation rule for +key+ (:laps, :text or :note) as a Symbol, or nil.
+    def continuation(key) = @data.dig('record', 'continuation', key.to_s)&.to_sym
+
+    # The header label telling a relay table (relay.when.header_has), or nil.
+    def relay_label = @data.dig('relay', 'when', 'header_has')
+    def relay_swimmer_count = @data.dig('relay', 'swimmer_rows', 'count') || 4
+    def relay_swimmer_fields = symbols(@data.dig('relay', 'swimmer_rows', 'fields')).presence || %i[name year nation_or_category]
+
+    def default_gender = (@data.dig('defaults', 'gender') || 'from_event_or_category').to_sym
+    def default_category = (@data.dig('defaults', 'category') || 'from_row_or_section').to_sym
+
+    # The section rule of +kind+, or nil.
+    def section(kind) = sections.find { |rule| rule.kind == kind }
+
+    def to_s = "#{id} v#{version}"
+
+    private
+
+    def compile(source) = source && Regexp.new(source, timeout: REGEXP_TIMEOUT)
+
+    def symbols(value) = Array(value).map(&:to_sym)
+
+    # { label => { field: Symbol, align: Symbol } } (align only when given), the shape ColumnBands.detect_all takes.
+    def build_labels(labels)
+      labels.to_h do |label, spec|
+        spec = { 'field' => spec } unless spec.is_a?(Hash)
+        options = { field: spec['field'].to_sym }
+        options[:align] = spec['align'].to_sym if spec['align']
+        [label, options.freeze]
+      end
+    end
+
+    def build_sections(sections)
+      sections.map do |kind, spec|
+        SectionRule.new(kind: kind.to_sym, pattern: spec['match'] == 'event_title' ? nil : compile(spec['match']))
+      end
+    end
+  end
+end

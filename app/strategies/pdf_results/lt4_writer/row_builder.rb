@@ -1,0 +1,64 @@
+# frozen_string_literal: true
+
+module PdfResults
+  class Lt4Writer
+    #
+    # = PdfResults::Lt4Writer::RowBuilder
+    #
+    # Base of the builders of the LT4 result rows (IndividualRows, RelayRows): the shared state (Context, Swimmers,
+    # teams dictionary, Warnings) and the outcome fields common to both kinds of row.
+    #
+    class RowBuilder
+      # - teams: the root 'teams' dictionary being built ({ name => { 'name' => name } }).
+      def initialize(context:, swimmers:, teams:, warnings:)
+        @context = context
+        @swimmers = swimmers
+        @teams = teams
+        @warnings = warnings
+      end
+
+      # The gender printed for +result+ (row, then the category text, then the event title), +nil+ when unknown.
+      # 'X' only for relays.
+      def printed_gender(result, info)
+        relay = info[:relay]
+        category_gender = Tokens.category_and_gender(result.category.to_s, relay:)&.last
+        Values.gender(result.gender, relay:) || Values.gender(category_gender, relay:) || info[:gender]
+      end
+
+      protected
+
+      # Ranking, timing, heat, lane, nation, outcome and points, in the crawler's formats ("as printed": no value is
+      # invented; a status other than DSQ leaves 'disqualified' false, as the crawlers do).
+      #
+      # - 'disqualification_notes': the printed DSQ reason (the column name of meeting_individual_results /
+      #   meeting_relay_results; not staged by Phase 5 yet);
+      # - 'out_of_race': true for a result printed as out of competition (NC / fuori gara; not staged by Phase 5 yet).
+      def outcome(result)
+        status = Values.status(result)
+        {
+          'ranking' => Tokens.rank(result.rank), 'timing' => Tokens.timing_lt4(result.timing),
+          'heat' => Values.heat(result.heat), 'heat_position' => Tokens.rank(result.heat_rank),
+          'lane' => Values.integer(result.lane), 'nation' => Values.text(result.nation),
+          'disqualified' => status == 'DSQ',
+          'disqualification_notes' => (Values.text(result.dsq_reason) if status == 'DSQ'),
+          'out_of_race' => (true if status == 'NC'),
+          'standard_points' => Tokens.score(result.score)
+        }
+      end
+
+      def add_team(team)
+        @teams[team] ||= { 'name' => team } if team
+      end
+
+      # Adds a writer note about +result+ to the warnings; returns nil (so that a builder can `return note(...)`).
+      def note(result, label, message)
+        @warnings.add(message, page: result.page, event: label, who: who(result))
+        nil
+      end
+
+      def who(result)
+        Values.text(result.name) || Values.text(result.relay_name) || Values.text(result.team)
+      end
+    end
+  end
+end

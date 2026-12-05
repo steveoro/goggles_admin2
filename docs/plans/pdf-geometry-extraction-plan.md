@@ -8,9 +8,9 @@
 | P0 scoring harness, `Records` structs | 1 | done |
 | P1 geometry layer | 1 | done |
 | P2 recognisers (`Tokens`, `Titles`) | 1 | done |
-| P3 profile engine + `fin` profile | 2 | todo |
-| P4 LT4 writer, source link, validation | 2 | todo |
-| P9 duplicate PDFs | 2 | todo |
+| P3 profile engine + `fin` profile | 2 | done |
+| P4 LT4 writer, source link, validation | 2 | done |
+| P9 duplicate PDFs | 2 | done |
 | P5 entry point, first end-to-end run | 3 | todo |
 | P6 job + Sources UI | 4 | todo |
 | P7 `ficr` profile, benchmark against crawler truth | 4 | todo |
@@ -142,6 +142,32 @@ What the record reader must handle (seen on the fixtures):
 - DSQ notes sit on their own line (Calvino p7 in the STAFFETTA column, Belluno p15 under FINALE).
 - Spill is not solved by geometry: on Belluno p32 `SSD` lands in the 50m band and the unlabelled delta column (x 475.7-493.2) always comes back from `#unassigned`.
 - Niagara relay pages (Belluno p9) have a five-line header whose labels are centred far from the data: P8 needs a profile label or an engine rule there.
+
+### As built in wave 2 (binding for the later phases)
+
+Dry run of the `fin` profile on the six FIN PDFs (206 pages): anchors equal records on every page (5,143), word coverage 100% except Flegreo p62 (99%), one unknown line in all.
+
+Reader (P3):
+- `RecordReader.call(pages, profile:)`; `ProfileRegistry.detect(lines)` decides on page and footer text. `LapSolver.call(cumulative:, deltas:, unassigned:, final:, event_length:)`.
+- The profile schema is closed (`Profile::Invalid` names the unknown key path); `Profile.from_hash` validates a hash; every regexp runs with a 0.25 s timeout.
+- A record can span a page break; laps exclude the final distance; a value is never computed (a missing cumulative stays nil with a `:lap_missing` flag).
+- Heat sheets and "riepilogo" listings of the same event are merged into one result (the summary's rank wins, the heat-sheet rank becomes `heat_rank`). A multi-heat event without a summary gets the document flag `:heat_ranks`: its ranks are positions in the heat.
+- Values stay as printed: `heat` can be "unica" or "5 SX", `heat_rank` "3..", relay `category` the age sum ("100", "80X"); `gender` is nil when the PDF prints a nation and the event is mixed (Campania: all 126 swimmers).
+- The meeting date is nil when the PDF prints no year.
+
+Writer and validation (P4):
+- Call order: `Validation.call(document)` first, then `Lt4Writer.call(document, season_id:, link:, pdf_sha256:, categories:)`, so the flags become `_meta.warnings` (capped at 200).
+- `SourceLink.call(pdf_path:, data_root:)` reads `pdfs/<season>/downloads.json` first, then the crawled JSON with the same base name in `results.new`, `results.done`, `results.backup/<season>/cleanup-*`.
+- A missing gender is never guessed: the swimmer key starts with `|`. A category is computed from the year when the printed code is absent or not one of the season.
+- Relay laps: one entry per printed swimmer (`distance` = leg end, `delta: ''` when the split is unknown, `swimmer` key), which is what Phase 5 stages relay swimmers from.
+- Validation report: string keys; `flags` by code, `errors`, `warnings`, `ok`, `flagged` (first 50).
+
+Gaps in Data-Fix found by P4, for P5 (`app/strategies/import/phase5_populator.rb` unless noted):
+1. The DSQ label has no destination: `notes` is never staged (:1150-1160) and the committers do not map it to `disqualification_notes`.
+2. Lane, heat and heat position have no column in staging or in the result tables: not staged.
+3. A relay leg with an unknown split is staged as 0'00.00 (:1386, :1438) instead of nil.
+4. `Phase5::DataIntegrator` (`partial_phase3_swimmer_key`, `extract_swimmer_ages_from_result`) mishandles swimmer keys starting with `|`, so a gender resolved in Phase 3 never reaches the result.
+5. A non-start (`DNS`) is staged as a disqualification by the zero-timing rule (:1132-1135): unchanged, as for every other source.
 
 ### Records (P0 creates `records.rb`; P3 produces them, P4 consumes them)
 
@@ -294,6 +320,7 @@ Root: `layoutType: 4`, `meetingName`, `meetingURL`, `resultsPdfURL`, `dates`, `p
 - **Steps:** wire the pieces; back up before any overwrite; run Campania, Calvino, Lalla Cecchi, Flegreo, Sardinia and Lazio.
 - **Exit:** the thresholds for unsolved PDFs; Calvino prepares to review in Data-Fix.
 - **Risk:** gender-less individual keys in Phase 3; test Campania first.
+- **Added after wave 2:** the gaps 1, 3 and 4 above; category ranks for heat-only PDFs (flag `:heat_ranks`), computed from the timings once event, category and gender are known; the meeting date from the link, else from the PDF file name (`YYYY-MM-DD-…`).
 
 ### P6: job and Sources UI (wave 4, Sonnet)
 

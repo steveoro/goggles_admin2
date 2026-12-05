@@ -1,0 +1,68 @@
+# frozen_string_literal: true
+
+module PdfResults
+  class RecordReader
+    #
+    # = PdfResults::RecordReader::MeetingReader
+    #
+    # The meeting header of the first page: the first +meeting.name_lines+ lines above the first header (ignored lines
+    # left out) give the name, with the pool length (+meeting.pool+, named group +pool+, else Titles.pool_length) cut
+    # out of it; the place and the date come from the first +meeting.place_date+ line of the document (named groups
+    # +place+ and +date+; the date only when Titles.meeting_date reads it with the year printed). Fields the PDF does
+    # not print stay nil.
+    #
+    class MeetingReader
+      SEPARATORS = /\A[\s\-–|,]+|[\s\-–|,]+\z/
+
+      attr_reader :meeting, :texts
+
+      # +lines+: the lines of the first page; +first_header+: index of its first header line (nil: no header).
+      def initialize(lines, profile:, first_header:)
+        @profile = profile
+        top = lines.first(first_header || lines.size).reject { |line| ignored?(line.text) }
+        @texts = top.first(profile.meeting_name_lines).map(&:text).freeze
+        @meeting = Records::Meeting.new(name: name_of(@texts), pool_length: pool_of(@texts), place: nil, date: nil)
+      end
+
+      # Takes the place and the date from a +meeting.place_date+ MatchData (the first one only).
+      def place!(match)
+        return if @placed || match.nil?
+
+        @placed = true
+        names = match.names
+        @meeting.place = match[:place].strip if names.include?('place')
+        @meeting.date = date_of(match[:date]) if names.include?('date')
+      end
+
+      private
+
+      def ignored?(text) = (@profile.ignore + @profile.page_text).any? { |pattern| Profile.match(pattern, text) }
+
+      def pool_of(texts)
+        texts.each do |text|
+          found = Profile.match(@profile.meeting_pool, text)
+          return found[:pool] if found&.names&.include?('pool')
+
+          pool = Titles.pool_length(text)
+          return pool if pool
+        end
+        nil
+      end
+
+      def name_of(texts)
+        parts = texts.map { |text| strip_pool(text).gsub(SEPARATORS, '') }.reject(&:empty?)
+        parts.join(' ').presence
+      end
+
+      def strip_pool(text)
+        found = Profile.match(@profile.meeting_pool, text)
+        found ? text.sub(found[0], '') : text
+      end
+
+      def date_of(text)
+        date = Titles.meeting_date(text)
+        date if date && text.include?(date[0, 4])
+      end
+    end
+  end
+end

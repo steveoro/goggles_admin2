@@ -1,0 +1,98 @@
+# frozen_string_literal: true
+
+module PdfResults
+  class Validation
+    #
+    # = PdfResults::Validation::ResultChecks
+    #
+    # The checks of one Records::Result: 'ungrounded', 'lap_sum', 'lap_order', 'year', 'no_timing' and
+    # 'relay_swimmers' (see PdfResults::Validation). Flags are appended to Result#flags.
+    #
+    class ResultChecks
+      Values = Lt4Writer::Values
+      GROUNDED_FIELDS = %i[rank name relay_name team year nation timing score lane badge_code dsq_reason].freeze
+
+      # - reference_year: the FIN age reference year of the meeting (see Validation#reference_year).
+      def initialize(reference_year:)
+        @reference_year = reference_year
+      end
+
+      # +info+: Lt4Writer::Values.event_info of the event (nil when its code is unknown: no lap or relay check).
+      def call(result, info)
+        @result = result
+        ungrounded
+        LapChecks.new(result, info, method(:add)).call if info
+        years
+        no_timing
+        relay_swimmers(info[:phases]) if info&.dig(:relay)
+      end
+
+      private
+
+      def add(code, severity, message)
+        Validation.flag!(@result, code, message, page: @result.page, severity:)
+      end
+
+      def ungrounded
+        words = Array(@result.words)
+        return if words.empty?
+
+        texts = words.to_set { |word| grounding_form(word.text) }
+        printed_values.each do |label, value|
+          missing = value.to_s.split.map { |token| grounding_form(token) }.reject { |token| token.empty? || texts.include?(token) }
+          add('ungrounded', :error, "#{label} '#{value}' is not on the page (#{missing.join(' ')})") if missing.any?
+        end
+      end
+
+      # [[label, printed value], ...] of the values a reader takes from the record's own words.
+      def printed_values
+        values = GROUNDED_FIELDS.map { |field| [field.to_s.tr('_', ' '), @result[field]] }
+        Values.sorted_laps(@result).each do |length, lap|
+          values << ["lap #{length}m", lap.timing] << ["lap #{length}m delta", lap.delta]
+        end
+        Array(@result.swimmers).each.with_index(1) do |member, idx|
+          values << ["member #{idx} name", member.name] << ["member #{idx} year", member.year] << ["member #{idx} nation", member.nation]
+        end
+        values.reject { |_label, value| value.to_s.strip.empty? }
+      end
+
+      # Text compared by the grounding check: leading and trailing punctuation dropped on both sides.
+      def grounding_form(text)
+        text.to_s.strip.gsub(/\A[[:punct:]]+|[[:punct:]]+\z/, '')
+      end
+
+      def years
+        printed = [['year', @result.year]]
+        Array(@result.swimmers).each.with_index(1) { |member, idx| printed << ["member #{idx} year", member.year] }
+        printed.each do |label, text|
+          next if text.to_s.strip.empty?
+
+          message = year_problem(text)
+          add('year', :warn, "#{label} #{message}") if message
+        end
+      end
+
+      def year_problem(text)
+        year = Tokens.year(text.to_s, reference_year: @reference_year)
+        return "'#{text}' is not a year of birth" unless year
+
+        first = @reference_year - MAX_AGE
+        last = @reference_year - MIN_AGE
+        "#{year} is implausible for a Master swimmer (#{first}..#{last})" unless year.between?(first, last)
+      end
+
+      def no_timing
+        return if Tokens.timing?(@result.timing) || Values.status(@result)
+
+        add('no_timing', :error, "neither a timing nor a status (timing '#{@result.timing}')")
+      end
+
+      def relay_swimmers(expected)
+        count = Array(@result.swimmers).count { |member| Values.text(member.name) }
+        return if count == expected
+
+        add('relay_swimmers', count.zero? ? :warn : :error, "#{count} relay member(s) instead of #{expected}")
+      end
+    end
+  end
+end

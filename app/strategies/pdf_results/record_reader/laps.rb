@@ -1,0 +1,91 @@
+# frozen_string_literal: true
+
+module PdfResults
+  class RecordReader
+    #
+    # = PdfResults::RecordReader::Laps
+    #
+    # Collects the lap timings of one record row by row and hands them to the LapSolver (used by RecordBuilder).
+    #
+    # Row 0 is the anchor line (cumulative); each later lap row alternates delta, cumulative (FIN 1500 m: four lines per
+    # record). A token in a lap band takes the length of the label stacked at the row's level (row / 2); one with no
+    # band is unassigned. A relay leg (swimmer row n) passes its timings as unassigned with the length n x leg.
+    #
+    class Laps
+      def initialize(event:, page:)
+        @event = event
+        @page = page
+        @row = 0
+        @cumulative = []
+        @deltas = []
+        @unassigned = []
+      end
+
+      def cumulative_row(cells)
+        cells.laps.each do |lap|
+          length = length_at(cells.bands, lap.band)
+          lap.band && length ? @cumulative << candidate(lap, length) : @unassigned << candidate(lap, nil)
+        end
+      end
+
+      # Moves to the next lap row; true when it is a delta row (its tokens are then deltas).
+      def next_row(cells)
+        @row += 1
+        return cumulative_row(cells) && false if @row.even?
+
+        cells.laps.each { |lap| @deltas << candidate(lap, length_at(cells.bands, lap.band)) }
+        true
+      end
+
+      # The timing-band value of a delta row: the delta of the final lap. Returns the extra words.
+      def final_delta(words)
+        @deltas << LapSolver::Candidate.new(text: words.first.text, length: event_length) if words.any?
+        words.drop(1)
+      end
+
+      # The timings of relay swimmer row +index+ (1-based): two timings, the second not smaller, are the leg time and
+      # the relay time at the end of the leg ("50 m" and "Totale"); anything else is left to the solver.
+      def leg(cells, index)
+        length = leg_length && (leg_length * index)
+        return cells.laps.each { |lap| @unassigned << candidate(lap, length) } unless leg_pair?(cells.laps)
+
+        @deltas << candidate(cells.laps.first, length)
+        @cumulative << candidate(cells.laps.last, length)
+      end
+
+      # LapSolver::Outcome for the final time +final+ (text or nil), its flags on the record's page.
+      def solve(final)
+        outcome = LapSolver.call(cumulative: @cumulative, deltas: @deltas, unassigned: @unassigned, final:, event_length:)
+        outcome.flags.each { |flag| flag.page = @page }
+        outcome
+      end
+
+      private
+
+      def leg_pair?(laps)
+        first, last = laps.map { |lap| Tokens.timing_hundredths(lap.word.text) }
+        laps.size == 2 && first && last && last >= first
+      end
+
+      def candidate(lap, length) = LapSolver::Candidate.new(text: lap.word.text, length:)
+
+      def length_at(bands, band) = band && bands.stack(band)[@row / 2]&.lap_length
+
+      # Metres of the event ("4x50" => 200), or nil.
+      def event_length
+        legs, length = event_parts
+        length && ((legs || 1) * length)
+      end
+
+      def leg_length = event_parts.last
+
+      def event_parts
+        text = @event&.length.to_s
+        return [nil, nil] if text.empty?
+
+        legs, length = text.downcase.split('x')
+        length ? [legs.to_i, length.to_i] : [nil, legs.to_i]
+      end
+    end
+  end
+end
