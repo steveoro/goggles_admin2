@@ -101,14 +101,27 @@ module Sources
         case item.rule
         when :result_free_source then [@mover.to_backup(item.path)]
         when :pending_manifest then @mover.archive_manifest(item.path)
+        when :duplicate_pdf then move_duplicate_pdf(item)
         else [@mover.call(item.path, dir: @data_root.join('calendar.done', season_id.to_s), duplicate_origin: 'calendar.new')]
         end
+      end
+
+      # The duplicate PDF, then its '.txt' / '.log' (a sibling the Mover refuses is skipped and reported, the PDF has gone
+      # already), then the ledger of the folder learns the name as an alias of the copy kept.
+      def move_duplicate_pdf(item)
+        outcome = @mover.to_backup(item.path, subfolder: Cleanup::PDFS_BACKUP_SUBFOLDER)
+        return [outcome] unless outcome.done?
+
+        outcomes = [outcome] + item.companions.map { |relative| @mover.to_backup(@data_root.join(relative), subfolder: Cleanup::PDFS_BACKUP_SUBFOLDER) }
+        PdfLedger.new(File.dirname(item.path)).alias!(kept: item.keep, moved: File.basename(item.path))
+        outcomes
       end
 
       def item_refusal(item)
         safety = new_safety
         base = item_base(item)
-        safety.run_refusal || safety.fin_refusal(item.fin_event_id) || (base && safety.base_refusal(base)) || safety.file_refusal(item.path)
+        safety.run_refusal || safety.fin_refusal(item.fin_event_id) || (base && safety.base_refusal(base)) || safety.file_refusal(item.path) ||
+          (safety.pdf_scan_refusal(item.path) if item.rule == :duplicate_pdf)
       end
 
       def item_base(item)
