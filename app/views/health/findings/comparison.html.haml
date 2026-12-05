@@ -1,0 +1,3 @@
+-# The side-by-side badges of a possible swimmer duplicate pair (Health::FindingsController#comparison, Turbo frame).
+= turbo_frame_tag("health-finding-#{@finding.id}-comparison") do
+  = render(Health::SwimmerComparisonComponent.new(result: @result, compact: @compact))

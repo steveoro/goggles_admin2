@@ -276,6 +276,7 @@ Rails.application.routes.draw do
                                                          constraints: { check_key: /[a-z_]+(\.[a-z_]+)+/ }
     patch 'health/findings/bulk', to: 'health/findings#bulk', as: 'health_findings_bulk'
     get 'health/findings/:id', to: 'health/findings#show', as: 'health_finding'
+    get 'health/findings/:id/comparison', to: 'health/findings#comparison', as: 'health_finding_comparison'
     post 'health/runs', to: 'health/runs#create', as: 'health_runs'
     # (phase 11: "Flag cancelled" is the 'meeting.set_cancelled' operation; the old URLs open its form)
     get 'health/cancellations/new', to: redirect(status: 302) { |_params, request| "/operations/meeting.set_cancelled/new?#{request.query_string}".chomp('?') }

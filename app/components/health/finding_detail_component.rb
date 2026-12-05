@@ -6,7 +6,8 @@ module Health
   #
   # Detail of one data health finding: what to do (how-to text, copyable rake command with the ids filled in, the
   # procedure document), the actions (Health::FindingActionsComponent) and the triage form, the entity links, the
-  # evidence (payload) and the history (first/last seen, status change, note, stale data mark).
+  # evidence (payload) and the history (first/last seen, status change, note, stale data mark). A possible swimmer
+  # duplicate gets the side-by-side badge comparison on top (Turbo frame of Health::FindingsController#comparison).
   #
   class FindingDetailComponent < ViewComponent::Base
     # Payload keys not shown as evidence (they drive the title, the rake command and the buttons).
@@ -35,13 +36,18 @@ module Health
 
     def payload = finding.payload.is_a?(Hash) ? finding.payload : {}
 
+    # True for a possible swimmer duplicate (badge comparison card; its verdict is shown there, not as evidence).
+    def comparison? = finding.check_key == Health::SwimmerPairComparison::CHECK_KEY
+    def comparison_frame_id = "health-finding-#{finding.id}-comparison"
+    def hidden_keys = comparison? ? HIDDEN_KEYS + %w[verdict] : HIDDEN_KEYS
+
     # [key, value] pairs of scalar evidence, then [key, value] pairs of nested evidence (shown as JSON).
     def scalar_evidence
-      payload.except(*HIDDEN_KEYS).reject { |_key, value| value.is_a?(Hash) || value.is_a?(Array) }
+      payload.except(*hidden_keys).reject { |_key, value| value.is_a?(Hash) || value.is_a?(Array) }
     end
 
     def nested_evidence
-      payload.except(*HIDDEN_KEYS).select { |_key, value| value.is_a?(Hash) || value.is_a?(Array) }
+      payload.except(*hidden_keys).select { |_key, value| value.is_a?(Hash) || value.is_a?(Array) }
     end
 
     def evidence_label(key) = t("health.evidence.#{key}", default: key.to_s.humanize)

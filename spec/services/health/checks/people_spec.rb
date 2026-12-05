@@ -40,6 +40,9 @@ RSpec.describe Health::Checks::People do
     similar = findings[[badged.id, name_typo.id].sort]
     expect(similar.payload).to include('reason' => 'similar_name', 'shared_team_ids' => [team.id])
     expect(similar.identity).to eq("swimmers:#{[badged.id, name_typo.id].sort.join(',')}")
+    # (the Health::SwimmerPairComparison verdict: same team in the season of the finding)
+    expect(similar.payload['verdict']).to eq('same_person')
+    expect(findings.values.map { |finding| finding.payload['verdict'] }).to all(be_in(Health::SwimmerPairComparison::VERDICTS))
   end
 
   it 'leaves out distant years, same names without a common team and siblings sharing the last name only' do

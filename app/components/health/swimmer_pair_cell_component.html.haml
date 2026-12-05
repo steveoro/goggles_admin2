@@ -1,0 +1,10 @@
+= link_to(finding.display_title, helpers.health_finding_path(finding), data: { turbo_frame: '_top' })
+%details.health-swimmer-compare.mt-1{ data: { finding_id: finding.id, controller: 'expand-row', action: 'toggle->expand-row#toggle' } }
+  %summary.small.text-body-secondary
+    = render(Health::VerdictChipComponent.new(verdict:))
+    %span.ms-1= t('health.swimmer_comparison.compare')
+  .py-2.health-swimmer-compare-panel{ data: { expand_row_target: 'panel', finding_id: finding.id } }
+    = helpers.turbo_frame_tag(frame_id, src: helpers.health_finding_comparison_path(finding, compact: 1), loading: :lazy) do
+      .small.text-body-secondary.py-1
+        %i.fa-solid.fa-circle-notch.fa-spin{ 'aria-hidden' => 'true' }
+        = t('health.loading')

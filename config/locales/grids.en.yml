@@ -62,6 +62,7 @@ en:
       last_seen_at: "Last seen"
       filters:
         search: "Search"
+        verdict: "Verdict"
     import_queues:
       # State of an SQL batch row (goggles_api 0.10.82 encoding; ImportQueuesGrid.batch_state)
       batch_states:

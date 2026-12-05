@@ -110,7 +110,7 @@ RSpec.describe Shell::Navigation do
 
     it 'maps the data health pages and frames to the Data quality > Data health item' do
       %w[health#index health#matrix health/seasons#show health/seasons#summary health/sections#show
-         health/findings#show].each do |route|
+         health/findings#show health/findings#comparison].each do |route|
         controller, action = route.split('#')
         item = described_class.item_for(controller, action)
         expect(item&.key).to eq(:health), route

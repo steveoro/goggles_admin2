@@ -7,7 +7,9 @@
 # Health::SectionsController), unlike the API-domain grids: its scope is a real relation, narrowed by the controller
 # to the season and the check (<tt>HealthFindingsGrid.new(params) { |scope| scope.for_season(id).for_check(key) }</tt>).
 #
-# Filters: status (default 'open'; 'visible' = every status but resolved), severity, free text (title or subject id).
+# Filters: status (default 'open'; 'visible' = every status but resolved), severity, free text (title or subject id),
+# verdict (possible swimmer duplicates: the payload 'verdict'). Their title cells carry the verdict chip and the
+# collapsed badge comparison (Health::SwimmerPairCellComponent).
 # The selection column feeds the bulk form of the section (checkboxes bound to it through their 'form' attribute).
 # Headers & filter labels: 'grids.health_findings.*' (config/locales/grids.*.yml).
 #
@@ -24,6 +26,10 @@ class HealthFindingsGrid < BaseGrid
     value == 'visible' ? scope.visible : scope.where(status: value)
   end
   filter(:severity, :enum, select: -> { Ops::HealthFinding::SEVERITIES.map { |s| [I18n.t("health.severities.#{s}"), s] } })
+  # (swimmers.possible_duplicates only: the stored verdict of Health::SwimmerPairComparison)
+  filter(:verdict, :enum, select: -> { Health::SwimmerPairComparison::VERDICTS.map { |v| [Health::VerdictChipComponent.label(v), v] } }) do |value, scope|
+    scope.where("json_extract(payload, '$.verdict') = ?", value)
+  end
   filter(:search, :string) do |value, scope|
     text = value.to_s.strip
     next scope if text.blank?
@@ -44,6 +50,8 @@ class HealthFindingsGrid < BaseGrid
                 class: 'text-nowrap small font-monospace')
   end
   column(:title, html: true, order: false) do |row|
+    next render(Health::SwimmerPairCellComponent.new(finding: row)) if row.check_key == Health::SwimmerPairComparison::CHECK_KEY
+
     link_to(row.display_title, health_finding_path(row), data: { turbo_frame: '_top' })
   end
   column(:severity, html: true, order: false) do |row|

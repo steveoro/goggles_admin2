@@ -5,6 +5,8 @@ module Health
   # = Health::FindingsController
   #
   # - show: one data health finding (evidence, entity links, rake command, how-to, actions, triage);
+  # - comparison: the side-by-side badges of a 'swimmers.possible_duplicates' finding (Turbo frame, computed live by
+  #   Health::SwimmerPairComparison; compact=1 inside a findings grid row);
   # - bulk: acknowledge / ignore (note required) / reopen a selection of findings. Each change stores the note, the
   #   status change time and user, and appends one 'health.findings_triaged' Ops::Event. Resolved findings are
   #   left untouched (the next run reopens them when seen again).
@@ -27,6 +29,19 @@ module Health
       @run = Ops::HealthRun.find_by(id: @finding.last_seen_run_id)
       @stale = @run.present? && @run.db_epoch.to_i < Ops::Setting.db_epoch
       @null_swimmers_first = @finding.payload.is_a?(Hash) && @finding.payload['null_swimmers_first']
+    end
+
+    # GET /health/findings/:id/comparison (Turbo frame 'health-finding-<id>-comparison'; compact=1)
+    def comparison
+      return head(:service_unavailable) unless ops_available?
+
+      @finding = Ops::HealthFinding.find_by(id: params[:id])
+      return head(:not_found) unless @finding&.check_key == Health::SwimmerPairComparison::CHECK_KEY
+
+      ids = @finding.subject_id_list
+      @result = Health::SwimmerPairComparison.for_pair(ids.first, ids.second, season_id: @finding.season_id) if ids.size == 2
+      @compact = params[:compact].present?
+      render_frame
     end
 
     # PATCH /health/findings/bulk (ids[], operation, note, return_to)

@@ -28,6 +28,11 @@
         = f.label(:severity, t('grids.health_findings.severity'), class: 'form-label small mb-0')
         = f.select(:severity, Ops::HealthFinding::SEVERITIES.map { |s| [t("health.severities.#{s}"), s] },
                    { selected: @grid.severity, include_blank: t('health.section.all') }, class: 'form-select form-select-sm')
+      - if @check.key == Health::SwimmerPairComparison::CHECK_KEY
+        .col-auto
+          = f.label(:verdict, t('grids.health_findings.filters.verdict'), class: 'form-label small mb-0')
+          = f.select(:verdict, Health::SwimmerPairComparison::VERDICTS.map { |v| [Health::VerdictChipComponent.label(v), v] },
+                     { selected: @grid.verdict, include_blank: t('health.section.all') }, class: 'form-select form-select-sm')
       .col-auto
         = f.label(:search, t('grids.health_findings.filters.search'), class: 'form-label small mb-0')
         = f.search_field(:search, value: @grid.search, class: 'form-control form-control-sm', placeholder: t('health.section.search_placeholder'))
@@ -37,6 +42,12 @@
     - if @assets.any?
       = form_with(url: health_findings_bulk_path, method: :patch, id: bulk_form_id, class: 'row g-2 align-items-end mb-2 health-bulk-form') do |f|
         = hidden_field_tag(:return_to, section_path, id: nil)
+        .col-auto.align-self-center
+          .form-check.mb-0
+            %input.form-check-input.health-select-all{ type: 'checkbox', id: "#{bulk_form_id}-all",
+                                                       data: { controller: 'check-all', check_all_form_value: bulk_form_id,
+                                                               action: 'change->check-all#toggle change@document->check-all#sync' } }
+            %label.form-check-label.small{ for: "#{bulk_form_id}-all" }= t('health.section.select_all')
         .col-12.col-md
           = f.label(:note, t('health.bulk.note'), class: 'form-label small mb-0', for: "#{bulk_form_id}-note")
           = f.text_field(:note, class: 'form-control form-control-sm', id: "#{bulk_form_id}-note", maxlength: 500,

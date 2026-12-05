@@ -95,6 +95,7 @@ it:
         ignored: "ignorate"
         resolved: "risolte"
       select_row: "Seleziona la segnalazione %{id}"
+      select_all: "Seleziona tutte in questa pagina"
       acknowledged_count: "%{count} prese in carico"
       ignored_count: "%{count} ignorate"
       all: "tutte"
@@ -185,6 +186,52 @@ it:
       report: "Scansione nuotatori nulli"
       category_types: "Categorie"
       standard_timings: "Tempi base"
+    swimmer_comparison:
+      title: "Confronto badge"
+      compare: "Confronta i badge"
+      missing: "Uno dei due nuotatori non esiste più (unito o cancellato): riesegui i controlli persone della stagione."
+      no_rows: "Nessuno dei due nuotatori ha badge nelle stagioni confrontate: controlla la griglia dei badge."
+      window:
+        one: "Stagione FIN %{to}"
+        other: "Stagioni FIN %{from} – %{to}"
+      window_extra: "+ la stagione della segnalazione (%{season})."
+      window_older: "Le stagioni FIN più vecchie compaiono solo se entrambi i nuotatori vi hanno un badge."
+      season: "Stagione"
+      shared_meetings: "Meeting in comune"
+      older: "precedente"
+      older_hint: "Prima delle stagioni confrontate: compare perché entrambi i nuotatori vi hanno un badge"
+      no_badge: "nessun badge"
+      results:
+        one: "1 risultato"
+        other: "%{count} risultati"
+      same_team: "Stessa squadra in questa stagione"
+      same_race:
+        one: "1 stessa gara"
+        other: "%{count} stesse gare"
+      same_time:
+        one: "1 stesso tempo"
+        other: "%{count} stessi tempi"
+      legend: "Righe verdi: stessa squadra nella stessa stagione (probabilmente la stessa persona). Gialle: squadre diverse nella stessa stagione. Rosse: hanno nuotato la stessa gara con tempi diversi (due persone). I risultati contano i risultati individuali e le frazioni di staffetta."
+      verdict_seasons: "Stagioni: %{seasons}"
+      verdicts:
+        same_person:
+          label: "Stessa squadra, stessa stagione"
+          hint: "Entrambi i nuotatori hanno un badge nella stessa squadra nella stessa stagione, in meeting diversi: probabilmente la stessa persona (uniscili)."
+        same_results:
+          label: "Stessi risultati due volte"
+          hint: "Hanno nuotato le stesse gare con gli stessi tempi: gli stessi risultati sono stati importati su due nuotatori (uniscili, poi elimina i risultati duplicati)."
+        same_team_other_seasons:
+          label: "Stessa squadra, altre stagioni"
+          hint: "Condividono una squadra, ma mai nella stessa stagione: controlla la sequenza (una riga può semplicemente continuare l'altra)."
+        different_teams:
+          label: "Squadre diverse"
+          hint: "Entrambi hanno un badge nella stessa stagione, mai in una squadra comune: probabilmente due persone omonime (ignora con una nota)."
+        different_people:
+          label: "Stessa gara"
+          hint: "Entrambi hanno nuotato la stessa gara di un meeting con tempi diversi: due persone omonime (ignora con una nota)."
+        unclear:
+          label: "Incerto"
+          hint: "I badge delle stagioni confrontate non indicano nulla: controlla la griglia dei badge."
     card:
       never_ran: "Nessun controllo salute è stato ancora eseguito."
       open: "Apri il report salute"
@@ -253,7 +300,7 @@ it:
         possible_duplicates:
           title: "Possibili nuotatori duplicati"
           finding: "%{name1} (%{year1}) / %{name2} (%{year2})"
-          howto: "Due nuotatori con lo stesso nome e un anno di nascita diverso, o con nomi molto simili nella stessa squadra, sesso e anno di nascita. Verificali con 'check:swimmer src= dest=' (la destinazione è la riga più vecchia) e uniscili con 'merge:swimmer' se sono la stessa persona; altrimenti ignora con una nota."
+          howto: "Due nuotatori con lo stesso nome e un anno di nascita diverso, o con nomi molto simili nella stessa squadra, sesso e anno di nascita. Apri \"Confronta i badge\" (o la segnalazione) per vedere le loro squadre stagione per stagione: nella stessa squadra nella stessa stagione (righe verdi) sono quasi certamente la stessa persona, quindi uniscili (la destinazione è la riga più vecchia; 'check:swimmer src= dest=' lo verifica prima). Squadre diverse nella stessa stagione, altre città, o la stessa gara con tempi diversi indicano due persone omonime: ignora con una nota. Il filtro per verdetto riduce l'elenco a un solo tipo, poi \"Seleziona tutte in questa pagina\" e Prendi in carico o Ignora."
       results:
         duplicates:
           title: "Risultati duplicati"

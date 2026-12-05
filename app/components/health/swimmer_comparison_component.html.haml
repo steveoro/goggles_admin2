@@ -1,0 +1,54 @@
+.health-swimmer-comparison{ data: { swimmer_comparison: result ? result.verdict : 'missing' } }
+  - if result.nil?
+    %p.small.text-body-secondary.mb-0= t("#{scope}.missing")
+  - else
+    .d-flex.flex-wrap.align-items-center.gap-2.mb-1
+      = render(Health::VerdictChipComponent.new(verdict: result.verdict)) unless compact
+      %span.small.health-comparison-reason{ title: (window_text if compact) }= reason
+    - unless compact
+      %p.small.text-body-secondary.mb-2.health-comparison-window= window_text
+    - if result.rows.empty?
+      %p.small.text-body-secondary.mb-0= t("#{scope}.no_rows")
+    - else
+      .table-responsive
+        %table.table.table-sm.align-middle.mb-1.health-comparison-table{ class: ('small' if compact) }
+          %thead
+            %tr
+              %th{ scope: 'col' }= t("#{scope}.season")
+              - result.swimmers.each do |swimmer|
+                %th{ scope: 'col', data: { swimmer_id: swimmer.id } }
+                  = swimmer.name
+                  %span.fw-normal.text-body-secondary (#{swimmer.year})
+                  %span.fw-normal.small.font-monospace.text-body-secondary ##{swimmer.id}
+              %th.text-end{ scope: 'col' }= t("#{scope}.shared_meetings")
+          %tbody
+            - result.rows.each do |row|
+              %tr{ class: row_class(row), data: { season_id: row.season.id, relation: row.relation } }
+                %th.text-nowrap.fw-normal{ scope: 'row' }
+                  = row.season.header_year
+                  - if other_type?(row)
+                    %span.badge.bg-body-secondary.text-body-secondary.border.ms-1= row.season.type_code
+                  - if result.older?(row)
+                    %span.small.text-body-secondary.ms-1{ title: t("#{scope}.older_hint") }= t("#{scope}.older")
+                - row.badges.each do |badges|
+                  %td
+                    - if badges.empty?
+                      %span.text-body-secondary{ 'aria-label' => t("#{scope}.no_badge") } &mdash;
+                    - badges.each do |badge|
+                      %div{ data: { team_id: badge.team_id } }
+                        %span= badge.team_name
+                        %span.small.font-monospace.text-body-secondary ##{badge.team_id}
+                        - if badge.city.present?
+                          %span.small.text-body-secondary · #{badge.city}
+                        %span.small.text-body-secondary.text-nowrap · #{t("#{scope}.results", count: badge.results)}
+                %td.text-end.text-nowrap
+                  - if row.both? || row.shared_meetings.positive?
+                    %span.health-shared-meetings= row.shared_meetings
+                  - if row.relation == :same_team
+                    %i.fa-solid.fa-check.text-success.ms-1{ title: t("#{scope}.same_team"), 'aria-label' => t("#{scope}.same_team"), role: 'img' }
+                  - if row.different_time_clashes.positive?
+                    %span.badge.text-bg-danger.ms-1.health-same-race= t("#{scope}.same_race", count: row.different_time_clashes)
+                  - if row.same_time_clashes.positive?
+                    %span.badge.text-bg-info.ms-1.health-same-time= t("#{scope}.same_time", count: row.same_time_clashes)
+      - unless compact
+        %p.small.text-body-secondary.mb-0.health-comparison-legend= t("#{scope}.legend")

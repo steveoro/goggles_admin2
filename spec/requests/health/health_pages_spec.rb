@@ -182,5 +182,91 @@ RSpec.describe 'Data health pages' do
       expect(page_body.at_css('#health-card-current').text).to include(I18n.t('health.card.errors', count: 1))
       expect(page_body.at_css('#health-card-closed').text).to include(I18n.t('health.card.closed_errors', count: 2, seasons: 1))
     end
+
+    describe 'a possible swimmer duplicate (badge comparison)' do
+      let(:check_key) { Health::SwimmerPairComparison::CHECK_KEY }
+      let(:team) { FactoryBot.create(:team, editable_name: 'ZZ Alpha Aquatics') }
+      let(:swimmers) do
+        [1970, 1971].map do |year|
+          FactoryBot.create(:swimmer, last_name: 'ZZPLUTARCO', first_name: 'ANSELMO', complete_name: 'ZZPLUTARCO ANSELMO',
+                                      year_of_birth: year, gender_type: GogglesDb::GenderType.male)
+        end
+      end
+
+      def badge(swimmer)
+        affiliation = GogglesDb::TeamAffiliation.find_by(season:, team:) || FactoryBot.create(:team_affiliation, season:, team:)
+        category = GogglesDb::CategoryType.find_by(season:) || FactoryBot.create(:category_type, season:)
+        FactoryBot.create(:badge, season:, swimmer:, team:, team_affiliation: affiliation, category_type: category)
+      end
+
+      def pair_finding(verdict, ids = swimmers.map(&:id))
+        finding(check_key:, group_key: 'people', severity: 'warning', subject_type: 'swimmers', subject_id: ids.first,
+                subject_ids: ids.join(','), title: 'pair',
+                payload: { 'reason' => 'same_name', 'verdict' => verdict, 'rake' => { 'src' => ids.last, 'dest' => ids.first },
+                           'title_args' => { 'name1' => 'ZZPLUTARCO ANSELMO', 'year1' => 1970, 'name2' => 'ZZPLUTARCO ANSELMO', 'year2' => 1971 } })
+      end
+
+      it 'renders the comparison frame live (compact without the chip), 404 for another check or an unknown id' do
+        swimmers.each { |swimmer| badge(swimmer) }
+        dup = pair_finding('same_person')
+        get(health_finding_comparison_path(dup))
+        expect(response).to have_http_status(:success)
+        frame = page_body.at_css("turbo-frame#health-finding-#{dup.id}-comparison")
+        expect(frame.at_css("tr[data-season-id='#{season.id}']")['data-relation']).to eq('same_team')
+        expect(frame.at_css('[data-swimmer-verdict="same_person"]')).to be_present
+        expect(frame.css('thead th[data-swimmer-id]').map { |cell| cell['data-swimmer-id'].to_i }).to eq(swimmers.map(&:id))
+
+        get(health_finding_comparison_path(dup, compact: 1))
+        expect(page_body.at_css('[data-swimmer-verdict]')).to be_nil
+        expect(page_body.css('tbody tr').size).to eq(1)
+
+        get(health_finding_comparison_path(finding))
+        expect(response).to have_http_status(:not_found)
+        get(health_finding_comparison_path(0))
+        expect(response).to have_http_status(:not_found)
+      end
+
+      it 'says so in the frame when a swimmer no longer exists' do
+        dup = pair_finding('same_person', [swimmers.first.id, 0])
+        get(health_finding_comparison_path(dup))
+        expect(page_body.at_css('[data-swimmer-comparison="missing"]').text).to include(I18n.t('health.swimmer_comparison.missing'))
+      end
+
+      it 'shows the comparison card on the finding page (this check only), with the verdict left out of the evidence' do
+        dup = pair_finding('same_person')
+        get(health_finding_path(dup))
+        expect(page_body.at_css("#health-finding-comparison turbo-frame#health-finding-#{dup.id}-comparison")['src'])
+          .to eq(health_finding_comparison_path(dup))
+        expect(page_body.at_css('#health-finding-evidence').text).not_to include(I18n.t('health.swimmer_comparison.verdicts.same_person.label'))
+        expect(page_body.at_css('#health-finding-evidence dl').text).not_to include('same_person')
+
+        get(health_finding_path(finding))
+        expect(page_body.at_css('#health-finding-comparison')).to be_nil
+      end
+
+      it 'lists the pairs with their verdict chip and a collapsed comparison, with a select-all box' do
+        same = pair_finding('same_person')
+        get(health_section_path(season.id, check_key))
+        expect(response).to have_http_status(:success)
+        details = page_body.at_css("details.health-swimmer-compare[data-finding-id='#{same.id}']")
+        expect(details.at_css('summary [data-swimmer-verdict="same_person"]')).to be_present
+        expect(details.at_css('turbo-frame')['src']).to eq(health_finding_comparison_path(same, compact: 1))
+        expect(details.at_css('turbo-frame')['loading']).to eq('lazy')
+        expect(details['open']).to be_nil
+        expect(page_body.at_css("input.health-select-all[data-check-all-form-value='health-bulk-#{check_key.parameterize}']")).to be_present
+      end
+
+      it 'filters the pairs by verdict (a filter shown on this section only)' do
+        pair_finding('same_person')
+        other = pair_finding('different_teams', [swimmers.first.id, swimmers.first.id + 1])
+        get(health_section_path(season.id, check_key))
+        expect(page_body.at_css('select#health_findings_grid_verdict')).to be_present
+        get(health_section_path(season.id, check_key, health_findings_grid: { verdict: 'different_teams' }))
+        expect(page_body.css('input.health-finding-select').map { |node| node['value'].to_i }).to eq([other.id])
+
+        get(health_section_path(season.id, 'meetings.no_results.unflagged'))
+        expect(page_body.at_css('select#health_findings_grid_verdict')).to be_nil
+      end
+    end
   end
 end

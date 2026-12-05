@@ -29,7 +29,7 @@ module Health
     end
 
     def grid_params
-      @grid_params ||= params.fetch(:health_findings_grid, {}).permit(:status, :severity, :search)
+      @grid_params ||= params.fetch(:health_findings_grid, {}).permit(:status, :severity, :search, :verdict)
     end
     helper_method :grid_params
   end

@@ -18,6 +18,8 @@ module Health
     #   the last name only, so they are not reported).
     # The threshold (Ops::Setting SIMILARITY_KEY, default DEFAULT_SIMILARITY) and the year gap (YEAR_GAP_KEY,
     # default MAX_YEAR_GAP) are settings. A global team pass (outside the badge buckets) is not done.
+    # Each payload carries the 'verdict' of Health::SwimmerPairComparison (same team in a season, same race, ...): only
+    # the verdict key, which is stable, while the finding pages compute the side-by-side table live.
     #
     class People < Base
       SIMILARITY_KEY = 'health.people.name_similarity'
@@ -34,6 +36,7 @@ module Health
         pairs = same_name_pairs.to_h { |pair, gap| [pair, { 'reason' => 'same_name', 'year_gap' => gap }] }
         similar_name_pairs.each { |pair, score| pairs[pair] ||= { 'reason' => 'similar_name', 'similarity' => format('%.3f', score) } }
         @swimmers = load_swimmers(pairs.keys.flatten.uniq)
+        @verdicts = Health::SwimmerPairComparison.for_pairs(pairs.keys, season_id:).transform_values(&:verdict)
         pairs.filter_map { |pair, facts| pair_finding(pair, facts) }
       end
 
@@ -147,7 +150,7 @@ module Health
       def pair_payload(pair, facts)
         swimmers = pair.map { |id| @swimmers[id].merge('id' => id, 'season_team_ids' => season_teams(id)) }
         facts.merge('swimmers' => swimmers, 'shared_team_ids' => season_teams(pair.first) & season_teams(pair.second),
-                    'rake' => { 'src' => pair.second, 'dest' => pair.first })
+                    'verdict' => @verdicts.fetch(pair, 'unclear'), 'rake' => { 'src' => pair.second, 'dest' => pair.first })
       end
     end
   end

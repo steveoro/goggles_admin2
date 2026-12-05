@@ -83,9 +83,10 @@ module Health
                                                rake: 'bin/rails merge:badge src=%<src>s autofix=1'),
       check('teams.possible_duplicates', 'badges', cost: :heavy, severities: %w[warning], subject_type: 'teams',
                                                    rake: 'bin/rails check:team src=%<src>s dest=%<dest>s', actions: %i[ignore]),
-      # people
+      # people (version 2: payload 'verdict', Health::SwimmerPairComparison)
       check('swimmers.possible_duplicates', 'people', cost: :medium, severities: %w[warning], subject_type: 'swimmers',
-                                                      rake: 'bin/rails check:swimmer src=%<src>s dest=%<dest>s', actions: %i[ignore]),
+                                                      rake: 'bin/rails check:swimmer src=%<src>s dest=%<dest>s', actions: %i[ignore],
+                                                      version: 2),
       # results
       check('results.duplicates', 'results', cost: :heavy, severities: %w[error], subject_type: 'meeting',
                                              rake: 'bin/rails check:dup_mir_swimmers meeting_id=%<meeting_id>s autofix=1'),

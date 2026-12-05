@@ -95,6 +95,7 @@ en:
         ignored: "ignored"
         resolved: "resolved"
       select_row: "Select finding %{id}"
+      select_all: "Select all on this page"
       acknowledged_count: "%{count} acknowledged"
       ignored_count: "%{count} ignored"
       all: "all"
@@ -185,6 +186,52 @@ en:
       report: "Null swimmer scan"
       category_types: "Categories"
       standard_timings: "Standard timings"
+    swimmer_comparison:
+      title: "Badge comparison"
+      compare: "Compare badges"
+      missing: "One of the two swimmers no longer exists (merged or deleted): re-run the people checks of the season."
+      no_rows: "Neither swimmer has a badge in the seasons compared: check the badges grid."
+      window:
+        one: "FIN season %{to}"
+        other: "FIN seasons %{from} – %{to}"
+      window_extra: "+ the season of the finding (%{season})."
+      window_older: "Older FIN seasons are listed only when both swimmers hold a badge in them."
+      season: "Season"
+      shared_meetings: "Shared meetings"
+      older: "older"
+      older_hint: "Before the seasons compared: listed because both swimmers hold a badge in it"
+      no_badge: "no badge"
+      results:
+        one: "1 result"
+        other: "%{count} results"
+      same_team: "Same team in this season"
+      same_race:
+        one: "1 same race"
+        other: "%{count} same races"
+      same_time:
+        one: "1 same time"
+        other: "%{count} same times"
+      legend: "Green rows: same team in the same season (likely the same person). Yellow: different teams in the same season. Red: both swam the same race with different times (two people). Results count individual results and relay swims."
+      verdict_seasons: "Seasons: %{seasons}"
+      verdicts:
+        same_person:
+          label: "Same team, same season"
+          hint: "Both swimmers hold a badge on the same team in the same season, in different meetings: likely the same person (merge them)."
+        same_results:
+          label: "Same results twice"
+          hint: "Both swam the same races with the same times: the same results were imported under two swimmers (merge them, then remove the duplicate results)."
+        same_team_other_seasons:
+          label: "Same team, other seasons"
+          hint: "They share a team, but never in the same season: check the timeline (one row may just continue the other)."
+        different_teams:
+          label: "Different teams"
+          hint: "Both hold a badge in the same season, never on a common team: likely two people with the same name (ignore with a note)."
+        different_people:
+          label: "Swam the same race"
+          hint: "Both swam the same event of a meeting with different times: two people with the same name (ignore with a note)."
+        unclear:
+          label: "Unclear"
+          hint: "The badges of the seasons compared say nothing either way: check the badges grid."
     card:
       never_ran: "No health check has run yet."
       open: "Open the health report"
@@ -253,7 +300,7 @@ en:
         possible_duplicates:
           title: "Possible swimmer duplicates"
           finding: "%{name1} (%{year1}) / %{name2} (%{year2})"
-          howto: "Two swimmers with the same name and a different year of birth, or with very similar names in the same team, gender and year of birth. Check them with 'check:swimmer src= dest=' (the destination is the older row) and merge them with 'merge:swimmer' when they are the same person; ignore with a note otherwise."
+          howto: "Two swimmers with the same name and a different year of birth, or with very similar names in the same team, gender and year of birth. Open \"Compare badges\" (or the finding) to see their teams season by season: on the same team in the same season (green rows) they are most likely the same person, so merge them (the destination is the older row; 'check:swimmer src= dest=' checks it first). Different teams in the same season, other cities, or the same race with different times point to two people with the same name: ignore with a note. The verdict filter narrows the list to one kind, then \"Select all on this page\" and Acknowledge or Ignore."
       results:
         duplicates:
           title: "Duplicate results"

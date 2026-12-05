@@ -62,6 +62,7 @@ it:
       last_seen_at: "Vista l'ultima volta"
       filters:
         search: "Cerca"
+        verdict: "Verdetto"
     import_queues:
       # Stato di una riga batch SQL (codifica di goggles_api 0.10.82; ImportQueuesGrid.batch_state)
       batch_states:

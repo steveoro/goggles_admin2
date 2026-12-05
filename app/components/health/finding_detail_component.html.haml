@@ -1,4 +1,15 @@
 .row.g-3#health-finding-detail{ data: { finding_id: finding.id, check_key: finding.check_key } }
+  - if comparison?
+    .col-12
+      %section.card#health-finding-comparison
+        .card-header.d-flex.align-items-center.gap-2
+          %i.fa-solid.fa-code-compare{ 'aria-hidden' => 'true' }
+          %h2.h6.mb-0= t('health.swimmer_comparison.title')
+        .card-body
+          = helpers.turbo_frame_tag(comparison_frame_id, src: helpers.health_finding_comparison_path(finding)) do
+            .small.text-body-secondary.py-2
+              %i.fa-solid.fa-circle-notch.fa-spin{ 'aria-hidden' => 'true' }
+              = t('health.loading')
   .col-12.col-xl-7.d-flex.flex-column.gap-3
     %section.card#health-finding-howto
       .card-header.d-flex.align-items-center.gap-2
