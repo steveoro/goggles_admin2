@@ -6,7 +6,8 @@ module PdfResults
     # = PdfResults::Lt4Writer::Header
     #
     # The meeting header of the LT4 root: each value from the crawled FIN link data first (PdfResults::SourceLink),
-    # then from the meeting header printed in the PDF (Records::Meeting). Keys without a value are left out.
+    # then from the meeting header printed in the PDF (Records::Meeting), then (only 'dates') from +fallback_date+.
+    # Keys without a value are left out.
     #
     # Read by Import::Solvers::Phase1Solver: 'meetingName', 'meetingURL' + 'manifestURL' (FIN event id, meeting
     # match), 'dates' ("YYYY-MM-DD[,YYYY-MM-DD]", split on the comma), 'venueName' / 'venueAddress' (else 'place'),
@@ -17,10 +18,12 @@ module PdfResults
       ISO_DATE_RE = /\A\d{4}-\d{2}-\d{2}(?:,\d{4}-\d{2}-\d{2})*\z/
       POOL_LENGTHS = %w[25 33 50].freeze
 
-      # - meeting: Records::Meeting or nil; link: Hash with string keys (see PdfResults::SourceLink).
-      def initialize(meeting, link)
+      # - meeting: Records::Meeting or nil; link: Hash with string keys (see PdfResults::SourceLink);
+      # - fallback_date: "YYYY-MM-DD" or nil.
+      def initialize(meeting, link, fallback_date: nil)
         @meeting = meeting
         @link = link
+        @fallback_date = fallback_date.to_s[ISO_DATE_RE]
       end
 
       def to_h
@@ -28,7 +31,7 @@ module PdfResults
           'meetingName' => Values.text(@meeting&.name), 'dates' => meeting_dates, 'place' => Values.text(@meeting&.place),
           'poolLength' => pool_length(@meeting&.pool_length)
         }
-        KEYS.index_with { |key| linked(key) || printed[key] }.compact
+        KEYS.index_with { |key| linked(key) || printed[key] || (@fallback_date if key == 'dates') }.compact
       end
 
       private

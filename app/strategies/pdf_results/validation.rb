@@ -19,8 +19,8 @@ module PdfResults
   #   final distance differs from the final time, or the deltas of a complete lap list do not add up to it
   #   (0 hundredths of tolerance; only where both sides are printed and readable);
   # - 'lap_order' (warn): cumulative times not increasing (the final time counts as the last one);
-  # - 'rank_order' (warn): within an event + gender + category (+ heat, when the ranks restart in each heat), a
-  #   better rank with a slower time (ties allowed);
+  # - 'rank_order' (warn): within the scope of the printed ranks (Validation::RankScope: category + gender, heat, or
+  #   the whole event), a better rank with a slower time (ties allowed);
   # - 'year' (warn): unreadable year of birth, or an age outside MIN_AGE..MAX_AGE in the reference year: the youngest
   #   season category (U20) starts at 16, the oldest ones (M95, then 'MA0' from 100) hardly see anyone past 105; the
   #   reference year is the FIN one (the season's second calendar year for a meeting from September on, as
@@ -33,7 +33,7 @@ module PdfResults
   # - 'no_profile': a page with words and no profile (warn); no profile on any page (error).
   #
   # == Report (string keys, JSON-friendly: it is stored in an ops snapshot)
-  #   { 'pages', 'events', 'results', 'relays', 'relay_swimmers',
+  #   { 'pages', 'events', 'results', 'relays', 'relay_swimmers', 'rank_scopes' => { 'category' | 'heat' | 'event' => n },
   #     'coverage' => { 'overall' => Float | nil, 'worst_page' => { 'page', 'ratio' } | nil },
   #     'flags' => { code => count }, 'errors', 'warnings', 'ok' => Boolean,
   #     'flagged' => [{ 'page', 'event', 'name', 'code', 'severity', 'message' }, ...] (first FLAGGED_LIMIT, errors first) }
@@ -48,8 +48,10 @@ module PdfResults
     MAX_AGE = 105
     FLAGGED_LIMIT = 50
 
-    def self.call(document)
-      new(document).call
+    # +meeting_date+ ("YYYY-MM-DD", optional): the age reference when the document prints no readable date (the
+    # crawled link data or the PDF file name, see PdfResults::Extraction).
+    def self.call(document, meeting_date: nil)
+      new(document, meeting_date:).call
     end
 
     # Appends to +record+ (a Records::Result or Records::Document) a Records::Flag with a String code, unless an equal
@@ -60,8 +62,9 @@ module PdfResults
       record.flags << flag unless record.flags.include?(flag)
     end
 
-    def initialize(document)
+    def initialize(document, meeting_date: nil)
       @document = document
+      @fallback_date = meeting_date
     end
 
     def call
@@ -86,6 +89,7 @@ module PdfResults
     def meeting_date
       text = Lt4Writer::Values.text(@document.meeting&.date)
       iso = text&.match?(/\A\d{4}-\d{2}-\d{2}/) ? text[0, 10] : Titles.meeting_date(text.to_s)
+      iso ||= @fallback_date.to_s[/\A\d{4}-\d{2}-\d{2}/]
       iso && Date.parse(iso)
     rescue Date::Error
       nil

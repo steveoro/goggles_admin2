@@ -16,6 +16,12 @@ module PdfResults
     # the operator, instead of reading a wrong one: an individual 'X' event would make every gender-less row 'X').
     # Relay keys: Phase 4 and Phase 5 build 'S<code>' for 'F'/'M'/'' and 'M<code>' for 'X'.
     #
+    # Ranks: 'ranking' is the rank within category + gender, as Data-Fix stores it. When the printed ranks of an event
+    # count something else (PdfResults::Validation::RankScope: :heat, the position in the heat; :event, the position
+    # across the categories of the event), its rows leave the printed rank out (a heat position goes to
+    # 'heat_position' when the row has none) and the event gets "ranks" => "heat" | "event": Import::Phase5Populator
+    # then ranks the staged rows of each program by timing.
+    #
     # The flags of each record are copied to the warnings with their context.
     #
     class Events
@@ -34,7 +40,8 @@ module PdfResults
           next skip(event) unless info
 
           label = Values.event_label(event)
-          Array(event.results).each { |result| add(groups, info, label, result) }
+          scope = Validation::RankScope.call(event)
+          Array(event.results).each { |result| add(groups, info, label, result, scope) }
         end
         groups.values
       end
@@ -51,13 +58,25 @@ module PdfResults
         end
       end
 
-      def add(groups, info, label, result)
+      def add(groups, info, label, result, scope)
         Array(result.flags).each { |flag| @warnings.flag(flag, event: label, who: who(result)) }
         row, gender = builder(info).build(result, info, label)
         return unless row
 
         event_gender = info[:gender] || gender || ''
-        (groups[[info[:code], event_gender]] ||= event_hash(info, event_gender))['results'] << row
+        group = (groups[[info[:code], event_gender]] ||= event_hash(info, event_gender))
+        group['results'] << computed_rank!(row, scope)
+        group['ranks'] = scope.to_s unless scope == :category
+      end
+
+      # A row of an event whose printed ranks are not category ranks: no 'ranking' (Phase 5 computes it), the heat
+      # position kept as 'heat_position'.
+      def computed_rank!(row, scope)
+        return row if scope == :category
+
+        printed = row.delete('ranking')
+        row['heat_position'] ||= printed if scope == :heat && printed
+        row
       end
 
       def builder(info)

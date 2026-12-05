@@ -9,7 +9,53 @@ require 'open3'
 #
 #-- ---------------------------------------------------------------------------
 #++
-namespace :pdf_results do
+namespace :pdf_results do # rubocop:disable Metrics/BlockLength
+  desc <<~DESC
+    Extracts a result PDF by word coordinates and a layout profile into a native LT4 source for Data-Fix
+    (PdfResults::Extraction; no LLM). The PDF must lie in crawler/data/pdfs/<season>/; the output is
+    crawler/data/results.new/<season>/<pdf base>-lt4.json.
+    Args: pdf=<path> [profile=<id>] [pages=<from>-<to>] [force=1] [out=<dir>]
+      - profile: force a layout profile (default: detected);
+      - pages: read only these pages (e.g. 3-5);
+      - force=1: replace a previous output of this extraction (backed up as '<base>-lt4.orig[-N].json' first;
+        a file not written by this extraction is never replaced);
+      - out: write into this folder instead (dry runs).
+    Prints the validation report (profile, pages, events, results, relays, coverage, flags, first flagged rows) and
+    the output path; exits with 1 when the status is 'failed' or 'no_profile'.
+  DESC
+  task extract: :environment do
+    pdf = ENV.fetch('pdf', nil)
+    if pdf.blank?
+      warn 'Usage: pdf_results:extract pdf=<path> [profile=<id>] [pages=<from>-<to>] [force=1] [out=<dir>]'
+      exit 1
+    end
+
+    result = PdfResults::Extraction.call(
+      pdf_path: File.expand_path(pdf), profile: ENV.fetch('profile', nil).presence, pages: ENV.fetch('pages', nil).presence,
+      force: ENV.fetch('force', nil).to_s == '1', output_dir: ENV.fetch('out', nil).presence
+    )
+    puts "Status:   #{result.status} - #{result.message}"
+    report = result.report
+    if report
+      coverage = report['coverage'] || {}
+      worst = coverage['worst_page']
+      puts "Profile:  #{result.profile_id}"
+      puts "Pages:    #{report['pages']}"
+      puts "Events:   #{report['events']} (printed ranks: #{report['rank_scopes'].map { |scope, count| "#{scope} #{count}" }.join(', ')})"
+      puts "Results:  #{report['results']} (relays: #{report['relays']}, relay swimmers: #{report['relay_swimmers']})"
+      puts "Coverage: #{coverage['overall'] ? format('%.2f%%', coverage['overall'] * 100) : '-'}" \
+           "#{" (worst: page #{worst['page']}, #{format('%.2f%%', worst['ratio'] * 100)})" if worst}"
+      puts "Flags:    #{report['errors']} errors, #{report['warnings']} warnings" \
+           "#{" - #{report['flags'].map { |code, count| "#{code} #{count}" }.join(', ')}" if report['flags'].present?}"
+      Array(report['flagged']).first(20).each do |row|
+        puts "  p.#{row['page'] || '-'} #{row['severity'].ljust(5)} #{row['code']}: " \
+             "#{[row['event'], row['name']].compact.join(' / ')} - #{row['message']}"
+      end
+    end
+    puts "Output:   #{result.lt4_path}" if result.lt4_path
+    exit 1 if %i[failed no_profile].include?(result.status)
+  end
+
   desc <<~DESC
     Scores an extracted LT4 file against a truth LT4 file (result recall, times, names, laps, ...).
     Args: candidate=<lt4.json> truth=<lt4.json>

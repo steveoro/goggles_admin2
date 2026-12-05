@@ -32,7 +32,8 @@ module PdfResults
       #
       # - 'disqualification_notes': the printed DSQ reason (the column name of meeting_individual_results /
       #   meeting_relay_results; not staged by Phase 5 yet);
-      # - 'out_of_race': true for a result printed as out of competition (NC / fuori gara; not staged by Phase 5 yet).
+      # - 'out_of_race': true for a result printed as out of competition (status NC / fuori gara, or the reader's
+      #   :out_of_race flag for an "FC" marker next to a ranked row; not staged by Phase 5 yet).
       def outcome(result)
         status = Values.status(result)
         {
@@ -41,9 +42,13 @@ module PdfResults
           'lane' => Values.integer(result.lane), 'nation' => Values.text(result.nation),
           'disqualified' => status == 'DSQ',
           'disqualification_notes' => (Values.text(result.dsq_reason) if status == 'DSQ'),
-          'out_of_race' => (true if status == 'NC'),
+          'out_of_race' => (true if status == 'NC' || out_of_race_flag?(result)),
           'standard_points' => Tokens.score(result.score)
         }
+      end
+
+      def out_of_race_flag?(result)
+        Array(result.flags).any? { |flag| flag.code.to_s == 'out_of_race' }
       end
 
       def add_team(team)

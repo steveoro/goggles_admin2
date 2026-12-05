@@ -44,12 +44,13 @@ module PdfResults
         str.match?(/\A\d{1,3}\z/) ? str.to_i : nil
       end
 
-      # Heat number: "3" => 3, "unica" (single heat) => 1, +nil+ otherwise.
+      # Heat number: "3" => 3, "5 SX" / "5 DX" (the two halves of a split heat: the number is the heat) => 5,
+      # "unica" (single heat) => 1, +nil+ otherwise.
       def heat(value)
         str = value.to_s.strip
         return 1 if str.casecmp?('unica')
 
-        integer(str)
+        integer(str[/\A\d{1,3}(?!\d)/])
       end
 
       # Lap length in metres (Integer) from an Integer or a printed label ("50", "50 m"); +nil+ when unknown.

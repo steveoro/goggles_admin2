@@ -26,7 +26,7 @@ RSpec.describe PdfResults::Validation, type: :strategy do
       report, = validate([pdf_event('100 m Stile Libero Femmine', [ok_result('ZZONE Ada', '1', '1:10.00', laps: pdf_laps([50, '34.00', '34.00'])),
                                                                    ok_result('ZZTWO Bea', '2', '1:11.00')])])
       expect(report).to eq(
-        'pages' => 1, 'events' => 1, 'results' => 2, 'relays' => 0, 'relay_swimmers' => 0,
+        'pages' => 1, 'events' => 1, 'results' => 2, 'relays' => 0, 'relay_swimmers' => 0, 'rank_scopes' => { 'category' => 1 },
         'coverage' => { 'overall' => 1.0, 'worst_page' => { 'page' => 1, 'ratio' => 1.0 } },
         'flags' => {}, 'errors' => 0, 'warnings' => 0, 'ok' => true, 'flagged' => []
       )
@@ -100,6 +100,53 @@ RSpec.describe PdfResults::Validation, type: :strategy do
       validate([pdf_event('100 m Stile Libero Femmine', results)])
       expect(results.flat_map { |result| codes(result) }).to be_empty
     end
+
+    it 'checks the whole event when the ranks run across the categories (a summary listing), and still finds a misread time' do
+      results = [ok_result('ZZONE Ada', '1', '1:10.00'), ok_result('ZZTWO Bea', '2', '1:11.00', category: 'M50'),
+                 ok_result('ZZTRE Cleo', '3', '1:12.00'), ok_result('ZZQUA Dea', '4', '1:09.50', category: 'M50'),
+                 ok_result('ZZCIN Eva', '5', '1:14.00', category: 'M55')]
+      report, = validate([pdf_event('100 m Stile Libero Femmine', results)])
+      expect(report['rank_scopes']).to eq('event' => 1)
+      expect(results.first(3).flat_map { |result| codes(result) }).to be_empty
+      expect(results.fourth.flags.map(&:message)).to eq(["rank 4 (1'09.50) is faster than rank 3 (1'12.00)"])
+    end
+  end
+
+  describe PdfResults::Validation::RankScope do
+    def scope_of(results, title = '100 m Stile Libero Femmine')
+      described_class.call(pdf_event(title, results))
+    end
+
+    def ranked(name, rank, timing, **attrs)
+      pdf_result(name:, rank:, timing:, year: '1980', team: 'Nuoto Prova', category: 'M45', **attrs)
+    end
+
+    it 'is :category for ranks restarting in each category + gender (ties share a rank)' do
+      results = [ranked('ZZA Ada', '1', '1:10.00'), ranked('ZZB Bea', '1', '1:10.00'), ranked('ZZC Cleo', '3', '1:12.00'),
+                 ranked('ZZD Dea', '1', '1:20.00', category: 'M55')]
+      expect(scope_of(results)).to eq(:category)
+    end
+
+    it 'is :heat for positions in each heat, :event for positions across the categories' do
+      heats = [ranked('ZZA Ada', '1', '1:20.00', heat: '1'), ranked('ZZB Bea', '2', '1:21.00', heat: '1', category: 'M55'),
+               ranked('ZZC Cleo', '1', '1:10.00', heat: '2', category: 'M55'), ranked('ZZD Dea', '2', '1:11.00', heat: '2')]
+      summary = [ranked('ZZA Ada', '1', '1:10.00'), ranked('ZZB Bea', '2', '1:11.00', category: 'M55'), ranked('ZZC Cleo', '3', '1:12.00')]
+      expect(scope_of(heats)).to eq(:heat)
+      expect(scope_of(summary)).to eq(:event)
+    end
+
+    it 'never keeps category ranks it cannot verify: an unknown category or gender' do
+      no_category = [ranked('ZZA Ada', '1', '1:10.00', category: nil), ranked('ZZB Bea', '2', '1:11.00', category: nil)]
+      no_gender = [ranked('ZZA Ugo', '1', '1:10.00'), ranked('ZZB Eva', '1', '1:15.00')]
+      expect(scope_of(no_category)).to eq(:event)
+      expect(scope_of(no_gender, '100 m Stile Libero')).to eq(:event)
+    end
+
+    it 'is :category for a single result, for an event without ranked results, and :event when no scope agrees' do
+      expect(scope_of([ranked('ZZA Ada', '1', '1:10.00')])).to eq(:category)
+      expect(scope_of([ranked('ZZA Ada', nil, nil, status: 'Squal.')])).to eq(:category)
+      expect(scope_of([ranked('ZZA Ada', '2', '1:10.00')])).to eq(:event)
+    end
   end
 
   describe 'year' do
@@ -113,6 +160,13 @@ RSpec.describe PdfResults::Validation, type: :strategy do
       expect(old.flags.map(&:message)).to eq(['year 1915 is implausible for a Master swimmer (1920..2009)'])
       expect(junk.flags.map(&:message)).to eq(["year 'abc' is not a year of birth"])
       expect(codes(fine)).to be_empty
+    end
+
+    it 'takes the given meeting date when the document prints none' do
+      meeting.date = nil
+      result = ok_result('ZZONE Ada', '1', '1:10.00', year: '2010')
+      described_class.call(pdf_document(events: [pdf_event('100 m Stile Libero Femmine', [result])], meeting:, pages:), meeting_date: '2026-10-24')
+      expect(codes(result)).to be_empty # (reference 2027: 17 years old)
     end
 
     it 'uses the next year as reference for a meeting from September on' do

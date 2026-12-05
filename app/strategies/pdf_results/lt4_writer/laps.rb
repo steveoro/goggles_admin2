@@ -82,14 +82,18 @@ module PdfResults
         { 'distance' => "#{leg_end}m", 'timing' => format_hundredths(cums[leg_end]), 'delta' => format_hundredths(delta) || '' }
       end
 
-      # The leg time: the difference of the cumulatives at both ends of the leg, else the delta printed at its end
-      # when the leg has no sub-lap (then that delta is the leg time).
+      # The leg time: the difference of the cumulatives at both ends of the leg, else the delta of the lap ending the
+      # leg when that lap starts where the leg starts (a delta runs from the previous printed lap: a "100 m" split of a
+      # 4x50 relay printed without its 50 m one covers two legs, so it is no leg time).
       def leg_delta(leg_end, previous_end, times, cums)
         span = difference(cums[previous_end], cums[leg_end])
         return span if span
-        return if times.any? { |length, *| length > previous_end && length < leg_end }
 
-        times.find { |length, *| length == leg_end }&.last
+        index = times.index { |length, *| length == leg_end }
+        return unless index
+
+        lap_start = index.zero? ? 0 : times[index - 1].first
+        times[index].last if lap_start == previous_end
       end
 
       def difference(start, finish)

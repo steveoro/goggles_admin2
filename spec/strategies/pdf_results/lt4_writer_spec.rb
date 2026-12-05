@@ -9,8 +9,8 @@ RSpec.describe PdfResults::Lt4Writer, type: :strategy do
   let(:categories) { PdfResults::CategoriesCache.cached_for(season) }
   let(:meeting) { PdfResults::Records::Meeting.new(name: 'Trofeo di Prova', date: '15 marzo 2025', place: 'Nowhere', pool_length: '25') }
 
-  def write(document, link: {}, pdf_sha256: nil)
-    described_class.call(document, season_id: season.id, link:, pdf_sha256:, categories:)
+  def write(document, link: {}, pdf_sha256: nil, fallback_date: nil)
+    described_class.call(document, season_id: season.id, link:, pdf_sha256:, categories:, fallback_date:)
   end
 
   def individual(name, year, team: 'Nuoto Prova', **attrs)
@@ -70,6 +70,14 @@ RSpec.describe PdfResults::Lt4Writer, type: :strategy do
       lt4 = write(pdf_document(events: [], meeting: PdfResults::Records::Meeting.new))
       expect(lt4.keys).to eq(%w[layoutType seasonId swimmers teams events teamRankings _meta])
     end
+
+    it 'takes the fallback date (the PDF file name) only when neither the link nor the PDF gives a date' do
+      undated = pdf_document(events: [], meeting: PdfResults::Records::Meeting.new(name: 'Trofeo di Prova'))
+      expect(write(undated, fallback_date: '2025-05-04')['dates']).to eq('2025-05-04')
+      expect(write(undated, fallback_date: 'not a date')).not_to have_key('dates')
+      expect(write(pdf_document(events: [], meeting:), fallback_date: '2025-05-04')['dates']).to eq('2025-03-15')
+      expect(write(undated, link: { 'dates' => '2025-06-01' }, fallback_date: '2025-05-04')['dates']).to eq('2025-06-01')
+    end
   end
 
   describe 'individual results' do
@@ -78,7 +86,7 @@ RSpec.describe PdfResults::Lt4Writer, type: :strategy do
         individual('ZZPROVA Anna', '1980', rank: '1', timing: '1:10.50', category: 'M45', score: '812,45', lane: '4', heat: '2', heat_rank: '1',
                                            nation: 'ITA', badge_code: 'ABC123',
                                            laps: pdf_laps([50, '33.20', '33.20'], [100, '1:10.50', '37.30'])),
-        individual('ZZTEST Bianca Maria', '82', team: 'Swim Test', rank: '2', timing: "1'12.00", category: 'M 40',
+        individual('ZZTEST Bianca Maria', '82', team: 'Swim Test', rank: '1', timing: "1'12.00", category: 'M 40',
                                                 laps: pdf_laps([25, nil, '16.00'], [50, '34.00', nil], [75, nil, nil])),
         individual('ZZD`ANGELO Carla', '1979', status: 'Squal.', dsq_reason: 'Partenza anticipata', category: 'M45'),
         individual('ZZASSENTE Dina', '1979', status: 'Ass.', category: 'M45'),
@@ -125,12 +133,61 @@ RSpec.describe PdfResults::Lt4Writer, type: :strategy do
       expect(rows.fifth).to include('out_of_race' => true, 'timing' => "1'20.00", 'disqualified' => false)
     end
 
+    it "marks out of race a ranked row the reader flagged with an 'FC' marker" do
+      marked = individual('ZZFC Gina', '1980', rank: '1', timing: '1:15.00', category: 'M45')
+      marked.flags << PdfResults::Records::Flag.new(code: :out_of_race, message: 'out of race: FC', page: 1, severity: :warn)
+      row = first_results(write(pdf_document(events: [pdf_event('100 m Stile Libero Femmine', [marked])], meeting:))).first
+      expect(row).to include('out_of_race' => true, 'ranking' => 1, 'disqualified' => false)
+    end
+
+    it 'reads the heat number of a split heat ("5 SX") and of a single heat ("unica")' do
+      split = individual('ZZHEAT One', '1980', rank: '1', timing: '1:10.00', category: 'M45', heat: '5 SX')
+      single = individual('ZZHEAT Two', '1980', rank: '1', timing: '1:11.00', category: 'M40', heat: 'unica')
+      odd = individual('ZZHEAT Tre', '1980', rank: '1', timing: '1:12.00', category: 'M50', heat: '1234')
+      heats = first_results(write(pdf_document(events: [pdf_event('100 m Stile Libero Femmine', [split, single, odd])], meeting:))).pluck('heat')
+      expect(heats).to eq([5, 1, nil])
+    end
+
     it 'fills the swimmers and teams dictionaries, sorted by key' do
       expect(lt4['swimmers'].keys).to eq(lt4['swimmers'].keys.sort)
       expect(lt4['swimmers']['F|ZZPROVA|Anna|1980|Nuoto Prova']).to eq(
         'lastName' => 'ZZPROVA', 'firstName' => 'Anna', 'gender' => 'F', 'year' => 1980, 'team' => 'Nuoto Prova', 'category' => 'M45'
       )
       expect(lt4['teams']).to eq('Nuoto Prova' => { 'name' => 'Nuoto Prova' }, 'Swim Test' => { 'name' => 'Swim Test' })
+    end
+  end
+
+  describe 'printed ranks that are not category ranks' do
+    def rows_and_event(results)
+      event = write(pdf_document(events: [pdf_event('100 m Stile Libero Femmine', results)], meeting:))['events'].first
+      [event['results'], event]
+    end
+
+    it 'keeps the ranks of a listing by category (no marker)' do
+      rows, event = rows_and_event([individual('ZZA Ada', '1980', rank: '1', timing: '1:10.00', category: 'M45'),
+                                    individual('ZZB Bea', '1980', rank: '2', timing: '1:12.00', category: 'M45'),
+                                    individual('ZZC Cleo', '1970', rank: '1', timing: '1:20.00', category: 'M55')])
+      expect(event).not_to have_key('ranks')
+      expect(rows.pluck('ranking')).to eq([1, 2, 1])
+    end
+
+    it "marks a heat sheet without a summary 'heat': no ranking, the printed position kept as heat position" do
+      rows, event = rows_and_event([individual('ZZA Ada', '1980', rank: '1', timing: '1:20.00', category: 'M45', heat: '1'),
+                                    individual('ZZB Bea', '1970', rank: '2', timing: '1:25.00', category: 'M55', heat: '1'),
+                                    individual('ZZC Cleo', '1980', rank: '1', timing: '1:10.00', category: 'M45', heat: '2'),
+                                    individual('ZZD Dea', '1970', rank: '2', timing: '1:12.00', category: 'M55', heat: '2')])
+      expect(event['ranks']).to eq('heat')
+      expect(rows.map { |row| row.slice('ranking', 'heat', 'heat_position') }).to eq(
+        [{ 'heat' => 1, 'heat_position' => 1 }, { 'heat' => 1, 'heat_position' => 2 }, { 'heat' => 2, 'heat_position' => 1 }, { 'heat' => 2, 'heat_position' => 2 }]
+      )
+    end
+
+    it "marks a summary across categories 'event': no ranking, the heat position from the summary kept" do
+      rows, event = rows_and_event([individual('ZZA Ada', '1980', rank: '1', timing: '1:10.00', category: 'M45', heat: '2', heat_rank: '1'),
+                                    individual('ZZB Bea', '1970', rank: '2', timing: '1:11.00', category: 'M55', heat: '2', heat_rank: '2'),
+                                    individual('ZZC Cleo', '1980', rank: '3', timing: '1:12.00', category: 'M45', heat: '1', heat_rank: '1')])
+      expect(event['ranks']).to eq('event')
+      expect(rows.map { |row| row.slice('ranking', 'heat_position') }).to eq([{ 'heat_position' => 1 }, { 'heat_position' => 2 }, { 'heat_position' => 1 }])
     end
   end
 
@@ -242,6 +299,17 @@ RSpec.describe PdfResults::Lt4Writer, type: :strategy do
          { 'distance' => '300m', 'delta' => '' }, { 'distance' => '400m', 'timing' => "4'30.00", 'delta' => '' }]
       )
       expect(lt4['_meta']['warnings']).to include(a_string_matching(/relay sub-lap times left out/))
+    end
+
+    it 'never takes a split covering two legs for a leg time (a 100 m split of a 4x50 printed without its 50 m one)' do
+      laps = pdf_laps([100, '51.39', nil])
+      lt4 = write(pdf_document(events: [pdf_event('4x50 m Stile Libero Femmine', [pdf_result(rank: '1', team: 'Nuoto Prova', timing: '1:45.15', category: '120-159',
+                                                                                             swimmers: members, laps:)])],
+                               meeting:))
+      expect(first_results(lt4).first['laps'].map { |lap| lap.except('swimmer') }).to eq(
+        [{ 'distance' => '50m', 'delta' => '' }, { 'distance' => '100m', 'timing' => '51.39', 'delta' => '' },
+         { 'distance' => '150m', 'delta' => '' }, { 'distance' => '200m', 'timing' => "1'45.15", 'delta' => '' }]
+      )
     end
 
     it 'writes no laps for a relay without members, with a warning' do

@@ -11,7 +11,7 @@
 | P3 profile engine + `fin` profile | 2 | done |
 | P4 LT4 writer, source link, validation | 2 | done |
 | P9 duplicate PDFs | 2 | done |
-| P5 entry point, first end-to-end run | 3 | todo |
+| P5 entry point, first end-to-end run | 3 | done (0.10.113) |
 | P6 job + Sources UI | 4 | todo |
 | P7 `ficr` profile, benchmark against crawler truth | 4 | todo |
 | P8 `dbmeeting`, `niagara` profiles | 4 | todo |
@@ -168,6 +168,16 @@ Gaps in Data-Fix found by P4, for P5 (`app/strategies/import/phase5_populator.rb
 3. A relay leg with an unknown split is staged as 0'00.00 (:1386, :1438) instead of nil.
 4. `Phase5::DataIntegrator` (`partial_phase3_swimmer_key`, `extract_swimmer_ages_from_result`) mishandles swimmer keys starting with `|`, so a gender resolved in Phase 3 never reaches the result.
 5. A non-start (`DNS`) is staged as a disqualification by the zero-timing rule (:1132-1135): unchanged, as for every other source.
+
+### As built in wave 3 (binding for the later phases)
+
+- `PdfResults::Extraction.call(pdf_path:, data_root:, profile: nil, pages: nil, force: false, output_dir: nil)` returns `Result(status, message, lt4_path, profile_id, report)` with status `:ok`, `:no_profile`, `:exists` or `:failed`, and never raises. Output `results.new/<season>/<pdf base>-lt4.json`; with `force` the old file is kept as `-lt4.orig[-N].json`, and only a `_meta.source == 'pdf_profile'` file is ever replaced.
+- Printed ranks: `Validation::RankScope` decides per event whether they count within category + gender, within the heat, or across the whole event (most FIN summaries do the latter). For `heat` and `event` the writer drops `ranking` and marks the event `ranks: 'heat' | 'event'`; Phase 5 then ranks each staged program by time on every build (ties share a rank; DSQ, no-time and out-of-race rows get 0). Other sources are untouched.
+- The DSQ label goes LT4 `disqualification_notes` → staging `notes` → `disqualification_notes` (255) of the committed result.
+- A gender-less swimmer (`|LAST|FIRST|YEAR|TEAM`) gets its gender in Step 3 (DB match, or the operator's choice); unresolved ones block Phase 3 (`new_swimmer_incomplete`) and Phase 5 (`preflight_gender_unresolved`).
+- First real run (2026-12-05, development DB, not committed): Campania (176 results, 1,577 laps; 119 of 126 swimmers matched, 7 to resolve) and Calvino (517 results, 28 relays, 112 relay swimmers; Phase 5 clean, parity 545/545).
+- Still open: a relay leg without a split is nil in staging but 0 after the commit (the model requires a time); lane, heat and heat position have no column; `out_of_race` is written but not staged yet.
+- Known reader bug, to fix before preparing Lalla Cecchi and Sardinia: on 50 m heat sheets the header prints `ANNO NAZ` but the rows print `ITA 2006`; the nation lands in the first name, so heat and summary rows do not merge and each result appears twice.
 
 ### Records (P0 creates `records.rb`; P3 produces them, P4 consumes them)
 

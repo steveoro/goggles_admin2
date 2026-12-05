@@ -191,7 +191,7 @@ module Phase5
     def partial_phase3_swimmer_key(tokens)
       return nil if tokens.size < 3
 
-      offset = tokens[0].to_s.match?(/\A[MF]\z/i) ? 1 : 0
+      offset = gender_offset(tokens)
 
       last_name = tokens[offset]
       first_name = tokens[offset + 1]
@@ -202,6 +202,17 @@ module Phase5
 
       key = "|#{last_name}|#{first_name}|#{yob}"
       team.present? ? "#{key}|#{team}" : key
+    end
+
+    # Index of the last name in the tokens of a swimmer key: 1 when the key starts with its gender slot, "M|..." /
+    # "F|..." or the empty slot of a key without a known gender ("|LAST|FIRST|YEAR|TEAM", 5 tokens with the leading
+    # empty one: the PDF extraction never guesses a gender); 0 for "LAST|FIRST|YEAR[|TEAM]".
+    def gender_offset(tokens)
+      first = tokens[0].to_s
+      return 1 if first.match?(/\A[MF]\z/i)
+      return 1 if first.strip.empty? && tokens.size >= 4
+
+      0
     end
 
     # Extract known swimmer genders from result laps
@@ -365,8 +376,7 @@ module Phase5
 
         # Extract YOB from swimmer key
         tokens = swimmer_key.split('|')
-        offset = tokens[0].to_s.match?(/\A[MF]\z/i) ? 1 : 0
-        yob_idx = offset + 2
+        yob_idx = gender_offset(tokens) + 2
         yob = tokens[yob_idx].to_i
         next if yob.zero?
 

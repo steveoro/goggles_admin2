@@ -51,6 +51,14 @@ RSpec.describe SeasonBoard::SourceProbe do
       expect(probe.call(write_json('results.new', 'r.json', ranking), full: true)).to include(pdf_derived: true, has_results: false)
       expect(probe.call(write_json('results.new', 'c.json', lt2_hash(fin_id: 150_097)), full: true)).to include(pdf_derived: false)
     end
+
+    it 'flags an LT4 written by the PDF extraction (_meta.source pdf_profile), with its results and FIN id' do
+      extracted = lt4_hash(fin_id: 150_098, results: true).merge('_meta' => { 'warnings' => [], 'source' => 'pdf_profile', 'profile' => 'fin' })
+      expect(probe.call(write_json('results.new', 'x-res-lt4.json', extracted), full: true))
+        .to eq(fin_event_id: '150098', meeting_only: false, has_results: true, unparsable: false, pdf_derived: true)
+      crawled = lt4_hash(fin_id: 150_098, results: true).merge('_meta' => { 'source' => 'crawler' })
+      expect(probe.call(write_json('results.new', 'y-lt4.json', crawled), full: true)).to include(pdf_derived: false)
+    end
   end
 
   describe '#call (bounded reads)' do
@@ -59,6 +67,16 @@ RSpec.describe SeasonBoard::SourceProbe do
       expect(File.size(path)).to be > described_class::CHUNK_BYTES * 2
       stub_const("#{described_class}::FULL_PARSE_MAX_BYTES", 1024)
       expect(probe.call(path, full: true)).to eq(fin_event_id: '150094', meeting_only: false, has_results: true, unparsable: false, pdf_derived: false)
+    end
+
+    it 'finds the PDF extraction marker in the tail of a large LT4' do
+      events = Array.new(800) { |i| { 'eventCode' => '50SL', 'results' => [{ 'swimmer' => "x#{i}" * 40, 'timing' => '30.12' }] } }
+      extracted = lt4_hash(fin_id: 150_099).merge('events' => events,
+                                                  '_meta' => { 'warnings' => Array.new(300) { |i| "warning #{i}" }, 'source' => 'pdf_profile' })
+      path = write_json('results.new', 'big-res-lt4.json', extracted)
+      expect(File.size(path)).to be > described_class::CHUNK_BYTES * 2
+      stub_const("#{described_class}::FULL_PARSE_MAX_BYTES", 1024)
+      expect(probe.call(path, full: true)).to include(fin_event_id: '150099', has_results: true, pdf_derived: true)
     end
 
     it 'never reports results with full: false' do

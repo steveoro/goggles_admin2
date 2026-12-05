@@ -15,7 +15,9 @@ module PdfResults
   #                                              pdf_sha256: Digest::SHA256.file(pdf_path).hexdigest)
   #
   # - <tt>link</tt>: the crawled FIN data of the PDF (PdfResults::SourceLink): it wins over the printed header;
-  # - <tt>categories</tt>: a PdfResults::CategoriesCache of the season (default: built lazily from +season_id+).
+  # - <tt>categories</tt>: a PdfResults::CategoriesCache of the season (default: built lazily from +season_id+);
+  # - <tt>fallback_date</tt>: "YYYY-MM-DD" used for 'dates' when neither the link nor the PDF gives one (the date in
+  #   the PDF file name, see PdfResults::Extraction).
   #
   # == Root keys (each one read by a Data-Fix consumer, see the helpers for the details)
   # 'layoutType' (4), the header (Lt4Writer::Header), 'seasonId', 'swimmers' (Lt4Writer::Swimmers), 'teams'
@@ -28,22 +30,23 @@ module PdfResults
   class Lt4Writer
     SOURCE = 'pdf_profile'
 
-    def self.call(document, season_id:, link: {}, pdf_sha256: nil, categories: nil)
-      new(document, season_id:, link:, pdf_sha256:, categories:).call
+    def self.call(document, season_id:, link: {}, pdf_sha256: nil, categories: nil, fallback_date: nil) # rubocop:disable Metrics/ParameterLists
+      new(document, season_id:, link:, pdf_sha256:, categories:, fallback_date:).call
     end
 
-    def initialize(document, season_id:, link: {}, pdf_sha256: nil, categories: nil)
+    def initialize(document, season_id:, link: {}, pdf_sha256: nil, categories: nil, fallback_date: nil) # rubocop:disable Metrics/ParameterLists
       @document = document
       @season_id = season_id.to_i
       @link = (link || {}).to_h.transform_keys(&:to_s)
       @pdf_sha256 = pdf_sha256
       @categories = categories
+      @fallback_date = fallback_date
     end
 
     def call
       warnings = Warnings.new
       Array(@document.flags).each { |flag| warnings.flag(flag) }
-      header = Header.new(@document.meeting, @link).to_h
+      header = Header.new(@document.meeting, @link, fallback_date: @fallback_date).to_h
       context = Context.new(season_id: @season_id, meeting_date: header['dates']&.split(',')&.first, categories: @categories)
       swimmers = Swimmers.new
       teams = {}
@@ -70,10 +73,12 @@ module PdfResults
       end
     end
 
+    # (the warnings first: 'source' then stays in the last bytes of the file, where SeasonBoard::SourceProbe reads it
+    # without parsing a large file)
     def meta(warnings)
       {
-        'source' => SOURCE, 'profile' => @document.profile_id, 'profile_version' => @document.profile_version,
-        'pdf_sha256' => @pdf_sha256, 'generated_at' => Time.now.utc.iso8601, 'warnings' => warnings.to_a
+        'warnings' => warnings.to_a, 'source' => SOURCE, 'profile' => @document.profile_id,
+        'profile_version' => @document.profile_version, 'pdf_sha256' => @pdf_sha256, 'generated_at' => Time.now.utc.iso8601
       }.compact
     end
   end

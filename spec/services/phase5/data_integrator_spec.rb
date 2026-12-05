@@ -115,6 +115,30 @@ RSpec.describe Phase5::DataIntegrator, type: :service do
     end
   end
 
+  describe 'gender-less source keys ("|LAST|FIRST|YEAR|TEAM", as the PDF extraction writes them)' do
+    let(:event) { { 'eventCode' => '50SL', 'eventGender' => '', 'relay' => false } }
+
+    it 'takes the gender and the category resolved in Phase 3 (operator choice, or a key rebuilt with a gender)' do
+      chosen = integrator.integrate_individual_result(result: { 'swimmer' => '|ROSSI|MARIO|1970|Team B' }, event: event)
+      rebuilt = integrator.integrate_individual_result(result: { 'swimmer' => '|ROSSI|MARIO|1970|Team A' }, event: event)
+      category = integrator.integrate_individual_result(result: { 'swimmer' => '|PARALUPPI|ANNA|2002|CLOROMANIA SSD - MANTOVA' }, event: event)
+      expect([chosen[:gender], rebuilt[:gender]]).to eq(%w[F M])
+      expect(category).to include(gender: 'F', category: 'U25')
+    end
+
+    it 'keeps the gender unknown when Phase 3 has none' do
+      result = integrator.integrate_individual_result(result: { 'swimmer' => '|NOBODY|PAT|1990|Team Z' }, event: event)
+      expect(result[:gender]).to be_blank
+    end
+
+    it 'reads the years of birth of gender-less relay members' do
+      relay_event = { 'eventCode' => 'S4X50SL', 'eventGender' => 'M', 'relay' => true }
+      members = %w[ROSSI BIANCHI VERDI NERI].map { |last| { 'swimmer' => "|#{last}|X|1970|TEAM X" } }
+      result = { 'category' => '*', 'gender' => 'M', 'team' => 'TEAM X', 'laps' => members }
+      expect(integrator.integrate_relay_result(result: result, event: relay_event)[:category]).to eq('M212')
+    end
+  end
+
   describe '#find_swimmer_in_phase3' do
     let(:anna) { phase3_data['data']['swimmers'].first }
 

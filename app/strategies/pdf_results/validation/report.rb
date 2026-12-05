@@ -19,7 +19,7 @@ module PdfResults
         {
           'pages' => Array(@document.pages).size, 'events' => event_count, 'results' => results.size,
           'relays' => relays.size, 'relay_swimmers' => relays.sum { |result| named_members(result) },
-          'coverage' => coverage
+          'rank_scopes' => rank_scopes, 'coverage' => coverage
         }.merge(flag_summary(flag_entries))
       end
 
@@ -54,6 +54,12 @@ module PdfResults
       # Distinct events: code + title gender (the printed title when the code is unknown).
       def event_count
         events.map { |event| Values.event_label(event) }.uniq.size
+      end
+
+      # Events per RankScope ({ 'category' => n, 'heat' => n, 'event' => n }, scopes without events left out): the
+      # :heat / :event ones get their ranks computed by Data-Fix Phase 5.
+      def rank_scopes
+        events.map { |event| RankScope.call(event).to_s }.tally.sort.to_h
       end
 
       def coverage

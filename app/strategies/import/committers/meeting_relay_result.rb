@@ -122,8 +122,15 @@ module Import
           'out_of_race' => data_import_mrr.out_of_race || false,
           'disqualified' => data_import_mrr.disqualified || false,
           'disqualification_code_type_id' => data_import_mrr.disqualification_code_type_id,
+          'disqualification_notes' => disqualification_notes(data_import_mrr),
           'reaction_time' => decimal_or_nil(data_import_mrr.reaction_time)
         }.compact
+      end
+
+      # The printed DSQ label staged in 'notes' by Phase 5 (only sources that give one, such as the PDF extraction),
+      # cut to the 255 characters of the destination column; nil (left out) otherwise.
+      def disqualification_notes(row)
+        row.notes.to_s.squish.presence&.truncate(255)
       end
       # -----------------------------------------------------------------------
 
