@@ -27,6 +27,11 @@ module SourcesHelper
     render(Sources::PdfScanResultComponent.new(scan:, pdf_path:))
   end
 
+  # The report card of the last extraction of a PDF (an extraction PdfResults::ScanState or nil).
+  def sources_extraction_report(extraction, pdf_path)
+    render(Sources::PdfExtractionReportComponent.new(state: extraction, relative: file_guard.relative(pdf_path)))
+  end
+
   # True when Sources::FilePolicy allows +action+ (:edit, :rename, :delete) on a Sources::FolderListing::Entry.
   def sources_file_allowed?(action, entry)
     Sources::FilePolicy.allowed?(action, entry.relative_path, size: entry.size.to_i)

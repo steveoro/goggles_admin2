@@ -4,9 +4,11 @@ module Sources
   #
   # = Sources::PdfsController
   #
-  # PDFs tab ('pdfs/<season>'), the page of one PDF (first page of its TXT once extracted, the scan form, the stored
-  # scan result) and the scan itself: POST queues a PdfScanJob ('pipeline' worker, priority 10: a queued commit runs
-  # first), which extracts the TXT, runs the format parser and stores its outcome in the ops DB (PdfResults::ScanState).
+  # PDFs tab ('pdfs/<season>'), the page of one PDF (first page of its TXT once extracted, the extraction card and its
+  # report, the collapsed legacy scan form, the stored scan result), the extraction (POST extract: a PdfExtractJob on the
+  # same 'pipeline' worker, the profile engine) and the legacy scan itself: POST queues a PdfScanJob ('pipeline'
+  # worker, priority 10: a queued commit runs first), which extracts the TXT, runs the format parser and stores its
+  # outcome in the ops DB (PdfResults::ScanState).
   #
   class PdfsController < BaseController
     # GET /sources/pdfs[?season_id=&focus=]
@@ -17,7 +19,7 @@ module Sources
     # GET /sources/pdfs/show?path=<pdf>
     def show
       @pdf_path = pdf_path!
-      @scan = PdfResults::ScanState.read(@pdf_path)
+      read_states
       @page1 = first_txt_page(@pdf_path.sub_ext('.txt'))
       @format_families = PdfResults::ScanRunner.format_families
     end
@@ -25,8 +27,29 @@ module Sources
     # GET /sources/pdfs/scan_result?path=<pdf> (Turbo frame, reloaded while the scan is queued or running)
     def scan_result
       @pdf_path = pdf_path!
-      @scan = PdfResults::ScanState.read(@pdf_path)
+      read_states
       render(layout: false)
+    end
+
+    # GET /sources/pdfs/extract_result?path=<pdf> (Turbo frame, reloaded while the extraction is queued or running)
+    def extract_result
+      @pdf_path = pdf_path!
+      read_states
+      render(layout: false)
+    end
+
+    # POST /sources/pdfs/extract (path, force): PdfExtractJob, the profile engine (default path of a result PDF)
+    def extract
+      pdf_path = pdf_path!
+      force = ActiveModel::Type::Boolean.new.cast(params[:force]) || false
+      if PdfResults::ScanState.read(pdf_path)&.pending?
+        flash[:warning] = I18n.t('sources.pdfs.extract.already_queued')
+      else
+        PdfResults::ScanState.queue!(pdf_path, { force: }.compact_blank, engine: 'profile')
+        PdfExtractJob.perform_later(pdf_path: pdf_path.to_s, force:)
+        flash[:notice] = I18n.t('sources.pdfs.extract.queued', name: pdf_path.basename)
+      end
+      redirect_to(sources_pdf_path(path: file_guard.relative(pdf_path)), status: :see_other)
     end
 
     # POST /sources/pdfs/scan (path, ffamily, start_page, end_page, debug)
@@ -44,6 +67,14 @@ module Sources
     end
 
     private
+
+    # @state: the stored state of the PDF (either engine); @scan: it when it is a legacy scan; @extraction: it when
+    # it is an extraction (each card shows its own, the pending refusal looks at @state).
+    def read_states
+      @state = PdfResults::ScanState.read(@pdf_path)
+      @scan = @state if @state&.legacy?
+      @extraction = @state if @state&.extraction?
+    end
 
     # Real path of the requested PDF: a .pdf file in 'pdfs/<numeric season>' (raises Refused otherwise).
     def pdf_path!

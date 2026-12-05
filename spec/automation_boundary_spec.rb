@@ -84,17 +84,17 @@ RSpec.describe 'Automation boundary' do # rubocop:disable RSpec/DescribeClass
 
   # Phase 15: the manual crawls, PDF scans and manifest extractions are queued only by an operator click (the Sources
   # controllers), the Season board scheduler and the Sources manifest queue: never by a commit or push path.
-  it 'enqueues SourceCrawlJob, PdfScanJob and ManifestExtractJob only from the Sources pages and the board scheduler' do
+  it 'enqueues SourceCrawlJob, PdfScanJob, PdfExtractJob and ManifestExtractJob only from the Sources pages and the board scheduler' do
     enqueues = Rails.root.glob('{app,lib}/**/*.rb').flat_map do |file|
       path = file.relative_path_from(Rails.root).to_s
       file.readlines.filter_map do |line|
         code = line.chomp.sub(/#(?!\{).*\z/, '')
-        path if code.match?(/\b(?:SourceCrawlJob|PdfScanJob|ManifestExtractJob)\b.*\.perform_(?:later|now)\b/)
+        path if code.match?(/\b(?:SourceCrawlJob|PdfScanJob|PdfExtractJob|ManifestExtractJob)\b.*\.perform_(?:later|now)\b/)
       end
     end
     expect(enqueues.uniq.sort).to eq(%w[app/controllers/sources/crawls_controller.rb app/controllers/sources/pdfs_controller.rb
                                         app/services/season_board/scheduler.rb app/services/sources/manifest_queue.rb])
-    expect([SourceCrawlJob, PdfScanJob, ManifestExtractJob].map(&:rescue_handlers)).to all(be_empty)
+    expect([SourceCrawlJob, PdfScanJob, PdfExtractJob, ManifestExtractJob].map(&:rescue_handlers)).to all(be_empty)
   end
 
   # 0.10.103: the calendar automation chain (FIN change -> 'Eventi' calendar crawl -> meeting crawls -> prepares ->

@@ -78,6 +78,8 @@ Rails.application.routes.draw do
     get 'pdfs/show', to: 'pdfs#show', as: 'pdf'
     get 'pdfs/scan_result', to: 'pdfs#scan_result', as: 'pdf_scan_result'
     post 'pdfs/scan', to: 'pdfs#scan', as: 'pdf_scan'
+    get 'pdfs/extract_result', to: 'pdfs#extract_result', as: 'pdf_extract_result'
+    post 'pdfs/extract', to: 'pdfs#extract', as: 'pdf_extract'
     get 'crawler', to: 'crawler#show', as: 'crawler'
     get 'crawler/activity', to: 'crawler#activity', as: 'crawler_activity'
     post 'crawler/start', to: 'crawler#start', as: 'crawler_start'

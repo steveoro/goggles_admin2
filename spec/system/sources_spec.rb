@@ -160,6 +160,7 @@ RSpec.describe 'Sources area' do
       visit(sources_pdfs_path(season_id: pdf_season.id))
       find("#sources-pdfs-table tr[data-sources-file='pdf-teamrank.pdf'] a.btn").click
       expect(page).to have_css('.sources-txt-preview', text: '7° Trofeo Roma Nuoto Master')
+      click_button('btn-sources-pdf-legacy-toggle') # (the legacy scan card is collapsed)
       click_button('btn-sources-pdf-scan')
       expect(page).to have_css('#sources-pdf-scan-status', text: I18n.t('sources.pdfs.scan.states.queued'))
       expect(perform_queued(PdfScanJob)).to eq(1)
@@ -183,6 +184,38 @@ RSpec.describe 'Sources area' do
       click_link('Step 2 • Teams')
       rankings_count = fixture_hash['sections'].find { |section| section['ranking'] }['rows'].size
       expect(page).to have_css('#phase2-team-scores-card', text: "#{I18n.t('data_import.data_fix.team_scores.title')} (#{rankings_count})")
+      expect_no_js_errors
+    end
+  end
+
+  describe 'a PDF extraction (profile engine), then Data-Fix' do
+    let(:pdf_path) { data_root.join('pdfs', season.id.to_s, 'sample-res.pdf') }
+    let(:lt4_path) { season_dir.join('sample-res-lt4.json') }
+    let(:report) do
+      { 'pages' => 3, 'events' => 4, 'results' => 50, 'relays' => 1, 'relay_swimmers' => 4, 'profile' => 'fin', 'errors' => 0, 'warnings' => 1,
+        'coverage' => { 'overall' => 0.99, 'worst_page' => { 'page' => 2, 'ratio' => 0.97 } }, 'flags' => { 'spill' => 1 },
+        'flagged' => [{ 'page' => 2, 'event' => '50 SL M', 'name' => 'ROSSI Mario', 'code' => 'spill', 'severity' => 'warn', 'message' => 'moved: x' }] }
+    end
+
+    before(:each) do
+      FileUtils.mkdir_p(pdf_path.dirname)
+      File.write(pdf_path, '%PDF')
+      allow(PdfResults::Extraction).to receive(:call) do
+        File.write(lt4_path, '{}')
+        PdfResults::Extraction::Result.new(status: :ok, message: 'extracted', lt4_path: lt4_path.to_s, profile_id: 'fin', report:)
+      end
+    end
+
+    it 'queues the extraction, shows the report card and the Open in Data-Fix link' do
+      visit(sources_pdf_path(path: "pdfs/#{season.id}/sample-res.pdf"))
+      click_button('btn-sources-pdf-extract')
+      expect(page).to have_css('#sources-pdf-extract-status', text: I18n.t('sources.pdfs.extract.states.queued'))
+      expect(perform_queued(PdfExtractJob)).to eq(1)
+      expect(page).to have_css('#sources-pdf-extract-summary', wait: 12)
+      expect(page).to have_css('#sources-pdf-extract-counts', text: '50')
+      expect(page).to have_css('#sources-pdf-extract-flagged', text: 'ROSSI Mario')
+      expect(page).to have_link('btn-sources-pdf-extract-data-fix', href: /review_sessions.*phase_v2=1/)
+      expect(page).to have_button('btn-sources-pdf-extract-again')
       expect_no_js_errors
     end
   end

@@ -12,7 +12,7 @@
 | P4 LT4 writer, source link, validation | 2 | done |
 | P9 duplicate PDFs | 2 | done |
 | P5 entry point, first end-to-end run | 3 | done (0.10.113) |
-| P6 job + Sources UI | 4 | todo |
+| P6 job + Sources UI | 4 | done (0.10.114) |
 | P7 `ficr` profile, benchmark against crawler truth | 4 | todo |
 | P8 `dbmeeting`, `niagara` profiles | 4 | todo |
 | P10 LLM-drafted profiles + review page | 5 | todo |

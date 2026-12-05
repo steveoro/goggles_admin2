@@ -1,0 +1,84 @@
+.card#sources-pdf-extract-result
+  .card-header.d-flex.flex-wrap.align-items-center.gap-2
+    %span.fw-semibold= t('sources.pdfs.extract.result_title')
+    %span.badge#sources-pdf-extract-status{ class: status_class }
+      - if pending?
+        %i.fa-solid.fa-spinner.fa-spin{ 'aria-hidden' => 'true' }
+      = status_text
+    - if time_text
+      %span.small.text-body-secondary= time_text
+    %span.d-none{ data: { live_busy: pending?.to_s } }
+  .card-body
+    - case outcome
+    - when nil
+      - if pending?
+        %p.text-body-secondary.mb-0#sources-pdf-extract-pending= t('sources.pdfs.extract.pending_note')
+      - else
+        %p.text-body-secondary.mb-0#sources-pdf-extract-none= t('sources.pdfs.extract.never')
+    - when 'failed'
+      .alert.alert-danger.mb-0#sources-pdf-extract-error{ role: 'alert' }= @state.error || @state.message
+    - when 'no_profile'
+      .alert.alert-warning.mb-0#sources-pdf-extract-no-profile{ role: 'alert' }
+        %i.fa-solid.fa-triangle-exclamation{ 'aria-hidden' => 'true' }
+        = t('sources.pdfs.extract.no_profile')
+    - else
+      - if outcome == 'exists'
+        .alert.alert-info#sources-pdf-extract-exists{ role: 'alert' }
+          %i.fa-solid.fa-circle-info{ 'aria-hidden' => 'true' }
+          = t('sources.pdfs.extract.exists', name: lt4_name)
+      - else
+        %p.mb-2#sources-pdf-extract-summary
+          %i.fa-solid.fa-circle-check.text-success{ 'aria-hidden' => 'true' }
+          = t('sources.pdfs.extract.extracted', profile: @state.profile, name: lt4_name)
+        - if @state.message&.include?('backed up as')
+          %p.small.text-body-secondary#sources-pdf-extract-backup= @state.message.split('; ', 2).last
+        %dl.row.mb-2#sources-pdf-extract-counts
+          - counts.each do |key, value|
+            %dt.col-6.col-md-4.fw-normal.text-body-secondary= t("sources.pdfs.extract.counts.#{key}")
+            %dd.col-6.col-md-2.mb-1.fw-semibold= value
+          - if coverage
+            %dt.col-6.col-md-4.fw-normal.text-body-secondary= t('sources.pdfs.extract.coverage')
+            %dd.col-6.col-md-2.mb-1.fw-semibold#sources-pdf-extract-coverage= coverage
+          - if worst_page
+            %dt.col-6.col-md-4.fw-normal.text-body-secondary= t('sources.pdfs.extract.worst_page')
+            %dd.col-6.col-md-2.mb-1#sources-pdf-extract-worst-page= t('sources.pdfs.extract.worst_page_value', page: worst_page[:page], ratio: worst_page[:ratio])
+        %p.mb-2#sources-pdf-extract-verdict
+          %span.badge{ class: report['errors'].to_i.positive? ? 'text-bg-danger' : 'text-bg-success' }= t('sources.pdfs.extract.errors', count: report['errors'].to_i)
+          %span.badge.text-bg-warning= t('sources.pdfs.extract.warnings', count: report['warnings'].to_i)
+        - if flag_counts.any?
+          %h3.h6.mt-3= t('sources.pdfs.extract.flags_title')
+          %ul.list-unstyled.small.mb-2#sources-pdf-extract-flags
+            - flag_counts.each do |label, count|
+              %li
+                %span.badge.text-bg-secondary.me-1= count
+                = label
+        - if flagged.any?
+          %h3.h6.mt-3= t('sources.pdfs.extract.flagged_title', count: flagged.size)
+          .table-responsive
+            %table.table.table-sm.align-middle.small.mb-2#sources-pdf-extract-flagged
+              %thead
+                %tr
+                  %th.text-end{ scope: 'col' }= t('sources.pdfs.extract.columns.page')
+                  %th{ scope: 'col' }= t('sources.pdfs.extract.columns.event')
+                  %th{ scope: 'col' }= t('sources.pdfs.extract.columns.name')
+                  %th{ scope: 'col' }= t('sources.pdfs.extract.columns.message')
+              %tbody
+                - flagged.each do |row|
+                  %tr
+                    %td.text-end= row['page']
+                    %td.text-break= row['event']
+                    %td.text-break= row['name']
+                    %td.text-break
+                      %span.badge.me-1{ class: severity_class(row) }= flag_label(row['code'])
+                      = row['message']
+      .d-flex.flex-wrap.gap-2.mt-3
+        - if data_fix_path
+          = link_to(data_fix_path, class: 'btn btn-sm btn-primary', id: 'btn-sources-pdf-extract-data-fix') do
+            %i.fa-solid.fa-wand-magic{ 'aria-hidden' => 'true' }
+            = t('sources.pdfs.extract.open_data_fix')
+        = form_with(url: sources_pdf_extract_path, method: :post, id: 'frm-sources-pdf-extract-again', data: { turbo_frame: '_top', turbo_confirm: t('sources.pdfs.extract.again_confirm') }) do
+          = hidden_field_tag(:path, @relative)
+          = hidden_field_tag(:force, '1')
+          = button_tag(type: 'submit', class: 'btn btn-sm btn-outline-secondary', id: 'btn-sources-pdf-extract-again') do
+            %i.fa-solid.fa-rotate{ 'aria-hidden' => 'true' }
+            = t('sources.pdfs.extract.again')
