@@ -1,0 +1,332 @@
+# goggles_admin2: result PDFs by word coordinates and layout profiles
+
+**Status:** in progress on `feature/pdf-geometry-extraction` (started 2026-12-05).
+
+| Phase | Wave | Status |
+|---|---|---|
+| 0 branch + this plan | 0 | done |
+| P0 scoring harness, `Records` structs | 1 | todo |
+| P1 geometry layer | 1 | todo |
+| P2 recognisers (`Tokens`, `Titles`) | 1 | todo |
+| P3 profile engine + `fin` profile | 2 | todo |
+| P4 LT4 writer, source link, validation | 2 | todo |
+| P9 duplicate PDFs | 2 | todo |
+| P5 entry point, first end-to-end run | 3 | todo |
+| P6 job + Sources UI | 4 | todo |
+| P7 `ficr` profile, benchmark against crawler truth | 4 | todo |
+| P8 `dbmeeting`, `niagara` profiles | 4 | todo |
+| P10 LLM-drafted profiles + review page | 5 | todo |
+| P11 docs, skill, automation switch, legacy decision | 5 | todo |
+
+## Context
+
+Some meetings publish their results only as a PDF. Today `PdfScanJob` → `PdfResults::ScanRunner` runs `pdftotext -layout`, then `PdfResults::FormatParser` tries 120 hand-written YAML regexp grammars (16 families, 32k lines) and `L2Converter` writes a layoutType-2 JSON that Data-Fix converts to LT4 (`DataFix::SourceResolver` + `Import::Adapters::Layout2To4`).
+
+The operator's pains:
+
+1. Long swimmer or team names wrap onto two or three text lines; handling them takes regexp trial and error and hand edits of the `.txt` file.
+2. Each page-layout variant (50m, 800m, relay, team ranking…) needs its own grammar file.
+3. One document can need a whole family of grammars; the scan stops at the first page no family member parses.
+4. The layouts of the current season are still unparsed: 7 of the 14 unique PDFs in `crawler/data/pdfs/262` have no results anywhere.
+
+What the investigation found (2026-12-05):
+
+- Every PDF in `pdfs/262` has an exact text layer, and `pdftotext -tsv` (poppler 24.02) gives each word with its coordinates. The wrapping and the collisions come from the `-layout` flattening, not from the PDFs.
+- The LT2 → LT4 path loses data. Relay swimmers and relay laps are never staged (`layout2_to4.rb:146,375`, `phase5_populator.rb:1369`); `score` is written where Phase 5 reads `standard_points`; lane, heat rank and the DSQ label are dropped; abbreviated months lose the date; a null gender becomes 'M'.
+- None of the 120 grammars has a regression fixture.
+- The FICR and Go&Swim PDFs of season 262 also have crawler LT4 output in `crawler/data/results.done/262/`: ground truth for scoring an extractor.
+
+Outcome wanted: a new layout costs one small profile (drafted by an LLM, reviewed by the operator) instead of a grammar family; no `.txt` editing; mixed page layouts in one document just work; PDF results reach Data-Fix complete.
+
+## Approaches considered
+
+1. **Coordinates extract, the LLM describes layouts (chosen).** Deterministic extraction from word coordinates; about five small profiles; the LLM drafts a profile for an unseen layout. No digit is ever retyped by a model, and CPU-only Ollama is enough.
+2. **The LLM transcribes every row to JSON.** No profiles, but about 1M tokens per season, hours per large PDF on CPU, and silent digit or row errors.
+3. **`ibm/granite-docling` on page images.** It re-reads text the PDF already holds exactly, its generic tables still need mapping to events, laps and relays, and it was not tested here.
+
+## Decisions taken with the operator
+
+1. Approach 1.
+2. Work on a feature branch created from `main` in the main working folder (no separate worktree).
+3. Extraction is an operator click. An automatic mode comes in the last phase, behind its own kill switch, off by default.
+
+## Defaults taken
+
+- One commit per phase on the branch; no push and no merge to `main` without asking.
+- First-cut profiles: `fin` (heat sheets and the Lazio "riepilogo": the 6 unsolved FIN files), `dbmeeting`, `niagara`, and `ficr` only as a benchmark against crawler truth. `goandswim` and the older families are written on demand.
+- The `FormatParser` path stays as a collapsed "legacy scan"; retiring it is a later decision.
+- Output is native LT4 at `results.new/<season>/<pdf base>-lt4.json` (`SourceResolver` treats `-lt4.json` as canonical, `source_resolver.rb:21-22`), with `_meta.source: 'pdf_profile'`, the profile id and version, the PDF sha256 and the warnings. It never overwrites without `force`, and then backs the old file up as `.orig`.
+- LLM engines: `PdfManifests::ClientFactory` (devin default, Ollama optional).
+- LLM repair suggestions for single failing rows are deferred: most failing rows are errors printed in the PDF itself, so the checks flag them for the operator.
+- The word TSV is not cached on disk (0.15-1.3 s per PDF, piped through `Open3`).
+- The DSQ label goes to the staging `notes` column in Phase 5 (to verify against the destination column in P5).
+
+## Findings the engine is built on
+
+Measured on Calvino (FIN heat), Firenze (DBMEETING), Belluno (Niagara), Lazio (riepilogo) and Verolanuova (FICR):
+
+- **Lines.** Cluster words by vertical centre: the spread inside a row is at most 1.4pt and the nearest other row is at least 8.4pt away. Neither `top` nor `bottom` works alone. Tolerance: about 0.35 × the median word height.
+- **Reading order.** The TSV order is not row order (FICR, Microsoft Print to PDF): always sort.
+- **Cells.** Gaps cannot separate cells (lane-to-name gap 4.4pt, header word spacing 4.1pt). Assign each word to the band it overlaps most.
+- **Bands.** Header label extents are only a seed (a name starts at 48.4 under `COGNOME` at 52.0). Refine each band from the first data rows; the edge with the lower variance tells the alignment.
+- **Bands persist.** Niagara prints the header once per event and x changes per event: keep the current bands until the next header row.
+- **The header gives x, not y.** A record is every line from one rank anchor to the next. Where labels stack in one band (name over team), the first occupied line belongs to the upper label.
+- **Spill.** A token in a typed band that fails that type goes to the nearest text band on its left, with a flag (Niagara's long team names run across lap columns).
+- **Laps.** Solve by position and by arithmetic (`cum[i] - cum[i-1] = delta[i]`); Niagara has an unlabelled delta column, DBMEETING prints junk deltas such as `(116,30)`.
+- **Rotated margin text.** Drop words whose height exceeds 1.8 × their width.
+- **Collisions.** `PATRICK1966` is two words with overlapping boxes, not one.
+- **TSV parsing.** Split on tab with a limit of 12, keep level 5 only, and do not use a CSV parser (`"DBMEETING"` carries literal quotes).
+- **Missing data.** Category and gender are often absent: the writer computes the category from the year and leaves the gender empty.
+
+## Contracts
+
+Everything lives under `app/strategies/pdf_results/` in the `PdfResults` namespace. The phases of one wave build against these signatures; a change to them goes through the coordinator.
+
+### Geometry (P1)
+
+```ruby
+PdfResults::Geometry::Word = Data.define(:page, :left, :top, :width, :height, :text)
+#   page: 1-based page number; #right, #bottom, #center_y, #rotated? (height > 1.8 * width)
+
+PdfResults::Geometry::WordSource.call(pdf_path, first_page: nil, last_page: nil) # => Array<Array<Word>>, one per page
+PdfResults::Geometry::WordSource.parse_tsv(string)                               # same result, used by fixtures
+
+PdfResults::Geometry::Line        # #page, #words (sorted by left), #center_y, #text (words joined by one space)
+PdfResults::Geometry::LineBuilder.call(words)                                    # => Array<Line>, top to bottom
+
+PdfResults::Geometry::Band = Data.define(:key, :field, :left, :right, :align, :lap_length)
+#   key: the header label as printed; field: Symbol from the profile; align: :left | :right | nil; lap_length: Integer or nil
+
+PdfResults::Geometry::ColumnBands.detect(lines, labels:, lap_label: nil)
+#   labels: { "COGNOME E NOME" => { field: :name, align: :left }, ... } (multi-word labels allowed)
+#   lap_label: Regexp with a named group `len`, or nil
+#   => nil when no header row is found, else a ColumnBands with:
+#   #bands, #header_lines, #refine(data_lines) => ColumnBands, #assign(line) => { Band => [Word] }, #unassigned(line) => [Word]
+```
+
+### Recognisers (P2)
+
+```ruby
+PdfResults::Tokens   # module of pure functions on strings; no DB access except through an injected categories cache
+#   .timing?(text) / .timing_hundredths(text) => Integer or nil   ("4'43.38", "01:34.51", "10.22.01", "00'57\"63", "30.51")
+#   .timing_lt4(text) => String in the crawler LT4 format ("4'43.38", "34.18")
+#   .year(text) => Integer or nil (two-digit years resolved), .rank(text) => Integer or nil
+#   .status(text) => String or nil ("SQ", "NP", "RT", "ASS", "RIT", "nc" ...), .score(text) => Float or nil ("814,15", "(777,52)")
+#   .lap_label(text) => Integer or nil ("50 m", "100m"), .category(text) => normalised code or nil ("M45", "20M", "MASTER 20F", "240-279", "80X")
+#   .type_of(text) => :timing | :year | :rank | :status | :score | :text
+
+PdfResults::Titles
+#   .event(text) => { length: "400" | "4x50", stroke: "SL", gender: "F" | "M" | "X" | nil, relay: Boolean, code: "400SL" } or nil
+#   .meeting_date(text) => "YYYY-MM-DD" or nil, .pool_length(text) => "25" | "50" | nil
+```
+
+### Records (P0 creates `records.rb`; P3 produces them, P4 consumes them)
+
+```ruby
+module PdfResults::Records
+  Flag         = Struct.new(:code, :message, :page, :severity, keyword_init: true)            # severity: :warn | :error
+  Lap          = Struct.new(:length, :timing, :delta, :solved, keyword_init: true)            # metres; raw strings as printed
+  RelaySwimmer = Struct.new(:name, :year, :gender, :category, :nation, keyword_init: true)
+  Result       = Struct.new(:page, :rank, :status, :dsq_reason, :name, :relay_name, :year, :gender, :nation,
+                            :category, :team, :timing, :score, :lane, :heat, :heat_rank, :badge_code,
+                            :laps, :swimmers, :words, :flags, keyword_init: true)
+  Event        = Struct.new(:title, :length, :stroke, :gender, :relay, :results, keyword_init: true)
+  Meeting      = Struct.new(:name, :date, :place, :pool_length, keyword_init: true)
+  PageStat     = Struct.new(:page, :profile_id, :words, :assigned_words, :anchors, :records, keyword_init: true)
+  TeamRank     = Struct.new(:rank, :team, :score, keyword_init: true)
+  Document     = Struct.new(:meeting, :events, :team_rankings, :pages, :profile_id, :profile_version, :flags, keyword_init: true)
+end
+```
+
+- All values are strings exactly as printed (wrapped cells already joined with one space); normalisation happens in the writer. `Result#words` holds every `Geometry::Word` the record was built from, so the grounding check can prove each value comes from the page.
+- `Result#category` is the code printed for the row or its section, or nil; `gender` is nil when the PDF does not say.
+
+### Profile schema (P3)
+
+A closed set of keys; a spec fails on an unknown key or on a profile longer than 80 lines. Sample (`profiles/fin.yml`):
+
+```yaml
+id: fin
+name: "FIN regional results (heats and riepilogo)"
+version: 1
+detect:
+  header_labels: [POS, "COGNOME E NOME", NAZ, ARRIVO]
+  page_text: [Risultati]
+  footer_text: ["FEDERAZIONE ITALIANA NUOTO"]
+meeting:
+  name_lines: 2
+  pool: 'V\. (?<pool>25|50)m'
+header:
+  labels:
+    POS:              {field: rank}
+    CR:               {field: lane}
+    CRS:              {field: lane}
+    BATT:             {field: heat}
+    "COGNOME E NOME": {field: name, align: left}
+    STAFFETTA:        {field: relay_name, align: left}
+    ANNO:             {field: year}
+    NAZ:              {field: nation_or_category}
+    "SOCIETA'":       {field: team, align: left}
+    ARRIVO:           {field: timing, align: right}
+    PUNTI:            {field: score}
+    Record:           {field: ignore}
+  lap_labels: '^(?<len>\d{2,4}) ?m$'
+sections:
+  event:    {match: event_title}
+  category: {match: '^MASTER (?<cat>\d{2,3}[MF])$'}
+  heat:     {match: '^(?:ACCORP\.\S+ )?Serie (?<heat>\d+|unica)(?: di \d+)?(?: [SD]X)?$'}
+  unranked: {match: '^NON CLASSIFICATI$', sets: {disqualified: true}}
+ignore: ['^Pubblicata: ', '^Elaborazione dati a cura', '^Page \d+$']
+record:
+  anchor: [rank, lane]
+  status_in: timing
+  continuation: {laps: delta_row, text: append, note: dsq_reason}
+relay:
+  when: {header_has: STAFFETTA}
+  swimmer_rows: {count: 4, fields: [name, year, nation_or_category]}
+defaults:
+  gender: from_event_or_category
+  category: from_naz_else_compute
+```
+
+What keeps profiles small: no cell-content regexps (types come from `Tokens`), no per-distance variants (lap bands come from the page header), regexps only for detection, section titles, ignore lines and one lap token, and a mandatory fixture and spec per profile. No Ruby hook classes until a family proves it needs one.
+
+### LT4 output (P4)
+
+Root: `layoutType: 4`, `meetingName`, `meetingURL`, `resultsPdfURL`, `dates`, `place`, `poolLength`, `seasonId`, `swimmers` (keyed `G|LAST|FIRST|YEAR|TEAM`, relay-only swimmers included), `teams`, `events`, `teamRankings`, `_meta`.
+
+- Individual result: `ranking, swimmer, gender, team, timing, category, heat, heat_position, lane, disqualified, disqualification_notes, standard_points, nation, laps[{distance, timing, delta}]`.
+- Relay result: the same plus `relay: true`, `relay_name`, `laps[{distance, delta, swimmer}]`.
+
+## Reuse
+
+`Parser::Timing.from_l2_result` (`app/strategies/parser/timing.rb:45`), `Parser::Score`, `Parser::EventType.from_l2_result` / `.normalize_event_title` (`event_type.rb:42,104`), `Parser::SessionDate.from_eu_text` (`session_date.rb:66`), `PdfResults::CategoriesCache#normalize_category_code` / `#find_category_for_age`, `Import::CategoryComputer.compute_category` / `.compute_relay_category`, `Import::SwimmerNameSplitter.split_complete_name`, `PdfManifests::Lt4Builder::{STROKE_CODES,VALID_DISTANCES,LABEL_STROKE_RE}`, `PdfResults::ScanState`, `Sources::Cleanup::Mover.same_content?`. From `L2Converter` port only `event_title_is_a_relay?` (`:126`) and the two-digit-year rule (`:1624`); do not depend on the class.
+
+## Rules for every phase
+
+- Every Ruby file starts with `# frozen_string_literal: true`; new copy gets `en` and `it` keys.
+- `bundle exec rubocop -a` is clean on the files of the phase.
+- An agent runs only its own specs (the MySQL test DB is shared). The coordinator runs the full suite between waves, bumps `lib/version.rb` (next: 0.10.113), writes the `CHANGELOG.md` entry and commits.
+- Never a bare `bin/rails db:prepare` or `db:migrate`.
+- Specs never write into the real `crawler/data`; fixtures go under `spec/fixtures/pdf_results/`.
+- At most 3 agents at once.
+
+## Phases
+
+### P0: scoring harness and `Records` (wave 1, Sonnet)
+
+- **Goal:** a way to score an extraction before any engine code exists, and the shared structs.
+- **Scope:** `records.rb`; `scoring.rb` (`PdfResults::Scoring.call(candidate_hash, truth_hash) => report`); `lib/tasks/pdf_results.rake` with `pdf_results:score candidate= truth=` and `pdf_results:fixture pdf= page= out=` (writes a TSV excerpt of one page); `spec/fixtures/pdf_results/`.
+- **Steps:** structs from the contract; LT4-vs-LT4 comparer matching events by code and gender, results by swimmer name prefix + year + team, with the measures of the verification table; the two rake tasks.
+- **Specs:** the comparer on two hand-made LT4 hashes (identical, one missing result, one wrong time, a truncated name).
+- **Exit:** a truth file scores 100% against itself.
+- **Out of scope:** any parsing.
+
+### P1: geometry layer (wave 1, Opus)
+
+- **Goal:** words → lines → column bands, as in the contract.
+- **Scope:** `geometry/{word,word_source,line,line_builder,column_bands}.rb`; TSV excerpt fixtures (Calvino p1 and p7, Firenze p1, Belluno p1, p15 and p32, Lazio p1 and p6, Verolanuova p3).
+- **Steps:** TSV parser; rotated-word filter; centre clustering; header-row detection with multi-word labels and fragment merge (FICR headers wrap into four visual lines); bands seeded by labels, refined by data; assignment by largest overlap.
+- **Specs:** one per finding above, on the fixtures.
+- **Exit:** each fixture gives the expected line count and band list.
+- **Risk:** refinement drifting on sparse pages; refine only from rows that have a value in the first band, fall back to the seed.
+
+### P2: recognisers (wave 1, Sonnet)
+
+- **Goal:** `Tokens` and `Titles`, as in the contract.
+- **Steps:** token table; event title to code through the existing `Parser::EventType` and the `Lt4Builder` tables; meeting date and pool.
+- **Specs:** table-driven, reusing `spec/fixtures/parser/event_titles-*.yml` where it fits.
+- **Exit:** every event title and category string seen in the season-262 PDFs resolves.
+
+### P3: profile engine and the `fin` profile (wave 2, Opus)
+
+- **Goal:** `Records::Document` from pages.
+- **Depends on:** P1, P2.
+- **Scope:** `profile.rb`, `profile_registry.rb`, `record_reader.rb`, `lap_solver.rb`, `profiles/fin.yml`.
+- **Steps:** closed schema; detection per page; section walk; anchor blocks; stacked-label order; type-aware spill; continuation rules; relay blocks; lap solver.
+- **Specs:** schema spec; fixture → records for 400m, 800m, relay, DSQ and riepilogo pages.
+- **Exit:** every rank anchor on the fixture pages becomes a record.
+- **Risk:** the schema growing; the size and key spec.
+
+### P4: LT4 writer, source link, validation (wave 2, Opus)
+
+- **Goal:** the LT4 file and the report, built against hand-made `Records`.
+- **Scope:** `lt4_writer.rb`, `source_link.rb`, `validation.rb`.
+- **Steps:** root dictionaries with relay-only swimmers; category computed when absent; gender-less keys; `_meta`; header prefill from the crawled LT2 with the same base name (`results.new`, `results.done`, `results.backup/<season>/cleanup-*`); the checks (grounding, lap sums, monotonic laps, rank order, year, anchors vs records, word coverage).
+- **Specs:** the writer output loads in `Import::Solvers::SwimmerSolver` and the event solver; one spec per check.
+- **Exit:** a synthetic relay stages four relay swimmers in a Phase 5 spec.
+
+### P9: duplicate PDFs (wave 2, Sonnet)
+
+- **Goal:** no more byte-identical PDFs under drifting names.
+- **Scope:** crawler download ledger `pdfs/<season>/downloads.json` (`crawler/server/results-crawler.js:575-604`, `crawler/server/utility.js:385-405`, mocha test); clean-up rule `:duplicate_pdf` (`app/services/sources/cleanup/plan.rb:40-42,240-246`, `mover.rb:38-44`); `sources_cleanup.{en,it}.yml`.
+- **Steps:** download to `.part`, hash, compare with the ledger, drop the temp file and record an alias when identical; the clean-up keeps the copy with scan state or JSON, else the oldest, and moves the rest with their `.txt` and `.log`.
+- **Exit:** the two Campania files show as one keep and one move in the dry run.
+
+### P5: entry point and first end-to-end run (wave 3, Opus)
+
+- **Goal:** the FIN PDFs from the console to Data-Fix.
+- **Depends on:** P3, P4.
+- **Scope:** `extraction.rb` (`PdfResults::Extraction.call(pdf_path:, data_root:, profile: nil, pages: nil, force: false)`), `rake pdf_results:extract`, the Phase 5 DSQ note, `app/services/season_board/source_probe.rb:69`.
+- **Steps:** wire the pieces; back up before any overwrite; run Campania, Calvino, Lalla Cecchi, Flegreo, Sardinia and Lazio.
+- **Exit:** the thresholds for unsolved PDFs; Calvino prepares to review in Data-Fix.
+- **Risk:** gender-less individual keys in Phase 3; test Campania first.
+
+### P6: job and Sources UI (wave 4, Sonnet)
+
+- **Goal:** the default button.
+- **Operator-visible outcome:** "Extract" on the PDF page, a report card (profile, pages, records, coverage, flags), "Open in Data-Fix", a tab badge, an inbox item when no profile matches, events.
+- **Scope:** `PdfExtractJob` (`pipeline`, priority 10, inherits `ApplicationJob`, never raises); `app/controllers/sources/pdfs_controller.rb`; `config/routes.rb:77-80`; `app/views/sources/pdfs/show.html.haml`; `Sources::PdfExtractionReportComponent`; `app/services/sources/index/pdfs.rb:26-34`; `Inbox::Sources::PdfNeedsProfile` (`config/initializers/inbox.rb`); `ScanState` fields `engine`, `profile`, `lt4_path`, `report`; `config/locales/sources.{en,it}.yml`; `spec/config/queue_names_spec.rb`, `spec/automation_boundary_spec.rb`.
+- **Exit:** the guard specs are green; extract → report → Open in Data-Fix works in the browser.
+
+### P7: `ficr` profile, benchmark (wave 4, Opus)
+
+- **Goal:** prove the engine against crawler truth.
+- **Scope:** `profiles/ficr.yml`, scoring runs on the four FICR PDFs.
+- **Exit:** the truth thresholds.
+- **Risk:** FICR truncates names at 20 characters; score by prefix.
+
+### P8: `dbmeeting` and `niagara` profiles (wave 4, Opus)
+
+- **Goal:** the remaining unsolved families.
+- **Steps:** one profile and one fixture spec each; prefer an engine rule to a hook.
+- **Exit:** Firenze and Belluno extract with at least 97% word coverage.
+
+### P10: LLM-drafted profiles (wave 5, Opus design, Sonnet UI)
+
+- **Goal:** a draft profile for a PDF no profile matches.
+- **Scope:** `profile_draft.rb` (deterministic draft from a label-synonym dictionary), `profile_assist.rb` (through `PdfManifests::ClientFactory`), a review page (`Shell::Navigation` contextual child), save into `profiles/`.
+- **Steps:** the draft; a prompt with one or two pages as line and cell structure, the draft and the report; schema validation of the answer (JSON, never code); preview with score; save.
+- **Exit:** with `fin.yml` hidden, the draft for Calvino recovers at least 95% of the hand-written profile's records.
+- **Risk:** Ollama on CPU with `num_ctx` 16384; page excerpts capped at about 6k tokens.
+
+### P11: docs, skill, automation switch (wave 5, Sonnet)
+
+- **Scope:** `docs/pdf_processing/*` (mark the grammar guide as legacy), `docs/operator_guide.md`, `docs/data_fix/DATA_STRUCTURES.md`, `CLAUDE.md`, `AGENTS.md`, the `goggles-pdf-format` skill; the switch `auto_pdf_extract` (off) in `DataFix::Automation`, through `SeasonBoard::Scheduler` only; a note on retiring `FormatParser`.
+
+## Verification
+
+```bash
+bin/rails pdf_results:extract pdf="crawler/data/pdfs/262/2026-11-01-17°_Memorial_F._Calvino-res.pdf"
+bin/rails pdf_results:score candidate="<extracted -lt4.json>" \
+  truth="crawler/data/results.done/262/2026-10-25-25Trofeo_Master_Citta_di_Verolanuova-lt4.json"
+bundle exec rspec spec/strategies/pdf_results spec/jobs/pdf_extract_job_spec.rb spec/requests/sources
+bundle exec rspec spec/automation_boundary_spec.rb spec/config/queue_names_spec.rb spec/i18n_parity_spec.rb spec/services/shell/navigation_spec.rb
+```
+
+Unsolved PDFs (no truth): records equal rank anchors on every page; word coverage at least 98% per page; lap-sum failures under 1% (FIN, Niagara); zero ungrounded values; Calvino p7 gives five relay results with four swimmers each.
+
+Against crawler truth (Verolanuova: 667 results, 312 swimmers, 61 teams):
+
+| Measure | Threshold |
+|---|---|
+| Result recall | ≥ 99% |
+| Final time, exact | ≥ 99.5% |
+| Category and rank | ≥ 99% |
+| Swimmer name, prefix match | ≥ 99% |
+| Swimmer name, exact | ≥ 90% |
+| Team, exact after wrap rejoin | ≥ 97% |
+| Cumulative laps present on both sides | ≥ 99% |
+| DSQ flag | 7 of 7 |
+
+In the app (from P6): Sources › PDFs › a 262 PDF › Extract → report card → Open in Data-Fix → the prepare reaches review; the FIN board row moves to results ready.
