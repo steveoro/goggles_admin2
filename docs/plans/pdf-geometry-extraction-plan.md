@@ -5,9 +5,9 @@
 | Phase | Wave | Status |
 |---|---|---|
 | 0 branch + this plan | 0 | done |
-| P0 scoring harness, `Records` structs | 1 | todo |
-| P1 geometry layer | 1 | todo |
-| P2 recognisers (`Tokens`, `Titles`) | 1 | todo |
+| P0 scoring harness, `Records` structs | 1 | done |
+| P1 geometry layer | 1 | done |
+| P2 recognisers (`Tokens`, `Titles`) | 1 | done |
 | P3 profile engine + `fin` profile | 2 | todo |
 | P4 LT4 writer, source link, validation | 2 | todo |
 | P9 duplicate PDFs | 2 | todo |
@@ -119,6 +119,29 @@ PdfResults::Titles
 #   .event(text) => { length: "400" | "4x50", stroke: "SL", gender: "F" | "M" | "X" | nil, relay: Boolean, code: "400SL" } or nil
 #   .meeting_date(text) => "YYYY-MM-DD" or nil, .pool_length(text) => "25" | "50" | nil
 ```
+
+### As built in wave 1 (binding for the later phases)
+
+Geometry:
+- Use `ColumnBands.detect_all(lines, labels:, lap_label:)` (every header block of a page), then `#refine(lines down to the next header)`. `detect` returns seed bands; `refine` skips header lines and returns `self` when no row has a word in the first band. Bands carry over to pages without a header (Niagara continuation pages).
+- `Band#key` is the label as written in the profile (matching ignores case and spaces); a repeated label is keyed `POS#2`, and a profile entry `"POS#2"` overrides field or alignment for that occurrence. Lap bands: key = printed text, field `:lap`, `lap_length` set.
+- Stacked labels (name over team): `#bands` lists the top label of each column, `#stack(band)` the labels below it, `#label_bands` all of them (use it for `header_has:` checks). `#assign(line)` returns every band (empty array when nothing matches); `#unassigned(line)` the rest; `#band_for(word)`.
+- `WordSource` already drops rotated margin text (whole pdftotext lines); do not filter again. `WordSource::Error` on a missing PDF or a failing pdftotext.
+- Alignment comes from the share of cells within 1pt of the median edge (nil when undecided), not from raw variance.
+- Labels match case-insensitively, so the FIN label set also matches Niagara headers: profile detection must rely on page or footer text.
+
+Recognisers:
+- `Tokens.status` returns `DSQ`, `DNS`, `DNF` or `NC`. `Tokens.category_and_gender(text, relay: false)` returns `[code, gender]`; FICR `A20` is `M20` (crawler truth), `U20` and `U25` stay as printed: the writer resolves a code missing from the season's table by age.
+- `Tokens.type_of` precedence: timing, year, status, rank (1-2 digits), score, text.
+- `Titles.event` codes use an uppercase X for relays (`4X50SL`, mixed `4X50MI`), as the crawler LT4 files do; `length` stays `"4x50"`. Call it only on title-position lines: a data row starting with a distance and a stroke word would resolve too.
+- `Scoring`: the "Extra results" measure is the share of candidate results with no truth counterpart (0% is good).
+
+What the record reader must handle (seen on the fixtures):
+- Anchors: Calvino NON CLASSIFICATI relay rows have only the lane; Niagara prints `-` as the rank of a disqualified row; FICR prints `NP` in the rank band.
+- Lines per record vary: Lazio p6 has three (rank, name, nation / team, year / time, points); FICR wraps the team onto a third line, to append to the lower label; a Calvino relay is one relay row plus four swimmer rows in the same columns.
+- DSQ notes sit on their own line (Calvino p7 in the STAFFETTA column, Belluno p15 under FINALE).
+- Spill is not solved by geometry: on Belluno p32 `SSD` lands in the 50m band and the unlabelled delta column (x 475.7-493.2) always comes back from `#unassigned`.
+- Niagara relay pages (Belluno p9) have a five-line header whose labels are centred far from the data: P8 needs a profile label or an engine rule there.
 
 ### Records (P0 creates `records.rb`; P3 produces them, P4 consumes them)
 
