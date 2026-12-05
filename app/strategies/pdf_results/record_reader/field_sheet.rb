@@ -11,15 +11,17 @@ module PdfResults
     #   team, NAZ over ANNO); a typed value goes to the first free label of its column that accepts it;
     # - a text value with no free label left is appended to the last text label of its column (wrapped names and teams,
     #   joined with one space) when +append+ is on, else it is unused;
-    # - a trailing year or category code printed inside a text cell (the PDF swaps or omits the columns), or the age sum
-    #   printed inside the name of a relay ("Sintesi ssd 120"), is moved to its field when the header has that field,
-    #   the record has no value for it and no column of the line takes it (a relay swimmer row: the fields of
-    #   +relay.swimmer_rows+).
+    # - a trailing year or category code printed inside a text cell (the PDF swaps or omits the columns), a trailing
+    #   nation code standing apart from the text (a gap wider than LineCells::RUN_GAP word heights, or boxes that overlap
+    #   as two columns colliding do: the FIN 50 m heat sheets head "ANNO NAZ" but print "ITA 2006", the nation under the
+    #   end of the name column; a last name such as "DAL ZOT" never stands apart), or the age sum printed inside the name of a relay ("Sintesi ssd 120"), is moved to
+    #   its field when the header has that field, the record has no value for it and no column of the line takes it (a
+    #   relay swimmer row: the fields of +relay.swimmer_rows+).
     #
     # Besides the values: #unused (words no field takes) and #markers (out-of-race marker words, LineCells#markers).
     #
     class FieldSheet
-      PEELABLE = { year: :year, category: :nation_or_category }.freeze
+      PEELABLE = { year: :year, category: :nation_or_category, nation: :nation_or_category }.freeze
 
       attr_reader :values, :unused, :markers
 
@@ -56,12 +58,13 @@ module PdfResults
         values[to] = values.delete(from)
       end
 
-      # The words of +cell+ (a text cell) left once a trailing year / category code has been moved to +target+ (a Hash
-      # field => words: the record values by default), among the +allowed+ fields (default: those of the line's header).
+      # The words of +cell+ (a text cell) left once a trailing year / category / nation code has been moved to +target+
+      # (a Hash field => words: the record values by default), among the +allowed+ fields (default: those of the line's
+      # header).
       def peel(cell, line_cells, target: values, allowed: nil, sums: false)
         allowed ||= line_cells.all_fields
         words = cell.words.dup
-        while words.size > 1 && (field = peel_field(words.last, line_cells, target, sums))
+        while words.size > 1 && (field = peel_field(words, line_cells, target, sums))
           break unless allowed.include?(field)
 
           target[field] = [words.pop]
@@ -86,10 +89,26 @@ module PdfResults
         free ? values[free] = cell.words : unused.concat(cell.words)
       end
 
-      def peel_field(word, line_cells, target, sums)
-        field = PEELABLE[FieldTypes.strong_type(word.text)]
-        field ||= :nation_or_category if sums && FieldTypes::RELAY_SUM_RE.match?(word.text)
-        field unless field.nil? || target.key?(field) || taken_on_line?(word, line_cells)
+      # The field the last of +words+ is peeled into, or nil.
+      def peel_field(words, line_cells, target, sums)
+        field = typed_field(words, sums)
+        field unless field.nil? || target.key?(field) || taken_on_line?(words.last, line_cells)
+      end
+
+      # The field the type of the last of +words+ points to (a nation code only when it stands apart), or nil.
+      def typed_field(words, sums)
+        word = words.last
+        type = FieldTypes.strong_type(word.text)
+        return if type == :nation && !apart?(words[-2], word)
+
+        PEELABLE[type] || (:nation_or_category if sums && FieldTypes::RELAY_SUM_RE.match?(word.text))
+      end
+
+      # True when +word+ stands apart from the word before it: a gap wider than LineCells::RUN_GAP word heights, or
+      # overlapping boxes (the words of one text never overlap: "AMPATZOGL." running into the "ITA" next to it).
+      def apart?(previous, word)
+        gap = word.left - previous.right
+        gap.negative? || gap > LineCells::RUN_GAP * word.height
       end
 
       # True when a typed column of the line takes +word+ (its value is printed where it belongs).

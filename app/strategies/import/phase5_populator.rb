@@ -1204,6 +1204,7 @@ module Import
         record.disqualified = disqualified_flag
         record.disqualification_code_type_id = result['disqualification_code']
         record.notes = disqualification_notes(result)
+        record.out_of_race = ActiveModel::Type::Boolean.new.cast(result['out_of_race']) || false if result.key?('out_of_race')
         record.standard_points = result['standard_points'].to_f
         record.meeting_points = result['meeting_points'].to_f
         record.reaction_time = result['reaction_time'].to_f
@@ -1406,6 +1407,7 @@ module Import
         mrr.hundredths = timing_hash[:hundredths]
         mrr.disqualified = disqualified_flag
         mrr.notes = disqualification_notes(result)
+        mrr.out_of_race = ActiveModel::Type::Boolean.new.cast(result['out_of_race']) || false if result.key?('out_of_race')
         mrr.standard_points = (result['standard_points'] || result['standardPoints'] || 0).to_f
         mrr.meeting_points = (result['meeting_points'] || result['meetingPoints'] || 0).to_f
       end

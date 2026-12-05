@@ -176,8 +176,9 @@ Gaps in Data-Fix found by P4, for P5 (`app/strategies/import/phase5_populator.rb
 - The DSQ label goes LT4 `disqualification_notes` → staging `notes` → `disqualification_notes` (255) of the committed result.
 - A gender-less swimmer (`|LAST|FIRST|YEAR|TEAM`) gets its gender in Step 3 (DB match, or the operator's choice); unresolved ones block Phase 3 (`new_swimmer_incomplete`) and Phase 5 (`preflight_gender_unresolved`).
 - First real run (2026-12-05, development DB, not committed): Campania (176 results, 1,577 laps; 119 of 126 swimmers matched, 7 to resolve) and Calvino (517 results, 28 relays, 112 relay swimmers; Phase 5 clean, parity 545/545).
-- Still open: a relay leg without a split is nil in staging but 0 after the commit (the model requires a time); lane, heat and heat position have no column; `out_of_race` is written but not staged yet.
-- Known reader bug, to fix before preparing Lalla Cecchi and Sardinia: on 50 m heat sheets the header prints `ANNO NAZ` but the rows print `ITA 2006`; the nation lands in the first name, so heat and summary rows do not merge and each result appears twice.
+- Still open: a relay leg without a split is nil in staging but 0 after the commit (the model requires a time); lane, heat and heat position have no column.
+- Fixed after the first run: on 50 m heat sheets the nation is printed at the end of the name column, before the year; it is now moved to its field by type, so heat and summary rows merge (Lalla Cecchi 728 → 498 results, Sardinia 606 → 404, no `rank_order` warnings left). `out_of_race` is staged by Phase 5 when the LT4 result carries the key.
+- Left flagged: Flegreo p.62, where the footer is printed over a relay swimmer row (no data lost: the heat-sheet copy of that relay has all four swimmers).
 
 ### Records (P0 creates `records.rb`; P3 produces them, P4 consumes them)
 

@@ -191,6 +191,45 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     end
   end
 
+  describe 'Sardinia p5 (50 m heat sheet: the header says ANNO NAZ, the rows print the nation first)' do
+    subject(:document) { read('sardinia_p5') }
+
+    # "LOPIS Gaia   ITA   2006": the nation sits under the end of the name column, the year under ANNO / NAZ
+    it 'takes the nation code standing apart at the end of the name as the nation, without a flag', :aggregate_failures do
+      results = results_of(document)
+      expect(results.size).to eq(20)
+      expect(results.map(&:nation).uniq).to eq(['ITA'])
+      expect(results.map(&:name)).to all(satisfy { |name| !name.end_with?(' ITA') })
+      expect(results.map(&:year)).to all(match(/\A(?:19|20)\d{2}\z/))
+      expect(results.first.to_h.slice(:rank, :lane, :heat, :name, :year, :nation, :gender, :team, :timing)).to eq(
+        rank: '1', lane: '4', heat: '1', name: 'LOPIS Gaia', year: '2006', nation: 'ITA', gender: 'F', team: 'Acqua Sport ssd - Cagliari',
+        timing: '33.21'
+      )
+      expect(results.flat_map(&:flags)).to be_empty
+      expect(document.pages.first.to_h.values_at(:words, :assigned_words, :anchors, :records)).to eq([284, 284, 20, 20])
+    end
+
+    it 'also when a long given name runs into the nation box (overlapping boxes are two columns)' do
+      ampatzopoulou = find_result(document, 'AMPATZOPOULOU AMPATZOGL.')
+      expect(ampatzopoulou.to_h.slice(:rank, :year, :nation, :timing)).to eq(rank: '2', year: '1985', nation: 'ITA', timing: '58.94')
+    end
+
+    it 'reads the unranked rows of the heats the same way' do
+      expect(find_result(document, 'ONANO Daniela').to_h.slice(:status, :lane, :heat, :year, :nation)).to eq(
+        status: 'DNS', lane: '5', heat: '3', year: '1962', nation: 'ITA'
+      )
+    end
+
+    it 'keeps a nation-like last word printed at word distance in the name (a last name such as "DAL ZOT")' do
+      words = pages_of('sardinia_p5').first
+      gaia = words.find { |word| word.text == 'Gaia' }
+      nation = words.find { |word| word.text == 'ITA' && (word.top - gaia.top).abs < 2 }
+      moved = words.map { |word| word.equal?(nation) ? word.with(left: gaia.right + 2.1) : word }
+      lopis = results_of(described_class.call([moved])).first
+      expect(lopis.to_h.slice(:name, :nation)).to eq(name: 'LOPIS Gaia ITA', nation: nil)
+    end
+  end
+
   describe 'Flegreo p5 + p6 (a relay broken by the page break)' do
     it 'goes on with the swimmer rows printed on the next page' do
       document = read('flegreo_p5', 'flegreo_p6')

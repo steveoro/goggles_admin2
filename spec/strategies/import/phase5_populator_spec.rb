@@ -620,6 +620,29 @@ RSpec.describe Import::Phase5Populator, type: :strategy do
     end
   end
 
+  describe 'staging the out-of-race flag of the source' do
+    def stage_mir(result)
+      subject.send(:create_mir_record, import_key: "zz-oor-mir-#{result.to_a.flatten.join('-')}", result:, timing: { minutes: 0, seconds: 30, hundredths: 0 },
+                                       swimmer_id: nil, swimmer_key: 'M|ZZOOR|ADA|1980|ZZ Team', team_id: nil, badge_id: nil, team_key: 'ZZ Team',
+                                       meeting_program_id: nil, meeting_program_key: '1-50SL-M45-M', meeting_individual_result_id: nil)
+    end
+
+    def stage_mrr(result)
+      subject.send(:create_mrr_record, import_key: "zz-oor-mrr-#{result.to_a.flatten.join('-')}", result:,
+                                       timing_hash: { minutes: 2, seconds: 0, hundredths: 0 }, team_id: nil, team_affiliation_id: nil,
+                                       team_key: 'ZZ Team', meeting_program_id: nil, meeting_program_key: '1-S4X50SL-M120-X', meeting_relay_result_id: nil)
+    end
+
+    it 'copies the LT4 out_of_race into the staged individual result, when the key is present' do
+      expect([stage_mir({ 'out_of_race' => true }), stage_mir({ 'out_of_race' => 'false' }), stage_mir({ 'out_of_race' => nil }), stage_mir({})]
+               .map { |mir| [mir.out_of_race, mir.disqualified] }).to eq([[true, false], [false, false], [false, false], [false, false]])
+    end
+
+    it 'copies the LT4 out_of_race into the staged relay result, when the key is present' do
+      expect([stage_mrr({ 'out_of_race' => true }), stage_mrr({ 'out_of_race' => '0' }), stage_mrr({})].map(&:out_of_race)).to eq([true, false, false])
+    end
+  end
+
   describe 'relay population' do
     let(:relay_fixture_path) { 'spec/fixtures/import/sample-relay-4x50sl-l4.json' }
     let(:source_path) { relay_fixture_path }
