@@ -76,9 +76,21 @@ Fixture gaps to sanitize in /tmp copies (all in unchanged code — payload ids p
 
 Pre-PR21, `app/views/data_fix/_team_form_card.html.haml` wrapped the ENTIRE edit form in `- if fuzzy_matches.present?`, so matched teams rendered an EMPTY expandable panel. The gate is removed now: only the fuzzy-select row stays conditional and every card renders fields + save button. If you still see an empty panel, check which branch you're on. `_swimmer_form_card` never had this gate — only its fuzzy-select dropdown row is conditional.
 
-## Commit button is issue-gated (UI-only check)
+## Commit: Step 5 button, server-side gates, background job
 
-On `review_results`, "Start SQL batch creation" renders with `disabled: @issue_count.to_i.positive?`; server-side `commit_phase6` does NOT re-check. On a test-DB dump most fixture links won't resolve, so the button is always disabled — enable it in the console (`btn.disabled = false`) and click to exercise the real route. Expect the commit to proceed and possibly fail partway (e.g. `TeamAffiliation ... team: deve esistere`) when a phase2 `fuzzy_matches` entry references a `team_id` absent from the test DB — the report page renders the error cleanly. Commit IS atomic: `commit_all` wraps all entity phases in one transaction and rolls back on any error — the INSERT/UPDATE statements visible in the generated `.sql` log are batch-file output, not persisted rows (regression-tested by a forced mid-commit raise spec).
+On `review_results` (Step 5), "Start SQL batch creation" renders with `disabled: @issue_count.to_i.positive?` (`@issue_count` = programs with issues). That count is checked only in the view. Next to it, the **Commit summary** link (`#btn-commit-summary-link`, `GET /data_fix/commit_summary?file_path=...`) shows what the commit will do, a fresh preflight and one Commit button (`#btn-commit-summary`) that posts to the same route.
+
+`POST /data_fix/commit_phase6` (`DataFix::CommitsController#commit_phase6`) no longer commits inside the request. It runs its own checks, in this order, and refuses with a flash or by re-rendering the commit summary with a 422:
+
+1. the purge acknowledgement (`purge_ack=1`), when purge mode is on and results are marked for deletion;
+2. `DataFix::CommitRunner#precheck`: phase files 1-5 present (only phase 1 for a result-free source) and something staged in `data_import_*`;
+3. the ops DB available (otherwise: run `bin/rails ops:prepare`);
+4. `DataFix::Guards.check(:commit)`: the DB sync gate (a red verdict blocks; amber or unknown needs `drift_ack=1`) and the DB restore lock;
+5. `Import::CommitPreflight`. Errors block: a program without its event, an unresolvable category or gender, a stale overwrite snapshot, a FIN event id linked to another meeting, a new team or swimmer whose exact name already exists (unless `create_anyway=1`), a stale badge team-change choice, staging rows from an older `Phase5Populator::BINDING_VERSION`.
+
+Then it creates an `Ops::CommitReport` (`queued`), enqueues `DataFixCommitJob` (queue `pipeline`) and redirects to `/data_fix/commit_reports/:id`, which polls the status: `queued` → `running` → `committed` | `committed_archive_failed` | `failed` | `refused`. The job runs the guards and the preflight again before `DataFix::CommitRunner#call`. In development the job runs in the Solid Queue supervisor inside Puma; with `SOLID_QUEUE_IN_PUMA=false` start `bin/jobs`, or the report stays `queued`.
+
+On a test-DB dump most fixture links won't resolve, so the Step 5 button is always disabled. To exercise the real route, enable it in the console (`btn.disabled = false`) and click, or go through the Commit summary page. Expect a refusal by the preflight, or a commit that fails partway (e.g. `TeamAffiliation ... team: deve esistere`) when a phase2 `fuzzy_matches` entry references a `team_id` absent from the test DB: the report page renders the error cleanly. Commit IS atomic: `commit_all` wraps all entity phases in one transaction and rolls back on any error — the INSERT/UPDATE statements visible in the generated `.sql` log are batch-file output, not persisted rows (regression-tested by a forced mid-commit raise spec).
 
 ## coded_name / teams_for_swimmer are format-gated AJAX endpoints
 
@@ -91,7 +103,7 @@ The thin cross-phase `DataFixController` AJAX actions are format-sensitive: `cod
 
 ## Phase timings
 
-First `review_results` visit auto-runs the phase5 build synchronously inside the GET (~8 s for 298 results) then 302s back — expect a slow first load, with its progress in the strip under the top bar. `commit_phase6` for ~300 results finishes in ~1.2 s and lands on `commit_phase6_report`.
+First `review_results` visit auto-runs the phase5 build synchronously inside the GET (~8 s for 298 results) then 302s back — expect a slow first load, with its progress in the strip under the top bar. `commit_phase6` answers at once with a redirect to the commit report page (`/data_fix/commit_reports/:id`); the commit itself runs in `DataFixCommitJob` (~1.2 s for ~300 results when measured in-request) and the page polls its status.
 
 ## Query-count evidence
 

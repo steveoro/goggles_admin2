@@ -64,7 +64,7 @@ RSpec.describe Health::SwimmerComparisonComponent, type: :component do
     expect(page).to have_no_css('.health-comparison-legend')
     expect(page).to have_no_css('.health-comparison-window')
     expect(page.find('.health-comparison-reason')[:title]).to include(I18n.t("#{scope}.window_extra", season: '2012/2013'))
-    expect(page).to have_css('table.health-comparison-table.small')
+    expect(page).to have_table(class: %w[health-comparison-table small])
     expect(page).to have_css('tbody tr', count: 5)
   end
 

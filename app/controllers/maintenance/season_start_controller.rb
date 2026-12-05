@@ -46,7 +46,7 @@ module Maintenance
       return refuse(:not_ready) unless step.ready?
       return refuse(:already_done) if step.done? && step.from_data?
 
-      send("perform_#{perform}", step)
+      perform_action(perform, step)
     end
 
     private
@@ -79,6 +79,19 @@ module Maintenance
       when 'operation' then step.action == :operation
       when 'repair' then step.key == 'category_types'
       else false
+      end
+    end
+
+    # The action method of +perform+ (an explicit list: no method name is ever built from a request parameter).
+    def perform_action(perform, step)
+      case perform
+      when 'confirm' then perform_confirm(step)
+      when 'skip' then perform_skip(step)
+      when 'upload' then perform_upload(step)
+      when 'check_remote' then perform_check_remote(step)
+      when 'operation' then perform_operation(step)
+      when 'repair' then perform_repair(step)
+      else refuse(:no_action)
       end
     end
 

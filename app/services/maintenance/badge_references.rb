@@ -146,8 +146,10 @@ module Maintenance
       return {} if ids.empty? || meeting_id.to_i <= 0
 
       ids.each_slice(SLICE_SIZE).with_object({}) do |slice, result|
-        sql = "SELECT mir.badge_id, COUNT(*) FROM `meeting_individual_results` mir #{MIR_MEETING_JOINS} " \
-              "WHERE mir.badge_id IN (#{slice.join(',')}) AND ms.meeting_id = #{meeting_id.to_i} GROUP BY mir.badge_id"
+        sql = GogglesDb::Badge.sanitize_sql_array(
+          ["SELECT mir.badge_id, COUNT(*) FROM `meeting_individual_results` mir #{MIR_MEETING_JOINS} " \
+           'WHERE mir.badge_id IN (?) AND ms.meeting_id = ? GROUP BY mir.badge_id', slice, meeting_id.to_i]
+        )
         connection.select_rows(sql).each { |badge_id, count| result[badge_id.to_i] = count.to_i if count.to_i.positive? }
       end
     end

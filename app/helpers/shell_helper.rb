@@ -40,9 +40,10 @@ module ShellHelper
     locale_sym == :it ? 'Versione 🇮🇹' : '🇬🇧 Version'
   end
 
-  # Path of the current page with the +locale+ parameter (home for non-GET requests).
+  # Path of the current page with the +locale+ parameter (home for requests other than GET and HEAD, which Rails
+  # routes like a GET).
   def locale_switch_path(locale)
-    return home_index_path(locale:) unless request.get?
+    return home_index_path(locale:) unless request.get? || request.head?
 
     "#{request.path}?#{request.query_parameters.merge('locale' => locale.to_s).to_query}"
   end

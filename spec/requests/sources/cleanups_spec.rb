@@ -6,6 +6,7 @@ require_relative '../../services/sources/cleanup/cleanup_fixtures'
 # 0.10.104: the clean-up page of the Sources season (dry run, then the operator's apply).
 RSpec.describe 'Sources clean-up' do
   include_context 'with a Sources data root'
+
   include CleanupFixtures
 
   let(:season_id) { 242 }
