@@ -26,8 +26,9 @@ it:
         manifests: "I PDF di manifesto dei meeting già collegati vanno in %{folder}, come dopo un'estrazione."
         calendars: "I vecchi file di calendario vanno in %{folder}."
         duplicates: "Un file già presente a destinazione con lo stesso contenuto va invece in %{folder}; con un contenuto diverso resta dov'è."
+        pdfs: "Le copie identiche di un PDF dei risultati vanno in %{folder} (con i file TXT e LOG); resta la copia con i risultati della scansione, un TXT o un JSON."
         undo_title: "Per annullare:"
-        undo: "rimetti i file al loro posto: da results.backup/%{season}/cleanup-<ora>/ a results.new/%{season}/, da manifests.done/%{season}/ a manifests/%{season}/, da calendar.done/%{season}/ a calendar.new/%{season}/. Il file %{file} nella cartella della pulizia elenca ogni spostamento."
+        undo: "rimetti i file al loro posto: da results.backup/%{season}/cleanup-<ora>/ a results.new/%{season}/, da results.backup/%{season}/cleanup-<ora>/pdfs/ a pdfs/%{season}/, da manifests.done/%{season}/ a manifests/%{season}/, da calendar.done/%{season}/ a calendar.new/%{season}/. Il file %{file} nella cartella della pulizia elenca ogni spostamento."
         automatic: "Dopo ogni scansione la stessa regola gira da sola sui file appena scritti da quella scansione (una scansione senza risultati di un meeting già collegato); la cartella dei calendari viene riordinata dopo ogni scansione del calendario. Questa pagina si occupa di quello che è già su disco."
       no_ops: "Il DB ops non è disponibile: la pulizia non può verificare cosa è in uso, quindi è disattivata."
       blocked: "La pulizia è in pausa: %{reason}. Ricarica la pagina quando ha finito."
@@ -49,6 +50,7 @@ it:
         age: "Età"
         destination: "Va in"
         companion: "con %{file}"
+        keep: "stesso contenuto di %{file}, che resta"
         duplicate: "(lo stesso file è già lì)"
       actions:
         move: "sposta"
@@ -62,6 +64,7 @@ it:
         calendar_leftover: "righe saltate da una scansione del calendario"
         duplicate_bases: "più scansioni per lo stesso meeting"
         result_pdf: "PDF dei risultati"
+        duplicate_pdf: "PDF dei risultati identico a un altro (l'altro resta)"
       listed:
         title:
           one: "Solo elencati (1)"

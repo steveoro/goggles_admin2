@@ -67,6 +67,7 @@ it:
       busy: 'occupato'
       crawl_failed: 'crawl fallito'
       extract_failed: 'estrazione fallita'
+      pdf_extract_failed: 'estrazione PDF fallita'
       manifest_pdf_pending: 'PDF in attesa'
       redundant_result_free_source: 'file ridondante'
       missing_meeting: 'meeting mancante'
@@ -83,6 +84,7 @@ it:
       busy: 'Un crawl o un''estrazione è in coda o in corso'
       crawl_failed: "L'ultimo tentativo di crawl è fallito"
       extract_failed: "L'ultima estrazione del manifesto è fallita"
+      pdf_extract_failed: "L'ultima estrazione automatica del PDF dei risultati è fallita (apri la pagina del PDF dalla voce della casella)"
       manifest_pdf_pending: 'Un PDF di manifesto è in attesa, anche se lo stato non ne chiede l''estrazione'
       redundant_result_free_source: 'Un file senza risultati è in results.new per un meeting già collegato'
       missing_meeting: 'La riga del calendario punta a un meeting che non esiste'

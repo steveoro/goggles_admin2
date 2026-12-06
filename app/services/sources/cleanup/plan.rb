@@ -20,7 +20,12 @@ module Sources
     # (c) :calendar_superseded / :calendar_selection / :calendar_leftover => moved to calendar.done (Sources::CalendarTidy);
     # (d) :duplicate_bases      several sources (file bases) for one FIN id, and :result_pdf, the result PDFs of
     #                           'pdfs/<season>' => LISTED ONLY, never moved: which crawl to keep, and whether a PDF is
-    #                           still needed, is the operator's call.
+    #                           still needed, is the operator's call;
+    # (e) :duplicate_pdf        result PDFs of 'pdfs/<season>' with identical content (size, then SHA-256): one copy is kept
+    #                           (the one with scan state, then one with a '.txt' / '.log', then one with a JSON in
+    #                           'results.new', then the one the crawler's downloads.json names, then the oldest), the
+    #                           others move with their '.txt' / '.log' to '<run backup folder>/pdfs/'. The copy kept is
+    #                           listed as a result PDF, as every PDF that stays.
     #
     # == Refusals (Refusal#reason, Sources::Cleanup::REASONS)
     # A file a rule selects is kept (and listed with the reason) when Sources::Cleanup::Safety refuses it: an LT4
@@ -37,7 +42,7 @@ module Sources
     # re-plans and refuses when it differs from the one the operator saw.
     #
     class Plan # rubocop:disable Metrics/ClassLength
-      RULES = %i[result_free_source pending_manifest calendar_superseded calendar_selection calendar_leftover duplicate_bases result_pdf].freeze
+      RULES = %i[result_free_source pending_manifest calendar_superseded calendar_selection calendar_leftover duplicate_bases result_pdf duplicate_pdf].freeze
       ACTIONS = %i[move archive list_only].freeze
       LIST_ONLY_RULES = %i[duplicate_bases result_pdf].freeze
       # Tolerance between the mtime of a crawled LT2 and the end of its crawl entry.
@@ -46,9 +51,12 @@ module Sources
       # - path: absolute; relative: to the data root; destination: relative destination path (with
       #   Cleanup::TIMESTAMP_PLACEHOLDER for the run backup folder), nil when listed only;
       # - duplicate: true when an identical copy already sits at the regular destination (the file then goes to the
-      #   duplicates folder of the run backup folder); companion: the relative '.txt' moving with a manifest PDF.
-      Item = Data.define(:path, :relative, :size, :mtime, :action, :destination, :rule, :fin_event_id, :duplicate, :companion) do
-        def initialize(duplicate: false, companion: nil, **) = super
+      #   duplicates folder of the run backup folder); companion: the relative '.txt' moving with a manifest PDF;
+      # - companions: the relative '.txt' / '.log' moving with a duplicate result PDF, keep: the file name of the copy
+      #   of that PDF that stays.
+      Item = Data.define(:path, :relative, :size, :mtime, :action, :destination, :rule, :fin_event_id, :duplicate, :companion,
+                         :companions, :keep) do
+        def initialize(duplicate: false, companion: nil, companions: [], keep: nil, **) = super
 
         def movable? = action != :list_only
       end
@@ -95,7 +103,7 @@ module Sources
       def digest
         payload = [
           season_id, blocked_reason,
-          items.map { |item| [item.rule, item.action, item.relative, item.size, item.mtime.to_i, item.destination, item.companion] },
+          items.map { |item| [item.rule, item.action, item.relative, item.size, item.mtime.to_i, item.destination, item.companion, item.companions, item.keep] },
           refusals.map { |refusal| [refusal.rule, refusal.reason, refusal.relative] }
         ]
         Digest::SHA256.hexdigest(JSON.generate(payload))
@@ -241,9 +249,62 @@ module Sources
         dir = data_root.join('pdfs', season_id.to_s)
         return unless dir.directory?
 
-        dir.children.select { |path| path.file? && path.extname.casecmp?('.pdf') }.sort.each do |path|
-          add(path.to_s, :list_only, nil, :result_pdf)
+        pdfs = dir.children.select { |path| path.file? && path.extname.casecmp?('.pdf') }.sort
+        moved = plan_duplicate_pdfs(dir, pdfs)
+        (pdfs - moved).each { |path| add(path.to_s, :list_only, nil, :result_pdf) }
+      end
+
+      # Rule (e): the PDFs moved (Pathnames).
+      def plan_duplicate_pdfs(dir, pdfs)
+        ledger_names = PdfLedger.new(dir).main_names
+        identical_groups(pdfs).flat_map do |group|
+          keeper = pdf_to_keep(group, ledger_names)
+          (group - [keeper]).select { |path| plan_duplicate_pdf(path, keeper) }
         end
+      end
+
+      # Groups of two or more PDFs with identical content (size first, hash only for the same sizes).
+      def identical_groups(pdfs)
+        pdfs.group_by(&:size).values.select(&:many?).flat_map do |same_size|
+          same_size.group_by { |path| Mover.sha256(path) }.values.select(&:many?)
+        end
+      end
+
+      # The copy that stays: the one with the most traces of work (scan state, '.txt' / '.log', JSON in results.new, in
+      # this order of weight), else the one named by the ledger, else the oldest, else the first by name.
+      def pdf_to_keep(group, ledger_names)
+        group.min_by do |path|
+          [pdf_scan_state?(path) ? 0 : 1, pdf_siblings(path).any? ? 0 : 1, pdf_json?(path) ? 0 : 1,
+           ledger_names.include?(path.basename.to_s) ? 0 : 1, path.mtime, path.basename.to_s]
+        end
+      end
+
+      def pdf_scan_state?(path) = !PdfResults::ScanState.read(path).nil?
+
+      def pdf_json?(path)
+        base = path.basename.sub_ext('')
+        %w[.json -lt4.json].any? { |suffix| data_root.join('results.new', season_id.to_s, "#{base}#{suffix}").file? }
+      end
+
+      # The '.txt' and '.log' next to the PDF (the scan writes '<name up to the first dot>.log').
+      def pdf_siblings(path)
+        txt = path.sub_ext('.txt')
+        log = path.dirname.join("#{path.basename.to_s.split('.').first}.log")
+        [txt, path.sub_ext('.log'), log].uniq.select(&:file?)
+      end
+
+      # Adds the move of one duplicate PDF with its siblings; true when it moves (else it is refused and stays listed).
+      def plan_duplicate_pdf(path, keeper)
+        reason = safety.file_refusal(path) || safety.pdf_scan_refusal(path)
+        return refuse(path, reason, :duplicate_pdf, nil) && false if reason
+
+        companions = pdf_siblings(path).select do |sibling|
+          reason = safety.file_refusal(sibling, check_age: false)
+          reason ? refuse(sibling, reason, :duplicate_pdf, nil) && false : true
+        end
+        add(path.to_s, :move, "#{Cleanup.backup_placeholder(season_id)}/#{Cleanup::PDFS_BACKUP_SUBFOLDER}/#{path.basename}", :duplicate_pdf,
+            companions: companions.map { |sibling| relative(sibling) }, keep: keeper.basename.to_s)
+        true
       end
 
       # == Helpers

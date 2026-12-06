@@ -53,6 +53,41 @@ RSpec.describe AutomationController do
       expect(flash[:error]).to eq(I18n.t('pipeline_automation.flash.unknown_switch', switch: 'commit'))
     end
 
+    # P11b: the automatic result-PDF extraction, off until the operator turns it on.
+    describe 'the auto_pdf_extract switch (opt-in)' do
+      let(:turbo_headers) { { 'Accept' => 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml' } }
+
+      def template(target)
+        node = Nokogiri::HTML5.fragment(response.body).css('turbo-stream').find { |stream| stream['target'] == target }
+        Nokogiri::HTML5.fragment(node.at_css('template').inner_html)
+      end
+
+      it 'is shown off (unchecked), with its label and help, in both panels while never stored' do
+        post(automation_switch_path, params: { switch: 'enabled', value: '1' }, headers: turbo_headers)
+        %w[dashboard season_board].each do |panel_id|
+          panel = template("automation-switches-#{panel_id}")
+          expect(panel.at_css('[data-automation-switch="auto_pdf_extract"]')['data-automation-state']).to eq('off')
+          switch = panel.at_css("#automation-switch-#{panel_id}-auto_pdf_extract")
+          expect(switch['checked']).to be_nil
+          expect(switch['disabled']).to be_nil
+          expect(panel.text).to include(I18n.t('pipeline_automation.switches.auto_pdf_extract.label'))
+        end
+        expect(template('season-board-automation-badge').at_css('#season-board-automation-badge')['data-automation-paused']).to eq('false')
+      end
+
+      it 'turns it on from the board header and off again from the dashboard, with an event each time' do
+        post(automation_switch_path, params: { switch: 'auto_pdf_extract', value: '1', return_to: 'season_board' }, headers: turbo_headers)
+        expect(DataFix::Automation.enabled?(:auto_pdf_extract)).to be true
+        expect(template('automation-switches-season_board').at_css('#automation-switch-season_board-auto_pdf_extract')['checked']).to be_present
+        expect(Ops::Event.order(:id).last).to have_attributes(kind: 'automation.switched', subject_key: 'automation.auto_pdf_extract')
+
+        post(automation_switch_path, params: { switch: 'auto_pdf_extract', value: '0' })
+        expect(response).to redirect_to("#{root_path}#dashboard-system")
+        expect(DataFix::Automation.enabled?(:auto_pdf_extract)).to be false
+        expect(Ops::Setting.fetch('automation.auto_pdf_extract')).to be false
+      end
+    end
+
     it 'warns that ADMIN2_AUTOMATION=0 still forces everything off' do
       allow(DataFix::Automation).to receive(:env_off?).and_return(true)
       post(automation_switch_path, params: { switch: 'enabled', value: '1' })

@@ -47,7 +47,7 @@ RSpec.describe 'Solid Queue queue names' do # rubocop:disable RSpec/DescribeClas
     jobs = app_jobs
     expect(jobs).to include(KpiRefreshJob, SeasonRecheckJob, Health::SeasonRunJob, Health::SweepJob, Outbox::PushJob,
                             Outbox::RemoteStatusJob, Outbox::ImportLegacyJob, DataFixCommitJob, DataFixPrepareJob, PipelinePlannerJob,
-                            SourceCrawlJob, PdfScanJob)
+                            SourceCrawlJob, PdfScanJob, PdfExtractJob, PdfProfileDraftJob)
     unserved = jobs.reject { |job| served?(job.new.queue_name, served) }.map { |job| "#{job.name} (#{job.new.queue_name})" }
     expect(unserved).to be_empty, "queues without a worker in config/queue.yml: #{unserved.join(', ')}"
   end

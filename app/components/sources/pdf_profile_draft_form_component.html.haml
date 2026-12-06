@@ -1,0 +1,10 @@
+= form_with(url: sources_pdf_profile_draft_path, method: :post, id: 'frm-sources-pdf-profile-draft', class: 'sources-pdf-profile-draft-form',
+            data: { turbo_frame: '_top' }) do
+  = hidden_field_tag(:path, @relative, id: nil)
+  .mb-2
+    = label_tag(:engine, t('sources.pdf_profiles.draft.engine'), class: 'form-label small', for: 'sel-sources-pdf-profile-engine')
+    = select_tag(:engine, options_for_select(engine_options, selected), class: 'form-select form-select-sm', id: 'sel-sources-pdf-profile-engine')
+  = button_tag(type: 'submit', class: 'btn btn-sm btn-primary', id: 'btn-sources-pdf-profile-draft', disabled: @busy) do
+    %i.fa-solid.fa-ruler-combined{ 'aria-hidden' => 'true' }
+    = submit_label
+  %p.small.text-body-secondary.mt-2.mb-0= t('sources.pdf_profiles.draft.note')

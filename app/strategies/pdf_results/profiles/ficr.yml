@@ -1,0 +1,46 @@
+# FICR (Federazione Italiana Cronometristi) "Riepilogo" listings: one table per event, category headings
+# ("M25 Master Femmine 25 - 29", "» segue ..." on a continuation page), two-line records (name, lane, nation, lap
+# times, final / team, year, deltas in brackets, FINA points) whose team may wrap onto a third line; "NP" / "SQ" in the
+# rank column under "Non Classificati"; relays: the relay row, then one row per swimmer with the year on its own line.
+id: ficr
+name: "FICR results (Federazione Italiana Cronometristi)"
+version: 1
+detect:
+  header_labels: [Nominativo, Crs, Arrivo]
+  page_text: ['^Riepilogo$']
+  footer_text: ['^Elaborazione dati a cura della Federazione Italiana Cronometristi']
+meeting:
+  name_lines: 1
+  place_date: '^(?<place>[^,]+), (?<date>\d{1,2}/\d{1,2}/\d{4})$'
+header:
+  labels:
+    "Pos.":       {field: rank}
+    Nominativo:   {field: name, align: left}
+    "Società":    {field: team, align: left}
+    Crs:          {field: lane}
+    Naz:          {field: nation}
+    Anno:         {field: year}
+    Arrivo:       {field: timing, align: right}
+    FINA:         {field: score}
+    "Pt Cat":     {field: ignore}
+    "Pt S.C.":    {field: ignore}
+  lap_labels: '^(?<len>\d{2,4}) m$'
+sections:
+  event:    {match: event_title}
+  category: {match: '^(?:» segue )?(?<cat>(?:[AM]\d{2} )?(?:Master|Under) (?:Femmine|Maschi|Misti)(?: \d{2,3} ?- ?\d{2,3})?)$'}
+  unranked: {match: '^Non Classificati$'}
+ignore:
+  - '^Risultati su https?://'
+  - '^Riepilogo$'
+  - '^Elaborazione dati a cura della Federazione Italiana Cronometristi'
+  - '^\d+ corsie \d+m Pagina \d+ di \d+$'
+  - '^Orario Ufficializzazione'
+record:
+  anchor: [rank, lane]
+  status_in: [timing, rank]
+  continuation: {laps: delta_row, text: append, note: dsq_reason}
+relay:
+  swimmer_rows: {count: 4, fields: [name, nation, year]}
+defaults:
+  gender: from_event_or_category
+  category: from_row_or_section

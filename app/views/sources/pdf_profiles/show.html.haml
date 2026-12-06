@@ -1,0 +1,77 @@
+-#
+  Layout profile review of a result PDF (Sources::PdfProfilesController): the last draft (@state, frame reloaded while
+  it is queued or running), the draft form, the editable proposal (@yaml) with Try / Save, and the trial of the stored
+  proposal or of the edited text (@trial, @tried). @saved: the id just saved (offers the extraction).
+:ruby
+  relative = relative_pdf
+  pending = @state&.pending?
+  status_src = (sources_pdf_profile_status_path(path: relative, reload: 1) if pending)
+  live = { controller: 'live-frames', 'live-frames-ping-ids-value': [PdfProfileDraftJob::NOTIFY_DOM_ID].to_json, 'live-frames-interval-value': 5000 }
+  crumbs = [[t('shell.groups.import'), nil], [t('sources.nav'), sources_results_path(season_id:)], [t('sources.tabs.pdfs'), sources_pdfs_path(season_id:)],
+            [@pdf_path.basename.to_s.truncate(48), sources_pdf_path(path: relative)], [t('sources.pdf_profiles.nav'), nil]]
+= render(Shell::PageHeaderComponent.new(title: t('sources.pdf_profiles.title'), subtitle: @pdf_path.basename.to_s, crumbs:)) do |header|
+  - header.with_actions do
+    = link_to(sources_pdf_path(path: relative), class: 'btn btn-sm btn-outline-secondary', id: 'btn-sources-pdf-profile-back') do
+      %i.fa-solid.fa-arrow-left{ 'aria-hidden' => 'true' }
+      = t('sources.pdf_profiles.back')
+
+%p.small.text-body-secondary#sources-pdf-profile-intro= t('sources.pdf_profiles.intro')
+
+- if @saved
+  .alert.alert-success.d-flex.flex-wrap.align-items-center.gap-2#sources-pdf-profile-saved{ role: 'status' }
+    %span
+      %i.fa-solid.fa-floppy-disk{ 'aria-hidden' => 'true' }
+      = t('sources.pdf_profiles.save.saved_note', id: @saved)
+    = form_with(url: sources_pdf_extract_path, method: :post, id: 'frm-sources-pdf-profile-extract', class: 'ms-auto') do
+      = hidden_field_tag(:path, relative, id: nil)
+      = button_tag(type: 'submit', class: 'btn btn-sm btn-primary', id: 'btn-sources-pdf-profile-extract') do
+        %i.fa-solid.fa-wand-magic-sparkles{ 'aria-hidden' => 'true' }
+        = t('sources.pdf_profiles.save.extract')
+
+.row.g-3{ data: (live if pending) }
+  .col-xl-4
+    = turbo_frame_tag('sources-pdf-profile-status', src: status_src, target: '_top', data: { live_frames_target: 'frame' }) do
+      = render(partial: 'sources/pdf_profiles/status', locals: { state: @state, reload: false })
+    .card.mt-3#sources-pdf-profile-draft-card
+      .card-header.fw-semibold= t('sources.pdf_profiles.draft.title')
+      .card-body
+        = sources_pdf_profile_draft_form(relative, @state)
+  .col-xl-8
+    = turbo_frame_tag('sources-pdf-profile-editor') do
+      - if @yaml.present?
+        .card#sources-pdf-profile-editor-card
+          .card-header.fw-semibold= t('sources.pdf_profiles.editor.title')
+          .card-body
+            = form_with(url: sources_pdf_profile_try_path, method: :post, id: 'frm-sources-pdf-profile') do
+              = hidden_field_tag(:path, relative, id: nil)
+              .row.g-2.mb-2
+                .col-md-6
+                  = label_tag(:id, t('sources.pdf_profiles.editor.id'), class: 'form-label small', for: 'txt-sources-pdf-profile-id')
+                  = text_field_tag(:id, @profile_id, class: 'form-control form-control-sm font-monospace', id: 'txt-sources-pdf-profile-id',
+                                                     pattern: '[a-z][a-z0-9_]{1,30}', autocomplete: 'off', spellcheck: false)
+                  .form-text= t('sources.pdf_profiles.editor.id_hint')
+              = label_tag(:yaml, t('sources.pdf_profiles.editor.yaml'), class: 'form-label small', for: 'txt-sources-pdf-profile-yaml')
+              = text_area_tag(:yaml, @yaml, rows: 28, id: 'txt-sources-pdf-profile-yaml', spellcheck: false, autocomplete: 'off', wrap: 'off',
+                                            class: 'form-control form-control-sm font-monospace sources-pdf-profile-yaml')
+              .form-text.mb-2= t('sources.pdf_profiles.editor.yaml_hint')
+              - if @save_error
+                .alert.alert-danger#sources-pdf-profile-save-error{ role: 'alert' }= t('sources.pdf_profiles.save.refused', error: @save_error)
+              - if @overwrite_offered
+                .form-check.mb-2
+                  = check_box_tag(:overwrite, '1', false, class: 'form-check-input', id: 'chk-sources-pdf-profile-overwrite')
+                  = label_tag(:overwrite, t('sources.pdf_profiles.save.overwrite'), class: 'form-check-label small',
+                                                                                    for: 'chk-sources-pdf-profile-overwrite')
+              .d-flex.flex-wrap.gap-2
+                = button_tag(type: 'submit', class: 'btn btn-sm btn-outline-primary', id: 'btn-sources-pdf-profile-try') do
+                  %i.fa-solid.fa-flask{ 'aria-hidden' => 'true' }
+                  = t('sources.pdf_profiles.editor.try')
+                = button_tag(type: 'submit', class: 'btn btn-sm btn-success', id: 'btn-sources-pdf-profile-save',
+                             formaction: sources_pdf_profile_save_path, data: { turbo_frame: '_top' }) do
+                  %i.fa-solid.fa-floppy-disk{ 'aria-hidden' => 'true' }
+                  = t('sources.pdf_profiles.editor.save')
+              %p.small.text-body-secondary.mt-2.mb-0= t('sources.pdf_profiles.editor.note')
+        = sources_pdf_profile_trial(@trial, tried: @tried)
+      - else
+        .card#sources-pdf-profile-empty
+          .card-body
+            %p.text-body-secondary.mb-0= t(pending ? 'sources.pdf_profiles.editor.waiting' : 'sources.pdf_profiles.editor.empty')

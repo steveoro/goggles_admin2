@@ -1,0 +1,152 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+require 'tmpdir'
+
+# The words come from the TSV fixtures (Geometry::WordSource stubbed: no pdftotext); every file lives in a temporary
+# data root, never in crawler/data.
+RSpec.describe PdfResults::Extraction, type: :strategy do
+  let(:data_root) { Dir.mktmpdir('pdf-extraction-spec-') }
+  let(:fixtures_dir) { Rails.root.join('spec/fixtures/pdf_results/tsv') }
+  let(:pdf_name) { '2025-03-15-ZZ_Trofeo_di_Prova-res.pdf' }
+  let(:pdf_path) { write_pdf(pdf_name) }
+  let(:out_path) { File.join(data_root, 'results.new/242/2025-03-15-ZZ_Trofeo_di_Prova-res-lt4.json') }
+  let(:fixture_pages) { %w[calvino_p1] }
+
+  before(:each) do
+    allow(PdfResults::Geometry::WordSource).to receive(:call) do |_path, **_range|
+      fixture_pages.flat_map { |name| PdfResults::Geometry::WordSource.parse_tsv(File.read(fixtures_dir.join("#{name}.tsv"))) }
+    end
+  end
+
+  after(:each) { FileUtils.rm_rf(data_root) }
+
+  def write_pdf(name, season: '242')
+    path = File.join(data_root, 'pdfs', season, name)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.binwrite(path, "%PDF-1.4 fake #{name}")
+    path
+  end
+
+  def extract(**options)
+    described_class.call(pdf_path:, data_root:, **options)
+  end
+
+  def written
+    JSON.parse(File.read(out_path))
+  end
+
+  describe 'a PDF with a matching profile' do
+    subject(:result) { extract }
+
+    it "writes '<pdf base>-lt4.json' in results.new/<season> and reports it", :aggregate_failures do
+      expect(result).to have_attributes(status: :ok, profile_id: 'fin', lt4_path: out_path)
+      expect(result.message).to match(/\Aextracted: 1 events, 24 results/)
+      expect(result.report).to include('profile' => 'fin', 'pdf_sha256' => Digest::SHA256.file(pdf_path).hexdigest, 'lt4_path' => out_path,
+                                       'events' => 1, 'results' => 24, 'ok' => true)
+      expect(written).to include('layoutType' => 4, 'seasonId' => 242)
+      expect(written['events'].sum { |event| event['results'].size }).to eq(24)
+      expect(written['_meta']).to include('source' => 'pdf_profile', 'profile' => 'fin', 'pdf_sha256' => Digest::SHA256.file(pdf_path).hexdigest)
+      expect(Dir.children(File.dirname(out_path))).to eq([File.basename(out_path)]) # (no temp file left)
+    end
+
+    it 'takes the meeting date from the PDF file name when neither the link nor the PDF gives one' do
+      expect(result).to be_ok
+      expect(written['dates']).to eq('2025-03-15')
+    end
+
+    it 'takes the header from the crawled meeting JSON of the same base name' do
+      crawled = File.join(data_root, 'results.done/242/2025-03-15-ZZ_Trofeo_di_Prova.json')
+      FileUtils.mkdir_p(File.dirname(crawled))
+      File.write(crawled, JSON.generate('layoutType' => 4, 'meetingName' => 'ZZ Trofeo Ufficiale', 'dates' => '2025-03-16',
+                                        'meetingURL' => 'https://www.federnuoto.it/x.html#/risultati/150001:zz.html'))
+      expect(result).to be_ok
+      expect(written).to include('meetingName' => 'ZZ Trofeo Ufficiale', 'dates' => '2025-03-16',
+                                 'meetingURL' => 'https://www.federnuoto.it/x.html#/risultati/150001:zz.html')
+    end
+
+    it 'passes the page range to the word source' do
+      expect(extract(pages: '2-3')).to be_ok
+      expect(PdfResults::Geometry::WordSource).to have_received(:call).with(File.realpath(pdf_path), first_page: 2, last_page: 3)
+    end
+
+    it 'writes into output_dir when given (and nowhere else)' do
+      other = File.join(data_root, 'elsewhere')
+      outcome = extract(output_dir: other)
+      expect(outcome.lt4_path).to eq(File.join(other, '2025-03-15-ZZ_Trofeo_di_Prova-res-lt4.json'))
+      expect(File).to exist(outcome.lt4_path)
+      expect(File).not_to exist(out_path)
+    end
+  end
+
+  describe 'a forced profile' do
+    it 'reads every page with it, and fails on an unknown id' do
+      expect(extract(profile: 'fin')).to have_attributes(status: :ok, profile_id: 'fin')
+      expect(extract(profile: 'zz_unknown', force: true)).to have_attributes(status: :failed, message: "unknown profile 'zz_unknown'")
+    end
+  end
+
+  describe 'no matching profile' do
+    let(:fixture_pages) { %w[deakker_p1] }
+
+    it 'writes nothing and says so' do
+      expect(extract).to have_attributes(status: :no_profile, profile_id: nil, report: nil)
+      expect(File).not_to exist(out_path)
+    end
+  end
+
+  describe 'an existing output' do
+    def write_existing(meta)
+      FileUtils.mkdir_p(File.dirname(out_path))
+      File.write(out_path, JSON.generate('layoutType' => 4, 'events' => [], '_meta' => meta))
+    end
+
+    it 'is never replaced without force' do
+      write_existing('source' => 'pdf_profile')
+      expect(extract).to have_attributes(status: :exists, lt4_path: out_path)
+      expect(written['events']).to eq([])
+    end
+
+    it 'is backed up as .orig, then replaced, with force (an output of this extraction only)', :aggregate_failures do
+      write_existing('source' => 'pdf_profile')
+      first = extract(force: true)
+      expect(first).to have_attributes(status: :ok, message: a_string_ending_with('backed up as 2025-03-15-ZZ_Trofeo_di_Prova-res-lt4.orig.json'))
+      expect(JSON.parse(File.read(out_path.sub('-lt4.json', '-lt4.orig.json')))['events']).to eq([])
+      expect(written['events'].size).to eq(2) # (a 'Master Mixed' event: one per gender)
+
+      expect(extract(force: true)).to be_ok
+      expect(File).to exist(out_path.sub('-lt4.json', '-lt4.orig-2.json'))
+    end
+
+    it 'is never replaced, even with force, when this extraction did not write it' do
+      write_existing('source' => 'crawler')
+      outcome = extract(force: true)
+      expect(outcome).to have_attributes(status: :exists, message: a_string_including('not written by this extraction'))
+      expect(written['_meta']).to eq('source' => 'crawler')
+      File.write(out_path, '{ broken')
+      expect(extract(force: true).status).to eq(:exists)
+    end
+  end
+
+  describe 'refusals (never raises)' do
+    it 'fails for a PDF outside the data root, a missing one and one outside pdfs/<season>/' do
+      outside = Tempfile.create(['zz-outside', '.pdf'])
+      expect(described_class.call(pdf_path: outside.path, data_root:)).to have_attributes(status: :failed, message: a_string_including('outside'))
+      expect(described_class.call(pdf_path: File.join(data_root, 'pdfs/242/missing.pdf'), data_root:).status).to eq(:failed)
+      loose = File.join(data_root, 'misc/2025-03-15-x-res.pdf')
+      FileUtils.mkdir_p(File.dirname(loose))
+      File.binwrite(loose, '%PDF')
+      expect(described_class.call(pdf_path: loose, data_root:)).to have_attributes(status: :failed, message: a_string_including('season'))
+    ensure
+      outside&.close
+      FileUtils.rm_f(outside&.path)
+    end
+
+    it 'fails on an invalid page range and on a word source error' do
+      expect(extract(pages: 'two').status).to eq(:failed)
+      allow(PdfResults::Geometry::WordSource).to receive(:call).and_raise(PdfResults::Geometry::WordSource::Error, 'pdftotext failed')
+      expect(extract).to have_attributes(status: :failed, message: 'pdftotext failed')
+      expect(File).not_to exist(out_path)
+    end
+  end
+end

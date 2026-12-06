@@ -52,6 +52,27 @@ en:
       auto_calendar:
         label: "Auto-crawl the FIN 'Eventi' calendar"
         help: 'Crawls the FIN "Eventi" calendar by itself after a FIN change (at most once every 6 hours while the change is pending) and once a day, so the meetings without a link can take theirs from it. Off: only the Crawl button of Sources › Crawler does it.'
+      auto_pdf_extract:
+        label: 'Automatic result-PDF extraction'
+        help: 'Off by default. Extracts by itself, with a layout profile, the result PDFs of the board season whose meeting has no other results (none crawled, none in the DB) and is not under review: at most 2 at a time, oldest first, never a PDF no profile reads, never twice the same file. The new file is then prepared like any results (Auto-prepare). The Extract button of the PDF page keeps working.'
+    pdf_extract:
+      reasons:
+        lt4_exists: 'already extracted (its LT4 file is in results.new or results.done)'
+        legacy_output: 'the legacy scan of this PDF already wrote its JSON file'
+        duplicate: 'a duplicate: the download ledger lists it as an alias of another PDF'
+        pending: 'a scan or extraction of it is queued or running'
+        settled: 'already extracted once with the same file: only the Extract button of the PDF page runs it again'
+        unlinked: 'not tied to a Season board row (no FIN link found for it): extract it by hand'
+        results_in_db: 'its meeting already has results in the DB'
+        results_on_disk: 'its meeting already has a results file in results.new'
+        row_state: 'its board row is under review, cancelled or waiting for a push: left to you'
+        busy: 'its board row is being crawled, extracted or prepared'
+        results_archived: 'its meeting has an archived results file in results.done'
+        budget: 'two automatic extractions are already queued or running'
+        no_profile: 'no layout profile matches this PDF: draft one from the PDF page'
+        unreadable: 'pdftotext could not read this PDF (tried again in a day)'
+        detection_deferred: 'layout profile check left for a next pass'
+        refused: 'refused by the scheduler (busy meanwhile)'
     worker_mode:
       puma: 'Jobs run inside Puma (default).'
       separate: 'Jobs run in a separate bin/jobs process (SOLID_QUEUE_IN_PUMA=false).'

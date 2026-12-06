@@ -6,7 +6,7 @@ it:
       results: "File risultati in attesa in results.new: aprili in Data-Fix, o prepara in background quelli non FIN."
       calendars: "CSV dei calendari FIN: scegli i meeting da scansionare, o scansiona un intero file."
       manifests: "PDF dei manifesti in attesa dell'estrazione della struttura del meeting."
-      pdfs: "PDF dei risultati: scansionali in background per trovarne il formato e scrivere la sorgente Data-Fix."
+      pdfs: "PDF dei risultati: estraili in background (profilo di impaginazione) o scansionali con i formati classici, e scrivi la sorgente Data-Fix."
       crawler: "Scansioni manuali: messe in coda come job in background, una alla volta con quelle della plancia stagione."
       files: "Tutte le cartelle di crawler/data: rinomina, modifica o elimina un file."
     tabs:
@@ -62,15 +62,98 @@ it:
         queued: "Preparazione di %{name} in coda: comparirà in Da fare quando si ferma alla revisione."
         refused: "La preparazione di %{name} non è stata messa in coda: è già in preparazione o in commit (o il DB ops non è disponibile)."
     pdfs:
-      intro: "Apri un PDF per scansionarlo: la scansione gira in background e termina come analizzato (apri in Data-Fix) o con la pagina in cui nessun formato corrisponde."
+      intro: "Apri un PDF per estrarlo: l'estrazione gira in background e termina con un rapporto e la sorgente Data-Fix (la scansione classica dei formati resta sotto)."
       empty: "Nessun PDF in pdfs/%{season}."
       txt_title: "Testo, prima pagina"
       no_txt: "Testo non ancora estratto: la scansione esegue prima pdftotext."
       badges:
         txt: "Testo estratto (pdftotext)"
         json: "Sorgente Data-Fix scritta in results.new"
+        lt4: "Sorgente Data-Fix scritta dall'estrazione (results.new, -lt4.json)"
       actions:
         open: "Apri"
+      extract:
+        form_title: "Estrai"
+        intro: "Legge le parole del PDF e la loro posizione con il profilo di impaginazione che gli corrisponde e scrive la sorgente Data-Fix (results.new, file che termina in -lt4.json). È il percorso predefinito per un PDF di risultati."
+        submit: "Estrai"
+        queue_note: "Gira sul worker pipeline: un commit in coda ha la precedenza. Non viene fatto alcun commit: il file è da rivedere in Data-Fix."
+        queued: "Estrazione di %{name} messa in coda."
+        already_queued: "Una scansione o un'estrazione di questo PDF è già in coda o in corso."
+        result_title: "Ultima estrazione"
+        automatic: "automatica"
+        automatic_title: "Messa in coda dall'estrazione automatica dei PDF dei risultati (automazione della plancia stagione), non da un clic"
+        never: "Mai estratto."
+        pending_note: "Questo riquadro si aggiorna da solo al termine dell'estrazione."
+        no_profile: "Nessun profilo di impaginazione corrisponde ancora a questo PDF, quindi non è stato scritto nulla. La scansione classica qui sotto resta disponibile."
+        exists: "La sorgente Data-Fix %{name} esiste già: non è stato toccato nulla. Aprila in Data-Fix, oppure estrai di nuovo per sostituirla (il file precedente viene conservato come copia)."
+        extracted: "Estratto con il profilo %{profile}: scritto %{name}."
+        open_data_fix: "Apri in Data-Fix"
+        again: "Estrai di nuovo"
+        again_confirm: "Estrarre di nuovo questo PDF? La sorgente Data-Fix viene sostituita; il file precedente è conservato come copia (.orig) e i suoi file di fase diventano obsoleti."
+        coverage: "Parole lette"
+        worst_page: "Pagina peggiore"
+        worst_page_value: "pagina %{page} (%{ratio})"
+        errors:
+          one: "1 errore"
+          other: "%{count} errori"
+        warnings:
+          one: "1 avviso"
+          other: "%{count} avvisi"
+        flags_title: "Segnalazioni per tipo"
+        flagged_title:
+          one: "Prima riga segnalata"
+          other: "Prime %{count} righe segnalate"
+        columns:
+          page: "Pagina"
+          event: "Gara"
+          name: "Nome"
+          message: "Messaggio"
+        counts:
+          pages: "Pagine"
+          events: "Gare"
+          results: "Risultati"
+          relays: "Staffette"
+          relay_swimmers: "Staffettisti"
+        flags:
+          ungrounded: "valore non trovato nella pagina"
+          lap_sum: "i parziali non sommano al tempo finale"
+          lap_order: "parziali fuori ordine"
+          lap_token: "parziale illeggibile"
+          lap_missing: "parziale non stampato"
+          lap_lengths: "distanze dei parziali non riconosciute"
+          lap_mismatch: "il tempo di frazione stampato non corrisponde ai tempi progressivi"
+          lap_unplaced: "tempo di frazione senza parziale"
+          rank_order: "posizione fuori dall'ordine dei tempi"
+          year: "anno di nascita non plausibile"
+          no_timing: "né tempo né esito"
+          relay_swimmers: "staffettisti mancanti"
+          anchors_vs_records: "i record non corrispondono alla pagina"
+          coverage: "copertura delle parole bassa"
+          no_profile: "nessun profilo per la pagina"
+          no_event: "risultato prima di un titolo di gara"
+          heat_ranks: "le posizioni sono interne alle serie"
+          unknown_line: "riga non riconosciuta"
+          spill: "testo spostato nel campo più vicino"
+          out_of_race: "fuori gara"
+          unused_words: "parole non utilizzate"
+        states:
+          none: "non estratto"
+          queued: "estrazione in coda"
+          running: "estrazione in corso"
+          ok: "estratto con %{profile}"
+          exists: "LT4 già presente"
+          no_profile: "nessun profilo di impaginazione corrisponde"
+          failed_with: "estrazione fallita: %{error}"
+        badges:
+          queued: "estrazione in coda"
+          running: "estrazione in corso"
+          stale: "estrazione interrotta"
+          ok: "estratto"
+          exists: "estratto"
+          no_profile: "serve un profilo"
+          failed: "estrazione fallita"
+        legacy_title: "Scansione classica"
+        legacy_note: "La scansione dei formati con le definizioni YAML, da usare quando nessun profilo di impaginazione corrisponde. Scrive una sorgente LT2."
       scan:
         form_title: "Scansione"
         ffamily: "Forza una famiglia di formati"
@@ -305,6 +388,12 @@ it:
         not_editable: "Si possono modificare solo file JSON, CSV e TXT."
         too_large: "Troppo grande per modificarlo qui."
   inbox:
+    sources:
+      pdf_needs_profile: 'PDF che richiedono un profilo'
+    pdf_needs_profile:
+      title: '%{name}: nessun profilo di impaginazione corrisponde a questo PDF'
+      detail: "L'estrazione non ha scritto nulla. La scansione classica resta disponibile nella pagina del PDF."
+      action: 'Apri il PDF'
     pipeline_rows:
       non_fin: "Sorgente non FIN preparata dalla pagina Sorgenti"
       off_board: "FIN %{fin_event_id} · non sulla Plancia stagione (preparata dalla sua lista fuori plancia)"
@@ -316,4 +405,6 @@ it:
         extract_finished: "Estrazione del manifesto terminata"
         extract_failed: "Estrazione del manifesto fallita"
         pdf_scan_finished: "Scansione PDF terminata"
+        pdf_extract_finished: "Estrazione PDF terminata"
+        pdf_extract_failed: "Estrazione PDF fallita"
         pdf_scan_failed: "Scansione PDF fallita"

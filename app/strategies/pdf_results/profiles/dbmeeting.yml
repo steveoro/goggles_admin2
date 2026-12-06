@@ -1,0 +1,55 @@
+# DBMEETING (Software -- "DBMEETING" -- by F.B.): one table per category ("Categoria M 20  Tempo Base: ..."), the
+# header printed again for each; FIN code, region; laps packed one word each ("-50m00.35.21(35,21)") on the lines
+# below the row; "nc" (not classified) and "fc" (out of race) in the rank column; a team ranking at the end.
+id: dbmeeting
+name: "DBMEETING results (category tables, packed laps)"
+version: 1
+detect:
+  header_labels: ["Cl.", Codice, Atleta, "P.Tab"]
+  page_text: ['^Categoria \S+ ?\d* Tempo Base:']
+  footer_text: ['^Software -- "DBMEETING"']
+meeting:
+  name_lines: 1
+  place_date: '^(?<place>\S.*?) -{3} (?<date>\d{1,2} \S+ \d{4})$'
+header:
+  labels:
+    "Cl.":     {field: rank}
+    Codice:    {field: badge_code}
+    Atleta:    {field: name, align: left}
+    Anno:      {field: year}
+    "Società": {field: team, align: left}
+    Tempo:     {field: timing, align: right}
+    "P.Tab":   {field: score}
+    "Reg.":    {field: region}
+sections:
+  event:    {match: event_title}
+  category: {match: '^Categoria (?<cat>[MU] ?\d{2})\b'}
+  ranking:
+    match: "^CLASSIFICA SOCIETA'"
+    table:
+      Ord:       {field: rank}
+      "Società": {field: team, align: left}
+      "Reg.":    {field: ignore}
+      Punti:     {field: score}
+      Oro:       {field: ignore}
+      Arg:       {field: ignore}
+      Bro:       {field: ignore}
+      N.Gare:    {field: ignore}
+      Media:     {field: ignore}
+ignore:
+  - '^Software -- "DBMEETING"'
+  - '^RISULTATI - GARA$'
+  - '^nc = Non Classificato'
+  - '^fc = Fuori Classifica'
+  - '^-{10,}$'
+  - '^Pagina \d+$'
+record:
+  anchor: [rank]
+  status_in: [timing, rank]
+  continuation:
+    laps: {token: '^-(?<len>\d{2,4})m(?<timing>\d{2}\.\d{2}\.\d{2})\((?<delta>[\d,]*)\)$'}
+    text: append
+    note: dsq_reason
+defaults:
+  gender: from_event_or_category
+  category: from_row_or_section

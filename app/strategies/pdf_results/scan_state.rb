@@ -10,11 +10,25 @@ module PdfResults
   # Rails.cache): queued by Sources::PdfsController, then running / done / failed as PdfScanJob goes, with the scan
   # outcome (ScanRunner::Result: the checked formats, page count, last parsed page, format found, JSON path, log path).
   #
+  # The same state serves the two engines of a PDF page (key 'engine'): 'legacy' (the format scan above, also any
+  # state stored before the profile engine existed: no 'engine' key) and 'profile' (PdfExtractJob, the extraction of
+  # PdfResults::Extraction: 'outcome' ok / exists / no_profile / failed, 'profile', 'lt4_path', 'message' and the
+  # validation 'report'). A new queue!/start! drops the fields of the other engine, so the legacy readers
+  # (full_parse?, label, ...) never see an extraction's data; a legacy scan and an extraction of the same PDF share
+  # the pending refusal.
+  #
   # Without the ops DB nothing is stored (the scan still runs; the page shows no result).
   #
-  class ScanState
+  # P11b (automatic extraction, SeasonBoard::PdfExtractPlanner), additive keys: 'origin' ('auto' for an extraction
+  # queued by the planner; absent for the operator's), kept from queue! to the end; 'file' (the PDF size and mtime when
+  # the job started, .file_signature), so a settled outcome can be told from a newer copy of the PDF; 'refused' (the
+  # code of an automatic run that never started: switch off, DB restore, failed enqueue), which is no outcome.
+  #
+  class ScanState # rubocop:disable Metrics/ClassLength
     KEY_PREFIX = 'pdf_scan:'
     STATUSES = %w[queued running done failed].freeze
+    ENGINES = %w[legacy profile].freeze
+    OUTCOMES = %w[ok exists no_profile failed].freeze
     # A queued or running scan older than this is considered dead (a killed worker): it no longer blocks a new one.
     STALE_AFTER = 3.hours
 
@@ -28,15 +42,46 @@ module PdfResults
       row&.payload.is_a?(Hash) ? new(row.payload, taken_at: row.taken_at) : nil
     end
 
-    # Records a queued scan (with its options).
-    def self.queue!(pdf_path, options = {})
-      write!(pdf_path, 'status' => 'queued', 'queued_at' => Time.current.iso8601, 'options' => options.stringify_keys)
+    # Records a queued scan or extraction (with its options); +engine+: 'legacy' or 'profile'; +origin+: 'auto' for an
+    # automatic extraction (nil: the operator's, no key written).
+    def self.queue!(pdf_path, options = {}, engine: 'legacy', origin: nil)
+      write!(pdf_path, { 'status' => 'queued', 'engine' => engine.to_s, 'queued_at' => Time.current.iso8601, 'options' => options.stringify_keys,
+                         'origin' => origin.presence&.to_s }.compact)
     end
 
-    def self.start!(pdf_path, options = {})
+    # The job starts (the engine and origin of the queued state are kept; +engine+ / +origin+ name them when nothing was
+    # queued). Records the PDF signature ('file').
+    def self.start!(pdf_path, options = {}, engine: nil, origin: nil)
       previous = read(pdf_path)&.payload || {}
       write!(pdf_path, previous.slice('queued_at').merge('status' => 'running', 'started_at' => Time.current.iso8601,
-                                                         'options' => options.stringify_keys))
+                                                         'engine' => (engine || previous['engine'] || 'legacy').to_s,
+                                                         'options' => options.stringify_keys, 'origin' => (origin.presence || previous['origin'])&.to_s,
+                                                         'file' => file_signature(pdf_path)).compact)
+    end
+
+    # An automatic extraction that never ran (+reason+: a code such as 'automation_paused'): failed, with its message as
+    # error and the 'refused' code, so the planner does not take it for an outcome.
+    def self.refuse!(pdf_path, reason, message)
+      update!(pdf_path, 'status' => 'failed', 'engine' => 'profile', 'finished_at' => Time.current.iso8601, 'refused' => reason.to_s,
+                        'error' => message.to_s.truncate(500))
+    end
+
+    # { 'size' => bytes, 'mtime' => epoch seconds } of the PDF, or nil when it cannot be read.
+    def self.file_signature(pdf_path)
+      stat = File.stat(pdf_path.to_s)
+      { 'size' => stat.size, 'mtime' => stat.mtime.to_i }
+    rescue SystemCallError
+      nil
+    end
+
+    # Stores the outcome of an extraction (a PdfResults::Extraction::Result): 'done' for ok / exists / no_profile,
+    # 'failed' (with the message as error) for a failed one.
+    def self.finish_extraction!(pdf_path, result)
+      failed = result.status.to_s == 'failed'
+      update!(pdf_path, 'status' => failed ? 'failed' : 'done', 'engine' => 'profile', 'finished_at' => Time.current.iso8601,
+                        'error' => failed ? result.message.to_s.truncate(500) : nil, 'outcome' => result.status.to_s,
+                        'message' => result.message.to_s.truncate(500), 'profile' => result.profile_id || result.report&.dig('profile'),
+                        'lt4_path' => result.lt4_path, 'report' => result.report && plain(result.report))
     end
 
     # Stores the outcome (a ScanRunner::Result).
@@ -59,7 +104,12 @@ module PdfResults
     private_class_method :update!
 
     def self.write!(pdf_path, payload)
-      Ops.safely { Ops::Snapshot.write!(key(pdf_path), payload.merge('pdf_path' => pdf_path.to_s), source: 'PdfScanJob') if Ops.available? }
+      Ops.safely do
+        if Ops.available?
+          Ops::Snapshot.write!(key(pdf_path), payload.merge('pdf_path' => pdf_path.to_s),
+                               source: payload['engine'] == 'profile' ? 'PdfExtractJob' : 'PdfScanJob')
+        end
+      end
     end
     private_class_method :write!
 
@@ -76,6 +126,27 @@ module PdfResults
 
     def status = payload['status'].to_s
 
+    # The engine that wrote the state: 'profile' (an extraction) or 'legacy' (the format scan, also the old states).
+    def engine = payload['engine'].presence || 'legacy'
+    def extraction? = engine == 'profile'
+    def legacy? = !extraction?
+    # Extraction readers (nil / empty on a legacy state).
+    def outcome = payload['outcome'].presence
+    def profile = payload['profile'].presence
+    def lt4_path = payload['lt4_path'].presence
+    def message = payload['message'].presence
+    def report = payload['report'].is_a?(Hash) ? payload['report'] : nil
+    def no_profile? = extraction? && outcome == 'no_profile'
+    # The LT4 file exists on disk after an extraction that wrote or found it.
+    def lt4_written? = extraction? && %w[ok exists].include?(outcome) && lt4_path.present?
+    # P11b readers: 'auto' (queued by the planner) or 'operator'; the PDF signature recorded at the start (or nil); the
+    # code of an automatic run that never started (or nil).
+    def origin = payload['origin'].presence || 'operator'
+    def auto? = origin == 'auto'
+    def file = payload['file'].is_a?(Hash) ? payload['file'] : nil
+    def refused = payload['refused'].presence
+    def refused? = refused.present?
+
     STATUSES.each { |name| define_method(:"#{name}?") { status == name } }
 
     # Queued or running, and not stale.
@@ -88,7 +159,7 @@ module PdfResults
 
     def stale? = (queued? || running?) && !pending?
 
-    def full_parse? = done? && result_format_type.present? && last_index.to_i >= page_count.to_i
+    def full_parse? = legacy? && done? && result_format_type.present? && last_index.to_i >= page_count.to_i
 
     def result_format_type = payload['result_format_type'].presence
     def page_count = payload['page_count'].to_i
@@ -107,6 +178,7 @@ module PdfResults
     # Full status text ("Parsed: 3-finlazio, 12/12 pages", "No format matched at page 3 of 12", ...).
     def label
       return I18n.t('sources.pdfs.scan.states.stale') if stale?
+      return extraction_label if extraction?
       return I18n.t("sources.pdfs.scan.states.#{status}") if queued? || running?
       return I18n.t('sources.pdfs.scan.states.failed_with', error: error.to_s.truncate(120)) if failed?
       return I18n.t('sources.pdfs.scan.states.parsed', family: result_format_type, count: page_count) if full_parse?
@@ -116,6 +188,7 @@ module PdfResults
 
     # Badge text of the PDFs tab.
     def short_label
+      return extraction_short_label if extraction?
       return I18n.t('sources.pdfs.scan.badges.parsed') if full_parse?
       return I18n.t('sources.pdfs.scan.badges.stopped') if done?
 
@@ -124,6 +197,7 @@ module PdfResults
 
     # Bootstrap tone of the badge.
     def tone
+      return extraction_tone if extraction?
       return 'success' if full_parse?
       return 'info' if pending?
 
@@ -131,6 +205,27 @@ module PdfResults
     end
 
     private
+
+    def extraction_label
+      return I18n.t("sources.pdfs.extract.states.#{status}") if queued? || running?
+      return I18n.t('sources.pdfs.extract.states.failed_with', error: error.to_s.truncate(120)) if failed? || outcome == 'failed'
+
+      I18n.t("sources.pdfs.extract.states.#{outcome || 'ok'}", profile: profile.to_s)
+    end
+
+    def extraction_short_label
+      return I18n.t("sources.pdfs.extract.badges.#{stale? ? 'stale' : status}") if queued? || running? || stale?
+      return I18n.t('sources.pdfs.extract.badges.failed') if failed? || outcome == 'failed'
+
+      I18n.t("sources.pdfs.extract.badges.#{outcome || 'ok'}")
+    end
+
+    def extraction_tone
+      return 'info' if pending?
+      return 'danger' if failed? || stale? || outcome == 'failed'
+
+      { 'ok' => 'success', 'exists' => 'success', 'no_profile' => 'warning' }.fetch(outcome.to_s, 'secondary')
+    end
 
     def time(key)
       value = payload[key]

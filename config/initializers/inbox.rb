@@ -20,7 +20,8 @@ Rails.application.config.to_prepare do
     Inbox::Sources::NeedsReview,
     Inbox::Sources::PrepareFailed,
     Inbox::Sources::ExtractionGaveUp,
-    Inbox::Sources::AutomationPaused
+    Inbox::Sources::AutomationPaused,
+    Inbox::Sources::PdfNeedsProfile # (result PDFs whose extraction found no layout profile)
   ].each { |source| Inbox::Registry.register(source) }
 
   # 07: the SQL Outbox registry replaces the disk-derived pending SQL list in the same slot

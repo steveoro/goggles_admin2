@@ -26,11 +26,12 @@ module Sources
       private
 
       # The latest extraction of the PDF: under its source key (a Sources extraction) or under the FIN event id of its
-      # base (the board, the planner, or a Sources extraction of a FIN row's PDF).
+      # base (the board, the planner, or a Sources extraction of a FIN row's PDF; P11b: never an automatic result-PDF
+      # extraction of that row, the 'pdf' marker).
       def activity_entry(path)
         fin_event_id = disk_index.fin_event_id_for_base(path.basename('.pdf').to_s.delete_prefix('manifest-'))
         entries = [log.entry(SeasonBoard::ActivityLog.source_key('extract', path.to_s), :extract),
-                   (log.entry(fin_event_id, :extract) if fin_event_id)].compact
+                   (log.entry(fin_event_id, :extract) if fin_event_id)].compact.reject(&:pdf_extraction?)
         entries.find(&:busy?) || entries.max_by { |entry| entry.last_timestamp.to_f }
       end
 

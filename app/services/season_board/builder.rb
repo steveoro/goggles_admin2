@@ -32,6 +32,10 @@ module SeasonBoard
     # The ops pipeline facts used by the build (read by SeasonBoard::PipelinePlanner: see PipelineIndex#read_error?).
     attr_reader :pipeline_index
 
+    # The 'crawler/data' folder the build reads (the one of its DiskIndex; SeasonBoard::PdfExtractPlanner reads the
+    # season PDFs there).
+    delegate :data_dir, to: :@disk_index
+
     FLAGS = RowFlags::FLAGS
 
     # - rows: Array of Row (snapshot order)

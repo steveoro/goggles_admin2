@@ -64,12 +64,12 @@ module Sources
         self.class.same_content?(path, target) ? :identical : :different
       end
 
-      # Moves +path+ into the run backup folder. Returns an Outcome.
-      def to_backup(path)
+      # Moves +path+ into the run backup folder (or its +subfolder+). Returns an Outcome.
+      def to_backup(path, subfolder: nil)
         source, reason = checked(path)
         return skipped(path, reason) if reason
 
-        place(source, -> { run_folder.path }, :moved)
+        place(source, -> { subfolder ? run_folder.path.join(subfolder) : run_folder.path }, :moved)
       end
 
       # Moves +path+ into +dir+ (see the class notes); +duplicate_origin+: the name of the origin folder of an identical

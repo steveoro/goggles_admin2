@@ -50,7 +50,7 @@ Details, every state and button: [season_board.md](season_board.md).
 With the automation on (the default), most of the work happens by itself:
 
 - after a FIN change the FIN **"Eventi" calendar** is crawled (it gives a link to the meetings that have none on the "Riepilogo Eventi" page), then each **new or changed** meeting with a link is **crawled** (results page, result PDFs, manifest PDF); the "Eventi" calendar is also crawled once a day;
-- a manifest PDF is **extracted** by the LLM engine into a meeting structure;
+- a manifest PDF is **extracted** by the LLM engine into a meeting structure; a result PDF is extracted too, only if you turned on the optional **Automatic result-PDF extraction** (see [Result PDFs](#result-pdfs));
 - every source is **prepared**: the Data-Fix steps 1-5 are built and checked in the background, and the row becomes **Ready to commit · +2 teams, +37 swimmers**, **Needs review at step N · K issues** or **Preparation failed at step N**.
 
 The automation never commits and never pushes: those two clicks are always yours.
@@ -126,13 +126,33 @@ A meeting first committed from its manifest (structure only) is crawled again wh
 - **Results**: the sources waiting to be committed, with their FIN id or **non-FIN**, their steps and preparation state, and one button each (open the step, commit summary, **Prepare**). **Prepare** on a non-FIN source (Microplus, FICR, Go&Swim, PDF) runs the same background preparation as the board; the source then shows in **Needs you** like a board meeting.
 - **Calendars**: the FIN calendar files; **Select meetings** to crawl some of them, **Crawl all** for the whole file.
 - **Manifests**: the manifest PDFs waiting for extraction; **Extract** one or **Extract next 20**.
-- **PDFs**: the result PDFs; open one to scan it with the result formats and send the result to Data-Fix.
+- **PDFs**: the result PDFs; open one to **Extract** it (the default) and send the result to Data-Fix: see [Result PDFs](#result-pdfs). The old format scan is the collapsed **Legacy scan** card of the same page.
 - **Crawler**: start a crawl by hand (FIN calendar, calendar file, FIN meeting, Microplus, FICR, Go&Swim) with the meeting URL; it runs in the background and a notice tells you when it ends. Crawls never run two at a time: yours waits for the board's.
 - **Files**: rename, edit or delete any file under the crawler data folder (a JSON is checked before saving; backups and archives are read-only).
 
 **Redundant files.** A calendar CSV crawl also re-crawls the meetings already committed: their result-free crawl files show as **redundant file** / **PDF pending** on the board. After each crawl the files that very crawl wrote are tidied by themselves (same rule as the board crawls; never a meeting with work in progress, a lease or your edits), and old calendar files move to `calendar.done`. For what is already on disk, **Sources › Results › Clean up redundant files (N)** (or the link in the board header) lists what would move, where and why, and what stays and why; **Move N files** applies exactly that list. Nothing is deleted: result files go to `results.backup/<season>/cleanup-<time>/`, manifests to `manifests.done`, calendar files to `calendar.done`, and every move is written at once to the `MOVES.txt` of that folder. To undo, move them back as `MOVES.txt` lists them. On the Manifests tab, a PDF of a meeting already linked shows **meeting linked** and **Extract next** skips it. Details: the *Redundant files and the clean-up* section of [season_board.md](season_board.md).
 
-Details: the *Sources* section of [season_board.md](season_board.md), [crawler/crawler_interaction.md](crawler/crawler_interaction.md), [pdf_processing/manifest_extraction.md](pdf_processing/manifest_extraction.md) and [pdf_processing/pdf_processing.md](pdf_processing/pdf_processing.md).
+### Result PDFs
+
+A meeting that publishes its results only as a PDF is read from the PDF itself: it is the source of truth when it and a crawled file disagree.
+
+1. **Sources › PDFs**, open the PDF (the season is the one chosen at the top), press **Extract**. It runs in the background on the pipeline worker (a queued commit goes first) and writes `results.new/<season>/<name>-lt4.json`; nothing is committed. Extracting again replaces that file only when you confirm, and keeps the old one as `.orig`.
+2. Read the **report card** before going on: **errors** (a value not found on the page, a result with no time and no status, records that do not match the page), the share of **words read** (overall and on the worst page: under 98% something of the layout is missed), and the **flags by type** with the first flagged rows (page, event, name). A lap that does not add up is often an error printed in the PDF itself: it stays as printed.
+3. **Open in Data-Fix** and go through the steps as for any source. What is different for a PDF:
+   - **Step 3, genders**: when the PDF prints no gender for a swimmer (mixed events, some layouts), the swimmer comes with no gender: it is matched in the DB or you choose it. Swimmers left unresolved block Step 3 and Step 5.
+   - **Ranks**: when the PDF prints heat positions or positions across the whole event, Step 5 computes the ranks within category and gender from the times (equal times share a rank; disqualified and out-of-race rows get none). Your review sees the computed ranks.
+   - **Disqualifications**: the printed reason is kept as the DSQ note of the result. Relay swimmers and their legs are staged too.
+4. Commit and push as usual ([Commit summary](#6-commit-summary), [Outbox](#8-push-from-the-outbox)).
+
+**"No layout profile matches"**: the card says so, the PDF shows **needs a profile** in the list, and **Needs you** lists it under *PDFs needing a profile*. Press **Draft a profile** (choose an engine, or none for the deterministic draft only). On the **Profile review** page read the trial, edit the YAML if needed, **Try**, then **Save profile**, and **Extract** the PDF again. The saved profile is a file of the application (`app/strategies/pdf_results/profiles/`): commit it with git (see [result_extraction.md](pdf_processing/result_extraction.md), *How to add a layout*). Layouts without a profile yet include the Go&Swim PDFs (De Akker, Coopernuoto): the legacy scan still reads some of them.
+
+**Automatic mode (optional, off by default).** The switch **Automatic result-PDF extraction** (dashboard system column and the board header) lets the planner extract by itself the result PDFs of the board season whose meeting has no other results (none crawled, none in the DB) and is not under review, never a PDF no profile reads, at most 2 at a time, once per file. The new file is then prepared like any results (Auto-prepare); commit and push stay yours. A failed automatic extraction shows in **Needs you** with **Open the PDF**. The switch is off with the master switch, without the ops DB and with `ADMIN2_AUTOMATION=0`. Details: *Pipeline automation* in [season_board.md](season_board.md).
+
+**Duplicate PDFs.** FIN names the same meeting differently from one crawl to the next, so one PDF could appear under two names. The crawler now keeps one copy (`pdfs/<season>/downloads.json`), and **Clean up redundant files** lists an existing copy as *result PDF identical to another one*: the copy with a scan or a result file is kept, the others move with their `.txt` and `.log`.
+
+**Check an imported meeting against its PDF.** `bin/rails pdf_results:compare_db pdf=<PDF> meeting_id=<id>` prints a read-only report of what the PDF prints and the DB holds differently (category, rank, time, DSQ, laps, relays, rows on one side only). It writes nothing; correcting a meeting from it is a separate step you decide after reading it.
+
+Details: the *Sources* section of [season_board.md](season_board.md), [crawler/crawler_interaction.md](crawler/crawler_interaction.md), [pdf_processing/manifest_extraction.md](pdf_processing/manifest_extraction.md), [pdf_processing/result_extraction.md](pdf_processing/result_extraction.md) and [pdf_processing/pdf_processing.md](pdf_processing/pdf_processing.md).
 
 ## Data health and operations
 

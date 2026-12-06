@@ -11,13 +11,16 @@ module DataFix
   # - :auto_extract ('automation.auto_extract'): unattended manifest extraction (LLM engine);
   # - :auto_prepare ('automation.auto_prepare'): unattended Data-Fix prepares (phases 1-5, never a commit);
   # - :auto_calendar ('automation.auto_calendar', 0.10.103): the unattended crawl of the FIN 'Eventi' calendar after a
-  #   FIN change and once a day (SeasonBoard::CalendarPlanner, through SeasonBoard::Scheduler.calendar_crawl!).
+  #   FIN change and once a day (SeasonBoard::CalendarPlanner, through SeasonBoard::Scheduler.calendar_crawl!);
+  # - :auto_pdf_extract ('automation.auto_pdf_extract', P11b): the unattended extraction of the result PDFs with a
+  #   layout profile (SeasonBoard::PdfExtractPlanner, through SeasonBoard::Scheduler.pdf_extract!). OPT-IN: off by
+  #   default (OPT_IN).
   #
-  # Every switch defaults to on (Ops::Setting keys, values true/false). The environment variable ADMIN2_AUTOMATION=0
-  # (also 'false' / 'off') forces all of them off, without touching the stored values. Without the ops DB (not
-  # configured / not migrated) the master switch keeps its default (the automatic crawls work as before), while
-  # :auto_extract, :auto_prepare and :auto_calendar are off: their attempt counts, leases, run rows and attempt times
-  # live in the ops DB.
+  # Every switch but the OPT_IN ones defaults to on (Ops::Setting keys, values true/false); an OPT_IN switch is on only
+  # once stored true. The environment variable ADMIN2_AUTOMATION=0 (also 'false' / 'off') forces all of them off,
+  # without touching the stored values. Without the ops DB (not configured / not migrated) the master switch keeps its
+  # default (the automatic crawls work as before), while the sub-switches are off: their attempt counts, leases, run
+  # rows, states and attempt times live in the ops DB.
   #
   # Fail closed: a switch that cannot be READ (e.g. a locked ops SQLite DB, any error after one retry) counts as OFF,
   # so a stored "off" can never be read as "on" by automatic work. The operator buttons do not read the switches.
@@ -28,7 +31,9 @@ module DataFix
   #   DataFix::Automation.store!(:auto_extract, false, user_id: current_user.id)
   #
   module Automation
-    SWITCHES = %i[enabled auto_extract auto_prepare auto_calendar].freeze
+    SWITCHES = %i[enabled auto_extract auto_prepare auto_calendar auto_pdf_extract].freeze
+    # Switches off until the operator turns them on (default false; not counted by #paused?).
+    OPT_IN = %i[auto_pdf_extract].freeze
     KEYS = SWITCHES.index_with { |switch| "automation.#{switch}" }.freeze
     ENV_KEY = 'ADMIN2_AUTOMATION'
     ENV_OFF_VALUES = %w[0 false off no].freeze
@@ -58,11 +63,12 @@ module DataFix
       Ops.available? && stored(switch)
     end
 
-    # Stored value of the switch (default true); without the ops DB the master switch is true, the others false.
-    # An unreadable switch is false (fail closed, see the module notes).
+    # Stored value of the switch (default: true, false for an OPT_IN switch); without the ops DB the master switch is
+    # true, the others false. An unreadable switch is false (fail closed, see the module notes).
     def stored(switch)
       switch = check!(switch)
       return switch == :enabled unless Ops.available?
+      return read_setting(KEYS.fetch(switch), default: false) == true if OPT_IN.include?(switch)
 
       read_setting(KEYS.fetch(switch)) != false
     rescue StandardError => e
@@ -70,11 +76,11 @@ module DataFix
       false
     end
 
-    # The stored value (true when never stored); raises when the ops DB cannot be read (one retry when busy).
-    def read_setting(key)
-      Ops::Setting.fetch(key, true)
+    # The stored value (+default+ when never stored); raises when the ops DB cannot be read (one retry when busy).
+    def read_setting(key, default: true)
+      Ops::Setting.fetch(key, default)
     rescue ActiveRecord::StatementTimeout
-      Ops::Setting.fetch(key, true)
+      Ops::Setting.fetch(key, default)
     end
 
     # True when ADMIN2_AUTOMATION forces every switch off.
@@ -87,9 +93,10 @@ module DataFix
       SWITCHES.map { |switch| Switch.new(key: switch, stored: stored(switch), effective: enabled?(switch)) }
     end
 
-    # True when anything is off (master off, a sub-switch off, the env override, or the ops DB missing).
+    # True when anything is off (master off, a sub-switch off, the env override, or the ops DB missing). An OPT_IN
+    # switch left off is the normal state, not a pause.
     def paused?
-      SWITCHES.any? { |switch| !enabled?(switch) }
+      (SWITCHES - OPT_IN).any? { |switch| !enabled?(switch) }
     end
 
     # Stores the switch (true/false) and records an 'automation.switched' event. Returns the stored value, or nil

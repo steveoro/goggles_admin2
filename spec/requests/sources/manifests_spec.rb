@@ -20,6 +20,25 @@ RSpec.describe 'Sources manifests' do
     allow(SeasonBoard::Notifier).to receive(:ping)
   end
 
+  # P11b: the row's :extract entry of an automatic result-PDF extraction is not the manifest's extraction.
+  it "ignores the automatic result-PDF extraction of the manifest's FIN row (pdf marker)" do
+    fin_url = 'https://www.federnuoto.it/home/master/circuito-supermaster/eventi-circuito-supermaster.html#/risultati/150091:a.html'
+    write_data('results.new/242/a.json', { 'layoutType' => 2, 'meetingURL' => fin_url, 'sections' => [] }.to_json)
+    write_data('manifests/242/manifest-a.pdf', '%PDF')
+    log = SeasonBoard::ActivityLog.new
+    log.queue!('150091', kind: :extract, origin: :auto, pdf: 'pdfs/242/a-res.pdf')
+    log.finish!('150091', kind: :extract, status: :failed, message: 'a-res.pdf: no rows')
+    get(sources_manifests_path(season_id: 242))
+    row = html.at_css('#sources-manifests-table tr[data-sources-file="manifest-a.pdf"]')
+    expect(row.text).not_to include(I18n.t('sources.manifests.badges.failed'))
+    log.queue!('150091', kind: :extract, origin: :auto)
+    log.finish!('150091', kind: :extract, status: :failed, message: 'manifest: boom')
+    get(sources_manifests_path(season_id: 242))
+    expect(html.at_css('#sources-manifests-table tr[data-sources-file="manifest-a.pdf"]').text).to include(I18n.t('sources.manifests.badges.failed'))
+  ensure
+    FileUtils.rm_f(SeasonBoard::ActivityLog.default_path)
+  end
+
   it 'lists the pending manifests with their state and an Extract action' do
     pdf = write_data('manifests/242/manifest-2026-11-08-Trofeo.pdf', '%PDF')
     write_data('manifests/242/manifest-2026-11-08-Trofeo.txt', 'text')

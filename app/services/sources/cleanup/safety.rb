@@ -96,6 +96,11 @@ module Sources
         e.reason
       end
 
+      # :busy_activity when a scan of the PDF is queued or running (PdfResults::ScanState), else nil.
+      def pdf_scan_refusal(path)
+        :busy_activity if PdfResults::ScanState.read(path)&.pending?
+      end
+
       # End of the latest crawl attempt recorded for the FIN id (SeasonBoard::ActivityLog keeps only the latest one), or nil.
       def last_crawl_finished_at(fin_event_id)
         return nil if fin_event_id.blank?

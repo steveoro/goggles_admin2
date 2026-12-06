@@ -5,7 +5,7 @@ module SeasonBoard
   # = SeasonBoard::Scheduler
   #
   # Single entry point for enqueuing the Season board background work (manual buttons,
-  # CrawlPlanner, CalendarPlanner, PipelinePlanner & SeasonRecheckJob), so that every request is recorded as 'queued'
+  # CrawlPlanner, CalendarPlanner, PipelinePlanner, PdfExtractPlanner & SeasonRecheckJob), so that every request is recorded as 'queued'
   # (ActivityLog, plus an Ops::PipelineRun row for the automatic extractions and every prepare) before
   # the job is enqueued and a second request for the same FIN id / source is refused while the first one
   # is still queued or running.
@@ -95,6 +95,27 @@ module SeasonBoard
       true
     end
 
+    # P11b: enqueues an AUTOMATIC PdfExtractJob (the profile engine) for a result PDF of the board season, tracked under
+    # the FIN id of its board row (ActivityLog kind :extract, origin :auto, marked with the 'pdf' of the PDF: never taken
+    # for a manifest extraction) and in its PdfResults::ScanState (queued,
+    # origin 'auto'), with AUTO_PRIORITY on the 'pipeline' worker (after a commit, the operator's extractions and the
+    # prepares). The only automatic enqueue point of PdfExtractJob, called by SeasonBoard::PdfExtractPlanner alone (behind
+    # the 'automation.auto_pdf_extract' switch); the operator's click goes through Sources::PdfsController.
+    # - pdf_path: the real path of the PDF ('pdfs/<season>/<file>.pdf').
+    # Returns false (doing nothing) while the FIN id has an extraction queued or running or the PDF a scan or extraction
+    # pending, true once enqueued. A failed enqueue closes the log entry as failed and re-raises (the planner then marks
+    # the state refused: no outcome, a next pass may queue it again).
+    def self.pdf_extract!(season_id:, fin_event_id:, pdf_path:) # rubocop:disable Naming/PredicateMethod
+      log = ActivityLog.new
+      return false if fin_event_id.blank? || log.busy?(fin_event_id, kind: :extract) || PdfResults::ScanState.read(pdf_path)&.pending?
+
+      record_and_enqueue(log, fin_event_id, season_id:, kind: :extract, origin: :auto, pdf: ActivityLog.pdf_ref(pdf_path)) do
+        PdfResults::ScanState.queue!(pdf_path, {}, engine: 'profile', origin: 'auto')
+        PdfExtractJob.set(priority: AUTO_PRIORITY).perform_later(pdf_path: pdf_path.to_s, origin: 'auto', fin_event_id: fin_event_id.to_s, season_id:)
+      end
+      true
+    end
+
     # True when a Sources extraction of +pdf_path+ (ActivityLog key 'src:<sha1>' of its real path) is queued or running.
     def self.source_extraction_busy?(log, pdf_path)
       return false if pdf_path.blank?
@@ -176,8 +197,8 @@ module SeasonBoard
 
     # (a prepare entry keeps the id of its run: SeasonBoard::ActivityReconciler closes it from the run when the job could not)
     # (+label+: shown instead of the key by the activity strip, for a Sources key such as the calendar crawl's)
-    def self.record_and_enqueue(log, fin_event_id, season_id:, kind:, origin:, url: nil, run: nil, label: nil) # rubocop:disable Metrics/ParameterLists
-      log.queue!(fin_event_id, kind:, origin:, url:, label:, run_id: (run.id if kind == :prepare && run)) if fin_event_id
+    def self.record_and_enqueue(log, fin_event_id, season_id:, kind:, origin:, url: nil, run: nil, label: nil, pdf: nil) # rubocop:disable Metrics/ParameterLists
+      log.queue!(fin_event_id, kind:, origin:, url:, label:, run_id: (run.id if kind == :prepare && run), pdf:) if fin_event_id
       begin
         yield
       rescue StandardError => e

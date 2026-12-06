@@ -1,0 +1,161 @@
+# frozen_string_literal: true
+
+module PdfResults
+  class RecordReader
+    #
+    # = PdfResults::RecordReader::EventBook
+    #
+    # The events of a document, in order of appearance, and their results.
+    #
+    # - An event title printed again (same length, stroke, gender and relay flag: a continuation page, or the
+    #   "riepilogo" summary printed after the heat sheets) goes on filling the same Records::Event.
+    # - A result of a later listing of an event that matches exactly one result of an earlier listing (same name and
+    #   year, or same relay name, and the same timing or status, and the same lap timings for every length both print:
+    #   two relays of one club may end in the same time) is merged into it rather than added twice: a summary
+    #   listing (a header with a heat or heat-position column) gives the rank, heat, lane, heat position and points, the
+    #   heat sheet keeps its laps and category (its position in the heat becomes the heat position when the summary
+    #   prints none); every other field is filled where empty. A result whose heading tells the swimmer's gender (F or M)
+    #   gives its category and gender to a match whose heading does not (a mixed group: FICR's "M80 Master Misti 80 -
+    #   99", printed on the page before its "M85 Master Maschi 85 - 89").
+    # - A result repeating a result of the same listing (same name and year, or same relay name, and the same timing
+    #   or status) is the same swim printed again under another heading (FICR lists its over-80 swimmers of both genders
+    #   once more under "M80 Master Misti 80 - 99"): one copy is kept, the first one unless only the later one tells
+    #   the swimmer's gender, F or M (a single-gender category heading), the other is left out (flag :repeated).
+    # - Flags: :no_event (results before any event title), :heat_ranks (results of several heats with no summary
+    #   listing: their ranks are positions within each heat), :repeated.
+    #
+    class EventBook
+      SUMMARY_FIELDS = %i[rank heat lane heat_rank score].freeze
+      OWN_FIELDS = %i[page words flags laps swimmers].freeze
+      GENDERS = %w[F M].freeze
+
+      attr_reader :events, :flags
+
+      def initialize
+        @events = []
+        @flags = []
+        @listing = {}.compare_by_identity
+        @merged = {}.compare_by_identity
+        @summarised = {}.compare_by_identity
+      end
+
+      # The event for a title (+info+: Titles.event) printed on +line_text+; starts a new listing of it.
+      def open(line_text, info)
+        event = @events.find { |known| same_event?(known, info) }
+        event ||= Records::Event.new(title: line_text, length: info[:length], stroke: info[:stroke], gender: info[:gender],
+                                     relay: info[:relay], results: []).tap { |created| @events << created }
+        @listing[event] = event.results.size
+        event
+      end
+
+      # True when +event+ (a Records::Event or nil) is the event of the title +info+ (same length, stroke, gender and
+      # relay flag).
+      def same_event?(event, info)
+        !event.nil? && [event.length, event.stroke, event.gender, event.relay] == [info[:length], info[:stroke], info[:gender], info[:relay]]
+      end
+
+      # Adds +result+ to +event+ (or to a placeholder event when nil); +summary+: it comes from a summary listing.
+      def add(event, result, summary:)
+        event ||= orphan_event(result.page)
+        @summarised[event] = true if summary
+        repeated = repeat_of(event, result)
+        return keep_one(event, repeated, result) if repeated
+
+        match = earlier_match(event, result)
+        match ? merge(match, result, summary) : event.results << result
+      end
+
+      # The :heat_ranks flags (call once, after the last page).
+      def finish
+        @events.each do |event|
+          heats = event.results.filter_map(&:heat).uniq
+          next if heats.size < 2 || @summarised[event]
+
+          @flags << Records::Flag.new(code: :heat_ranks, message: "#{event.title}: ranks are positions within #{heats.size} heats",
+                                      page: event.results.first.page, severity: :warn)
+        end
+        self
+      end
+
+      private
+
+      def orphan_event(page)
+        @orphan_event ||= begin
+          @flags << Records::Flag.new(code: :no_event, message: 'results before any event title', page:, severity: :error)
+          Records::Event.new(title: nil, results: []).tap { |event| @events.unshift(event) && (@listing[event] = 0) }
+        end
+      end
+
+      # The result of the current listing of +event+ that +result+ repeats, or nil.
+      def repeat_of(event, result)
+        key = key_of(result)
+        key && event.results.drop(@listing.fetch(event, 0)).find { |other| same_swim?(other, result, key) }
+      end
+
+      # Keeps +existing+, or +incoming+ in its place when only the latter tells the gender (F or M); flags the copy left
+      # out.
+      def keep_one(event, existing, incoming)
+        dropped = incoming
+        if GENDERS.exclude?(existing.gender) && GENDERS.include?(incoming.gender)
+          event.results[event.results.index { |other| other.equal?(existing) }] = incoming
+          dropped = existing
+        end
+        who = dropped.name || dropped.relay_name || dropped.team
+        @flags << Records::Flag.new(code: :repeated, message: "#{event.title}: #{who} printed again (#{dropped.category || 'no heading'}), left out",
+                                    page: dropped.page, severity: :warn)
+      end
+
+      def earlier_match(event, result)
+        key = key_of(result)
+        return unless key
+
+        found = event.results.first(@listing.fetch(event, 0)).select { |other| !@merged[other] && same_swim?(other, result, key) }
+        found.first if found.size == 1
+      end
+
+      # True when +other+ has the key +key+ (see #key_of) of +result+ and the same lap timings where both print one.
+      def same_swim?(other, result, key)
+        return false unless key_of(other) == key
+
+        laps = Array(result.laps).to_h { |lap| [lap.length, lap.timing] }
+        Array(other.laps).all? { |lap| !laps.key?(lap.length) || laps[lap.length] == lap.timing }
+      end
+
+      # [relay name (or team), outcome] for a relay, [name, year, outcome] for a swimmer; nil when not comparable.
+      def key_of(result)
+        outcome = result.timing || result.status
+        return unless outcome
+
+        relay = result.relay_name || (result.team if result.swimmers.present?)
+        return [relay, outcome] if relay
+
+        [result.name, result.year, outcome] if result.name
+      end
+
+      def merge(existing, incoming, summary)
+        @merged[existing] = true
+        gendered_heading(existing, incoming)
+        summary ? take_summary(existing, incoming) : existing.heat_rank ||= incoming.rank
+        (Records::Result.members - OWN_FIELDS).each { |field| existing[field] = incoming[field] if existing[field].nil? }
+        %i[laps swimmers].each { |field| existing[field] = incoming[field] if existing[field].blank? }
+        existing.words += incoming.words
+        existing.flags += incoming.flags
+      end
+
+      # The category and gender of +incoming+ when only its heading tells the gender (see the class notes).
+      def gendered_heading(existing, incoming)
+        return unless GENDERS.exclude?(existing.gender) && GENDERS.include?(incoming.gender)
+
+        existing.category = incoming.category
+        existing.gender = incoming.gender
+      end
+
+      # The summary gives rank, heat, lane, heat position and points; the heat-sheet rank becomes the heat position.
+      def take_summary(existing, incoming)
+        heat_position = existing.rank
+        SUMMARY_FIELDS.each { |field| existing[field] = incoming[field] unless incoming[field].nil? }
+        existing.heat_rank ||= heat_position
+      end
+    end
+  end
+end

@@ -1,5 +1,7 @@
 # PDF Layout Definition Guide for goggles_admin2
 
+> **Legacy.** This guide describes the YAML grammars of the legacy `FormatParser` scan (the collapsed "Legacy scan" card of the PDF page). A new layout is written as a layout profile of the coordinate-based extraction instead: see [result_extraction.md](result_extraction.md). Use this guide only to maintain an existing format definition, or when the new extraction cannot read a PDF.
+
 This guide documents the syntax and structure of the YAML-based PDF layout definition files used in `goggles_admin2` to parse TXT files extracted from swimming results PDFs. It covers main concepts, features, and how to define and extend parsing formats.
 
 ## Overview

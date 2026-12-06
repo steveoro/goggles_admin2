@@ -1,0 +1,51 @@
+# FIN regional results software: heat sheets ("Serie N di M", laps on a delta row) and the "riepilogo"
+# summaries (BATT/CRS/POS columns, category sections, three-line records on the 1500 m).
+id: fin
+name: "FIN regional results (heats and riepilogo)"
+version: 1
+detect:
+  header_labels: [POS, "COGNOME E NOME", NAZ, ARRIVO]
+  page_text: ['^Risultati$']
+  footer_text: ['^Elaborazione dati a cura della FEDERAZIONE ITALIANA NUOTO']
+meeting:
+  name_lines: 2
+  pool: 'V\. ?(?<pool>25|50) ?m'
+  place_date: '^(?<place>[^|/,]+?)(?: \| |, | / )(?<date>[^|/,]*\d[^|]*)$'
+header:
+  labels:
+    POS:              {field: rank}
+    "POS#2":          {field: heat_rank}
+    CR:               {field: lane}
+    CRS:              {field: lane}
+    BATT:             {field: heat}
+    "COGNOME E NOME": {field: name, align: left}
+    STAFFETTA:        {field: relay_name, align: left}
+    ANNO:             {field: year}
+    NAZ:              {field: nation_or_category}
+    "SOCIETA'":       {field: team, align: left}
+    ARRIVO:           {field: timing, align: right}
+    "ARRIVO#2":       {field: ignore}
+    PUNTI:            {field: score}
+    Record:           {field: ignore}
+  lap_labels: '^(?<len>\d{2,4}) ?m$'
+sections:
+  event:    {match: event_title}
+  category: {match: '^MASTER (?<cat>\d{2,3} ?[MF])$'}
+  heat:     {match: '^(?:ACCORP\.\S+ )?Serie (?<heat>(?:\d+|unica)(?: [SD]X)?)(?: di \d+)?$'}
+  unranked: {match: '^NON CLASSIFICATI$'}
+ignore:
+  - '^Risultati$'
+  - '^Pubblicata: '
+  - '^Stampata il '
+  - '^Elaborazione dati a cura'
+  - '^tempo MANUALE'
+record:
+  anchor: [rank, lane]
+  status_in: [timing, rank]
+  continuation: {laps: delta_row, text: append, note: dsq_reason}
+relay:
+  when: {header_has: STAFFETTA}
+  swimmer_rows: {count: 4, fields: [name, year, nation_or_category]}
+defaults:
+  gender: from_event_or_category
+  category: from_row_or_section

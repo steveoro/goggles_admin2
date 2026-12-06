@@ -28,6 +28,12 @@ module Sources
     MIN_AGE = 10.minutes
     # The only folders a clean-up takes files from (each with a <season> subfolder).
     SOURCE_FOLDERS = %w[results.new manifests calendar.new].freeze
+    # The result PDFs folder: only the :duplicate_pdf rule takes files from it (the PDFs and their '.txt' / '.log'
+    # siblings, never the crawler's downloads.json ledger).
+    PDFS_FOLDER = 'pdfs'
+    PDFS_EXTENSIONS = %w[.pdf .txt .log].freeze
+    # Subfolder of the run backup folder receiving the duplicate result PDFs (with their siblings).
+    PDFS_BACKUP_SUBFOLDER = 'pdfs'
     # Archive / backup folders: never a source of a move.
     ARCHIVE_FOLDERS = %w[results.done results.sent results.backup manifests.done calendar.done].freeze
     # The backup folder root (a subfolder per season, then one per run).
@@ -74,9 +80,24 @@ module Sources
       return :sql_file if File.extname(relative).casecmp?('.sql')
       return :archive_folder if ARCHIVE_FOLDERS.include?(top)
       return :file_policy if Sources::FilePolicy.refusal(:rename, relative)
+      return pdfs_refusal(relative) if top == PDFS_FOLDER
+
+      folder_refusal(top, relative)
+    end
+
+    # :not_cleanable unless the file sits right in a '<source folder>/<season>', else the protected-name reason, or nil.
+    def folder_refusal(top, relative)
       return :not_cleanable unless SOURCE_FOLDERS.include?(top) && relative.count('/') == 2
 
       PROTECTED_NAMES.find { |_reason, regexp| regexp.match?(File.basename(relative)) }&.first
+    end
+
+    # :not_cleanable unless the path is a '.pdf' / '.txt' / '.log' file right in 'pdfs/<season>' (so never the
+    # 'downloads.json' ledger), else nil.
+    def pdfs_refusal(relative)
+      return :not_cleanable unless relative.count('/') == 2 && PDFS_EXTENSIONS.include?(File.extname(relative).downcase)
+
+      nil
     end
   end
 end

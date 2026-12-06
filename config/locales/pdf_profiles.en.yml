@@ -1,0 +1,87 @@
+en:
+  sources:
+    pdf_profiles:
+      nav: "Profile review"
+      title: "Layout profile review"
+      back: "Back to the PDF"
+      intro: "A layout profile tells the extraction where the columns, headings and page furniture of one PDF family are. The draft below was proposed automatically: the rows are never typed by a model, the extraction reads them with the profile. Try your edits, then save the profile and extract the PDF."
+      draft:
+        title: "Draft a profile"
+        engine: "Engine"
+        engines:
+          devin: "Devin CLI (LLM)"
+          ollama: "Ollama, local (LLM)"
+          none: "None: deterministic draft only"
+        not_installed: "%{engine}: not installed"
+        submit: "Draft a profile"
+        again: "Draft again"
+        note: "The deterministic draft takes a few seconds on the pipeline worker. With an LLM the job runs on the background worker and can take a few minutes; the better of the two proposals is kept. Nothing is saved until you review it."
+        queued: "Profile draft of %{name} queued."
+        already_queued: "A profile draft of this PDF is already queued or running."
+      status:
+        title: "Last draft"
+        never: "No draft yet: choose an engine and draft a profile."
+        pending: "Drafting (%{engine}). This card refreshes by itself when the draft ends."
+        states:
+          none: "never drafted"
+          queued: "queued"
+          running: "drafting"
+          done: "ready"
+          failed: "failed"
+        winner_draft: "Proposal: the deterministic draft (score %{score})."
+        winner_llm: "Proposal: the answer of %{engine} (%{model}), score %{score} against %{draft} for the deterministic draft."
+        llm_lost: "%{engine} (%{model}) proposed a profile scoring %{score}: the deterministic draft was kept."
+        llm_none: "%{engine} gave no usable profile: %{message}"
+        llm_stats: "LLM: %{attempts} answer(s) in %{seconds} s, prompt of %{chars} characters."
+        notes_title: "Notes of the draft"
+      editor:
+        title: "Proposed profile"
+        id: "Profile id"
+        id_hint: "Lowercase letters, digits and _, a letter first (e.g. goandswim). It names the file profiles/<id>.yml."
+        yaml: "Profile (YAML)"
+        yaml_hint: "Closed schema: an unknown key is refused with its path. Regexps are anchored with ^ when they match a whole line start."
+        try: "Try"
+        save: "Save profile"
+        note: "Try runs the real extraction with the edited profile on every page and writes nothing. Save writes the profile file after validating it."
+        empty: "No proposal yet: draft a profile first."
+        waiting: "The proposal shows here when the draft ends."
+      trial:
+        title: "Trial of the proposal"
+        title_tried: "Trial of the edited profile"
+        score: "score %{score}"
+        detected: "Pages with this profile"
+        detected_value: "%{detected} of %{pages}"
+        records: "Records"
+        records_value: "%{records} records, %{anchors} anchors, %{rank_lines} rank-like lines"
+        results: "Read"
+        results_value: "%{events} events, %{results} results, %{relays} relays"
+        worst_page: "(worst page %{page}: %{ratio})"
+        unknown_title: "First unrecognised lines"
+        page_short: "p. %{page}"
+        preview_title:
+          one: "First record read"
+          other: "First %{count} records read"
+        invalid: "The profile is not valid: %{error}"
+        columns:
+          page: "Page"
+          event: "Event"
+          rank: "Rank"
+          name: "Name"
+          year: "Year"
+          team: "Team"
+          timing: "Timing"
+          laps: "Laps"
+      save:
+        saved: "Profile %{id} saved (%{file})."
+        saved_note: "Profile %{id} saved: the next extraction of this PDF uses it. It is a file of the repository (app/strategies/pdf_results/profiles/%{id}.yml): commit it with git."
+        extract: "Extract the PDF"
+        refused: "Not saved: %{error}"
+        overwrite: "Replace the stored profile (its version must be higher than the stored one)"
+  inbox:
+    pdf_needs_profile:
+      draft: "Draft a profile"
+  ops:
+    events:
+      sources:
+        pdf_profile_draft_finished: "PDF profile draft finished"
+        pdf_profile_draft_failed: "PDF profile draft failed"

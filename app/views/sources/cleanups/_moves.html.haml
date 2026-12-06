@@ -32,6 +32,10 @@
                   .fw-semibold.text-break= item.relative
                   - if item.companion
                     .small.text-body-secondary.text-break= t('sources.cleanup.table.companion', file: File.basename(item.companion))
+                  - item.companions.each do |companion|
+                    .small.text-body-secondary.text-break= t('sources.cleanup.table.companion', file: File.basename(companion))
+                  - if item.keep
+                    .small.text-body-secondary.text-break= t('sources.cleanup.table.keep', file: item.keep)
                   = link_to("FIN #{item.fin_event_id}", season_board_path(row: item.fin_event_id), class: 'badge text-bg-secondary') if item.fin_event_id
                   .small.text-body-secondary.d-md-none= t("sources.cleanup.rules.#{item.rule}")
                 %td.small.d-none.d-md-table-cell= t("sources.cleanup.rules.#{item.rule}")

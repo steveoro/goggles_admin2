@@ -309,6 +309,24 @@ Phase 2 converts these rows into `phase2.json` → `data.team_scores`
 (`{ "team_key", "rank" (Integer), "ind_score" (Float), "overall_score" (Float) }`, see `Import::TeamScoreExtractor`
 and PHASES.md, Phase 2), which Phase 6 commits as `meeting_team_scores` rows.
 
+A source written by the profile extraction (`_meta.source: 'pdf_profile'`) always has `teamRankings`, possibly empty, with rows `{ "pos", "team", "overall_score" }`: no other source is then read for the ranking.
+
+#### LT4 - keys of a PDF profile source (`_meta.source: 'pdf_profile'`)
+
+A native LT4 file written by `PdfResults::Extraction` (`results.new/<season>/<pdf base>-lt4.json`, see `docs/pdf_processing/result_extraction.md`) has the keys of any LT4 source plus these. `DataFix::SourceResolver` takes it as canonical, like every `-lt4.json`.
+
+| Key | Where | What Data-Fix does with it |
+|---|---|---|
+| `_meta.source` (`'pdf_profile'`), `profile`, `profile_version`, `pdf_sha256`, `generated_at`, `warnings` | root | Information only (the warnings are the extraction's flags in words, at most 200). `source` marks the file as the extraction's own: a forced re-extraction replaces only such a file, after backing it up as `<base>-lt4.orig[-N].json`. |
+| `teamRankings` | root | Phase 2 copies it to `data.team_scores` (see above). |
+| `ranks: 'heat' \| 'event'` | event | The printed ranks are positions in the heat or across the whole event, so the results of the event carry no `ranking`. Phase 5 ranks the staged rows of each program (category + gender) by time on every build: equal times share a rank; disqualified, no-time and out-of-race rows get none. Without the key (category ranks, any other source) the printed ranks are kept. |
+| `disqualification_notes` | result | The printed DSQ reason. Phase 5 stages it in `notes` (at most 500 characters), the committers copy it to `disqualification_notes` (255) of the result. For individual and relay results. |
+| `out_of_race` | result | `true` for a swim printed out of competition. Phase 5 stages it as `out_of_race` when the key is present. |
+| `source_badge` | individual result | The FIN athlete code some systems print (DBMEETING). Kept in the file only: Data-Fix reads no athlete code. |
+| swimmer key `\|LAST\|FIRST\|YEAR\|TEAM` | `swimmers` | The PDF prints no gender (mixed events, some layouts) and the writer never guesses it: the key starts with `\|` and has four fields. Step 3 resolves the gender (DB match, or the operator's choice); the choice reaches the staged results and their programs. An unresolved one blocks Phase 3 (`new_swimmer_incomplete`) and Phase 5 (`preflight_gender_unresolved`). |
+| `laps[]` of a relay result: `{ distance, delta, swimmer }` | relay result | One entry per printed relay swimmer (`distance` is the end of the leg). Phase 5 stages the relay swimmers and relay laps from them (`data_import_relay_swimmers`, `data_import_relay_laps`); `delta: ''` (a leg time not printed) is staged empty, not as 0'00.00. A relay swimmer who swam no individual event is in `swimmers` too. |
+| `category` of a result | result | The printed code when it is one of the season, else computed by the writer from the year of birth; a relay's category is the sum of ages as printed (`'100'`, `'80X'`). |
+
 ---
 
 **Event Codes**:

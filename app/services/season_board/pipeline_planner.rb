@@ -26,6 +26,10 @@ module SeasonBoard
   #   (engine preflight once per pass; at most MAX_EXTRACT_ATTEMPTS unsuccessful automatic attempts per PDF: every
   #   automatic run not ended 'done' counts, i.e. failed, refused, and queued/running ones left stale by a dead worker;
   #   the last attempt at least MIN_EXTRACT_INTERVAL ago)
+  # - P11b, first in the pass: a result PDF of a row without any other results source
+  #                                          => PdfExtractJob (origin auto)           [auto_pdf_extract, OFF by default]
+  #   (SeasonBoard::PdfExtractPlanner: its rules, budget and memory); a row queued for it is neither prepared nor
+  #   extracted otherwise in the same pass (its files are about to change)
   # - :prepare_failed (source unchanged), :in_review, :sql_pending, done/cancelled/unlinked rows => nothing.
   #
   # Skipped always: busy rows (crawl/extraction/prepare queued or running), held rows (pipeline_sources.auto_prepare
@@ -52,10 +56,13 @@ module SeasonBoard
     SWITCH_REFUSAL = 'automation_paused'
     REFUSED_REQUEUE_AFTER = 1.hour
 
-    # What one pass queued (FIN event ids) and why rows were skipped (FIN id => reason Symbol).
-    Plan = Data.define(:prepares, :extractions, :skipped) do
+    # What one pass queued (FIN event ids) and why rows were skipped (FIN id => reason Symbol); +pdf_extractions+: the
+    # FIN ids of the rows whose result PDF was queued (P11b, optional, default []).
+    Plan = Data.define(:prepares, :extractions, :skipped, :pdf_extractions) do
+      def initialize(pdf_extractions: [], **) = super
+
       def self.empty = new(prepares: [], extractions: [], skipped: {})
-      def queued? = prepares.any? || extractions.any?
+      def queued? = prepares.any? || extractions.any? || pdf_extractions.any?
     end
 
     # A prepare request for a row.
@@ -79,10 +86,12 @@ module SeasonBoard
       return Plan.empty if @season.nil? || !DataFix::Automation.enabled?
 
       @skipped = {}
-      rows = Snapshot.build!(@season, builder:).rows
+      all_rows = Snapshot.build!(@season, builder:).rows
+      pdf_extractions = plan_pdf_extractions(all_rows)
+      rows = all_rows.reject { |row| pdf_extractions.include?(row.fin_event_id) }
       prepares = DataFix::Automation.enabled?(:auto_prepare) && pipeline_facts_readable? ? plan_prepares(rows) : []
       extractions = DataFix::Automation.enabled?(:auto_extract) ? plan_extractions(rows) : []
-      Plan.new(prepares:, extractions:, skipped: @skipped)
+      Plan.new(prepares:, extractions:, skipped: @skipped, pdf_extractions:)
     end
 
     # True when MAX_EXTRACT_ATTEMPTS automatic extractions of the PDF were unsuccessful (read by the "gave up" inbox
@@ -254,6 +263,20 @@ module SeasonBoard
       false
     end
 
+    # == Result PDFs (P11b)
+
+    # FIN ids of the rows whose result PDF was queued (SeasonBoard::PdfExtractPlanner), [] with the switch off. Never
+    # raises (a failure only skips the step in this pass).
+    def plan_pdf_extractions(rows)
+      return [] unless DataFix::Automation.enabled?(:auto_pdf_extract)
+
+      data_dir = builder.respond_to?(:data_dir) ? builder.data_dir : DiskIndex.default_data_dir
+      PdfExtractPlanner.new(season: @season, data_dir:).call(rows)
+    rescue StandardError => e
+      Rails.logger.error("[SeasonBoard::PipelinePlanner] result PDF step failed: #{e.class}: #{e.message}")
+      []
+    end
+
     # == Extractions
 
     def plan_extractions(rows)
@@ -285,9 +308,11 @@ module SeasonBoard
     end
 
     # Last attempt (manual or automatic, ActivityLog) or automatic run of the PDF less than MIN_EXTRACT_INTERVAL ago.
-    # Unreadable: true (fail closed).
+    # Unreadable: true (fail closed). (P11b: an automatic result-PDF extraction of the row, 'pdf' marker, is no manifest
+    # attempt: it only blocks while busy.)
     def recently_extracted?(row, pdf_path)
-      last_logged = @activity_log.last_attempt_at(row.fin_event_id, :extract)
+      logged = @activity_log.entry(row.fin_event_id, :extract)
+      last_logged = logged.last_timestamp unless logged.nil? || logged.pdf_extraction?
       last_run = Ops::PipelineRun.where(kind: 'extract', subject_key: File.basename(pdf_path.to_s)).maximum(:created_at)
       [last_logged, last_run].compact.any? { |time| time > MIN_EXTRACT_INTERVAL.ago }
     rescue StandardError => e

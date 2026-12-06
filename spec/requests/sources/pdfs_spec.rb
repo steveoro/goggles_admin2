@@ -73,6 +73,113 @@ RSpec.describe 'Sources PDFs' do
     end
   end
 
+  describe 'the extraction (profile engine)' do
+    let(:lt4) { write_data("results.new/242/#{File.basename(pdf.to_s, '.pdf')}-lt4.json", '{}') }
+    let(:report) do
+      { 'pages' => 3, 'events' => 4, 'results' => 50, 'relays' => 1, 'relay_swimmers' => 4, 'profile' => 'fin',
+        'coverage' => { 'overall' => 0.99, 'worst_page' => { 'page' => 2, 'ratio' => 0.97 } }, 'flags' => { 'spill' => 2 }, 'errors' => 0, 'warnings' => 2,
+        'flagged' => [{ 'page' => 2, 'event' => '50 SL M', 'name' => 'ROSSI Mario', 'code' => 'spill', 'severity' => 'warn', 'message' => 'moved: x' }] }
+    end
+
+    def finish(status, **options)
+      PdfResults::ScanState.queue!(pdf, {}, engine: 'profile')
+      PdfResults::ScanState.finish_extraction!(
+        pdf, PdfResults::Extraction::Result.new(status:, message: "#{status} message", lt4_path: nil, profile_id: nil, report: nil, **options)
+      )
+    end
+
+    it 'queues a PdfExtractJob on the pipeline worker (priority 10), once, and refuses while a scan is pending too' do
+      expect { post(sources_pdf_extract_path, params: { path: relative }) }
+        .to have_enqueued_job(PdfExtractJob).on_queue('pipeline').with(pdf_path: pdf.to_s, force: false)
+      expect(enqueued_jobs.last['priority']).to eq(10)
+      expect(PdfResults::ScanState.read(pdf)).to have_attributes(status: 'queued', engine: 'profile', pending?: true)
+      expect(response).to redirect_to(sources_pdf_path(path: relative))
+      expect { post(sources_pdf_extract_path, params: { path: relative }) }.not_to have_enqueued_job(PdfExtractJob)
+      expect(flash[:warning]).to eq(I18n.t('sources.pdfs.extract.already_queued'))
+      expect { post(sources_pdf_scan_path, params: { path: relative }) }.not_to have_enqueued_job(PdfScanJob)
+    end
+
+    it 'refuses an extraction while a legacy scan is pending' do
+      PdfResults::ScanState.queue!(pdf)
+      expect { post(sources_pdf_extract_path, params: { path: relative }) }.not_to have_enqueued_job(PdfExtractJob)
+      expect(flash[:warning]).to eq(I18n.t('sources.pdfs.extract.already_queued'))
+    end
+
+    it 'passes force=1 through' do
+      expect { post(sources_pdf_extract_path, params: { path: relative, force: '1' }) }
+        .to have_enqueued_job(PdfExtractJob).with(pdf_path: pdf.to_s, force: true)
+    end
+
+    it 'refuses a PDF outside pdfs/<season> and a missing path' do
+      expect { post(sources_pdf_extract_path, params: { path: write_data('results.new/242/x.pdf', '%PDF').to_s }) }.not_to have_enqueued_job(PdfExtractJob)
+      expect(flash[:warning]).to eq(I18n.t('sources.files.refused.outside'))
+      expect { post(sources_pdf_extract_path) }.not_to have_enqueued_job(PdfExtractJob)
+    end
+
+    it 'shows the Extract button and the collapsed legacy card on a PDF never extracted' do
+      get(sources_pdf_path(path: relative))
+      expect(html.at_css('#frm-sources-pdf-extract input[name="path"]')['value']).to eq(relative)
+      expect(html.at_css('#btn-sources-pdf-extract')['disabled']).to be_nil
+      expect(html.at_css('#sources-pdf-extract-none')).to be_present
+      expect(html.at_css('#sources-pdf-legacy.collapse:not(.show)')).to be_present
+      expect(html.at_css('#sources-pdf-legacy #frm-sources-pdf-scan')).to be_present
+    end
+
+    it 'renders the report card of an ok extraction (counts, flags, Open in Data-Fix, Extract again)' do
+      finish(:ok, lt4_path: lt4.to_s, profile_id: 'fin', report:)
+      get(sources_pdf_path(path: relative))
+      expect(html.at_css('#sources-pdf-extract-counts').text).to include('50')
+      expect(html.at_css('#sources-pdf-extract-flagged').text).to include('ROSSI Mario', 'moved: x')
+      expect(html.at_css('#btn-sources-pdf-extract-data-fix')['href']).to include('/data_fix/review_sessions', 'phase_v2=1')
+      expect(html.at_css('#frm-sources-pdf-extract-again input[name="force"]')['value']).to eq('1')
+      expect(html.at_css('#sources-pdf-scan-none')).to be_present # (the legacy card shows no scan)
+    end
+
+    it 'renders the exists outcome with Open in Data-Fix and Extract again' do
+      finish(:exists, lt4_path: lt4.to_s)
+      get(sources_pdf_extract_result_path(path: relative))
+      expect(html.at_css('turbo-frame#sources-pdf-extract')).to be_present
+      expect(html.at_css('#sources-pdf-extract-exists')).to be_present
+      expect(html.at_css('#btn-sources-pdf-extract-data-fix')).to be_present
+      expect(html.at_css('#btn-sources-pdf-extract-again')).to be_present
+    end
+
+    it 'renders no_profile and failed outcomes' do
+      finish(:no_profile)
+      get(sources_pdf_path(path: relative))
+      expect(html.at_css('#sources-pdf-extract-no-profile').text).to include(I18n.t('sources.pdfs.extract.no_profile'))
+      expect(html.at_css('#btn-sources-pdf-extract-data-fix')).to be_nil
+      finish(:failed)
+      get(sources_pdf_path(path: relative))
+      expect(html.at_css('#sources-pdf-extract-error').text).to include('failed message')
+    end
+
+    it 'keeps the busy marker and disables both buttons while the extraction is pending' do
+      PdfResults::ScanState.queue!(pdf, {}, engine: 'profile')
+      get(sources_pdf_path(path: relative))
+      expect(html.at_css('#sources-pdf-extract-result [data-live-busy="true"]')).to be_present
+      expect(html.at_css('#btn-sources-pdf-extract')['disabled']).to be_present
+      expect(html.at_css('#btn-sources-pdf-scan')['disabled']).to be_present
+      expect(html.at_css('turbo-frame#sources-pdf-extract')['src']).to eq(sources_pdf_extract_result_path(path: relative))
+    end
+
+    it 'lists an LT4 badge, and "needs a profile" after a no_profile extraction' do
+      write_data('pdfs/242/a.pdf', '%PDF')
+      write_data('pdfs/242/b.pdf', '%PDF')
+      write_data('results.new/242/a-lt4.json', '{}')
+      finish_for = lambda do |name, status|
+        path = data_root.join('pdfs/242', name)
+        PdfResults::ScanState.queue!(path, {}, engine: 'profile')
+        PdfResults::ScanState.finish_extraction!(path, PdfResults::Extraction::Result.new(status:, message: 'm', lt4_path: nil, profile_id: nil, report: nil))
+      end
+      finish_for.call('a.pdf', :ok)
+      finish_for.call('b.pdf', :no_profile)
+      get(sources_pdfs_path(season_id: 242))
+      expect(html.at_css('#sources-pdfs-table tr[data-sources-file="a.pdf"]').text).to include('LT4')
+      expect(html.at_css('#sources-pdfs-table tr[data-sources-file="b.pdf"]').text).to include(I18n.t('sources.pdfs.extract.badges.no_profile'))
+    end
+  end
+
   describe 'GET /sources/pdfs/scan_result (the frame reloaded while the scan runs)' do
     it 'renders the stored outcome: format table, Data-Fix button and the log' do
       write_data(relative.sub('.pdf', '.log'), "\e[1;32mscan log\e[0m")

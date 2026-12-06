@@ -35,6 +35,12 @@ module Import
     BINDING_VERSION = 2
     # Ambiguous bindings kept in the stats (all of them are counted).
     AMBIGUOUS_BINDINGS_LIMIT = 50
+    # Events whose printed ranks are not ranks within category + gender (the PDF extraction marks them "ranks":
+    # "heat" (positions in each heat) or "event" (positions across the whole event); their rows carry no 'ranking').
+    # Only these events get computed ranks: every other source keeps its printed ranks.
+    COMPUTED_RANK_SCOPES = %w[heat event].freeze
+    # Timing values of a relay leg whose split is unknown (staged as NULL, not as 0'00.00).
+    UNKNOWN_TIMING = { minutes: nil, seconds: nil, hundredths: nil }.freeze
 
     attr_reader :source_path, :phase1_path, :phase2_path, :phase3_path, :phase4_path, :phase5_output_path,
                 :source_data, :phase1_data, :phase2_data, :phase3_data, :phase4_data,
@@ -59,6 +65,7 @@ module Import
         relay_laps_created: 0,
         programs_matched: 0,
         mirs_matched: 0,
+        ranks_computed: 0,
         errors: []
       }
       @stats[:collisions] = []
@@ -80,7 +87,8 @@ module Import
     #   (source result rows with a category vs staged rows, per program);
     # - binding_version (BINDING_VERSION), cross_team_bindings (rows bound by the second pass, also counted in
     #   mirs_matched), ambiguous_bindings ([{ meeting_program_id:, swimmer_id:, import_keys:, mir_ids: }], first
-    #   AMBIGUOUS_BINDINGS_LIMIT) and ambiguous_bindings_count: see #bind_remaining_rows_by_swimmer!.
+    #   AMBIGUOUS_BINDINGS_LIMIT) and ambiguous_bindings_count: see #bind_remaining_rows_by_swimmer!;
+    # - ranks_computed: staged rows ranked by #assign_computed_ranks! (events marked "ranks": "heat" | "event").
     def populate!
       @stats[:collisions] = []
       @parity = Hash.new { |hash, key| hash[key] = { 'expected' => 0, 'staged' => 0 } }
@@ -197,10 +205,43 @@ module Import
     # Populate from LT4 format (events array)
     # Note: LT2 files are automatically normalized to LT4 format before this runs
     def populate_lt4_results!
+      @rank_pool = {}
       populate_lt4_individual_results!
       bind_remaining_rows_by_swimmer!
       populate_lt4_relay_results!
+      assign_computed_ranks!
       # NOTE: DSQ results keep rank=0 in DB; display sorting handled in view layer
+    end
+
+    def computed_ranks?(event)
+      COMPUTED_RANK_SCOPES.include?(event['ranks'].to_s)
+    end
+
+    # Keeps a staged row of a marked event for #assign_computed_ranks! (by table and program key: the program key
+    # holds event, category and gender, as resolved for this build).
+    def pool_for_ranking!(event, record, result, program_key)
+      return unless record && computed_ranks?(event)
+
+      (@rank_pool[[record.class, program_key]] ||= []) << [record, ActiveModel::Type::Boolean.new.cast(result['out_of_race'])]
+    end
+
+    # Ranks the staged rows of each program of a marked event by timing: competition ranking (equal times share a
+    # rank, the next rank skips: 1, 1, 3); a disqualified row, a row without a time and an out-of-race row get 0.
+    # Runs on every Phase 5 build, so a gender or category resolved later (Phase 3 review) re-ranks the programs.
+    # A row shared by two programs (the same import key) is ranked by the last one.
+    def assign_computed_ranks!
+      @rank_pool.each_value do |rows|
+        totals = rows.uniq { |record, _| record.id }.map do |record, out_of_race|
+          total = (record.minutes.to_i * 6000) + (record.seconds.to_i * 100) + record.hundredths.to_i
+          [record, record.disqualified || out_of_race || !total.positive? ? nil : total]
+        end
+        ranked = totals.filter_map(&:last).sort
+        totals.each do |record, total|
+          rank = total ? ranked.bsearch_index { |time| time >= total } + 1 : 0
+          record.update_columns(rank:) unless record.rank == rank # rubocop:disable Rails/SkipsModelValidations
+          @stats[:ranks_computed] += 1 if total
+        end
+      end
     end
 
     # Populate MIR + Laps from source events array (LT4 format)
@@ -277,6 +318,7 @@ module Import
           next unless mir
 
           @parity[program_key]['staged'] += 1 if @last_record_created
+          pool_for_ranking!(event, mir, result, program_key)
           # Create lap records
           create_lap_records(mir, result, import_key)
 
@@ -364,6 +406,7 @@ module Import
 
           @parity[program_key]['staged'] += 1 if @last_record_created
           @stats[:relay_results_created] += 1
+          pool_for_ranking!(event, mrr, result, program_key)
 
           # Create relay swimmers and laps
           relay_swimmers_by_key = create_relay_swimmers(mrr, result, import_key, team_key: team_key)
@@ -433,6 +476,12 @@ module Import
 
     def result_disqualified?(result, rank_non_numeric:, timing_zero:)
       ActiveModel::Type::Boolean.new.cast(result['disqualified']) || rank_non_numeric || timing_zero
+    end
+
+    # The printed DSQ label ('disqualification_notes', e.g. "Partenza anticipata": the PDF extraction writes it) for
+    # the staging 'notes' column, which the committers copy to 'disqualification_notes'; nil when the source has none.
+    def disqualification_notes(result)
+      result['disqualification_notes'].to_s.squish.presence&.truncate(500)
     end
 
     # Parse timing string to hash.
@@ -1154,6 +1203,8 @@ module Import
         record.hundredths = timing[:hundredths]
         record.disqualified = disqualified_flag
         record.disqualification_code_type_id = result['disqualification_code']
+        record.notes = disqualification_notes(result)
+        record.out_of_race = ActiveModel::Type::Boolean.new.cast(result['out_of_race']) || false if result.key?('out_of_race')
         record.standard_points = result['standard_points'].to_f
         record.meeting_points = result['meeting_points'].to_f
         record.reaction_time = result['reaction_time'].to_f
@@ -1355,6 +1406,8 @@ module Import
         mrr.seconds = timing_hash[:seconds]
         mrr.hundredths = timing_hash[:hundredths]
         mrr.disqualified = disqualified_flag
+        mrr.notes = disqualification_notes(result)
+        mrr.out_of_race = ActiveModel::Type::Boolean.new.cast(result['out_of_race']) || false if result.key?('out_of_race')
         mrr.standard_points = (result['standard_points'] || result['standardPoints'] || 0).to_f
         mrr.meeting_points = (result['meeting_points'] || result['meetingPoints'] || 0).to_f
       end
@@ -1382,8 +1435,8 @@ module Import
         badge_id = find_badge_id(swimmer_key: swimmer_key, team_key: team_key)
         existing_mrs_id = find_existing_mrs(existing_mrr_id, swimmer_id, relay_order)
 
-        # Parse lap timing for MRS (each lap is the swimmer's leg timing)
-        delta = parse_timing_string(lap['delta'])
+        # Parse lap timing for MRS (each lap is the swimmer's leg timing; nil when the source marks it unknown)
+        delta = unknown_split?(lap) ? UNKNOWN_TIMING : parse_timing_string(lap['delta'])
 
         # Extract distance from lap
         distance_str = lap['distance'] || lap['length_in_meters'] || lap['lengthInMeters']
@@ -1419,6 +1472,25 @@ module Import
       relay_swimmers_by_key
     end
 
+    # True for a relay leg whose split the source marks as unknown ('delta' => '': the PDF extraction, when the
+    # PDF prints no time for that leg). A leg without the 'delta' key keeps the 'timing' fallback.
+    def unknown_split?(lap)
+      lap['delta'].is_a?(String) && lap['delta'].strip.empty?
+    end
+
+    # [delta, from_start] of a relay leg. Known splits: delta from 'delta' (else 'timing'), from start = previous +
+    # delta. An unknown split: delta nil, from start = the leg's 'timing' (the cumulative time) or nil; after an
+    # unknown cumulative the next from start is its own 'timing' or nil as well.
+    def relay_lap_timings(lap, previous_from_start)
+      cumulative = parse_timing_string(lap['timing']) if lap['timing'].present?
+      return [UNKNOWN_TIMING, cumulative || UNKNOWN_TIMING] if unknown_split?(lap)
+
+      delta = parse_timing_string(lap['delta'] || lap['timing'])
+      return [delta, cumulative || UNKNOWN_TIMING] if previous_from_start[:minutes].nil?
+
+      [delta, compute_timing_sum(previous_from_start, delta)]
+    end
+
     # Create relay lap records for a given MRR
     # relay_swimmers_by_key reuses the just-created MRS rows instead of re-querying per leg
     def create_relay_laps(mrr, result, mrr_import_key, relay_swimmers_by_key: nil)
@@ -1435,10 +1507,7 @@ module Import
 
         # Parse delta (split time) from source
         # Real LT4 relay data has only 'delta', not cumulative 'timing'
-        delta = parse_timing_string(lap['delta'] || lap['timing'])
-
-        # Compute cumulative timing by adding delta to previous
-        from_start = compute_timing_sum(previous_from_start, delta)
+        delta, from_start = relay_lap_timings(lap, previous_from_start)
 
         lap_import_key = "#{mrr_import_key}-lap#{relay_order}"
         # Reference the relay swimmer for this leg

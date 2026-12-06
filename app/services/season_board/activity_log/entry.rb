@@ -2,13 +2,19 @@
 
 module SeasonBoard
   class ActivityLog
+    # Members an Entry may lack (nil by default).
+    ENTRY_OPTIONAL_MEMBERS = { label: nil, heartbeat_at: nil, run_id: nil, reason: nil, pdf: nil }.freeze
+
     # Read-only view of a single log entry.
     # (label and heartbeat_at are optional, phase 15: entries written before have neither; run_id, the Ops::PipelineRun
     # of a prepare, and reason, e.g. LOST_REASON for an entry closed by SeasonBoard::ActivityReconciler, are optional
-    # since 0.10.99.)
+    # since 0.10.99; pdf, the 'pdfs/<season>/<file>.pdf' of an automatic result-PDF extraction, since P11b.)
     Entry = Data.define(:fin_event_id, :kind, :origin, :status, :queued_at, :started_at, :finished_at, :url, :message,
-                        :label, :heartbeat_at, :run_id, :reason) do
-      def initialize(label: nil, heartbeat_at: nil, run_id: nil, reason: nil, **) = super
+                        :label, :heartbeat_at, :run_id, :reason, :pdf) do
+      def initialize(**attributes) = super(**ENTRY_OPTIONAL_MEMBERS, **attributes)
+
+      # True for an :extract entry of an automatic result-PDF extraction (PdfExtractJob, P11b), not a manifest one.
+      def pdf_extraction? = kind == :extract && pdf.present?
 
       STATUSES.each { |st| define_method(:"#{st}?") { status == st } }
 

@@ -48,12 +48,16 @@ en:
         extract_stuck: "Manifest extraction seems stuck: %{name}"
         crawl_lost: "Crawl lost (no longer in the queue): %{name}"
         extract_lost: "Manifest extraction lost (no longer in the queue): %{name}"
+        pdf_extract_failed: "Automatic result-PDF extraction failed: %{name} (%{pdf})"
+        pdf_extract_stuck: "Automatic result-PDF extraction seems stuck: %{name} (%{pdf})"
+        pdf_extract_lost: "Automatic result-PDF extraction lost (no longer in the queue): %{name} (%{pdf})"
         prepare_lost: "Preparation lost (no longer in the queue): %{name}"
         prepare_stuck: "Preparation seems stuck: %{name}"
       calendar:
         failed: "Automatic crawl failed: %{label}"
       job_title: "Job failed: %{job}"
       retry: "Retry"
+      open_pdf: "Open the PDF"
       discard: "Discard"
       discard_confirm: "Discard the failed %{job} job? It won't run again."
     pending_sql:

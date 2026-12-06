@@ -31,6 +31,13 @@ RSpec.describe SeasonBoard::RowFlags do
     expect(row_flags.call(facts, :link_not_crawled, activity, true)).to eq(%i[busy crawl_failed extract_failed])
   end
 
+  it 'flags a failed automatic result-PDF extraction (P11b, the pdf marker) apart from a failed manifest extraction' do
+    pdf_entry = entry(:failed, kind: :extract).with(pdf: 'pdfs/262/m-res.pdf')
+    expect(row_flags.call(facts, :structure_committed, { crawl: nil, extract: pdf_entry }, false)).to eq([:pdf_extract_failed])
+    expect(row_flags.call(facts, :structure_committed, { crawl: nil, extract: pdf_entry.with(status: :done) }, false)).to eq([])
+    expect(described_class.tooltip(:pdf_extract_failed, nil)).to eq(I18n.t('season_board.flag_tooltips.pdf_extract_failed'))
+  end
+
   it 'flags dates outside the season & unparsable dates' do
     expect(row_flags.call(facts(date: '20/09'), :not_linked, no_activity, false)).to eq([:outside_season])
     expect(row_flags.call(facts(date: '??'), :not_linked, no_activity, false)).to eq([:unparsable_date])

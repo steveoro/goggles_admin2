@@ -14,6 +14,7 @@ const fetch     = require('node-fetch')   // do not upgrade: 'require' is unsupp
 
 // Local modules:
 const CrawlUtil = require('./utility')  // Crawler utility functions
+const PdfLedger = require('./pdf-ledger')  // Download ledger of the result PDFs (no duplicates under drifting names)
 //-----------------------------------------------------------------------------
 
 /**
@@ -593,8 +594,11 @@ class ResultsCrawler {
     // (download failures are logged and non-fatal, so a flaky CDN can't kill the whole run)
     if (meetingObject.resultsPdfURL) {
       console.log(`=> Saving PDF results '${destPDFFilePath}'`)
-      await CrawlUtil.downloadFile(meetingObject.resultsPdfURL, destPDFFilePath)
-        .catch(err => console.error(`   *WARNING* results PDF fetch failed: ${err}`))
+      await PdfLedger.saveResultPdf({
+        dir: destPDFFolder, fileName: `${outFileName}-res.pdf`, url: meetingObject.resultsPdfURL,
+        meetingURL: meetingObject.meetingURL, meetingName: meetingObject.name,
+        download: (url, partPath) => CrawlUtil.downloadFile(url, partPath)
+      }).catch(err => console.error(`   *WARNING* results PDF fetch failed: ${err}`))
     }
     if (meetingObject.manifestURL) {
       console.log(`=> Saving PDF manifest '${destManifestFilePath}'`)

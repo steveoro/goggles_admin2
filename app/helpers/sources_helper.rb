@@ -27,7 +27,23 @@ module SourcesHelper
     render(Sources::PdfScanResultComponent.new(scan:, pdf_path:))
   end
 
+  # The report card of the last extraction of a PDF (an extraction PdfResults::ScanState or nil).
+  def sources_extraction_report(extraction, pdf_path)
+    draft = PdfResults::ProfileDraftState.read(pdf_path) if extraction&.no_profile?
+    render(Sources::PdfExtractionReportComponent.new(state: extraction, relative: file_guard.relative(pdf_path), draft:))
+  end
+
   # True when Sources::FilePolicy allows +action+ (:edit, :rename, :delete) on a Sources::FolderListing::Entry.
+  # The "Draft a layout profile" form of a PDF (+draft+: its last ProfileDraftState, nil when never drafted).
+  def sources_pdf_profile_draft_form(relative, draft)
+    render(Sources::PdfProfileDraftFormComponent.new(relative:, busy: draft&.pending?, again: draft.present?))
+  end
+
+  # The trial card of a layout profile (the stored proposal, or the edited text when +tried+).
+  def sources_pdf_profile_trial(trial, tried: false)
+    render(Sources::PdfProfileTrialComponent.new(trial:, tried:))
+  end
+
   def sources_file_allowed?(action, entry)
     Sources::FilePolicy.allowed?(action, entry.relative_path, size: entry.size.to_i)
   end

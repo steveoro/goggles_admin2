@@ -7,7 +7,9 @@ module SeasonBoard
   # Computes the informational flags of a Season board row (Row#flags):
   #
   # - :busy                         crawl/extraction queued or running (ActivityLog)
-  # - :crawl_failed/:extract_failed latest attempt of that kind failed
+  # - :crawl_failed/:extract_failed latest attempt of that kind failed (:extract_failed: a manifest extraction)
+  # - :pdf_extract_failed           latest extraction attempt failed and was an automatic result-PDF one (P11b, the
+  #                                 'pdf' marker of its ActivityLog entry)
   # - :manifest_pdf_pending         a manifest PDF is pending but the state doesn't ask to extract it
   #                                 (e.g. the meeting is already linked)
   # - :redundant_result_free_source a result-free crawl output sits in results.new for an already linked meeting
@@ -31,7 +33,7 @@ module SeasonBoard
   #
   class RowFlags
     FLAGS = %i[
-      busy crawl_failed extract_failed manifest_pdf_pending redundant_result_free_source missing_meeting
+      busy crawl_failed extract_failed pdf_extract_failed manifest_pdf_pending redundant_result_free_source missing_meeting
       duplicate_calendar multiple_sources pushed outside_season unparsable_date possible_unlinked_meeting prepare_held
       newer_crawl link_adopted removed_from_fin
     ].freeze
@@ -63,16 +65,22 @@ module SeasonBoard
         busy: busy, link_adopted: link_adopted, removed_from_fin: removed,
         possible_unlinked_meeting: state == :link_not_crawled && unlinked_date_within?(facts.row_date, unlinked_dates),
         crawl_failed: activity[:crawl]&.failed?,
-        extract_failed: activity[:extract]&.failed?,
         unparsable_date: !facts.row_date.valid?,
         outside_season: facts.row_date.valid? && !within_season?(facts.row_date),
         prepare_held: facts.pipeline&.held?,
         newer_crawl: newer_crawl?(facts)
-      }.merge(link_flags(facts), disk_flags(facts.disk, facts.meeting, state))
+      }.merge(extract_flags(activity[:extract]), link_flags(facts), disk_flags(facts.disk, facts.meeting, state))
       FLAGS.select { |flag| flags[flag] }
     end
 
     private
+
+    # A failed latest extraction: a manifest one, or (P11b, its 'pdf' marker) an automatic result-PDF one.
+    def extract_flags(entry)
+      return {} unless entry&.failed?
+
+      entry.pdf_extraction? ? { pdf_extract_failed: true } : { extract_failed: true }
+    end
 
     def link_flags(facts)
       {

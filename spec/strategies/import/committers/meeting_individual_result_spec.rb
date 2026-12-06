@@ -62,5 +62,21 @@ RSpec.describe Import::Committers::MeetingIndividualResult do
       )
       expect(sql_log.join).to include('`standard_points`=810.5', '`meeting_points`=15.25', '`goggle_cup_points`=9.75')
     end
+
+    it 'copies the staged DSQ label (notes) to disqualification_notes, cut to the column size' do
+      label = "Virata irregolare #{'x' * 300}"
+      committer.commit(import_row(disqualified: true, notes: label), season_id: season_id)
+
+      expect(existing_mir.reload.disqualification_notes).to eq(label.truncate(255))
+      expect(sql_log.join).to include('`disqualification_notes`=')
+    end
+
+    it 'leaves disqualification_notes alone when nothing was staged' do
+      existing_mir.update!(disqualification_notes: 'kept')
+      committer.commit(import_row(notes: nil), season_id: season_id)
+
+      expect(existing_mir.reload.disqualification_notes).to eq('kept')
+      expect(sql_log.join).not_to include('disqualification_notes')
+    end
   end
 end

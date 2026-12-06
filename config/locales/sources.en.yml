@@ -6,7 +6,7 @@ en:
       results: "Result files waiting in results.new: open them in Data-Fix, or prepare the non-FIN ones in the background."
       calendars: "FIN calendar CSVs: pick the meetings to crawl, or crawl a whole file."
       manifests: "Manifest PDFs waiting for the extraction of the meeting structure."
-      pdfs: "Result PDFs: scan them in the background to find their format and write the Data-Fix source."
+      pdfs: "Result PDFs: extract them in the background (layout profile) or scan them with the legacy formats, and write the Data-Fix source."
       crawler: "Manual crawls: queued as background jobs, one at a time with the Season board crawls."
       files: "Every folder of crawler/data: rename, edit or delete a file."
     tabs:
@@ -62,15 +62,98 @@ en:
         queued: "Prepare queued for %{name}: it shows in Needs you when it stops at review."
         refused: "The prepare of %{name} was not queued: it is already being prepared or committed (or the ops DB is not available)."
     pdfs:
-      intro: "Open a PDF to scan it: the scan runs in the background and ends as parsed (open in Data-Fix) or as the page where no format matched."
+      intro: "Open a PDF to extract it: the extraction runs in the background and ends with a report and the Data-Fix source (the legacy format scan is kept under it)."
       empty: "No PDF in pdfs/%{season}."
       txt_title: "Text, first page"
       no_txt: "No text extracted yet: the scan runs pdftotext first."
       badges:
         txt: "Text extracted (pdftotext)"
         json: "Data-Fix source written in results.new"
+        lt4: "Data-Fix source written by the extraction (results.new, -lt4.json)"
       actions:
         open: "Open"
+      extract:
+        form_title: "Extract"
+        intro: "Reads the words and their positions in the PDF with the layout profile that matches it and writes the Data-Fix source (results.new, file ending in -lt4.json). It is the default path for a result PDF."
+        submit: "Extract"
+        queue_note: "Runs on the pipeline worker: a queued commit goes first. Nothing is committed: the file is for you to review in Data-Fix."
+        queued: "Extraction of %{name} queued."
+        already_queued: "A scan or an extraction of this PDF is already queued or running."
+        result_title: "Last extraction"
+        automatic: "automatic"
+        automatic_title: "Queued by the automatic result-PDF extraction (Season board automation), not by a click"
+        never: "Never extracted."
+        pending_note: "This frame refreshes by itself when the extraction ends."
+        no_profile: "No layout profile matches this PDF yet, so nothing was written. The legacy scan below is still available."
+        exists: "The Data-Fix source %{name} exists already: nothing was touched. Open it in Data-Fix, or extract again to replace it (the old file is kept as a backup)."
+        extracted: "Extracted with the %{profile} profile: %{name} written."
+        open_data_fix: "Open in Data-Fix"
+        again: "Extract again"
+        again_confirm: "Extract this PDF again? The Data-Fix source is replaced; the previous file is kept as a backup (.orig) and its phase files become stale."
+        coverage: "Words read"
+        worst_page: "Worst page"
+        worst_page_value: "page %{page} (%{ratio})"
+        errors:
+          one: "1 error"
+          other: "%{count} errors"
+        warnings:
+          one: "1 warning"
+          other: "%{count} warnings"
+        flags_title: "Flags by type"
+        flagged_title:
+          one: "First flagged row"
+          other: "First %{count} flagged rows"
+        columns:
+          page: "Page"
+          event: "Event"
+          name: "Name"
+          message: "Message"
+        counts:
+          pages: "Pages"
+          events: "Events"
+          results: "Results"
+          relays: "Relays"
+          relay_swimmers: "Relay swimmers"
+        flags:
+          ungrounded: "value not found on the page"
+          lap_sum: "laps do not add up to the final time"
+          lap_order: "laps out of order"
+          lap_token: "unreadable lap"
+          lap_missing: "lap time not printed"
+          lap_lengths: "lap distances not recognised"
+          lap_mismatch: "printed lap time does not match the cumulative times"
+          lap_unplaced: "lap time with no lap"
+          rank_order: "rank out of time order"
+          year: "implausible birth year"
+          no_timing: "no timing and no status"
+          relay_swimmers: "relay swimmers missing"
+          anchors_vs_records: "records do not match the page"
+          coverage: "low word coverage"
+          no_profile: "no profile for the page"
+          no_event: "result before any event title"
+          heat_ranks: "ranks are positions within heats"
+          unknown_line: "unrecognised line"
+          spill: "text moved into the nearest field"
+          out_of_race: "out of race"
+          unused_words: "words left unused"
+        states:
+          none: "not extracted"
+          queued: "extraction queued"
+          running: "extracting"
+          ok: "extracted with %{profile}"
+          exists: "LT4 already exists"
+          no_profile: "no layout profile matches"
+          failed_with: "extraction failed: %{error}"
+        badges:
+          queued: "extraction queued"
+          running: "extracting"
+          stale: "extraction interrupted"
+          ok: "extracted"
+          exists: "extracted"
+          no_profile: "needs a profile"
+          failed: "extraction failed"
+        legacy_title: "Legacy scan"
+        legacy_note: "The format scan with the YAML format definitions, used when no layout profile matches. It writes an LT2 source."
       scan:
         form_title: "Scan"
         ffamily: "Force a format family"
@@ -305,6 +388,12 @@ en:
         not_editable: "Only JSON, CSV and TXT files can be edited."
         too_large: "Too large to edit here."
   inbox:
+    sources:
+      pdf_needs_profile: 'PDFs needing a profile'
+    pdf_needs_profile:
+      title: '%{name}: no layout profile matches this PDF'
+      detail: 'The extraction wrote nothing. The legacy scan is still available on the PDF page.'
+      action: 'Open the PDF'
     pipeline_rows:
       non_fin: "Non-FIN source prepared from the Sources page"
       off_board: "FIN %{fin_event_id} · not on the Season board (prepared from its off-board list)"
@@ -316,4 +405,6 @@ en:
         extract_finished: "Manifest extraction finished"
         extract_failed: "Manifest extraction failed"
         pdf_scan_finished: "PDF scan finished"
+        pdf_extract_finished: "PDF extraction finished"
+        pdf_extract_failed: "PDF extraction failed"
         pdf_scan_failed: "PDF scan failed"

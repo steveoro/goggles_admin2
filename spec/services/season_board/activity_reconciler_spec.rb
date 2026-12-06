@@ -154,6 +154,13 @@ RSpec.describe SeasonBoard::ActivityReconciler do
         .to eq(SeasonBoard::ActivityLog.source_key('extract', '/m/manifest-x.pdf'))
     end
 
+    it "reads the row's FIN id of an automatic PdfExtractJob (P11b), and a key no board entry uses for an operator one" do
+      expect(described_class.key_for('PdfExtractJob', payload(pdf_path: '/p/x-res.pdf', origin: 'auto', fin_event_id: '150093', season_id: 262)))
+        .to eq('150093')
+      expect(described_class.key_for('PdfExtractJob', payload(pdf_path: '/p/x-res.pdf'))).to eq(SeasonBoard::ActivityLog.source_key('pdf_extract', '/p/x-res.pdf'))
+      expect(SeasonBoard::ActivityReconciler::JOB_CLASSES[:extract]).to include('PdfExtractJob')
+    end
+
     it 'answers ANY_KEY for a job without a readable key (a prepare queued before 0.10.99), nil outside Solid Queue' do
       expect(described_class.key_for('DataFixPrepareJob', payload(source_path: '/x.json', fin_event_id: nil))).to eq(:any)
       expect(described_class.key_for('DataFixPrepareJob', 'not json')).to eq(:any)

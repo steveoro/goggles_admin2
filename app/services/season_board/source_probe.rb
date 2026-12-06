@@ -19,7 +19,9 @@ module SeasonBoard
   # - unparsable: the full parse failed (a truncated or half-written file): its FIN id still comes from the head, but
   #   whether it carries results is unknown (has_results stays false, as before);
   # - pdf_derived: an LT2 written by the PDF scan (PdfResults::L2Converter): some section carries its 'ranking' or
-  #   'stats' flag (its 'meetingURL' is empty, so it has a FIN id only when someone typed one in).
+  #   'stats' flag (its 'meetingURL' is empty, so it has a FIN id only when someone typed one in); or an LT4 written by
+  #   the coordinate-based extraction (PdfResults::Extraction: '_meta.source' == 'pdf_profile', found in the tail of a
+  #   large file).
   #
   class SourceProbe
     FULL_PARSE_MAX_BYTES = 1024 * 1024
@@ -27,6 +29,7 @@ module SeasonBoard
 
     URL_REGEXP_TEMPLATE = '"%s"\s*:\s*"((?:[^"\\\\]|\\\\.)*)"'
     MEETING_ONLY_REGEXP = /"meeting_only"\s*:\s*true/
+    PDF_PROFILE_REGEXP = /"source"\s*:\s*"#{PdfResults::Lt4Writer::SOURCE}"/
     EMPTY_FACTS = { fin_event_id: nil, meeting_only: false, has_results: false, unparsable: false, pdf_derived: false }.freeze
 
     def initialize(source_resolver: DataFix::SourceResolver.new)
@@ -49,7 +52,7 @@ module SeasonBoard
       {
         fin_event_id: FINEventId.parse_any(extract_url(head, 'meetingURL'), extract_url(head, 'manifestURL')),
         meeting_only:,
-        has_results: full && !meeting_only, unparsable: false, pdf_derived: false
+        has_results: full && !meeting_only, unparsable: false, pdf_derived: PDF_PROFILE_REGEXP.match?(tail)
       }
     rescue StandardError => e
       Rails.logger.warn("[SeasonBoard::SourceProbe] unreadable source #{path}: #{e.message}")
@@ -66,10 +69,16 @@ module SeasonBoard
         fin_event_id: FINEventId.parse_any(data['meetingURL'], data['manifestURL']),
         meeting_only: data.dig('_meta', 'meeting_only') == true,
         has_results: !@source_resolver.source_result_free?(path), unparsable: false,
-        pdf_derived: Array(data['sections']).any? { |section| section.is_a?(Hash) && (section['ranking'] || section['stats']) }
+        pdf_derived: pdf_derived?(data)
       }
     rescue JSON::ParserError
       call(path, full: false).merge(unparsable: true)
+    end
+
+    def pdf_derived?(data)
+      return true if data['_meta'].is_a?(Hash) && data['_meta']['source'] == PdfResults::Lt4Writer::SOURCE
+
+      Array(data['sections']).any? { |section| section.is_a?(Hash) && (section['ranking'] || section['stats']) }
     end
 
     def read_head_and_tail(path, size)

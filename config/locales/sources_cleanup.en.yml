@@ -26,8 +26,9 @@ en:
         manifests: "Manifest PDFs of meetings already linked go to %{folder}, as after an extraction."
         calendars: "Old calendar files go to %{folder}."
         duplicates: "A file already present at its destination with the same content goes to %{folder} instead; with a different content it stays where it is."
+        pdfs: "Identical copies of a result PDF go to %{folder} (with their TXT and LOG files); the copy with scan results, a TXT or a JSON stays."
         undo_title: "To undo:"
-        undo: "move the files back: from results.backup/%{season}/cleanup-<time>/ to results.new/%{season}/, from manifests.done/%{season}/ to manifests/%{season}/, from calendar.done/%{season}/ to calendar.new/%{season}/. The %{file} file in the clean-up folder lists every move."
+        undo: "move the files back: from results.backup/%{season}/cleanup-<time>/ to results.new/%{season}/, from results.backup/%{season}/cleanup-<time>/pdfs/ to pdfs/%{season}/, from manifests.done/%{season}/ to manifests/%{season}/, from calendar.done/%{season}/ to calendar.new/%{season}/. The %{file} file in the clean-up folder lists every move."
         automatic: "After every crawl the same rule runs by itself on the files that crawl just wrote (a result-free crawl of a meeting already linked); the calendar folder is tidied after each calendar crawl. This page handles what is already on disk."
       no_ops: "The ops DB is not available: the clean-up cannot check what is in use, so it is off."
       blocked: "The clean-up is paused: %{reason}. Reload this page when it is over."
@@ -50,6 +51,7 @@ en:
         destination: "Goes to"
         companion: "with %{file}"
         duplicate: "(the same file is already there)"
+        keep: "same content as %{file}, which stays"
       actions:
         move: "move"
         archive: "archive"
@@ -62,6 +64,7 @@ en:
         calendar_leftover: "rows skipped by a calendar crawl"
         duplicate_bases: "several crawls for the same meeting"
         result_pdf: "result PDF"
+        duplicate_pdf: "result PDF identical to another one (the other stays)"
       listed:
         title:
           one: "Listed only (1)"

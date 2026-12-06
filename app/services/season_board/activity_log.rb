@@ -19,7 +19,9 @@ module SeasonBoard
   # where each entry stores: origin, status, queued_at, started_at, finished_at (ISO8601), url, message, and the
   # optional (phase 15) label (shown instead of the FIN id) and heartbeat_at (written by a long job at each poll),
   # plus (0.10.99) run_id (the Ops::PipelineRun of a prepare, kept from queue! to finish!) and reason (why the entry
-  # was closed by SeasonBoard::ActivityReconciler, e.g. LOST_REASON).
+  # was closed by SeasonBoard::ActivityReconciler, e.g. LOST_REASON), and (P11b) pdf: the 'pdfs/<season>/<file>.pdf'
+  # path of a result PDF on an :extract entry of an automatic result-PDF extraction (PdfExtractJob, .pdf_ref), so the
+  # readers tell it from a manifest extraction (absent on every other entry).
   #
   # Phase 15: the manual crawls & extractions of the Sources pages use a source key instead of a FIN id
   # ('src:<sha1>', see .source_key), so the same strip, "In progress" zone and busy checks show them.
@@ -65,6 +67,10 @@ module SeasonBoard
       key.to_s.start_with?(SOURCE_KEY_PREFIX)
     end
 
+    # The 'pdfs/<season>/<file>.pdf' reference of a result PDF (its last three path parts: the 'path' of the Sources
+    # PDF page), stored as the 'pdf' of an automatic result-PDF extraction entry (P11b).
+    def self.pdf_ref(pdf_path) = Pathname.new(pdf_path.to_s).each_filename.to_a.last(3).join('/')
+
     # Configurable through config.x.season_board.activity_log_path (falls back to DEFAULT_PATH).
     def self.default_path
       Rails.configuration.x.season_board.activity_log_path.presence || DEFAULT_PATH
@@ -76,22 +82,24 @@ module SeasonBoard
     end
 
     # Records a new queued attempt (resetting any previous one for the same FIN id & kind).
-    # - run_id: the Ops::PipelineRun of the attempt (a prepare), kept until finish! (read by ActivityReconciler).
+    # - run_id: the Ops::PipelineRun of the attempt (a prepare), kept until finish! (read by ActivityReconciler);
+    # - pdf: the result PDF of an automatic result-PDF extraction (P11b, .pdf_ref), kept until finish!.
     # Returns the new Entry.
-    def queue!(fin_event_id, kind:, origin:, url: nil, message: nil, label: nil, run_id: nil) # rubocop:disable Metrics/ParameterLists
+    def queue!(fin_event_id, kind:, origin:, url: nil, message: nil, label: nil, run_id: nil, pdf: nil) # rubocop:disable Metrics/ParameterLists
       write_entry(fin_event_id, kind) do |_previous|
         entry = {
           'origin' => check!(origin, ORIGINS, :origin).to_s, 'status' => 'queued',
           'queued_at' => now_iso, 'started_at' => nil, 'finished_at' => nil,
           'url' => url, 'message' => message
         }
-        with_run_id(with_label(entry, label), run_id)
+        with_pdf(with_run_id(with_label(entry, label), run_id), pdf)
       end
     end
 
-    # Marks the attempt as running. Keeps queued_at/origin/url/run_id from a previous queued entry;
-    # origin defaults to :manual when there's nothing to inherit. Returns the new Entry.
-    def start!(fin_event_id, kind:, origin: nil, url: nil, label: nil) # rubocop:disable Metrics/CyclomaticComplexity,Metrics/PerceivedComplexity
+    # Marks the attempt as running. Keeps queued_at/origin/url/run_id/pdf from a previous queued entry (pdf only from a
+    # queued one: a manifest extraction never inherits it from a closed PDF attempt); origin defaults to :manual when
+    # there's nothing to inherit. Returns the new Entry.
+    def start!(fin_event_id, kind:, origin: nil, url: nil, label: nil, pdf: nil) # rubocop:disable Metrics/CyclomaticComplexity,Metrics/PerceivedComplexity,Metrics/ParameterLists
       write_entry(fin_event_id, kind) do |previous|
         inherit = previous && previous['status'] == 'queued' ? previous : {}
         origin = check!(origin || inherit['origin'] || :manual, ORIGINS, :origin)
@@ -100,7 +108,7 @@ module SeasonBoard
           'queued_at' => inherit['queued_at'], 'started_at' => now_iso, 'finished_at' => nil,
           'url' => url || inherit['url'] || previous&.dig('url'), 'message' => nil
         }
-        with_run_id(with_label(entry, label || previous&.dig('label')), inherit['run_id'])
+        with_pdf(with_run_id(with_label(entry, label || previous&.dig('label')), inherit['run_id']), pdf || inherit['pdf'])
       end
     end
 
@@ -253,7 +261,7 @@ module SeasonBoard
         fin_event_id: fin_id, kind: kind,
         origin: hash['origin'].to_s.presence&.to_sym, status: hash['status'].to_s.presence&.to_sym,
         url: hash['url'], message: hash['message'], label: hash['label'].presence, run_id: hash['run_id'].presence,
-        reason: hash['reason'].presence, **TIME_KEYS.to_h { |key| [key.to_sym, parse_time(hash[key])] }
+        reason: hash['reason'].presence, pdf: hash['pdf'].presence, **TIME_KEYS.to_h { |key| [key.to_sym, parse_time(hash[key])] }
       )
     end
 
@@ -277,6 +285,11 @@ module SeasonBoard
     # The entry with its 'label' key when there is one (FIN entries keep their former layout).
     def with_label(entry, label)
       label.present? ? entry.merge('label' => label) : entry
+    end
+
+    # The entry with its 'pdf' key when there is one (P11b; the other entries keep their former layout).
+    def with_pdf(entry, pdf)
+      pdf.present? ? entry.merge('pdf' => pdf.to_s) : entry
     end
 
     def check!(value, allowed, name)

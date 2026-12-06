@@ -261,6 +261,22 @@ RSpec.describe SeasonBoard::ActivityLog do
       expect(JSON.parse(File.read(log_path)).dig('entries', '150092', 'crawl')).not_to have_key('run_id')
     end
 
+    # P11b: the marker of an automatic result-PDF extraction (kind :extract, as a manifest extraction of the row).
+    it 'keeps the pdf marker from queue! through start! to finish!, never inheriting it from a closed attempt' do
+      ref = described_class.pdf_ref('/data/crawler/data/pdfs/262/m-res.pdf')
+      expect(ref).to eq('pdfs/262/m-res.pdf')
+      log.queue!('150091', kind: :extract, origin: :auto, pdf: ref)
+      expect(log.entry('150091', :extract)).to have_attributes(pdf: ref, pdf_extraction?: true)
+      expect(log.start!('150091', kind: :extract).pdf).to eq(ref)
+      expect(log.finish!('150091', kind: :extract, status: :failed).pdf).to eq(ref)
+      # (a manifest extraction started after it is not marked; nor is any entry written without it)
+      expect(log.start!('150091', kind: :extract, label: 'manifest')).to have_attributes(pdf: nil, pdf_extraction?: false)
+      log.queue!('150092', kind: :extract, origin: :auto)
+      expect(JSON.parse(File.read(log_path)).dig('entries', '150092', 'extract')).not_to have_key('pdf')
+      expect(log.start!('150093', kind: :extract, origin: :auto, pdf: ref)).to be_pdf_extraction
+      expect(log.entry('150092', :extract)).not_to be_pdf_extraction
+    end
+
     it 'stores a reason on finish! (lost?), dropped by the next close without one' do
       log.queue!('150091', kind: :crawl, origin: :auto)
       expect(log.finish!('150091', kind: :crawl, status: :failed, reason: described_class::LOST_REASON)).to be_lost

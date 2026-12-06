@@ -392,6 +392,15 @@ RSpec.describe SeasonBoard::PipelinePlanner do
       expect(plan.extractions).to eq([fin_id])
     end
 
+    it 'waits 20 hours after a logged manifest attempt, but not after an automatic result-PDF extraction of the row (P11b)' do
+      activity_log.finish!(fin_id, kind: :extract, status: :failed)
+      expect(plan.extractions).to be_empty
+      activity_log.queue!(fin_id, kind: :extract, origin: :auto, pdf: 'pdfs/262/m-res.pdf')
+      expect(plan.extractions).to be_empty # (busy)
+      activity_log.finish!(fin_id, kind: :extract, status: :failed, message: 'm-res.pdf: no rows')
+      expect(plan.extractions).to eq([fin_id])
+    end
+
     it 'queues no extraction with automation.auto_extract off' do
       DataFix::Automation.store!(:auto_extract, false)
       expect(plan.extractions).to be_empty
