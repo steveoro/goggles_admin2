@@ -133,6 +133,13 @@ RSpec.describe PdfResults::Lt4Writer, type: :strategy do
       expect(rows.fifth).to include('out_of_race' => true, 'timing' => "1'20.00", 'disqualified' => false)
     end
 
+    it 'does not mark a not-classified row without a time as out of race' do
+      absent = individual('ZZABSENT Ugo', '1980', status: 'NC', category: 'M45')
+      row = first_results(write(pdf_document(events: [pdf_event('100 m Stile Libero Maschi', [absent])], meeting:))).first
+      expect(row).to include('disqualified' => false)
+      expect(row).not_to include('out_of_race', 'timing')
+    end
+
     it "marks out of race a ranked row the reader flagged with an 'FC' marker" do
       marked = individual('ZZFC Gina', '1980', rank: '1', timing: '1:15.00', category: 'M45')
       marked.flags << PdfResults::Records::Flag.new(code: :out_of_race, message: 'out of race: FC', page: 1, severity: :warn)

@@ -32,17 +32,19 @@ module PdfResults
       #
       # - 'disqualification_notes': the printed DSQ reason (the column name of meeting_individual_results /
       #   meeting_relay_results; not staged by Phase 5 yet);
-      # - 'out_of_race': true for a result printed as out of competition (status NC / fuori gara, or the reader's
-      #   :out_of_race flag for an "FC" marker next to a ranked row; not staged by Phase 5 yet).
+      # - 'out_of_race': true for a swim printed as out of competition: status NC / fuori gara with a time, or the
+      #   reader's :out_of_race flag for an "FC" marker next to a ranked row. A not-classified row without a time is
+      #   a swimmer who did not swim (the FIN "NON CLASSIFICATI" lists): no flag.
       def outcome(result)
         status = Values.status(result)
+        timing = Tokens.timing_lt4(result.timing)
         {
-          'ranking' => Tokens.rank(result.rank), 'timing' => Tokens.timing_lt4(result.timing),
+          'ranking' => Tokens.rank(result.rank), 'timing' => timing,
           'heat' => Values.heat(result.heat), 'heat_position' => Tokens.rank(result.heat_rank),
           'lane' => Values.integer(result.lane), 'nation' => Values.text(result.nation),
           'disqualified' => status == 'DSQ',
           'disqualification_notes' => (Values.text(result.dsq_reason) if status == 'DSQ'),
-          'out_of_race' => (true if status == 'NC' || out_of_race_flag?(result)),
+          'out_of_race' => (true if (status == 'NC' && timing.present?) || out_of_race_flag?(result)),
           'standard_points' => Tokens.score(result.score)
         }
       end
