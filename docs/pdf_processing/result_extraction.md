@@ -232,7 +232,7 @@ The file is native layoutType 4: the same keys as a crawled LT4 (`meetingName`, 
 | swimmer key `\|LAST\|FIRST\|YEAR\|TEAM` | `swimmers` | no gender printed: a leading `\|` and four fields |
 | `laps[].swimmer` | relay result | one entry per printed relay swimmer; `delta: ''` when the split is unknown |
 
-Printed ranks may be category ranks, heat positions or whole-event positions. `Validation::RankScope` decides per event; for `heat` and `event` the writer drops `ranking` and marks the event, and Phase 5 ranks each staged program by time on every build. The category is computed from the year of birth when the PDF does not print one, or prints one that is not a category of the season.
+Printed ranks may be category ranks, heat positions or whole-event positions. `Validation::RankScope` decides per event; for `heat` and `event` the writer drops `ranking` and marks the event, and Phase 5 ranks each staged program by time on every build. The category is computed from the year of birth when the PDF does not print one, or prints one that is not a category of the season. A relay category is the printed sum of ages read as its band of the season ("100" is 100-119); FIN's label `80X` is the 80-99 band (it was filed as 60-79 before 0.10.124). Phase 5 keeps the printed relay category even when the members' ages give another band, and flags it for review.
 
 ## How to add a layout
 
@@ -260,6 +260,7 @@ Printed ranks may be category ranks, heat positions or whole-event positions. `V
 | `pdf_results:extract pdf=<path> [profile=<id>] [pages=<from>-<to>] [force=1] [out=<dir>]` | extract a PDF; prints the report and the output path; exit 1 on `failed` or `no_profile`. `out=` writes into another folder (dry run). |
 | `pdf_results:score candidate=<lt4.json> truth=<lt4.json> [limit=<n>\|all]` | scores an extracted LT4 against a truth LT4: result recall, final time, laps, names, teams, DSQ, relays, each next to its target |
 | `pdf_results:compare_db (lt4=<lt4.json> \| pdf=<PDF>) meeting_id=<id> [limit=<n>\|all] [out=<file.json>]` | read-only "PDF against DB" report (below) |
+| `pdf_results:gate lt4=<lt4.json> meeting_id=<id> [out=<file.json>]` | read-only check of a prepared re-import before its commit (`DataFix::CorrectionGate`, below); exit 1 when the gate fails |
 | `pdf_results:fixture pdf=<path> page=<n> out=<path under spec/fixtures/pdf_results/>` | writes the TSV word boxes of one page as a spec fixture |
 
 ```bash
@@ -273,7 +274,13 @@ bin/rails pdf_results:compare_db pdf="crawler/data/pdfs/262/<file>.pdf" meeting_
 
 `rake pdf_results:compare_db` compares what a result PDF prints with the results committed in the local DB for one meeting, and writes nothing (the DB is read with writes prevented; a PDF is extracted into a temporary folder, never into `results.new`). It compares category, gender, rank (skipped where the PDF prints heat or whole-event positions), final time, DSQ flag and printed reason, out of race, points, team, laps, relay swimmers and leg times, and lists the rows found on one side only. Rows pair within an event by swimmer (birth year and name, also when FICR cut the name), relays by team, and what is left by a final time unique on both sides (flagged).
 
-It is a console check. Correcting already imported meetings from their PDFs is a separate step that needs the operator's review and approval (plan phase P12) and is not available yet: the report only tells what differs.
+The JSON report (`out=`) also lists its `pairs`: one entry per paired row with the DB id it is paired with (result id, or relay id), how it was paired (name, time, relay team) and the fields that differ. It is the last key of the report and is what the correction gate reads.
+
+The report is a console check and writes nothing. Correcting an imported meeting from its PDF is a re-import through Data-Fix (see `docs/operator_guide.md`, *Re-importing a meeting from its result PDF to correct stored data*).
+
+### The correction gate
+
+`rake pdf_results:gate lt4=<lt4.json> meeting_id=<id> [out=<file.json>]` (`DataFix::CorrectionGate`, also the card of the commit summary) compares what the commit of a prepared re-import will do with this report: every DB row of `pairs` must be targeted by exactly one staged row of the same event and time, creates must be rows found only in the PDF, no deletion unless chosen, moves only where the category or gender differs, no team change, badge move or new team, new swimmers only among the PDF-only rows, the same for relays, and the Phase 5 verdict not blocked. It prints the expected outcome and each check with its offending rows, writes nothing but `out=`, and exits 1 on a failed gate. It does not apply to a source that is not a PDF extraction, a result-free source, a new meeting or a meeting without results.
 
 ## Measured results
 
@@ -295,11 +302,11 @@ It is a console check. Correcting already imported meetings from their PDFs is a
 | Category | 78-83% | 99% (not met: see below) |
 | Rank | 0-49% | 99% (not met: see below) |
 
-Category and rank are not met because the crawler file carries the FICR site's grouping (age by calendar year, both genders ranked together, NP and DSQ rows ranked) while the PDF prints the FIN season categories. Checked on the local DB, the committed results of these meetings already carry the PDF's category and rank, since Data-Fix recomputes them. Exact names: 88% at Verolanuova, because FICR cuts names at about 20 characters.
+Category and rank are not met because the crawler file carries the FICR site's grouping (age by calendar year, both genders ranked together, NP and DSQ rows ranked) while the PDF prints the FIN season categories. Data-Fix recomputed the ranks only of the events marked `ranks: 'heat' | 'event'`, so the meetings committed from the crawler files kept the crawler's category and rank until they are re-imported from their PDF. Exact names: 88% at Verolanuova, because FICR cuts names at about 20 characters.
 
 **Drafted profiles** (the family's own profile hidden; records read by the draft against the hand-written profile): Calvino, Firenze, Belluno, Verolanuova, Campania, Lazio, Sporting, Lalla Cecchi and Flegreo 100%; Sardinia 99.9%; Saronno 99.5%; Solidarietà 99.0%. With an LLM (5 real calls): Devin on Calvino valid at once, equal to the draft; Devin on De Akker (no profile) raised the words read from 84% to 96%; Devin on Verolanuova valid but worse than the draft (a category regexp without the full heading), so the draft was kept; Ollama `gemma4:e4b` on CPU gave no valid profile in two tries (284 s).
 
-**First "PDF against DB" run** on the five meetings with a profile and committed results (Verolanuova, Saronno, Solidarietà, Sporting, Lalla Cecchi): all paired individual results agree on the final time but one (a disqualified 200 m stored with its 100 m split as the time), and every lap present on both sides agrees. It found not-classified and disqualified rows filed one category too low, relays filed under another category and without their swimmers, one relay lost (two relays of one team with the same time), 9 results under the other gender, the laps of 242 results missing (805 laps at Lalla Cecchi) and printed DSQ reasons not stored. Two conventions are not errors: the DB stores NP rows as disqualified and ranks NP and DSQ rows after the timed ones, while the PDF prints no rank for them.
+**First "PDF against DB" run** on the five meetings with a profile and committed results (Verolanuova, Saronno, Solidarietà, Sporting, Lalla Cecchi): all paired individual results agree on the final time but one (a disqualified 200 m stored with its 100 m split as the time), and every lap present on both sides agrees. It found not-classified and disqualified rows filed one category too low, relays filed under another category and without their swimmers, one relay lost (two relays of one team with the same time), 9 results under the other gender, the laps of 242 results missing (805 laps at Lalla Cecchi) and printed DSQ reasons not stored. The old DB convention of numbering NP and DSQ rows after the timed ones is no longer one: disqualified, NP, out-of-race and timeless rows have rank 0 (`Recompute::CompetitionRanking`), as the PDF prints no rank for them, and `recompute:ranks` settles the rows still numbered.
 
 ## Known limits and open points
 
@@ -310,6 +317,6 @@ Category and rank are not met because the crawler file carries the FICR site's g
 - A DBMEETING `nc` row keeps its printed time with `disqualified: true`. A wrong split printed in the PDF stays as printed and flagged.
 - **Risks left in the engine**: a layout that prints left-aligned notes at the team column under NP rows would read them as team text; blank-rank ties are only anchored when the profile also anchors on the lane; Flegreo page 62 prints the footer over a relay swimmer row (flagged, no data lost: the heat-sheet copy of the relay has all four swimmers).
 - **Profile errors** name the refused key path, not where it belongs; the placement hint of the LLM prompt was not retried on a real Ollama model. A local `gemma4:e4b` on CPU is not a reliable engine for a draft.
-- **Pipeline bug found**: the Phase 5 relay import key is program + team + timing, so two relays of one team with the same time in one program collide and one is lost.
-- **Corrections of already imported meetings** from their PDFs are not done (plan P12, after the operator's review of the "PDF against DB" report). A re-import updates matched results in place and creates what is missing, but a result under the wrong gender is not matched (a duplicate) and relays bind by program and team only.
+- **Relays with the same team and time** in one program are both staged now (the second import key ends with `#2`), and relays are bound by time, swimmers and leftover instead of by team only.
+- **Corrections of already imported meetings** from their PDFs: a re-import pairs stored results by swimmer and event (also across category, gender and session) and stored relays by team and time, and corrects them in place (see `docs/data_fix/PHASES.md`). Two limits: a relay category printed as `80X` is read as the 80-99 band (check the first January meeting for the age reference year); no relay lap is committed from today's sources.
 - The word TSV is not cached: each extraction runs `pdftotext` again (0.15-1.3 s per PDF).

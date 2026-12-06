@@ -124,12 +124,13 @@ pipeline.stale?(5)                       # [] or [{ 'upstream' => 4, 'what' => '
 pipeline.edited?(2); pipeline.mark_edited!(2, action: 'update_phase2_team'); pipeline.restamp!(3, keys: ['p2'])
 pipeline.summary                         # Pipeline::Summary: verdicts + stage (stored on Ops::PipelineSource)
 pipeline.invalidate!(phases: [3, 4, 5], reason: :categories_normalized)  # the only path deleting phase files
-pipeline.refresh_new_entities!           # re-resolves only the nil-id teams / swimmers
+pipeline.refresh_new_entities!           # re-resolves only the nil-id teams / swimmers (keeps the meeting-roster flags)
 ```
 
 - **Recipes** (`Pipeline::Recipes`): Phase1Solver, TeamSolver, SwimmerSolver, EventSolver, Phase5Populator (+
-  `DataFix::ResultVerifier`, then the reconciliation block refresh `DataFix::OverwriteMetadata.refresh_phase5!`, see
-  *Reconciliation block* below). Post-build: the Phase 2 <=> 3 harmonizer after a Phase 2 or 3 build, and after a
+  `DataFix::ResultVerifier`, then the reconciliation blocks refresh `DataFix::OverwriteMetadata.refresh_phase5!` (the
+  individual block, then the relay block), see *Reconciliation block* below, and last the rank step
+  `Import::Phase5Steps::ProgramRanks.refresh!`, see *Phase 5 steps* below). Post-build: the Phase 2 <=> 3 harmonizer after a Phase 2 or 3 build, and after a
   Phase 2 save. Every build passes the pipeline's own sink to the solvers and the populator (`Recipes.progress_option`):
   an interactive request its `Import::Progress::Cable`; jobs `Import::Progress::Null` / `Import::Progress::Ops`
   (throttled ops row): **no job broadcasts on ImportStatusChannel**.
@@ -162,7 +163,8 @@ pipeline.refresh_new_entities!           # re-resolves only the nil-id teams / s
   block of Step 5 and of the commit summary when it is missing, malformed or pre-v4 (refreshed as below,
   `BaseController#review_overwrite_block`; a result-free source shows the defaults and writes nothing).
 - **Reconciliation block** (`_meta.individual_result_overwrite` of `phase5.json`: `correction_enabled`,
-  `purge_enabled`, `snapshot` v4 with one candidate per source MIR id; `DataFix::OverwriteMetadata`):
+  `purge_enabled`, `snapshot` v5 with one candidate per source MIR id; `DataFix::OverwriteMetadata`; the relay twin
+  `_meta.relay_result_overwrite` is described under *Relay reconciliation* below):
   `refresh_overwrite` rediscovers the candidates (`IndividualResultOverwriteReconciler#discover`) and keeps the two
   switches plus every operator choice (an action differing from the default of its stored row, carried by id while
   `validate_action_for_candidate!` still accepts it; a deletion's merge flag only while its merge target is
@@ -172,16 +174,43 @@ pipeline.refresh_new_entities!           # re-resolves only the nil-id teams / s
   without a block), on every Step 5 toggle (either mode) and on a Step 5 or commit summary GET without a current
   block (a Phase 5 built before 0.10.109; a malformed one is rebuilt keeping its switches, with a warning). Every
   write (`store_overwrite!`, also used by the JSON choice endpoints) re-reads the file and replaces only that block,
-  under the build lease: while a build holds it a review GET writes nothing (Step 5 renders the block refreshed in
+  under the build lease; every block change (a switch, an action, a bulk button), Verify, Verify all and "Fix with this"
+  re-run the rank step under the same lease: while a build holds it a review GET writes nothing (Step 5 renders the block refreshed in
   memory), the JSON endpoints answer 409, the toggle an alert.
   A `_meta` write is never an edit nor a staleness. Read paths (verdict, commit summary, commit click) read a
-  malformed block as none (`readable_overwrite`); `Import::CommitPreflight` blocks it (`overwrite_snapshot_invalid`)
+  malformed block as none (`readable_overwrite`); `Import::CommitPreflight` blocks it (`overwrite_snapshot_invalid`;
+  a snapshot older than v5 is `overwrite_snapshot_outdated`)
   and the committer fails closed on it. At commit (`commit_plan_for`, run by the preflight and by
   `Committers::Main`) only the rows with an action (correct / delete) are revalidated against a fresh discovery
   (scope, merge target, review classification): a kept row does nothing, so its drift never blocks. A row stored
   before v4 is compared only on the fields it stored, and a v2 row's guessed target state is replaced by the current
   one. A conflicted target can only be kept (correct and delete refused); the bulk "select all deletions" and
   "toggle flagged deletions" leave the correction rows and the conflicted targets unchanged.
+- **Phase 5 steps** (`Import::Phase5Steps::*`, split out of `phase5_populator.rb`, which keeps the orchestration and
+  `BINDING_VERSION`): `IndividualBinder` (individual bindings, version 2), `RelayStager` and `RelayBinder` (relays,
+  `BINDING_VERSION` 4), `RankAssigner` (rank 0 for rows not valid for ranking, ranks of `heat` / `event` events),
+  `ProgramRanks` with `RankPlan`, `RankGuard` and `RankNotes` (the rank check after the bindings and its
+  `_meta.ranks` block), `StagingContext` (what the steps need from the populator). The commit side is split the same
+  way (`Import::Committers::`): `Main` (orchestration), `IndividualOverwrite`, `RelayOverwrite`, `RelayPrograms`,
+  `RelayResults`, `RelayCounters`, `RelayBindingGuard`, `LapSweeper`, `ProgramSweeper`, `ResultReferences`,
+  `RelayResultReferences`, `ResultUpdateRules`, `SourceKind`; the snapshot / action / validation layer shared by the
+  two reconcilers is `DataFix::OverwriteSnapshot`. Ranks: `Recompute::CompetitionRanking` is the one rule (Phase 5,
+  `Recompute::Ranks`, `Health::ResultChecks::Ranks`); the guard leaves a program with valid DB rows the source lacks
+  unchanged.
+- **Relay reconciliation** (`_meta.relay_result_overwrite`, `DataFix::RelayResultOverwriteReconciler`): `correction_enabled`,
+  `purge_enabled`, `snapshot` (`version` 5) with one candidate per stored relay: `target_state` (`target_unbound`,
+  `target_bound`, `target_conflict`, `target_missing`), `pairing_step` (`time`, `tied_time`, `swimmers`, `leftover`),
+  `provable_duplicate`, `review_reasons`, `action` (`keep`, `correct`, `delete`) and `merge`. Build order: populate,
+  verify, individual overwrite, relay overwrite, ranks. Applied by `Committers::RelayOverwrite` (plan re-checked against a
+  fresh discovery; stale entries refused; `RelayResultReferences::TABLES` is empty today). Preflight errors
+  `relay_overwrite_snapshot_outdated`, `relay_overwrite_snapshot_invalid`, `relay_overwrite_deletions_referenced`, plus
+  `relay_category_unresolved` and `relays_not_staged` (a relay left out of the staging); warnings
+  `relay_overwrite_purge_inactive`, `relay_overwrite_review_required`. Verdict issues `relay_overwrite_selected`,
+  `relay_overwrite_correction_inactive`, `relay_overwrite_undecided`, `relay_overwrite_duplicate_risk` (review),
+  `relay_overwrite_deletions_inactive` (info). `VERDICT_VERSION` is 4. Phase 5 counters: `_meta.populate` keys
+  `binding_version`, `relay_bindings` (per step), `relay_results_matched`, `ambiguous_relay_bindings(_count)`,
+  `relay_swimmer_conflicts(_count)`, `relay_categories` (counters `printed`, `computed`, `undivided`, `unresolved`,
+  `inconsistent`, `gender_unresolved`, `not_staged`, with the lists of the first ones).
 - **Verdicts** (`DataFix::Verdicts::Phase1..5`, statuses `unbuilt clean review blocked stale failed`; precedence
   failed > stale > blocked > review): phase 1 structure / retry / FIN link; phase 2-3 `DataFix::ReviewRules`
   (+ shares, incomplete new swimmers, orphan badges, relay legs); phase 4 event types and session orders; phase 5
@@ -200,6 +229,13 @@ pipeline.refresh_new_entities!           # re-resolves only the nil-id teams / s
   asks for the acknowledgement tick), `Import::CommitPreflight` (exact-name hits can be overridden with "Create
   anyway"); then a queued `Ops::CommitReport` (acknowledgement stored in its `preflight`) and
   `DataFixCommitJob.perform_later` — the job's only enqueue site.
+- **Correction gate and rehearsal** (re-imports from a PDF extraction): the summary lazily loads the gate card
+  (`GET data_fix/commit_gate`, `DataFix::CorrectionGate.cached`, ops snapshot keyed by a fingerprint of its inputs,
+  15 minutes) and `POST commit_phase6` refuses a failed gate without `gate_ack=1`. "Rehearse commit"
+  (`DataFix::CommitsController#rehearse_commit`) stores a request (`DataFix::CommitRehearsal`, ops snapshots
+  `data_fix.rehearsal:<sha1>` and `data_fix.rehearsal_sql:<sha1>`) that `DataFixCommitJob` runs through
+  `DataFix::CommitRunner#call(rehearse: true)`: the commit inside the transaction, then `RehearsalRollback`; no Outbox
+  script, no archive. The purge acknowledgement (`purge_ack`) counts the individual and the relay deletions.
 - `DataFixCommitJob` (`pipeline` queue, priority 0, `limits_concurrency key: 'local_db_writer'`, no retries, never
   raises): claims the report (queued → running), re-runs the guards and the preflight, then `DataFix::CommitRunner`
   (Main#commit_all with the Outbox `before_commit:` script, `CommitArchiver.finalize`, `datafix.*` event, the
@@ -426,9 +462,11 @@ swimmer_key = "ROSSI|MARIO|1978"
 import_key = "regcsi-1-200RA-ROSSI|MARIO|1978"
 ```
 
-**Relay Result**:
+**Relay Result** (`GogglesDb::DataImportMeetingRelayResult.build_import_key`: program key, team key, time):
 ```ruby
-import_key = "regcsi-1-S4X50MI-CSI_OBER_FERRARI"
+import_key = "1-S4X50MI-120-159-F/CSI OBER FERRARI-2'53.55"
+# the second relay of the team with the same key (same program and time) gets a suffix, in source order:
+import_key = "1-S4X50MI-120-159-F/CSI OBER FERRARI-2'53.55#2"
 ```
 
 ### Implementation
@@ -755,9 +793,14 @@ puts "Events: #{data['data']['sessions'].sum { |s| s['events'].size }}"
 `app/strategies/import/`
 - `phase5_populator.rb` - DB table population (Phase 5b)
 
+### Phase 5 steps
+`app/strategies/import/phase5_steps/`
+- `individual_binder.rb`, `relay_stager.rb`, `relay_binder.rb`, `rank_assigner.rb`, `program_ranks.rb` (+ `rank_plan.rb`, `rank_guard.rb`, `rank_notes.rb`), `staging_context.rb`
+
 ### Committers
 `app/strategies/import/committers/`
 - `main.rb` - Phase 6 orchestrator
+- `individual_overwrite.rb`, `relay_overwrite.rb`, `relay_programs.rb`, `relay_results.rb`, `lap_sweeper.rb`, `program_sweeper.rb`, `result_update_rules.rb`, ... (one file per entity or collaborator)
 
 ### Services
 `app/services/`
