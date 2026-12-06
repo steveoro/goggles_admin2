@@ -103,8 +103,9 @@ module PdfResults
     # age range.
     def normalize_category_code(category_code, relay: false)
       return category_code.to_s.upcase unless category_code.to_s.match?(/^\d{2,3}X?$/i)
-      # Special case: '80X' for relays 0-79:
-      return @categories_cache.keys.find { |code| code.ends_with?('-79') } if relay && category_code.to_s.match?(/^80X$/i)
+      # Special case: '80X' is FIN's label of the 80-99 relay band (the 143 FIN relays printed '80X' in the result PDFs
+      # of seasons 252-262 sum 80-98 at the meeting year; FIN never prints '80' or '60' for a relay):
+      return @categories_cache.keys.find { |code| code.starts_with?('80-') } if relay && category_code.to_s.match?(/^80X$/i)
       return @categories_cache.keys.find { |code| code.starts_with?("#{category_code}-") } if relay
 
       "M#{category_code}"

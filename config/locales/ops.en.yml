@@ -12,6 +12,8 @@ en:
         committed: "Data-Fix commit done"
         commit_failed: "Data-Fix commit failed"
         purged: "Data-Fix staging data purged"
+        rehearsed: "Data-Fix commit rehearsed (rolled back)"
+        rehearsal_failed: "Data-Fix commit rehearsal failed"
       push:
         uploaded: "SQL script pushed to the API"
         failed: "SQL script push failed"

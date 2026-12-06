@@ -291,13 +291,15 @@ RSpec.describe DataFix::CommitsController, type: :controller do
                                                   }))
       end
 
+      # (0.10.128: a relay without members and without a valid printed category is left unresolved, never the
+      # undivided catch-all, Import::RelayCategory: Phase 5 blocks it)
       it 'normalizes unresolvable categories to the season category codes' do
         resolved_path
 
         data = JSON.parse(File.read(lt4_path))
         categories = data['events'].flat_map { |e| e['results'].map { |r| r['category'] } }
-        expect(categories).to include('U25', 'M25', '000-999')
-        expect(categories).not_to include('UNF', '*')
+        expect(categories).to eq(['U25', 'M25', nil])
+        expect(categories).not_to include('UNF', '*', '000-999')
       end
 
       it 'keeps a backup of the pre-normalization content' do
@@ -386,6 +388,7 @@ RSpec.describe DataFix::CommitsController, type: :controller do
       allow(cleaner).to receive(:find_duplicate_mrss).with(meeting.id).and_return([])
       allow(cleaner).to receive(:find_duplicate_relay_laps).with(meeting.id).and_return([])
       allow(cleaner).to receive(:find_duplicate_mrrs).with(meeting.id).and_return([])
+      allow(cleaner).to receive_messages(find_ambiguous_mrrs: [], find_unverifiable_mrrs: [])
       allow(DataFix::PostCommitChecks).to receive(:serialize_duplicate_mirs).and_return([])
     end
 

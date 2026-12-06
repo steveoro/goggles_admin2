@@ -1,0 +1,23 @@
+-#
+  Stored-relay reconciliation rows of the commit summary counts table (one per non-zero outcome of the relay block).
+  Locals: commit_summary (DataFix::CommitSummary).
+:ruby
+  relay = commit_summary.relay_overwrite_breakdown
+  rows = [
+    [:moves, 'table-info', relay[:moves], nil],
+    [:deleted, 'table-warning', relay[:deleted], (relay[:merged].positive? ? t('data_import.data_fix.relay_summary_merged', count: relay[:merged]) : nil)],
+    [:kept, nil, relay[:kept], nil],
+    [:correction_inactive, nil, relay[:correction_inactive], t('data_fix.commit_summary.correction_off')],
+    [:delete_inactive, nil, relay[:delete_inactive], t('data_fix.commit_summary.purge_off')],
+    [:review, 'table-warning', relay[:review], nil]
+  ].select { |_key, _klass, count, _note| count.positive? }
+- rows.each do |key, klass, count, note|
+  %tr{ class: klass, data: { relay_overwrite_row: key } }
+    %td.ps-3= t("data_import.data_fix.relay_summary_#{key}")
+    %td.text-end= count
+    %td.pe-3.text-body-secondary= note
+  - (key == :moves ? commit_summary.relay_move_reasons : {}).each do |reason, reason_count|
+    %tr{ data: { relay_overwrite_row: "move_#{reason}" } }
+      %td.ps-4.small.text-body-secondary= t("data_fix.commit_summary.move_reasons.#{reason}")
+      %td.text-end.small= reason_count
+      %td.pe-3

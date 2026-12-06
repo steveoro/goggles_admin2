@@ -556,20 +556,11 @@ class APIIssuesController < ApplicationController
 
     # Create missing MIR using the first badge found:
     badge = swimmer_badges.first
-    # Auto-compute new rank:
-    new_timing = Timing.new(minutes: req['minutes'], seconds: req['seconds'], hundredths: req['hundredths'])
-    timings = GogglesDb::MeetingIndividualResult.where(meeting_program_id:).map(&:to_timing)
-    new_rank = 0
-    timings.each_with_index do |timing, idx|
-      new_rank = idx + 1
-      break if timing > new_timing
-    end
-
     payload = {
       meeting_program_id:, team_affiliation_id: badge.team_affiliation_id,
       team_id: badge.team_id, swimmer_id: badge.swimmer_id, badge_id: badge.id,
       minutes: req['minutes'], seconds: req['seconds'], hundredths: req['hundredths'],
-      rank: new_rank
+      rank: new_result_rank(meeting_program_id, req)
     }
     result = APIProxy.call(method: :post, url: 'meeting_individual_result', jwt: current_user.jwt, payload:)
     new_row = parse_json_result_from_create(result)
@@ -580,6 +571,15 @@ class APIIssuesController < ApplicationController
       logger.error("\r\n---[E]--- API: error during meeting_individual_result creation! (payload: #{payload.inspect})")
       flash[:error] = t('issues.msgs.api_error_with_action', action_desc: 'meeting_individual_result creation')
     end
+  end
+
+  # Rank of a new result with the timing of +req+ among the results already in +meeting_program_id+, by the one rank
+  # rule (Recompute::CompetitionRanking: valid results ranked by time, equal times share a rank; 0 without a time).
+  # The other results keep their ranks: the 'ranks.recompute' operation renumbers a whole program.
+  def new_result_rank(meeting_program_id, req)
+    entries = GogglesDb::MeetingIndividualResult.where(meeting_program_id:).map { |row| Recompute::CompetitionRanking.entry_for(row, row.id) }
+    time = (req['minutes'].to_i * 6000) + (req['seconds'].to_i * 100) + req['hundredths'].to_i
+    Recompute::CompetitionRanking.call(entries + [[:new_result, time, true]])[:new_result]
   end
 
   # Auto-fix for issue type 1b1: edit an existing MIR.

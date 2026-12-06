@@ -139,7 +139,7 @@ RSpec.describe Import::Committers::LegacyPersistence do
       row = sample_row(GogglesDb::MeetingProgram, column: 'standard_timing_id', value: nil)
       skip 'no meeting_program rows with nil standard_timing_id' if row.nil?
 
-      expect(harness.changes_for_update(row, 'standard_timing_id' => 'null')).to be_empty
+      expect(harness.changes_for_update(row, { 'standard_timing_id' => 'null' })).to be_empty
     end
   end
 
@@ -228,7 +228,7 @@ RSpec.describe Import::Committers::LegacyPersistence do
           skip "no #{model_class.table_name} rows with nil #{column}" if row.nil?
 
           NULL_LITERALS.each do |literal|
-            expect(harness.changes_for_update(row, column => literal)).to be_empty
+            expect(harness.changes_for_update(row, { column => literal })).to be_empty
           end
         end
 
@@ -238,7 +238,7 @@ RSpec.describe Import::Committers::LegacyPersistence do
           skip "no #{model_class.table_name} rows with false #{column}" if row.nil?
 
           FALSE_LITERALS.each do |literal|
-            expect(harness.changes_for_update(row, column => literal)).to be_empty
+            expect(harness.changes_for_update(row, { column => literal })).to be_empty
           end
         end
 
@@ -248,7 +248,7 @@ RSpec.describe Import::Committers::LegacyPersistence do
           skip "no #{model_class.table_name} rows with true #{column}" if row.nil?
 
           TRUE_LITERALS.each do |literal|
-            expect(harness.changes_for_update(row, column => literal)).to be_empty
+            expect(harness.changes_for_update(row, { column => literal })).to be_empty
           end
         end
       end

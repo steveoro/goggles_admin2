@@ -129,7 +129,9 @@ handler, no inline script, no `window.DataFix` global (the card controllers `mee
   opens. Deletes and additions keep the full-page redirect.
 - **Verify all (Step 5).** Matches every new staged result having exactly one identical existing result (same event,
   category, team and timing; never a merge target) and reports the counts: matched, possible duplicates left to
-  review, without a match. It never commits.
+  review, without a match. It never commits. Like every action that changes which DB rows the staged results carry
+  (the Correction / Purge switches, an action or lap-merge choice, the bulk buttons, Verify, "Fix with this"), it checks
+  the ranks of every program again (see *Ranks* in Phase 5).
 
 ### Unattended preparation (phase 10)
 
@@ -301,7 +303,19 @@ Phase 2 files without the key are valid: Phase 6 simply commits no team scores.
 **Solver**: `app/strategies/import/solvers/swimmer_solver.rb`
 
 ### What It Does
-- Matches swimmers by (last_name, first_name, year_of_birth)
+- **Roster first** (`Import::Solvers::MeetingRoster`, before the fuzzy search): a swimmer of the source is bound to the
+  swimmer the meeting already has when the year of birth is the same and the name matches the stored one, exactly or cut
+  short (FICR result PDFs cut "LAST FIRST" at a fixed width: "MONDINELLI ALESSAND" is MONDINELLI ALESSANDRO). Two nets:
+  the swimmers with results (individual or relay legs) in the Phase 1 meeting, narrowed by team when the team is
+  resolved; when that finds nobody (a first import, or a swimmer new to the meeting) the swimmers with a badge of the
+  team in the import season or the previous one. One hit assigns the DB id, the complete name and the gender (also when
+  the source prints no gender): `match_kind: 'meeting_roster'`, `roster_net` (`meeting` / `team`), and for a cut name
+  `name_cut_in_source: true` with the printed name in `source_name` (pill "Name cut in source"). A name cut in the
+  middle of a word is accepted only from a minimum length, or as a word-boundary prefix of the only swimmer of that
+  year of the team. Several hits, or one hit whose DB gender differs from the printed one, leave the row unmatched for
+  review (`roster_conflict`: `several` / `gender`) with those swimmers first in the match list (`from_meeting_roster`,
+  `name_match` on the match entries). Phase 6 never replaces a stored name with a shorter version of itself.
+- Matches the other swimmers by (last_name, first_name, year_of_birth)
 - **Pre-matches badges**
 - **Calculates category types** for Badges, using CategoriesCache; note that in some cases the category_types link cannot be finalized until the swimmer results are processed
 - **Team cross-reference** (v2.1): when a swimmer is not auto-assigned, checks if a similar name (Jaro-Winkler ≥0.75) already exists on the same team+season via Badge lookup (`similar_on_team` flag + "SIMILAR NAME ON SAME TEAM" UI badge)
@@ -466,9 +480,9 @@ end
 
 ## Phase 5: Results & Laps
 
-**Status**: Individual ✅ Complete
+**Status**: Individual and relays ✅ Complete
 **Purpose**: Populate temporary DB tables for result review  
-**Populator**: `app/strategies/import/phase5_populator.rb`  
+**Populator**: `app/strategies/import/phase5_populator.rb` (steps in `app/strategies/import/phase5_steps/`: `IndividualBinder`, `RelayStager`, `RelayBinder`, `RankAssigner`, `ProgramRanks`)  
 **Solver**: `app/strategies/import/solvers/result_solver.rb` (no longer part of the build since phase 09: the
 populator always rewrote its output)
 
@@ -480,8 +494,10 @@ populator always rewrote its output)
   rows with a category with the staged rows, per program
 - After each populate, `DataFix::ResultVerifier` binds the staged results having exactly one perfect duplicate in the
   DB (never the target of an active reconciliation/merge action); `POST data_fix/verify_all_results` runs it again
-- Last, the individual-result reconciliation snapshot is refreshed from the final staged rows (see *Individual-result
-  correction and purge modes* below), so an unattended build (`DataFixPrepareJob`) carries it too
+- Then the individual-result and the relay reconciliation snapshots are refreshed from the final staged rows (see
+  *Individual-result correction and purge modes* and *Relays* below), so an unattended build (`DataFixPrepareJob`)
+  carries them too; the last step checks the ranks of every program (`Import::Phase5Steps::ProgramRanks.refresh!`, see
+  *Ranks* below)
 - Loads phases 1-4 to resolve all entity IDs
 - Matches existing MeetingIndividualResults for UPDATE vs INSERT decision
 
@@ -508,13 +524,8 @@ For **Individual Results** ✅:
   blocks the Phase 5 verdict (`ambiguous_mir_bindings`). `_meta.populate.binding_version` (2) records these rules: a
   Phase 5 staged with older ones is stale (`staging_rules`) and a commit refuses it (`staging_outdated`)
 
-For **Relay Results** 🟡:
-- Currently skipped (line 75: `next if event['relay'] == true`)
-- **TODO**: Populate `data_import_meeting_relay_results`
-- **TODO**: Populate `data_import_relay_swimmers` (4 per result)
-- **TODO**: Populate `data_import_relay_laps`
-
-See [plans/PHASE6_RELAY_COMPLETION_ROADMAP.md](./plans/PHASE6_RELAY_COMPLETION_ROADMAP.md) for relay implementation plan.
+For **Relay Results** (see *Relays* below): staged by `Phase5Steps::RelayStager`, one
+`data_import_meeting_relay_results` row per relay, with its relay swimmers and relay laps.
 
 ### Hybrid Storage Strategy
 **Why DB tables instead of JSON?**
@@ -531,9 +542,9 @@ See [plans/PHASE6_RELAY_COMPLETION_ROADMAP.md](./plans/PHASE6_RELAY_COMPLETION_R
 Created in goggles_db gem v0.8.11+:
 - `data_import_meeting_individual_results` - Result headers
 - `data_import_laps` - Individual lap splits
-- `data_import_meeting_relay_results` - Relay result headers (unused)
-- `data_import_relay_swimmers` - Relay leg swimmers (unused)
-- `data_import_relay_laps` - Relay lap splits (unused)
+- `data_import_meeting_relay_results` - Relay result headers
+- `data_import_relay_swimmers` - Relay leg swimmers
+- `data_import_relay_laps` - Relay lap splits
 
 ### UI Display
 **Individual Results** ✅:
@@ -552,19 +563,44 @@ Both card kinds carry the "needs you" marker of the programs in the issue list (
 
 ### Individual-result correction and purge modes
 
-Phase 5 automatically discovers authoritative re-import reconciliation rows for an already imported meeting. For every swimmer with at least one imported individual result (on any team, a new one included), the swimmer's existing individual MIRs in the same meeting, **whatever their team**, are compared with the imported meeting-wide set. Existing rows absent from the imported set are shown as reconciliation candidates, including rows in programs absent from the new source; a result bound by a staged row, or in a program imported for the swimmer, is not a candidate. Unresolved imported rows and all relay entities are protected.
+Phase 5 automatically discovers authoritative re-import reconciliation rows for an already imported meeting. For every swimmer with at least one imported individual result (on any team, a new one included), the swimmer's existing individual MIRs in the same meeting, **whatever their team**, are compared with the imported meeting-wide set. Existing rows absent from the imported set are shown as reconciliation candidates, including rows in programs absent from the new source; a result bound by a staged row, or in a program imported for the swimmer, is not a candidate. Unresolved imported rows are protected. The relays have their own reconciliation (see *Relays* below).
 
-A candidate is not automatically destructive when a unique imported row exists for the same swimmer, session order, event code and gender in another category/program (the team may differ: the candidate then carries `team_change` and the target team key, is listed for review with the reason "Team change", and its correction moves the result to the imported team). That pair is a category correction even when timing differs. If no MIR already exists in the correct program, Phase 6 reassigns the existing MIR in place (same MIR ID), updating program, rank, timing and points. Exact total timing means compatible existing split lengths can be preserved and realigned; changed timing means stale split lengths absent from the authoritative lap set are deleted. If a correct-program MIR already exists, the pair is a true merge case instead: after the operator explicitly marks the source MIR for deletion, its merge checkbox controls whether compatible wrong-category laps are moved before deleting the source MIR. Ambiguous or conflicted targets fail closed: such a row can only be kept (correction and deletion are both refused).
+**Pairing identity.** An existing result and an imported row are the same participation when they share the swimmer and the event code, plus the session order when the event is held in two or more sessions of the meeting (in the DB or in the source). The category, the gender and the team are never part of it, and the swimmer's own gender is never touched. A pair across genders or sessions is listed for review with the reason `gender_change` / `session_change`; a pair where only one side is disqualified or without a time has `outcome_change`.
 
-Snapshot v4 separates the two operator decisions. **Correction mode** is independent, non-destructive and enabled by default; **purge mode** is destructive and disabled by default. Every candidate carries an explicit action: **Correct in place**, **Keep**, or **Delete existing**. Unique correctable rows default to correction (including rows flagged only for category/timing review), rows missing from the source default to keep, and rows with minutes, seconds, and hundredths all equal to zero or disqualification markers also start kept because they may be DSQs omitted from the source. The operator can still choose correction or deletion manually after checking the official reports; correction is offered only when the target state allows in-place reassignment.
+A candidate is not automatically destructive when a unique imported row exists for the same participation in another category/program (the team may differ: the candidate then carries `team_change` and the target team key, is listed for review with the reason "Team change", and its correction moves the result to the imported team). That pair is a category correction even when timing differs. If no MIR already exists in the correct program, Phase 6 reassigns the existing MIR in place (same MIR ID), updating program, rank, timing and points. Exact total timing means compatible existing split lengths can be preserved and realigned; changed timing means stale split lengths absent from the authoritative lap set are deleted. If a correct-program MIR already exists, the pair is a true merge case instead: after the operator explicitly marks the source MIR for deletion, its merge checkbox controls whether compatible wrong-category laps are moved before deleting the source MIR. Ambiguous or conflicted targets fail closed: such a row can only be kept (correction and deletion are both refused).
 
-Candidates are displayed in their individual program cards with MIR ID, timing, rank, lap count, action and outcome. The imported target rows likewise explain whether they correct an existing MIR, create a physical replacement, survive as a merge target, or risk creating a duplicate when the candidate is kept or its mode is disabled. Bulk operations update the snapshot without rediscovering candidates: select all deletions, clear all deletion marks, clear zero-timing deletions, clear missing/flagged deletions, or toggle flagged deletions. Select all and toggle flagged never turn a row set to **Correct in place** into a deletion (only its own action menu does) and leave conflicted targets unchanged. A review-required panel lists category jumps, timing deltas and structural conflicts. Delete marks are inert while purge mode is off; correction marks are inert while correction mode is off.
+Snapshot v5 (fields `merge_target_disqualified`, `merge_target_timeless`, `provable_duplicate`) separates the two operator decisions. **Correction mode** is independent, non-destructive and enabled by default; **purge mode** is destructive and disabled by default. Every candidate carries an explicit action: **Correct in place**, **Keep**, or **Delete existing**. Defaults: a candidate whose imported row is bound to nothing starts as **Correct in place**, disqualified and no-time rows included (keeping it would create a second row beside the old one); a **provable duplicate** (the imported row is bound to the swimmer's single result of its program and has the candidate's exact time) starts as **Delete** with lap merge, inert unless purge mode is on and the commit acknowledged; rows the source does not carry, and every other bound or conflicted target, start as **Keep**. Correction is offered only when the target state allows in-place reassignment.
 
-The snapshot (`_meta.individual_result_overwrite` of `phase5.json`, one candidate per source MIR id) is built and then refreshed at **every Phase 5 build**, interactive or unattended, after the populate and the verify, inside the build lease: candidates come from a fresh discovery, while the two switches and every operator choice (an action other than the row's default) are carried over by MIR id as long as the choice is still valid for the current candidate; other rows take their default action, rows no longer discovered are dropped, new ones are added. A result-free source gets no snapshot. The Step 5 switches refresh it the same way (either mode), and opening Step 5 or the commit summary refreshes it only when it is missing (a Phase 5 built before 0.10.109), unreadable (rebuilt keeping the switches, with a warning) or older than v4. Each write replaces only this block of the file re-read just before it, under the build lease: while a build holds the lease Step 5 shows the refreshed snapshot without saving it, and a choice or switch is refused with "retry in a moment". Because a rebuild keeps the choices, Step 5 rebuilds a stale Phase 5 by itself whenever the phase holds no operator edit (every saved choice is an edit).
+Candidates are displayed in their individual program cards with MIR ID, timing, rank, lap count, action, outcome, their review reasons (category, gender, session, outcome and team changes) and the provable-duplicate line. The imported target rows likewise explain whether they correct an existing MIR, create a physical replacement, survive as a merge target, or risk creating a duplicate when the candidate is kept or its mode is disabled. Bulk operations update the snapshot without rediscovering candidates: select all deletions, clear all deletion marks, clear zero-timing deletions, clear missing/flagged deletions, or toggle flagged deletions. Select all and toggle flagged never turn a row set to **Correct in place** into a deletion (only its own action menu does) and leave conflicted targets unchanged. A review-required panel lists category jumps, timing deltas and structural conflicts. Delete marks are inert while purge mode is off; correction marks are inert while correction mode is off.
 
-Phase 6 revalidates only the rows with an action (**Correct in place** or **Delete existing**) and fails closed if the database, target binding or red-flag classification of such a row no longer matches the preview; a kept row does nothing, so its drift never blocks the commit. A row saved before snapshot v4 is checked only on the fields it stored, and the target state guessed for a v2 row is replaced by the current one. An unreadable snapshot blocks the commit (`overwrite_snapshot_invalid`); the review pages read it as no selection. Active purge deletions require the explicit acknowledgement checkbox on the commit summary; the normal commit confirmation alone is not enough. SQL deletes dependent laps before MIRs inside the existing transaction, and every reassignment, lap realignment or deletion is mirrored in the SQL log.
+The snapshot (`_meta.individual_result_overwrite` of `phase5.json`, one candidate per source MIR id) is built and then refreshed at **every Phase 5 build**, interactive or unattended, after the populate and the verify, inside the build lease: candidates come from a fresh discovery, while the two switches and every operator choice (an action other than the row's default) are carried over by MIR id as long as the choice is still valid for the current candidate; other rows take their default action, rows no longer discovered are dropped, new ones are added. A result-free source gets no snapshot. The Step 5 switches refresh it the same way (either mode), and opening Step 5 or the commit summary refreshes it only when it is missing (a Phase 5 built before 0.10.109), unreadable (rebuilt keeping the switches, with a warning) or older than v5 (a reconciliation stored by an older version is rebuilt by Step 5 and refused by the commit). Each write replaces only this block of the file re-read just before it, under the build lease: while a build holds the lease Step 5 shows the refreshed snapshot without saving it, and a choice or switch is refused with "retry in a moment". Because a rebuild keeps the choices, Step 5 rebuilds a stale Phase 5 by itself whenever the phase holds no operator edit (every saved choice is an edit).
+
+**Update rules** (`Import::Committers::ResultUpdateRules`, `LegacyPersistence#changes_for_update(..., clearable:)`): the source of a re-import is the truth for the outcome. `disqualified` follows the source, back to false included; a row no longer disqualified loses its DSQ code and notes, a disqualified one keeps the stored ones when the source gives none; `out_of_race` is cleared only for a PDF extraction source (`_meta.source: 'pdf_profile'`, `Committers::SourceKind`), since crawler files never state it; `reaction_time` and relay points are written only when positive, never zeroing a stored value. Auto-verify (`ResultVerifier`, `ResultDuplicateChecker`) binds only a result of the same program and copies only its ids (no rank, flags or points of the DB row); "Fix with this" and "Verify" link only the ids of the stored row and are refused (409) while a prepare job holds the source lease.
+
+**Sweepers** (correction mode, at commit): `Committers::LapSweeper` deletes the zero-time laps of the results the commit updates or moves whose length the source does not time (logged, counted `laps_swept`); `Committers::ProgramSweeper` deletes a meeting program emptied by this commit when nothing references it (results, relay results, entries, laps, other staging rows), with the same `NOT EXISTS` in the logged SQL, so a replay on production deletes nothing that gained a reference. A deletion or merge of a result still referenced by a season score or a record (`Committers::ResultReferences`: `swimmer_season_scores`, `individual_records`) is refused by the preflight (`overwrite_deletions_referenced`) before anything is written.
+
+Phase 6 revalidates only the rows with an action (**Correct in place** or **Delete existing**) and fails closed if the database, target binding or red-flag classification of such a row no longer matches the preview; a kept row does nothing, so its drift never blocks the commit. A row saved before snapshot v4 is checked only on the fields it stored, and the target state guessed for a v2 row is replaced by the current one (an older snapshot than v5 is refused: `overwrite_snapshot_outdated`). An unreadable snapshot blocks the commit (`overwrite_snapshot_invalid`); the review pages read it as no selection. Active purge deletions require the explicit acknowledgement checkbox on the commit summary; the normal commit confirmation alone is not enough. SQL deletes dependent laps before MIRs inside the existing transaction, and every reassignment, lap realignment or deletion is mirrored in the SQL log.
 
 For FIN Master (`MAS_FIN`) seasons, Phase 6 also corrects the category of an already-existing badge when Phase 3 computed the authoritative season-fixed category. Other badge fields are not rewritten.
+
+### Ranks
+
+One rule for every source, for the Phase 5 staging, for `Recompute::Ranks` (`ranks.recompute`, `rake recompute:ranks`) and for the `results.ranks` health check (`Recompute::CompetitionRanking.call`): a result is valid for ranking when it is not disqualified, not out of race and has a time above zero. Valid results are ranked by time with competition ranking (equal times share a rank and the next one is skipped: 1, 1, 3); every other result has **rank 0**. Relays follow the same rule.
+
+- **Staging.** Disqualified, out-of-race and timeless rows are staged with rank 0 whatever the source prints. Events marked `ranks: 'heat' | 'event'` in a PDF extraction are ranked while staging.
+- **Check after the bindings** (`Import::Phase5Steps::ProgramRanks`, at the end of every build and again after every action that changes the bindings or the overwrite actions, under the build lease): for every program of every source, when the printed ranks of the valid rows are the competition ranking of their times nothing changes; otherwise the program is recomputed and the printed rank of each changed row is kept in `_meta.ranks`. The verdict reports it as an info line for a crawled file and as a review item for a PDF extraction (a rank that contradicts the times suggests a misread row). The program cards show printed -> computed and list the rank-0 rows last.
+- **Rank guard** (`Phase5Steps::RankGuard`): when the DB program holds valid results that the source does not carry (not bound by a staged row, not moved or deleted by an active overwrite action), ranks computed over the staged rows alone would be wrong: the printed ranks are kept and the program is listed as "ranks not checked" (`ranks_unverified`, review).
+- `_meta.ranks` of the Phase 5 file: `version`, `staging`, `recomputed`, `unverified`, `programs`, `printed` (see DATA_STRUCTURES.md). A commit is refused while a rank is out of step with the bindings (`ranks_stale`: rebuild Step 5).
+
+### Relays
+
+- **Staging** (`Phase5Steps::RelayStager`). Each relay is staged under its program with its relay swimmers (one per leg) and relay laps. The import key is `<program key>/<team key>-<time>`; the second and later relays with the same key (two relays of one team with the same time in one program) get a `#2`, `#3`... suffix in source order, so none is lost and a rebuild gives the same keys. The staging counters count only the rows really created. `relay_code` is not written by the import.
+- **Category and gender** are decided once, here (`Import::RelayCategory`, `Import::RelayGender`; the commit no longer guesses them). The category printed by the source wins, shorthands included (`M120`, `120`, `80X`, FIN's label of the 80-99 band); a printed category that the members' age sum (at the meeting year) does not fit is kept and listed for review (`relay_category_inconsistent`). The season's undivided category is used only when the source says so. With nothing printed, the band of the age sum is used, always a real category of the season. The gender comes from the source or the members (mixed gives X; a gender set in Step 3 counts). A relay whose category or gender stays unknown is not staged: Step 5 is blocked (`relay_category_unresolved`) and the commit refused; the fix is the result PDF or the members' gender in Step 3. The tally is in `_meta.populate.relay_categories`.
+- **Binding** (`Phase5Steps::RelayBinder`, `BINDING_VERSION` 4, per event). Within each (program, team) a staged relay is bound to the stored one by the only exact non-zero time; then, when several share a time and the stored ones have no swimmers (FICR imports), in order (`tied_time`); then by an equal swimmer set; then by the one left over. A stored relay is claimed once. A group left with relays on both sides is ambiguous: nothing of it is bound, the verdict is blocked (`ambiguous_relay_bindings`) and the commit refuses it (`Committers::RelayBindingGuard`). A stored relay with two swimmers for one leg is a conflict, blocking in the same way (`relay_swimmer_conflicts`). Relay swimmers are matched by relay order before any is created. A Phase 5 built with older rules is rebuilt before a commit.
+- **Reconciliation across programs** (`DataFix::RelayResultOverwriteReconciler`, `_meta.relay_result_overwrite`, snapshot v5, its own Correction and Purge switches): a stored relay that no staged relay binds is paired with a staged relay of its team in another program of the same event (exact time, tied times in order, swimmers, leftover; never across events or sessions, never by a zero time). A relay filed under the wrong category or gender is thus moved to the right program instead of duplicated. Same actions as the individual results: a candidate with an unbound target starts as **Correct in place** (a move to the undivided category too, listed for review as `category_widening`), a provable duplicate (no swimmers, or the staged relay's swimmer set) as **Delete** with lap merge (inert without Purge and the acknowledgement), everything else as **Keep**. Review reasons: `multiple_imported_targets`, `multiple_stored_relays`, `category_widening`, `gender_change`, `outcome_change`, `timing_delta`, `swimmers_differ`. A relay whose imported match is ambiguous can only be kept. The shared snapshot, action and validation layer is `DataFix::OverwriteSnapshot`.
+- **Step 5 cards.** "Relays the build could not place" (`DataFix::RelayBuildReportComponent`): the relays left out for an unknown category or gender, the printed categories not fitting the ages, the ambiguous groups and the leg conflicts, each with what to do; the first, third and fourth block the verdict. "Stored relays to correct" (second instance of the overwrite controller, `kind=relay`): per stored relay, the program it moves to, how it was paired, the review reasons and the choice Move and update / Keep / Delete (with lap merge). A move needs Correction on, a deletion Purge on plus the acknowledgement on the commit summary.
+- **Commit** (`Committers::RelayOverwrite`, `RelayPrograms`, `RelayResults`): the plan is checked again against a fresh discovery (a stale entry is refused); a correction updates the stored relay in place in its program (same id, created first when new), its swimmers follow by leg order and its relay laps by id; a deletion goes relay laps, relay swimmers, relay result; emptied programs are swept (`ProgramSweeper`). The SQL script recomputes the counters `meeting_relay_swimmers_count` and `relay_laps_count` of the touched rows (`Committers::RelayCounters`). Relay laps: the stager stages one lap per leg at the leg's own length, which the relay lap committer skips, so no relay lap is committed from today's sources.
+- **Event keys.** Sources prepared at the same time collide when a swimmer has the same event, category and team in two meetings (import keys carry no meeting): prepare and commit one re-import at a time.
 
 ---
 
@@ -581,8 +617,20 @@ For FIN Master (`MAS_FIN`) seasons, Phase 6 also corrects the category of an alr
 - Commits all entities in dependency order
 - Generates SQL log for remote sync, registered in the Outbox inside the local transaction
 - All operations in single transaction (rollback on error)
+- Refuses the commit before any write when the preflight finds errors (`Import::CommitPreflight`): among them
+  `overwrite_snapshot_outdated` / `_invalid`, `overwrite_deletions_referenced`, their `relay_overwrite_*` twins,
+  `ranks_stale`, `relay_category_unresolved`, `relays_not_staged`, `staging_outdated`
 - Moves source files to `results.done/` folder; bumps `data_fix.db_generation` (matches of the other prepared
   sources become stale: "Refresh matches")
+
+### Correction gate, rehearsal and purge acknowledgement
+
+For a re-import from a result PDF over a meeting already in the DB, the commit summary has two more aids (both read-only for the DB):
+
+- **Correction gate** (`DataFix::CorrectionGate`, card of the summary; `rake pdf_results:gate lt4=<lt4.json> meeting_id=<id> [out=<file.json>]`, exit 1 on failure). It compares the plan of the commit (staging rows, both reconcilers' plans, Phase 2-3 entities) with the "PDF against DB" report (`pairs` with DB ids, see `docs/pdf_processing/result_extraction.md`). It fails unless: every paired DB id is targeted by exactly one staged row of the same event and time; creates are only rows that exist only in the PDF; there is no deletion unless chosen; moves are only the rows with a category or gender difference; no team change, badge move or new team; new swimmers only among the PDF-only rows; the same for relays; the Phase 5 verdict is not blocked. It does not apply to a source that is not a PDF extraction, a result-free source, a new meeting or a meeting without results. The result is cached 15 minutes in an ops snapshot. A failed gate needs an explicit confirmation on the summary, checked again by the server; the commit report shows the outcome (`preflight['correction_gate']`: `status`, `acknowledged`, `failed_checks`, `computed_at`). Known limits: a move across sessions always fails the gate; the relay laps counted are only those the commit really writes.
+- **Rehearse commit** (`DataFix::CommitRunner#call(rehearse: true)`, `DataFix::CommitRehearsal`): the whole commit runs in a transaction that is always rolled back, with the guards and the preflight of a real commit, and shows the stats, the SQL statements by table and verb, the SQL text to download and any error. Nothing reaches the Outbox or the archive. It runs as `DataFixCommitJob` on the same queue and concurrency key as a commit; events `datafix.rehearsed` / `datafix.rehearsal_failed`; a rehearsal whose inputs changed afterwards is marked outdated. AUTO_INCREMENT counters move after a rehearsal.
+- **Purge acknowledgement**: the checkbox of the summary covers every active deletion of both kinds (individual results and stored relays; the summary counts relay moves, deletions with merge, kept and to review). The Step 5 commit button's own confirm counts only the individual deletions; the server-side acknowledgement covers the relays. The summary also lists the corrections in place by reason.
+- **Commit report**: besides the gate outcome, a Clean-up card (zero-time laps removed, empty laps not created, emptied programs deleted) and the relay stats `mrrs_reassigned`, `mrrs_deleted`, `mrrs_merged`, `mrss_deleted`, `relay_laps_deleted`, `relay_laps_merged`.
 
 ### Structure-only commits
 
@@ -656,45 +704,9 @@ A score whose team has no Phase 2 entry (or whose team/affiliation can't be reso
 `team_scores_skipped`, logged as `team_score_skipped`, and the commit goes on. The report lists
 "Team Scores" (created / updated) and, when any, "Team scores skipped".
 
-### Relay Category/Gender Auto-Computation (v3.0)
+### Relay category and gender
 
-When relay results are crawled from older meeting reports, the category and/or gender headers may be missing (e.g., `category: "N/A"`). Phase 6 now includes fallback auto-computation:
-
-**Category Auto-Computation**:
-- Queries `data_import_meeting_relay_swimmers` for the program's relay results
-- Extracts year of birth from each swimmer's key
-- Computes swimmer ages at meeting date
-- Sums ages to get overall relay age (e.g., 54 + 49 + 44 + 39 = 186)
-- Finds matching relay category by age range
-
-**Gender Auto-Computation**:
-- Queries relay swimmers for the program
-- Extracts gender codes from swimmer keys or phase3 data
-- Returns 'M' if all male, 'F' if all female, 'X' if mixed
-
-```ruby
-# In commit_meeting_program:
-if is_relay && program_key.present?
-  # Auto-compute category if resolution failed
-  if category_type.nil?
-    computed_category = compute_relay_category_from_swimmers(program_key)
-    category_type = computed_category if computed_category
-  end
-
-  # Auto-compute gender if resolution failed
-  if gender_type.nil?
-    computed_gender = compute_relay_gender_from_swimmers(program_key)
-    gender_type = gender_type_instance_from_code(computed_gender) if computed_gender
-  end
-end
-```
-
-**Key Methods**:
-- `compute_relay_category_from_swimmers(program_key)` - Returns CategoryType or nil
-- `compute_relay_gender_from_swimmers(program_key)` - Returns 'M', 'F', 'X', or nil
-- `extract_yob_from_swimmer_key(swimmer_key)` - Parses YOB (always last token) from 3/4-token format
-- `extract_gender_from_swimmer_key(swimmer_key)` - Parses gender from 4-token format (GENDER|LAST|FIRST|YEAR)
-- `lookup_swimmer_gender_from_phase3(swimmer_key)` - Fallback to phase3 data
+Phase 6 no longer computes them. Both are resolved once in Phase 5 (`Import::RelayCategory`, `Import::RelayGender`, see *Relays* above) and staged with the relay; `Committers::RelayPrograms` only maps the staged code to the season's category (`Import::RelayCategory.code_for`). A relay program whose category or gender cannot be resolved stops the commit before any write (`relay_category_unresolved`).
 
 **Swimmer Key Formats** (team is never included - stored separately in phase3):
 - 3-token: `LAST|FIRST|YEAR` (no gender)
@@ -742,11 +754,9 @@ def commit_badge(badge_hash:)
 end
 ```
 
-### Relay Commits (TODO)
-See [plans/PHASE6_RELAY_COMPLETION_ROADMAP.md](./plans/PHASE6_RELAY_COMPLETION_ROADMAP.md) for implementation details:
-- `commit_meeting_relay_result` (~2-3 hours)
-- `commit_relay_swimmers` (~2 hours)
-- `commit_relay_laps` (~2 hours)
+### Relay commits
+
+Implemented: `Committers::RelayResults` (relay results, relay swimmers, relay laps, relay overwrite plan) with `RelayPrograms`, `RelayOverwrite` and `RelayCounters`; see *Relays* in Phase 5.
 
 ### Transaction Safety
 ```ruby
@@ -756,7 +766,7 @@ def commit_all
     commit_phase2_entities  # Teams, affiliations
     commit_phase3_entities  # Swimmers, badges
     commit_phase4_entities  # Meeting events
-    commit_phase5_entities  # Individual results, laps (+ relays TODO)
+    commit_phase5_entities  # Individual results, laps, relays
   end
 rescue ActiveRecord::RecordInvalid => e
   Rails.logger.error("[Main] Transaction rolled back: #{e.message}")

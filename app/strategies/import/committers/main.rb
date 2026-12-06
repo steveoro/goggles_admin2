@@ -20,9 +20,22 @@ module Import
     #   )
     #   committer.commit_all
     #
+    # == Parts (one file each):
+    # - IndividualOverwrite (collaborator): the overwrite plan of the existing individual results (deletions, merges,
+    #   corrections in place) and the team realignments (laps of a result whose team changed, results of a moved badge);
+    # - LapSweeper, ProgramSweeper (collaborators): the zero-time laps of the results this commit updates (correction
+    #   mode) and the programs this commit empties;
+    # - ResultReferences: the references refusing the deletion of a result (season scores, records);
+    # - RelayPrograms (collaborator): the relay category of a staged program code, and the preflight of the relay
+    #   programs (a relay program without a relay category or gender of the season refuses the commit before any
+    #   write: Phase 5 resolves both, the commit never guesses them);
+    # - RelayResults (mixin): the commit of the relay results of a program, with their swimmers and laps.
+    #
     # @author Steve A.
     #
     class Main # rubocop:disable Metrics/ClassLength
+      include RelayResults
+
       BOOLEAN_TYPE = ActiveModel::Type::Boolean.new
 
       attr_reader :phase1_path, :phase2_path, :phase3_path, :phase4_path, :phase5_path, :source_path,
@@ -57,6 +70,9 @@ module Import
           mrrs_created: 0, mrrs_updated: 0,
           mrss_created: 0, mrss_updated: 0,
           relay_laps_created: 0, relay_laps_updated: 0,
+          # Relay overwrite plan (re-import corrections, RelayOverwrite): stored relays moved to their program and
+          # updated in place, deleted, merged into the relay of their staged twin, with their legs and relay laps
+          mrrs_reassigned: 0, mrrs_deleted: 0, mrrs_merged: 0, mrss_deleted: 0, relay_laps_deleted: 0, relay_laps_merged: 0,
           team_scores_created: 0, team_scores_updated: 0, team_scores_skipped: 0,
           team_links_auto_fixed: 0,
           affiliation_links_auto_fixed: 0,
@@ -66,6 +82,9 @@ module Import
           # new team of their result (bound and moved results; corrected ones count in laps_reassigned)
           badges_team_moved: 0, badge_team_change_creates: 0,
           mirs_team_changed: 0, mirs_team_swept: 0, laps_team_realigned: 0,
+          # Re-import corrections (0.10.121): zero-time laps of updated results absent from the source (LapSweeper),
+          # staged laps without any time never written (Lap), programs emptied by this commit (ProgramSweeper)
+          laps_swept: 0, laps_empty_skipped: 0, programs_deleted: 0, relay_laps_realigned: 0,
           errors: []
         }
         # Initialize logger
@@ -88,6 +107,11 @@ module Import
         @overwrite_merge_targets = {}
         @overwrite_reassign_targets = {}
         @overwrite_reassign_by_import_key = {}
+        # Correction mode of the overwrite block (LapSweeper), the laps to sweep ({ mir_id => timed staged lap
+        # lengths } of the existing results updated by this commit) and the programs losing a result (ProgramSweeper)
+        @correction_enabled = false
+        @lap_sweep_targets = {}
+        @programs_losing_results = []
         # Badge team change plan ("swimmer_key|team_key" => detection) populated by prepare_badge_team_changes!, and
         # the badges moved by Phase 3 ([{ 'key', 'badge_id', 'from_team_id' }], swept by sweep_moved_badge_results!)
         @badge_team_changes = {}
@@ -127,6 +151,9 @@ module Import
 
         begin
           ActiveRecord::Base.transaction do
+            preflight_relay_programs!
+            prepare_relay_overwrite! # (before the binding checks: a stored relay moved by a correction counts as bound)
+            preflight_relay_bindings!
             prepare_overwrite_deletions!
             prepare_badge_team_changes!
             broadcast_progress('Committing Phase 1', 1, 6)
@@ -142,12 +169,16 @@ module Import
             commit_phase4_entities  # MeetingEvents
 
             delete_overwrite_candidates!
+            delete_relay_overwrite_candidates!
             broadcast_progress('Committing Phase 5', 5, 6)
             commit_phase5_entities  # MeetingPrograms, MIRs, Laps (from DB tables)
 
             broadcast_progress('Merging overwrite candidates', 5, 6)
             merge_overwrite_candidates! # Move laps from wrong source MIRs to imported targets
+            merge_relay_overwrite_candidates! # Relay duplicates into the relays of their staged twins
             sweep_moved_badge_results! # Results of this meeting left on the old team of a moved badge
+            sweep_zero_time_laps! # Zero-time laps of the updated results the source does not list (correction mode)
+            sweep_emptied_programs! # Programs left empty by the corrections, deletions and merges
             commit_team_scores # Overall team ranking from Phase 2 (no-op without 'team_scores')
             mark_results_acquired! # Flag the meeting as having results (no-op for result-free commits)
 
@@ -519,11 +550,15 @@ module Import
       # -----------------------------------------------------------------------
 
       # Validate and delete stale individual results selected during Phase 5.
+      # Fails closed (before any write) on a snapshot older than the current version (DataFix::OverwriteMetadata
+      # .outdated_snapshot_error: its defaults are not the current ones) and on results to delete that something still
+      # references (ResultReferences); logs the replay guard of the deletions and records the programs losing a result.
       def prepare_overwrite_deletions!
         raw_overwrite = phase5_data&.dig('_meta', 'individual_result_overwrite')
         overwrite = raw_overwrite.is_a?(Hash) ? DataFix::OverwriteMetadata.normalize_overwrite(raw_overwrite) : nil
         correction_enabled = DataFix::OverwriteMetadata.correction_enabled?(overwrite)
         purge_enabled = DataFix::OverwriteMetadata.purge_enabled?(overwrite)
+        @correction_enabled = correction_enabled
         unless overwrite.is_a?(Hash) && (correction_enabled || purge_enabled)
           @overwrite_deletion_ids = []
           @overwrite_merge_targets = {}
@@ -531,6 +566,9 @@ module Import
           @overwrite_reassign_by_import_key = {}
           return
         end
+
+        outdated = DataFix::OverwriteMetadata.outdated_snapshot_error(raw_overwrite)
+        raise StandardError, outdated if outdated
 
         import_rows = GogglesDb::DataImportMeetingIndividualResult.where(phase_file_path: source_path).to_a
         meeting_id = phase1_data&.dig('data', 'id') || phase1_data&.dig('data', 'meeting_id')
@@ -547,6 +585,21 @@ module Import
         @overwrite_reassign_by_import_key = @overwrite_reassign_targets.to_h do |source_id, target|
           [target['import_key'], target.merge('source_mir_id' => source_id)]
         end
+        prepare_overwrite_side_effects!
+      end
+
+      # The checks and records of the overwrite plan before any write: the results to delete (deletions and merge
+      # sources) must be unreferenced (else the commit fails here, naming the references) and their deletion is preceded
+      # by the replay guard in the SQL log; the programs of the results moved or deleted are kept for ProgramSweeper.
+      def prepare_overwrite_side_effects!
+        deleted_ids = (@overwrite_deletion_ids + @overwrite_merge_targets.keys).map(&:to_i).uniq
+        references = Import::Committers::ResultReferences.error_message(deleted_ids)
+        raise StandardError, "Overwrite deletions refused: #{references}" if references
+
+        guard_sql = Import::Committers::ResultReferences.guard_sql(deleted_ids)
+        @sql_log.push('-- Overwrite deletions: replay guard (stops when a season score or a record references a deleted result)', guard_sql) if guard_sql
+        moved_ids = deleted_ids + @overwrite_reassign_targets.keys.map(&:to_i)
+        @programs_losing_results = moved_ids.empty? ? [] : GogglesDb::MeetingIndividualResult.unscoped.where(id: moved_ids).distinct.pluck(:meeting_program_id)
       end
 
       # Badge team changes (DataFix::BadgeTeamChange) of the phase3 badge entries, detected on the DB inside the
@@ -585,254 +638,58 @@ module Import
           (phase1['id'].to_i.positive? ? GogglesDb::Meeting.where(id: phase1['id'].to_i).pick(:season_id) : nil)
       end
 
+      # The overwrite plan of the existing individual results, the team realignments: see IndividualOverwrite.
+      def individual_overwrite
+        @individual_overwrite ||= Import::Committers::IndividualOverwrite.new(sql_log: @sql_log, stats: @stats, logger: @logger, source_path:)
+      end
+
       def delete_overwrite_candidates!
-        return if @overwrite_deletion_ids.blank?
-
-        ids = @overwrite_deletion_ids
-        lap_scope = GogglesDb::Lap.where(meeting_individual_result_id: ids)
-        lap_count = lap_scope.count
-        lap_scope.delete_all
-        mir_count = GogglesDb::MeetingIndividualResult.where(id: ids).delete_all
-
-        @stats[:laps_deleted] += lap_count
-        @stats[:mirs_deleted] += mir_count
-        where_clause = ids.size == 1 ? "= #{ids.first}" : "IN (#{ids.join(', ')})"
-        @sql_log << "DELETE FROM laps WHERE meeting_individual_result_id #{where_clause};" if lap_count.positive?
-        @sql_log << "DELETE FROM meeting_individual_results WHERE id #{where_clause};" if mir_count.positive?
-        ids.each do |id|
-          @logger.log_success(entity_type: 'MIR', entity_id: id, action: 'deleted')
-        end
+        individual_overwrite.delete_candidates!(@overwrite_deletion_ids)
       end
       # -----------------------------------------------------------------------
 
       # Merge selected overwrite candidates into their matching imported targets.
       # This runs after commit_phase5_entities so target MIRs and programs exist.
       def merge_overwrite_candidates!
-        return if @overwrite_merge_targets.blank?
-
-        @overwrite_merge_targets.each do |source_id, target|
-          source_mir = GogglesDb::MeetingIndividualResult.find_by(id: source_id)
-          unless source_mir
-            Rails.logger.warn("[Main] Merge source MIR #{source_id} not found, skipping")
-            next
-          end
-
-          target_mir = resolve_target_mir(target)
-          unless target_mir
-            Rails.logger.warn("[Main] Merge target for source MIR #{source_id} not found, falling back to deletion")
-            delete_source_mir_and_laps!(source_mir)
-            next
-          end
-
-          replace_target_laps_for_timing_change!(target, target_mir)
-          moved_lap_ids = target['timing_exact'] == false ? [] : move_laps_to_target(source_mir, target_mir)
-          delete_remaining_source_laps!(source_mir, moved_lap_ids)
-          delete_source_mir!(source_mir, merged: true)
-        end
-      end
-
-      def resolve_target_mir(target)
-        import_key = target['import_key']
-
-        # Prefer the in-memory mapping populated by commit_individual_results_for_program
-        target_mir_id = @mir_id_by_import_key[import_key]
-        if target_mir_id.to_i.positive?
-          target_mir = GogglesDb::MeetingIndividualResult.find_by(id: target_mir_id)
-          return target_mir if target_mir
-        end
-
-        # Fallback: the DataImport row may have been pre-linked to an existing MIR
-        data_import_target = GogglesDb::DataImportMeetingIndividualResult.find_by(phase_file_path: source_path, import_key: import_key)
-        if data_import_target&.meeting_individual_result_id.to_i.positive?
-          target_mir = GogglesDb::MeetingIndividualResult.find_by(id: data_import_target.meeting_individual_result_id)
-          return target_mir if target_mir
-        end
-
-        # Last resort: locate the MIR by its committed program and stable key data
-        target_program_id = @program_id_by_key[target['program_key']] || target['meeting_program_id'].to_i
-        return nil unless target_program_id.to_i.positive? && data_import_target
-
-        # (whatever the team: the staged row of a new team has no team id, and a swimmer swims for one team per meeting)
-        GogglesDb::MeetingIndividualResult.find_by(
-          meeting_program_id: target_program_id,
-          swimmer_id: data_import_target.swimmer_id,
-          minutes: data_import_target.minutes,
-          seconds: data_import_target.seconds,
-          hundredths: data_import_target.hundredths
-        )
+        individual_overwrite.merge_candidates!(@overwrite_merge_targets, mir_id_by_import_key: @mir_id_by_import_key,
+                                                                         program_id_by_key: @program_id_by_key)
       end
 
       # A reassignment (correction in place) keeps the swimmer; it changes the team only when the reconciler planned
       # it ('team_change') from the team the source result still has, for the team key of the staged row.
       def validate_reassignment_target!(reassignment, data_import_mir, program_id)
-        source_id = reassignment['source_mir_id'].to_i
-        source_mir = GogglesDb::MeetingIndividualResult.find_by(id: source_id)
-        unless source_mir
-          raise_phase5_binding_error!(entity_type: 'MeetingIndividualResult', import_key: data_import_mir.import_key,
-                                      details: "reassign source MIR #{source_id} not found")
-        end
-        if source_mir.swimmer_id.to_i != data_import_mir.swimmer_id.to_i
-          raise_phase5_binding_error!(entity_type: 'MeetingIndividualResult', import_key: data_import_mir.import_key,
-                                      details: "reassign source MIR #{source_id} swimmer mismatch")
-        end
-        if source_mir.team_id.to_i != data_import_mir.team_id.to_i && !planned_team_change?(reassignment, source_mir, data_import_mir)
-          raise_phase5_binding_error!(entity_type: 'MeetingIndividualResult', import_key: data_import_mir.import_key,
-                                      details: "reassign source MIR #{source_id} team mismatch (team #{source_mir.team_id} -> " \
-                                               "#{data_import_mir.team_id.inspect}, not a planned team change)")
-        end
-        if source_mir.meeting_program_id.to_i == program_id.to_i
-          raise_phase5_binding_error!(entity_type: 'MeetingIndividualResult', import_key: data_import_mir.import_key,
-                                      details: "reassign source MIR #{source_id} already belongs to target program #{program_id}")
-        end
-        if reassignment['timing'].to_s != data_import_mir.to_timing.to_s
-          raise_phase5_binding_error!(entity_type: 'MeetingIndividualResult', import_key: data_import_mir.import_key,
-                                      details: 'staged target timing changed after reconciliation planning')
-        end
-        conflict = GogglesDb::MeetingIndividualResult.where(meeting_program_id: program_id, swimmer_id: data_import_mir.swimmer_id)
-                                                     .where.not(id: source_id).exists?
-        return unless conflict
+        details = individual_overwrite.reassignment_error(reassignment, data_import_mir, program_id)
+        return unless details
 
-        raise_phase5_binding_error!(entity_type: 'MeetingIndividualResult', import_key: data_import_mir.import_key,
-                                    details: "correct-program MIR already exists for program #{program_id}")
-      end
-
-      def planned_team_change?(reassignment, source_mir, data_import_mir)
-        reassignment['team_change'] == true && reassignment['from_team_id'].to_i == source_mir.team_id.to_i &&
-          reassignment['team_key'].to_s == data_import_mir.team_key.to_s
+        raise_phase5_binding_error!(entity_type: 'MeetingIndividualResult', import_key: data_import_mir.import_key, details:)
       end
 
       def reconcile_reassigned_laps!(mir_id, reassignment, imported_laps)
-        lap_scope = GogglesDb::Lap.where(meeting_individual_result_id: mir_id)
-        unless reassignment['timing_exact'] == true
-          imported_lengths = imported_laps.filter_map(&:length_in_meters).uniq
-          stale_scope = lap_scope
-          stale_scope = stale_scope.where.not(length_in_meters: imported_lengths) if imported_lengths.any?
-          stale_ids = stale_scope.pluck(:id)
-          if stale_ids.any?
-            stale_scope.delete_all
-            stats[:laps_deleted] += stale_ids.size
-            where_clause = stale_ids.size == 1 ? "id = #{stale_ids.first}" : "id IN (#{stale_ids.join(', ')})"
-            sql_log << "DELETE FROM laps WHERE #{where_clause};"
-          end
-        end
-
-        mir = GogglesDb::MeetingIndividualResult.find(mir_id)
-        stats[:mirs_reassigned] += 1
-        surviving_scope = GogglesDb::Lap.where(meeting_individual_result_id: mir_id)
-        lap_ids = surviving_scope.pluck(:id)
-        if lap_ids.empty?
-          logger.log_success(entity_type: 'MIR', entity_id: mir_id, action: 'reassigned to corrected program')
-          return
-        end
-
-        update_sql = bulk_lap_realign_sql(mir)
-        sql_log << update_sql
-        GogglesDb::Lap.connection.update(update_sql)
-        stats[:laps_reassigned] += lap_ids.size
-        logger.log_success(entity_type: 'MIR', entity_id: mir_id, action: 'reassigned to corrected program')
+        individual_overwrite.reconcile_reassigned_laps!(mir_id, reassignment, imported_laps)
       end
 
-      def bulk_lap_realign_sql(mir)
-        connection = GogglesDb::Lap.connection
-        changes = {
-          meeting_program_id: mir.meeting_program_id,
-          swimmer_id: mir.swimmer_id,
-          team_id: mir.team_id
-        }
-        set_clause = changes.map do |column, value|
-          "#{connection.quote_column_name(column)}=#{connection.quote(value)}"
-        end.join(', ')
-        "UPDATE #{connection.quote_table_name(GogglesDb::Lap.table_name)}
-  " \
-          "SET #{set_clause}
-  WHERE meeting_individual_result_id = #{connection.quote(mir.id)};"
+      # Records the timed staged lap lengths of an existing result updated by this commit (bound or corrected in
+      # place), for LapSweeper (correction mode only).
+      def track_lap_sweep!(mir_id, imported_laps)
+        return unless @correction_enabled
+
+        @lap_sweep_targets[mir_id.to_i] = Import::Committers::LapSweeper.timed_lengths(imported_laps)
       end
 
-      def replace_target_laps_for_timing_change!(target, target_mir)
-        return if target['timing_exact'] != false
+      # Zero-time laps of the updated results absent from the source: see LapSweeper (correction mode only).
+      def sweep_zero_time_laps!
+        return unless @correction_enabled && @lap_sweep_targets.any?
 
-        imported_lengths = GogglesDb::DataImportLap.where(parent_import_key: target['import_key'], phase_file_path: source_path)
-                                                   .pluck(:length_in_meters).compact.uniq
-        stale_scope = GogglesDb::Lap.where(meeting_individual_result_id: target_mir.id)
-        stale_scope = stale_scope.where.not(length_in_meters: imported_lengths) if imported_lengths.any?
-        stale_ids = stale_scope.pluck(:id)
-        return if stale_ids.empty?
-
-        stale_scope.delete_all
-        stats[:laps_deleted] += stale_ids.size
-        where_clause = stale_ids.size == 1 ? "id = #{stale_ids.first}" : "id IN (#{stale_ids.join(', ')})"
-        sql_log << "DELETE FROM laps WHERE #{where_clause};"
+        Import::Committers::LapSweeper.new(sql_log: @sql_log, stats: @stats, logger: @logger).sweep!(@lap_sweep_targets)
       end
 
-      def move_laps_to_target(source_mir, target_mir)
-        target_lengths = GogglesDb::Lap.where(meeting_individual_result_id: target_mir.id).distinct.pluck(:length_in_meters)
-        movable_scope = GogglesDb::Lap.where(meeting_individual_result_id: source_mir.id)
-        movable_scope = movable_scope.where.not(length_in_meters: target_lengths) if target_lengths.any?
-        moved_lap_ids = movable_scope.pluck(:id)
-        return moved_lap_ids if moved_lap_ids.empty?
+      # Programs emptied by the corrections, deletions and merges of this commit (individual and relay results): see
+      # ProgramSweeper.
+      def sweep_emptied_programs!
+        program_ids = (@programs_losing_results + relay_overwrite.programs_losing_relays).uniq
+        return if program_ids.empty?
 
-        changes = {
-          meeting_individual_result_id: target_mir.id,
-          meeting_program_id: target_mir.meeting_program_id,
-          swimmer_id: target_mir.swimmer_id,
-          team_id: target_mir.team_id
-        }
-        merge_sql = bulk_lap_merge_sql(source_mir.id, target_lengths, changes)
-        sql_log << merge_sql
-        GogglesDb::Lap.connection.update(merge_sql)
-
-        stats[:laps_merged] += moved_lap_ids.size
-        moved_lap_ids.each do |lap_id|
-          logger.log_success(entity_type: 'Lap', entity_id: lap_id, action: 'merged')
-        end
-        moved_lap_ids
-      end
-
-      def bulk_lap_merge_sql(source_mir_id, target_lengths, changes)
-        connection = GogglesDb::Lap.connection
-        set_clause = changes.map do |column, value|
-          "#{connection.quote_column_name(column)}=#{connection.quote(value)}"
-        end.join(', ')
-        conditions = ["#{connection.quote_column_name('meeting_individual_result_id')}=#{connection.quote(source_mir_id)}"]
-        if target_lengths.any?
-          quoted_lengths = target_lengths.map { |length| connection.quote(length) }.join(', ')
-          conditions << "#{connection.quote_column_name('length_in_meters')} NOT IN (#{quoted_lengths})"
-        end
-
-        "UPDATE #{connection.quote_table_name(GogglesDb::Lap.table_name)}\r\n  " \
-          "SET #{set_clause}\r\n  WHERE #{conditions.join(' AND ')};"
-      end
-
-      def delete_remaining_source_laps!(source_mir, moved_lap_ids)
-        remaining_scope = GogglesDb::Lap.where(meeting_individual_result_id: source_mir.id)
-        remaining_scope = remaining_scope.where.not(id: moved_lap_ids) if moved_lap_ids.any?
-        remaining_ids = remaining_scope.pluck(:id)
-        return if remaining_ids.empty?
-
-        remaining_scope.delete_all
-        stats[:laps_deleted] += remaining_ids.size
-
-        where_clause = remaining_ids.size == 1 ? "id = #{remaining_ids.first}" : "id IN (#{remaining_ids.join(', ')})"
-        sql_log << "DELETE FROM laps WHERE #{where_clause};"
-      end
-
-      def delete_source_mir!(source_mir, merged: false)
-        GogglesDb::MeetingIndividualResult.where(id: source_mir.id).delete_all
-        action = merged ? 'merged (laps moved, source deleted)' : 'deleted'
-        stats_key = merged ? :mirs_merged : :mirs_deleted
-        stats[stats_key] += 1
-        sql_log << "DELETE FROM meeting_individual_results WHERE id = #{source_mir.id};"
-        logger.log_success(entity_type: 'MIR', entity_id: source_mir.id, action: action)
-      end
-
-      def delete_source_mir_and_laps!(source_mir)
-        lap_scope = GogglesDb::Lap.where(meeting_individual_result_id: source_mir.id)
-        lap_count = lap_scope.count
-        lap_scope.delete_all
-        stats[:laps_deleted] += lap_count
-        where_clause = "= #{source_mir.id}"
-        sql_log << "DELETE FROM laps WHERE meeting_individual_result_id #{where_clause};" if lap_count.positive?
-        delete_source_mir!(source_mir)
+        Import::Committers::ProgramSweeper.new(sql_log: @sql_log, stats: @stats, logger: @logger).sweep!(program_ids)
       end
 
       # -----------------------------------------------------------------------
@@ -877,8 +734,7 @@ module Import
             meeting_event_id: meeting_event_id,
             category_code: category_code,
             gender_code: gender_code,
-            is_relay: is_relay,
-            program_key: program_key
+            is_relay: is_relay
           )
 
           unless program_id
@@ -902,36 +758,15 @@ module Import
       # -----------------------------------------------------------------------
 
       # Commit MeetingProgram and return its ID
-      # For relays with unknown category/gender, attempts auto-computation from swimmer data.
-      def commit_meeting_program(meeting_event_id:, category_code:, gender_code:, is_relay: false, program_key: nil)
+      # (a relay program's category and gender come from its staged key only: see #preflight_relay_programs!)
+      def commit_meeting_program(meeting_event_id:, category_code:, gender_code:, is_relay: false)
         category_type = resolve_category_type(category_code, is_relay: is_relay)
         gender_type = gender_type_instance_from_code(gender_code)
 
-        # For relays with unknown category/gender, try auto-computation from swimmer data
-        if is_relay && program_key.present?
-          # Auto-compute category if resolution failed (e.g., 'N/A' or unrecognized code)
-          if category_type.nil?
-            computed_category = compute_relay_category_from_swimmers(program_key)
-            if computed_category
-              Rails.logger.info("[Main] Auto-computed relay category: #{computed_category.code} (was: #{category_code})")
-              category_type = computed_category
-            end
-          end
-
-          # Auto-compute gender if resolution failed
-          if gender_type.nil?
-            computed_gender_code = compute_relay_gender_from_swimmers(program_key)
-            if computed_gender_code
-              Rails.logger.info("[Main] Auto-computed relay gender: #{computed_gender_code} (was: #{gender_code})")
-              gender_type = gender_type_instance_from_code(computed_gender_code)
-            end
-          end
-        end
-
-        # rubocop:disable-next Layout/LineLength
         unless category_type && gender_type
-          @stats[:errors] << "MeetingProgram error: category=#{category_code} or gender=#{gender_code} not found (season=#{@season_id}, relay=#{is_relay}, meeting_event_id=#{meeting_event_id})"
-          Rails.logger.warn("[Main] MeetingProgram lookup failed: category=#{category_code}, gender=#{gender_code}, season=#{@season_id}, relay=#{is_relay}, meeting_event_id=#{meeting_event_id}")
+          details = "category=#{category_code} or gender=#{gender_code} not found (season=#{@season_id}, relay=#{is_relay}, meeting_event_id=#{meeting_event_id})"
+          @stats[:errors] << "MeetingProgram error: #{details}"
+          Rails.logger.warn("[Main] MeetingProgram lookup failed: #{details}")
           return nil
         end
 
@@ -946,52 +781,41 @@ module Import
       end
       # -----------------------------------------------------------------------
 
-      # Resolve CategoryType from code, handling relay categories specially.
-      # Relay categories in source data use simplified codes like "M100", "M120",
-      # but DB stores them as age ranges like "100-119", "120-159".
-      # For relays, we extract the age from the code and use find_category_for_age.
+      # Resolve CategoryType from code. Relays: a relay category of the season only (RelayPrograms#category_type_for,
+      # never an individual category of the same code); individual results: the code in the cache, else in the DB.
       def resolve_category_type(category_code, is_relay: false)
         return nil if category_code.blank?
+        return relay_programs.category_type_for(category_code) if is_relay
 
-        # Direct cache lookup first (handles DB-format codes like "100-119")
-        category_type = @categories_cache&.[](category_code)
-        return category_type if category_type
-
-        # IND. RESULTS:
-        return GogglesDb::CategoryType.find_by(code: category_code, season_id: @season_id) unless is_relay
-
-        # RELAYS: Direct DB lookup by code
-        category_type = GogglesDb::CategoryType.find_by(code: category_code, season_id: @season_id, relay: true)
-        return category_type if category_type
-
-        # Fallback: extract age from simplified code (e.g., "M100" → 100) and find by age range
-        age = extract_relay_age_from_code(category_code)
-        if age && @categories_cache
-          _category_code, category_type = @categories_cache.find_category_for_age(age, relay: true)
-          return category_type
-        end
-
-        # Fallback: try direct DB lookup with age-range pattern
-        if age
-          category = GogglesDb::CategoryType.where(season_id: @season_id, relay: true)
-                                            .where('age_begin <= ? AND age_end >= ?', age, age)
-                                            .first
-          return category if category
-        end
-
-        # Fallback to DB query
-
-        nil
+        @categories_cache&.[](category_code) || GogglesDb::CategoryType.find_by(code: category_code, season_id: @season_id)
       end
       # -----------------------------------------------------------------------
 
-      # Extract age from relay category code (e.g., "M100" → 100, "M80" → 80)
-      def extract_relay_age_from_code(category_code)
-        return nil if category_code.blank?
+      # The relay programs of the commit with its current season and categories cache: see RelayPrograms. A new
+      # instance on every call (both are known only after Phase 1).
+      def relay_programs
+        Import::Committers::RelayPrograms.new(season_id: @season_id, categories_cache: @categories_cache)
+      end
 
-        # Match codes like "M100", "M80", "M120", etc.
-        match = category_code.match(/^M?(\d+)$/i)
-        match ? match[1].to_i : nil
+      # Before any write: every relay program of the phase 5 file must have a relay category and a gender of the
+      # season of the Phase 1 meeting (Phase 5 resolves both and never stages an unresolved relay; a file staged
+      # before that, or edited, may still hold one). Raises with the list of the failing programs.
+      def preflight_relay_programs!
+        season_id = phase1_season_id
+        errors = Import::Committers::RelayPrograms.new(season_id:, categories_cache: @categories_cache)
+                                                  .preflight_errors(Array(phase5_data&.dig('programs')))
+        return if errors.empty?
+
+        raise_phase5_binding_error!(entity_type: 'MeetingProgram', import_key: 'relay programs', details: errors.join('; '))
+      end
+
+      # The season of the Phase 1 meeting before it is committed: its 'season_id', else the season of its 'id'.
+      def phase1_season_id
+        data = phase1_data&.dig('data') || {}
+        season_id = data['season_id'].to_i
+        return season_id if season_id.positive?
+
+        data['id'].to_i.positive? ? GogglesDb::Meeting.where(id: data['id'].to_i).pick(:season_id) : nil
       end
       # -----------------------------------------------------------------------
 
@@ -1017,6 +841,7 @@ module Import
 
           # Pass resolved IDs explicitly to committer. For a reassignment this is
           # the pre-existing wrong-program MIR, so the committer updates it in place.
+          updating_existing = data_import_mir.meeting_individual_result_id.to_i.positive?
           mir_id = mir_committer.commit(data_import_mir, season_id: @season_id)
           data_import_mir.meeting_individual_result_id = mir_id
           @mir_id_by_import_key[data_import_mir.import_key] = mir_id
@@ -1028,6 +853,7 @@ module Import
             lap_committer.commit(data_import_lap, data_import_mir:)
           end
           reconcile_reassigned_laps!(mir_id, reassignment, imported_laps) if reassignment
+          track_lap_sweep!(mir_id, imported_laps) if updating_existing
           track_result_team_change!(mir_id, previous_team_by_mir[mir_id], data_import_mir, reassigned: reassignment.present?)
         end
       end
@@ -1054,104 +880,15 @@ module Import
         realign_laps_to_result!(mir_id) unless reassigned
       end
 
-      # Realigns every lap of the result to its program, swimmer and team when some lap is on another team (laps of
-      # lengths the source doesn't list keep the old team otherwise).
+      # Realigns every lap of the result to its team when needed: see IndividualOverwrite#realign_laps_to_result!.
       def realign_laps_to_result!(mir_id)
-        mir = GogglesDb::MeetingIndividualResult.unscoped.find(mir_id)
-        stale_count = GogglesDb::Lap.unscoped.where(meeting_individual_result_id: mir_id)
-                                    .where('team_id IS NULL OR team_id <> ?', mir.team_id).count
-        return if stale_count.zero?
-
-        update_sql = bulk_lap_realign_sql(mir)
-        sql_log << update_sql
-        GogglesDb::Lap.connection.update(update_sql)
-        @stats[:laps_team_realigned] += stale_count
+        individual_overwrite.realign_laps_to_result!(mir_id)
       end
 
-      # The results of this meeting still on the old team of a badge moved by Phase 3 (Badge#move_team!), e.g. the
-      # rows of the first import absent from the new source: moved to the badge's new team and affiliation, with
-      # their laps. Each statement is logged, then run (scoped to the ids found, the badge and the old team).
+      # The results of this meeting still on the old team of a badge moved by Phase 3: see
+      # IndividualOverwrite#sweep_moved_badge_results!.
       def sweep_moved_badge_results!
-        return if @moved_badges.blank? || @meeting.nil?
-
-        @moved_badges.each do |move|
-          badge = GogglesDb::Badge.unscoped.find_by(id: move['badge_id'])
-          next unless badge
-
-          mir_ids = GogglesDb::MeetingIndividualResult.unscoped.joins(meeting_program: { meeting_event: :meeting_session })
-                                                      .where(meeting_sessions: { meeting_id: @meeting.id })
-                                                      .where(badge_id: badge.id, team_id: move['from_team_id'])
-                                                      .order(:id).pluck(:id)
-          next if mir_ids.empty?
-
-          sweep_results_to_badge_team!(badge, mir_ids, from_team_id: move['from_team_id'])
-        end
-      end
-
-      def sweep_results_to_badge_team!(badge, mir_ids, from_team_id:)
-        connection = GogglesDb::MeetingIndividualResult.connection
-        id_list = mir_ids.map(&:to_i).join(', ')
-        mir_sql = "UPDATE `meeting_individual_results`\r\n  " \
-                  "SET `team_id`=#{connection.quote(badge.team_id)}, `team_affiliation_id`=#{connection.quote(badge.team_affiliation_id)}\r\n  " \
-                  "WHERE `id` IN (#{id_list}) AND `badge_id`=#{badge.id.to_i} AND `team_id`=#{from_team_id.to_i};"
-        sql_log << mir_sql
-        connection.update(mir_sql)
-        @stats[:mirs_team_swept] += mir_ids.size
-        mir_ids.each { |id| logger.log_success(entity_type: 'MIR', entity_id: id, action: "moved with badge #{badge.id} to team #{badge.team_id}") }
-
-        lap_count = GogglesDb::Lap.unscoped.where(meeting_individual_result_id: mir_ids)
-                                  .where('team_id IS NULL OR team_id <> ?', badge.team_id).count
-        return if lap_count.zero?
-
-        lap_sql = "UPDATE `laps`\r\n  SET `team_id`=#{connection.quote(badge.team_id)}\r\n  WHERE `meeting_individual_result_id` IN (#{id_list});"
-        sql_log << lap_sql
-        connection.update(lap_sql)
-        @stats[:laps_team_realigned] += lap_count
-      end
-      # -----------------------------------------------------------------------
-
-      # Commit relay results (MRR + MRS + RelayLaps) for a given program
-      def commit_relay_results_for_program(program_key, program_id)
-        # Retrieve MRRs bound to the program's key
-        mrrs = GogglesDb::DataImportMeetingRelayResult.where(phase_file_path: source_path, meeting_program_key: program_key)
-                                                      .includes(data_import_meeting_relay_swimmers: :data_import_relay_laps)
-                                                      .order(:import_key)
-        mrrs.each do |data_import_mrr|
-          data_import_mrr.meeting_program_id ||= program_id
-          hydrate_relay_result_links!(data_import_mrr)
-          validate_relay_result_row!(data_import_mrr, expected_program_id: program_id)
-
-          # Pass resolved IDs explicitly to committer
-          mrr_id = mrr_committer.commit(data_import_mrr, program_id: program_id, season_id: @season_id)
-
-          # Commit relay swimmers and their laps
-          data_import_mrr.data_import_meeting_relay_swimmers.each do |data_import_mrs|
-            if data_import_mrs.meeting_relay_result_id.to_i.positive? && data_import_mrs.meeting_relay_result_id.to_i != mrr_id
-              raise_phase5_binding_error!(
-                entity_type: 'MeetingRelaySwimmer',
-                import_key: data_import_mrs.import_key,
-                details: "meeting_relay_result_id=#{data_import_mrs.meeting_relay_result_id} mismatches parent mrr_id=#{mrr_id}"
-              )
-            end
-            data_import_mrs.meeting_relay_result_id = mrr_id
-            hydrate_relay_swimmer_links!(data_import_mrs, parent_mrr: data_import_mrr)
-            validate_relay_swimmer_row!(data_import_mrs, parent_mrr: data_import_mrr)
-
-            # Fail fast if commit fails:
-            mrs_id = mrs_committer.commit(data_import_mrs)
-
-            data_import_mrs.data_import_relay_laps.each do |data_import_relay_lap|
-              relay_lap_committer.commit(
-                data_import_relay_lap,
-                mrs_id: mrs_id,
-                mrr_id: mrr_id,
-                swimmer_id: data_import_mrs.swimmer_id,
-                team_id: data_import_mrr.team_id,
-                mrs_length: data_import_mrs.length_in_meters
-              )
-            end
-          end
-        end
+        individual_overwrite.sweep_moved_badge_results!(@moved_badges, @meeting)
       end
       # -----------------------------------------------------------------------
 
@@ -1202,88 +939,6 @@ module Import
           entity_type: 'MeetingIndividualResult',
           import_key: data_import_mir.import_key,
           details: "unresolvable team_affiliation for team_id=#{data_import_mir.team_id}, season_id=#{@season_id}"
-        )
-      end
-      # -----------------------------------------------------------------------
-
-      def validate_relay_result_row!(data_import_mrr, expected_program_id:)
-        if data_import_mrr.meeting_program_id.to_i.positive? && data_import_mrr.meeting_program_id.to_i != expected_program_id.to_i
-          raise_phase5_binding_error!(
-            entity_type: 'MeetingRelayResult',
-            import_key: data_import_mrr.import_key,
-            details: "meeting_program_id=#{data_import_mrr.meeting_program_id} mismatches expected program_id=#{expected_program_id}"
-          )
-        end
-
-        effective_program_id = data_import_mrr.meeting_program_id.to_i.positive? ? data_import_mrr.meeting_program_id.to_i : expected_program_id.to_i
-        missing = []
-        missing << 'meeting_program_id' unless effective_program_id.positive?
-        missing << 'team_id' unless data_import_mrr.team_id.to_i.positive?
-
-        if missing.any?
-          raise_phase5_binding_error!(
-            entity_type: 'MeetingRelayResult',
-            import_key: data_import_mrr.import_key,
-            details: "missing required FK(s): #{missing.join(', ')}"
-          )
-        end
-
-        unless data_import_mrr.team_affiliation_id.to_i.positive?
-          raise_phase5_binding_error!(
-            entity_type: 'MeetingRelayResult',
-            import_key: data_import_mrr.import_key,
-            details: "unresolvable team_affiliation for team_id=#{data_import_mrr.team_id}, season_id=#{@season_id}"
-          )
-        end
-
-        affiliation = team_affiliation_by_id(data_import_mrr.team_affiliation_id)
-        return if affiliation && affiliation.team_id == data_import_mrr.team_id && affiliation.season_id == @season_id
-
-        raise_phase5_binding_error!(
-          entity_type: 'MeetingRelayResult',
-          import_key: data_import_mrr.import_key,
-          details: "team_affiliation mismatch: team_affiliation_id=#{data_import_mrr.team_affiliation_id}, " \
-                   "team_id=#{data_import_mrr.team_id}, season_id=#{@season_id}"
-        )
-      end
-      # -----------------------------------------------------------------------
-
-      def validate_relay_swimmer_row!(data_import_mrs, parent_mrr:)
-        unless parent_mrr&.team_id.to_i.positive?
-          raise_phase5_binding_error!(
-            entity_type: 'MeetingRelaySwimmer',
-            import_key: data_import_mrs.import_key,
-            details: "parent relay team is missing for parent_import_key=#{data_import_mrs.parent_import_key}"
-          )
-        end
-
-        missing = []
-        missing << 'swimmer_id' unless data_import_mrs.swimmer_id.to_i.positive?
-
-        if missing.any?
-          raise_phase5_binding_error!(
-            entity_type: 'MeetingRelaySwimmer',
-            import_key: data_import_mrs.import_key,
-            details: "missing required FK(s): #{missing.join(', ')}"
-          )
-        end
-
-        unless data_import_mrs.badge_id.to_i.positive?
-          raise_phase5_binding_error!(
-            entity_type: 'MeetingRelaySwimmer',
-            import_key: data_import_mrs.import_key,
-            details: "unresolvable badge for swimmer_id=#{data_import_mrs.swimmer_id}, parent_team_id=#{parent_mrr.team_id}, season_id=#{@season_id}"
-          )
-        end
-
-        badge = badge_for_validation(data_import_mrs.badge_id)
-        return if badge && badge.swimmer_id == data_import_mrs.swimmer_id && badge.team_id == parent_mrr.team_id
-
-        raise_phase5_binding_error!(
-          entity_type: 'MeetingRelaySwimmer',
-          import_key: data_import_mrs.import_key,
-          details: "badge/team/swimmer mismatch: badge_id=#{data_import_mrs.badge_id}, " \
-                   "swimmer_id=#{data_import_mrs.swimmer_id}, parent_team_id=#{parent_mrr.team_id}"
         )
       end
       # -----------------------------------------------------------------------
@@ -1355,37 +1010,6 @@ module Import
           team_key: data_import_mir.team_key
         )
         data_import_mir.badge_id = resolved_badge_id if resolved_badge_id.to_i.positive?
-      end
-      # -----------------------------------------------------------------------
-
-      def hydrate_relay_result_links!(data_import_mrr)
-        data_import_mrr.team_id ||= resolve_team_id(data_import_mrr.team_id, data_import_mrr.team_key)
-
-        return if data_import_mrr.team_affiliation_id.to_i.positive?
-
-        resolved_ta_id = resolve_team_affiliation_id_for_result(
-          team_id: data_import_mrr.team_id,
-          team_key: data_import_mrr.team_key,
-          create_missing: true
-        )
-        data_import_mrr.team_affiliation_id = resolved_ta_id if resolved_ta_id.to_i.positive?
-      end
-      # -----------------------------------------------------------------------
-
-      def hydrate_relay_swimmer_links!(data_import_mrs, parent_mrr:)
-        data_import_mrs.swimmer_id ||= resolve_swimmer_id(data_import_mrs.swimmer_id, data_import_mrs.swimmer_key)
-        parent_mrr.team_id ||= resolve_team_id(parent_mrr.team_id, parent_mrr.team_key)
-
-        return if data_import_mrs.badge_id.to_i.positive?
-
-        resolved_badge_id = resolve_badge_id_for_result(
-          swimmer_id: data_import_mrs.swimmer_id,
-          swimmer_key: data_import_mrs.swimmer_key,
-          team_id: parent_mrr.team_id,
-          team_key: parent_mrr.team_key,
-          create_missing: true
-        )
-        data_import_mrs.badge_id = resolved_badge_id if resolved_badge_id.to_i.positive?
       end
       # -----------------------------------------------------------------------
 
@@ -1631,8 +1255,16 @@ module Import
         @mir_committer ||= Import::Committers::MeetingIndividualResult.new(
           stats: @stats,
           logger: @logger,
-          sql_log: @sql_log
+          sql_log: @sql_log,
+          pdf_source: pdf_source?
         )
+      end
+
+      # True when the source file is a PDF extraction (Import::Committers::SourceKind): only then the result
+      # committers may clear a stored 'out_of_race' flag.
+      def pdf_source?
+        @pdf_source = Import::Committers::SourceKind.pdf_profile?(source_path) unless defined?(@pdf_source)
+        @pdf_source
       end
       # -----------------------------------------------------------------------
 
@@ -1649,7 +1281,8 @@ module Import
         @mrr_committer ||= Import::Committers::MeetingRelayResult.new(
           stats: @stats,
           logger: @logger,
-          sql_log: @sql_log
+          sql_log: @sql_log,
+          pdf_source: pdf_source?
         )
       end
       # -----------------------------------------------------------------------
@@ -1907,197 +1540,6 @@ module Import
         when 'X'
           GogglesDb::GenderType.intermixed
         end
-      end
-      # -----------------------------------------------------------------------
-
-      # =========================================================================
-      # Relay Category/Gender Auto-Computation
-      # =========================================================================
-
-      # (Post-)Computes relay category from swimmer ages when category_code is unknown ('N/A' or nil).
-      # Queries data_import_meeting_relay_swimmers for the program's relay results,
-      # extracts YOBs from swimmer_keys, sums ages, and finds matching relay category.
-      #
-      # Note that data_import_* tables won't be updated with the new correct key, code and ID:
-      # only the SQL script will contain the proper values.
-      #
-      # == Params:
-      # - program_key: program key pattern (e.g., "1-M4X50SL-N/A-X")
-      #
-      # == Returns:
-      # GogglesDb::CategoryType instance or nil if computation fails
-      #
-      def compute_relay_category_from_swimmers(program_key)
-        return nil unless @meeting && @categories_cache
-
-        # Query MRRs for this program pattern (may have 'N/A' or other unknown category)
-        mrrs = GogglesDb::DataImportMeetingRelayResult.where('meeting_program_key LIKE ?', "#{program_key.split('-')[0..1].join('-')}-%")
-        return nil if mrrs.empty?
-
-        meeting_year = @meeting.header_date&.year || Date.current.year
-
-        # Collect all swimmer ages from all MRS records
-        swimmer_ages = []
-        mrrs.each do |mrr|
-          mrr.data_import_meeting_relay_swimmers.order(:relay_order).each do |mrs|
-            yob = extract_yob_from_swimmer_key(mrs.swimmer_key)
-            next unless yob&.positive?
-
-            age = meeting_year - yob
-            swimmer_ages << age
-          end
-        end
-
-        return nil if swimmer_ages.empty?
-
-        # For relay category, sum ages of first complete relay team (4 swimmers)
-        # If we have multiple relays, use the first one as reference
-        relay_size = 4 # Standard relay team size
-        return nil if swimmer_ages.size < relay_size
-
-        overall_age = swimmer_ages.first(relay_size).sum
-        Rails.logger.info("[Main] Computed relay overall_age=#{overall_age} from #{relay_size} swimmers")
-
-        # Find matching relay category by age
-        _code, category_type = @categories_cache.find_category_for_age(overall_age, relay: true)
-        category_type
-      end
-      # -----------------------------------------------------------------------
-
-      # (Post-)Computes relay gender from swimmer genders when gender_code is unknown.
-      # Queries data_import_meeting_relay_swimmers for the program's relay results,
-      # extracts gender codes from swimmer_keys or phase3 data.
-      #
-      # Note that data_import_* tables won't be updated with the new correct key, code and ID:
-      # only the SQL script will contain the proper values.
-      #
-      # == Params:
-      # - program_key: program key pattern (e.g., "1-4X50SL-M120-X")
-      #
-      # == Returns:
-      # 'M', 'F', or 'X' based on swimmer composition, or nil if computation fails
-      #
-      def compute_relay_gender_from_swimmers(program_key)
-        # Query MRRs for this program pattern
-        mrrs = GogglesDb::DataImportMeetingRelayResult.where('meeting_program_key LIKE ?', "#{program_key.split('-')[0..1].join('-')}-%")
-        return nil if mrrs.empty?
-
-        # Collect all swimmer genders from MRS records
-        gender_codes = []
-        mrrs.each do |mrr|
-          mrr.data_import_meeting_relay_swimmers.each do |mrs|
-            gender = extract_gender_from_swimmer_key(mrs.swimmer_key)
-            gender ||= lookup_swimmer_gender_from_phase3(mrs.swimmer_key)
-            gender_codes << gender if gender.present?
-          end
-        end
-
-        return nil if gender_codes.empty?
-
-        unique_genders = gender_codes.compact.uniq
-        return 'F' if unique_genders == ['F']
-        return 'M' if unique_genders == ['M']
-
-        'X' # Mixed or indeterminate
-      end
-      # -----------------------------------------------------------------------
-
-      # Extracts year of birth from swimmer_key.
-      # Handles optional trailing team token: "GENDER|LAST|FIRST|YOB|TEAM" or "|LAST|FIRST|YOB|TEAM".
-      # YOB is always at offset 2 (after LAST, FIRST), regardless of gender prefix.
-      #
-      # == Returns:
-      # Integer year of birth or nil
-      #
-      def extract_yob_from_swimmer_key(swimmer_key)
-        return nil if swimmer_key.blank?
-
-        tokens = swimmer_key.split('|')
-        return nil if tokens.size < 3
-
-        offset = tokens[0].to_s.match?(/\A[MF]\z/i) ? 1 : 0
-        yob_idx = offset + 2
-        return nil if tokens.size <= yob_idx
-
-        yob = tokens[yob_idx].to_i
-        yob.positive? && yob > 1900 && yob < 2100 ? yob : nil
-      end
-      # -----------------------------------------------------------------------
-
-      # Extracts gender code from swimmer_key if present as first token.
-      # Handles optional trailing team token: "GENDER|LAST|FIRST|YOB|TEAM".
-      #
-      # == Returns:
-      # 'M' or 'F' if found, nil otherwise
-      #
-      def extract_gender_from_swimmer_key(swimmer_key)
-        return nil if swimmer_key.blank?
-
-        tokens = swimmer_key.split('|')
-        return nil if tokens.size < 3
-
-        gender_code = tokens[0].to_s.strip.upcase
-        %w[M F].include?(gender_code) ? gender_code : nil
-      end
-      # -----------------------------------------------------------------------
-
-      # Looks up swimmer gender from phase3 data using swimmer_key.
-      # Handles partial key matching (ignoring gender prefix).
-      #
-      # == Returns:
-      # 'M' or 'F' if found, nil otherwise
-      #
-      def lookup_swimmer_gender_from_phase3(swimmer_key)
-        return nil unless phase3_data && swimmer_key.present?
-
-        swimmers = phase3_data.dig('data', 'swimmers') || []
-
-        # Try exact match first
-        swimmer = swimmers.find { |s| s['key'] == swimmer_key }
-        return normalize_gender_code(swimmer['gender_type_code']) if swimmer&.dig('gender_type_code')
-
-        # Build partial key for matching (|LAST|FIRST|YOB or LAST|FIRST|YOB)
-        partial_key = normalize_to_partial_key(swimmer_key)
-        return nil if partial_key.blank?
-
-        # Find swimmers with matching partial key
-        matching = swimmers.select do |s|
-          s_partial = normalize_to_partial_key(s['key'])
-          s_partial == partial_key
-        end
-
-        matching.find { |s| s['gender_type_code'].present? }&.dig('gender_type_code')&.then { |g| normalize_gender_code(g) }
-      end
-      # -----------------------------------------------------------------------
-
-      # Normalizes swimmer_key to partial key format (|LAST|FIRST|YOB) for matching.
-      # Strips gender prefix if present.
-      # Swimmer keys are either 3-token (LAST|FIRST|YEAR) or 4-token (GENDER|LAST|FIRST|YEAR).
-      # Team is never included in swimmer keys (stored as separate field in phase3 data).
-      #
-      def normalize_to_partial_key(swimmer_key)
-        return nil if swimmer_key.blank?
-
-        tokens = swimmer_key.split('|')
-        if tokens.size >= 4
-          # 4-token: "GENDER|LAST|FIRST|YEAR" -> "|LAST|FIRST|YEAR"
-          "|#{tokens[1]}|#{tokens[2]}|#{tokens[3]}"
-        elsif tokens.size == 3
-          # 3-token: "LAST|FIRST|YEAR" -> "|LAST|FIRST|YEAR"
-          "|#{tokens[0]}|#{tokens[1]}|#{tokens[2]}"
-        end
-      end
-      # -----------------------------------------------------------------------
-
-      # Normalizes gender code to M/F
-      def normalize_gender_code(gender_code)
-        return nil if gender_code.blank?
-
-        code = gender_code.to_s.strip.upcase
-        return 'M' if code.start_with?('M')
-        return 'F' if code.start_with?('F')
-
-        nil
       end
       # -----------------------------------------------------------------------
 

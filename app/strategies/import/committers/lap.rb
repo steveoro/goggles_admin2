@@ -35,6 +35,12 @@ module Import
         end
 
         attributes = normalize_attributes(data_import_lap, data_import_mir:)
+        # A staged lap with neither a cumulative time nor a delta carries nothing: never written (a stored lap of the
+        # same length is left alone; a stored zero-time one is removed by LapSweeper)
+        unless timing_present?(attributes, :delta) || timing_present?(attributes, :absolute)
+          stats[:laps_empty_skipped] = stats[:laps_empty_skipped].to_i + 1
+          return nil
+        end
 
         # Compute missing timing (delta or absolute) from previous lap if available
         previous_lap = find_previous_lap(mir_id, lap_length)
@@ -209,7 +215,8 @@ module Import
           'minutes_from_start' => integer_or_nil(data_import_lap.minutes_from_start),
           'seconds_from_start' => integer_or_nil(data_import_lap.seconds_from_start),
           'hundredths_from_start' => integer_or_nil(data_import_lap.hundredths_from_start),
-          'reaction_time' => decimal_or_nil(data_import_lap.reaction_time),
+          # (written only when positive: a source without it never zeroes the stored value)
+          'reaction_time' => positive_decimal_or_nil(data_import_lap.reaction_time),
           'position' => nil # # Currently not stored in data_import_* tables: integer_or_nil(data_import_lap.position)
         }.compact
       end
@@ -224,6 +231,11 @@ module Import
         return nil if value.blank?
 
         value.to_d
+      end
+
+      def positive_decimal_or_nil(value)
+        decimal = decimal_or_nil(value)
+        decimal&.positive? ? decimal : nil
       end
     end
   end

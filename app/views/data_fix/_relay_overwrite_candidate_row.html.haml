@@ -1,0 +1,56 @@
+-#
+  One stored relay of the "Stored relays to correct" section (data_fix/_relay_overwrite_section): the action selector
+  (same markup as the individual candidate rows, so data_fix_overwrite_controller.js drives it), the stored relay, the
+  program it goes to and why it needs a look. Locals: candidate (a relay candidate of the snapshot).
+:ruby
+  scope = 'data_import.data_fix'
+  action = candidate['action'].presence || 'keep'
+  merge = action == 'delete' && candidate['merge'] == true
+  state = candidate['target_state']
+  # (a correction needs an unbound imported relay to move to; a conflicted one can only be kept)
+  correctable = state == 'target_unbound'
+  deletable = state != 'target_conflict'
+  review = candidate['review_required'] == true || state == 'target_conflict'
+  row_classes = { 'correct' => 'bg-primary-subtle text-primary-emphasis', 'delete' => 'bg-danger-subtle text-danger-emphasis' }
+  row_class = merge ? 'bg-info-subtle text-info-emphasis' : row_classes.fetch(action, 'bg-body-tertiary text-body-secondary')
+  status_key = merge ? 'merge' : action
+  # (the badge of each status: the classes and texts data_fix_overwrite_controller.js writes too)
+  status = { 'correct' => %w[text-bg-primary relay_action_correct], 'merge' => ['text-bg-light text-info', 'relay_action_merged'],
+             'delete' => ['text-bg-light text-danger', 'relay_action_delete'], 'keep' => %w[text-bg-secondary relay_action_keep] }.fetch(status_key)
+  row_data = { candidate_id: candidate['id'], target_state: state, review_required: review }
+  select_data = row_data.merge(action: 'change->data-fix-overwrite#choose', data_fix_overwrite_target: 'candidate')
+  merge_data = { action: 'change->data-fix-overwrite#toggleMerge', data_fix_overwrite_target: 'merge', candidate_id: candidate['id'] }
+  step = t("#{scope}.relay_pairing_steps.#{candidate['pairing_step']}", default: candidate['pairing_step'].to_s)
+%tr{ id: "relay-overwrite-candidate-#{candidate['id']}", class: row_class, data: row_data }
+  %td.text-end
+    .d-flex.flex-column.align-items-end.gap-1
+      %select.form-select.form-select-sm{ aria: { label: t("#{scope}.relay_action_label", id: candidate['id']) },
+                                          title: t("#{scope}.relay_action_help"), data: select_data }
+        %option{ value: 'correct', selected: action == 'correct', disabled: !correctable }= t("#{scope}.relay_action_correct")
+        %option{ value: 'keep', selected: action == 'keep' }= t("#{scope}.relay_action_keep")
+        %option{ value: 'delete', selected: action == 'delete', disabled: !deletable }= t("#{scope}.relay_action_delete")
+      - if candidate['merge_available'] == true && state == 'target_bound'
+        %label.small.d-flex.align-items-center.gap-1
+          %input.form-check-input.mt-0{ type: 'checkbox', checked: merge, disabled: action != 'delete', data: merge_data }
+          = t("#{scope}.individual_result_overwrite_merge_label")
+      %span{ class: "badge #{status[0]}", data: { data_fix_overwrite_status: status_key } }= t("#{scope}.#{status[1]}")
+  %td
+    %strong= candidate['team_name'].presence || "Team #{candidate['team_id']}"
+    %span.ms-1= candidate['timing']
+    %small.d-block.text-body-secondary
+      = t("#{scope}.relay_stored_details", id: candidate['id'], program: candidate['meeting_program_key'], count: candidate['swimmer_count'].to_i)
+  %td
+    - if candidate['merge_target_program_key'].present?
+      %span= t("#{scope}.relay_moves_to", program: candidate['merge_target_program_key'])
+      %small.d-block.text-body-secondary
+        = t("#{scope}.relay_imported_details", timing: candidate['merge_target_timing'], count: candidate['merge_target_swimmer_count'].to_i, step:)
+    - else
+      %span.text-body-secondary= t("#{scope}.relay_target_states.#{state}", default: state.to_s)
+  %td
+    %small.d-block.text-body-secondary= t("#{scope}.relay_provable_duplicate") if candidate['provable_duplicate'] == true
+    - Array(candidate['review_reasons']).each do |reason|
+      %span.badge.text-bg-warning.me-1= t("#{scope}.overwrite_review_reasons.#{reason}", default: reason.to_s.humanize)
+    - if state == 'target_conflict'
+      %small.d-block.text-body-secondary
+        = t("#{scope}.relay_conflict_details", imported: Array(candidate['open_import_keys']).size,
+                                               same_time: Array(candidate['same_time_import_keys']).size)

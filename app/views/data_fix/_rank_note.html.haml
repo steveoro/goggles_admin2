@@ -1,0 +1,26 @@
+-# frozen_string_literal: true
+
+:ruby
+  # Rank note of a Step 5 program card (individual or relay), from Import::Phase5Steps::RankNotes#note_for:
+  # - 'recomputed': the printed ranks did not match the times, Phase 5 ranked the program (printed -> computed for
+  #   the rows that changed);
+  # - 'unverified': they did not match, but the DB program holds valid results the source lacks: printed ranks kept.
+  #
+  # == Params:
+  # - note: { status: 'recomputed' | 'unverified', changes: [[label, printed, computed]], missing: Integer }
+  recomputed = note[:status] == 'recomputed'
+
+.small.px-2.py-1.border-bottom{ class: recomputed ? 'bg-info-subtle text-info-emphasis' : 'bg-warning-subtle text-warning-emphasis',
+                                data: { rank_note: note[:status] } }
+  - if recomputed
+    %i.fa-solid.fa-arrow-down-1-9.me-1{ 'aria-hidden': 'true' }
+    %strong= t('data_fix.ranks.recomputed')
+    %span.d-block= t('data_fix.ranks.recomputed_hint')
+    - if note[:changes].present?
+      %ul.list-inline.mb-0
+        - note[:changes].each do |label, printed, computed|
+          %li.list-inline-item= t('data_fix.ranks.recomputed_row', name: label, printed:, computed:)
+  - else
+    %i.fa-solid.fa-triangle-exclamation.me-1{ 'aria-hidden': 'true' }
+    %strong= t('data_fix.ranks.unverified')
+    %span.d-block= t('data_fix.ranks.unverified_hint', count: note[:missing].to_i)

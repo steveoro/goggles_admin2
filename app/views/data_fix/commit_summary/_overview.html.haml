@@ -5,6 +5,9 @@
   meeting = commit_summary.meeting
   lists = [[:new_teams, commit_summary.new_teams], [:new_swimmers, commit_summary.new_swimmers]]
   limit = DataFix::CommitSummary::LIST_LIMIT
+  breakdown = commit_summary.overwrite_breakdown
+  # (why the corrections in place move results to another program: listed under their row)
+  move_reasons = breakdown[:reassign].positive? ? DataFix::OverwriteMetadata.move_reasons_in(commit_summary.pipeline&.phase_meta(5)) : {}
 .row.g-3
   .col-lg-6
     .card.h-100
@@ -29,53 +32,7 @@
         %ul.mb-0.small
           - commit_summary.result_outcome_planner.warnings.first(5).each do |warning|
             %li= warning
-    .card.h-100
-      .card-body.p-0
-        %table.table.table-sm.mb-0#commit-summary-counts
-          %thead
-            %tr
-              %th.ps-3= t('data_fix.commit_summary.entity')
-              %th.text-end= t('data_fix.commit_summary.existing')
-              %th.text-end.pe-3= t('data_fix.commit_summary.new')
-          %tbody
-            - commit_summary.rows.each do |row|
-              %tr{ data: { summary_row: row.key } }
-                %td.ps-3= t("data_fix.commit_summary.#{row.key}")
-                %td.text-end= row.existing
-                %td.text-end.pe-3= row.new
-            -# (individual-result reconciliation: one row per non-zero candidate outcome; the inactive ones are the actions set while their mode is off)
-            - breakdown = commit_summary.overwrite_breakdown
-            - if commit_summary.overwrite_deletions.positive?
-              %tr.table-warning{ data: { overwrite_row: 'deletions' } }
-                %td.ps-3= t('data_fix.commit_summary.overwrite_deletions')
-                %td.text-end= commit_summary.overwrite_deletions
-                %td.pe-3
-            - if breakdown[:reassign].positive?
-              %tr.table-info{ data: { overwrite_row: 'reassign' } }
-                %td.ps-3= t('data_fix.commit_summary.outcome_reassignments')
-                %td.text-end= breakdown[:reassign]
-                %td.pe-3.text-body-secondary= t('data_fix.commit_summary.no_net_change')
-            - if (breakdown[:delete] + breakdown[:merge]).positive?
-              %tr.table-warning{ data: { overwrite_row: 'plain_deletions' } }
-                %td.ps-3= t('data_fix.commit_summary.outcome_plain_deletions')
-                %td.text-end= breakdown[:delete] + breakdown[:merge]
-                %td.pe-3.text-body-secondary= t('data_fix.commit_summary.net_mir_delta', count: commit_summary.outcome_counts[:net_mir_delta].to_i)
-            - if breakdown[:correction_inactive].positive?
-              %tr{ data: { overwrite_row: 'correction_inactive' } }
-                %td.ps-3= t('data_fix.commit_summary.outcome_correction_inactive')
-                %td.text-end= breakdown[:correction_inactive]
-                %td.pe-3.text-body-secondary= t('data_fix.commit_summary.correction_off')
-            - if breakdown[:delete_inactive].positive?
-              %tr{ data: { overwrite_row: 'delete_inactive' } }
-                %td.ps-3= t('data_fix.commit_summary.outcome_delete_inactive')
-                %td.text-end= breakdown[:delete_inactive]
-                %td.pe-3.text-body-secondary= t('data_fix.commit_summary.purge_off')
-            = render(partial: 'data_fix/commit_summary/team_change_rows', locals: { counts: commit_summary.team_change_counts })
-            - if commit_summary.team_scores.any?
-              %tr
-                %td.ps-3= t('data_fix.commit_summary.team_scores')
-                %td.text-end
-                %td.text-end.pe-3= commit_summary.team_scores.size
+    = render(partial: 'data_fix/commit_summary/counts_table', locals: { commit_summary:, breakdown:, move_reasons: })
 
 .row.g-3.mt-0
   - lists.each do |key, entries|

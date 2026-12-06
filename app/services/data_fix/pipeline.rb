@@ -40,8 +40,19 @@ module DataFix
     MAX_EDIT_ACTIONS = 20
     DB_GENERATION_KEY = 'data_fix.db_generation'
     # Bump when a verdict checker changes: cached verdicts are recomputed.
-    # (2: Phase 3 badge team changes, Phase 5 ambiguous result bindings)
-    VERDICT_VERSION = 2
+    # (2: Phase 3 badge team changes, Phase 5 ambiguous result bindings; 3: Phase 5 ranks, overwrite actions counted
+    # by mode, preflight errors for an outdated snapshot, referenced deletions and stale ranks, relays left out of the
+    # staging or printed under a band their members' ages do not fit, relay programs without a relay category; 4: the
+    # relay overwrite block, its preflight errors and the stored relays left beside a created twin)
+    VERDICT_VERSION = 4
+    # Phase 3 fields of a re-resolved new swimmer (#refresh_new_swimmers!) taken as the solver returns them, removed
+    # when it returns none (a flag of the previous resolution must not survive it): the meeting-roster binding
+    # (Import::Solvers::MeetingRoster), its conflicts and the team cross-reference.
+    REFRESHED_SWIMMER_FLAGS = %w[match_kind roster_net name_cut_in_source source_name roster_conflict similar_on_team team_cross_ref
+                                 gender_guessed auto_assigned_from_secondary_match].freeze
+    # Phase 3 fields taken from a re-resolved swimmer only when the stored entry has no gender (a gender adopted from
+    # the DB swimmer: roster binding or high-confidence guess, with the category it gives).
+    REFRESHED_SWIMMER_GENDER_FIELDS = %w[gender_type_code category_type_id category_type_code].freeze
     # Phases holding new (nil-id) entities that the local DB may have meanwhile (see #db_stale?).
     NEW_ENTITY_PHASES = [2, 3, 5].freeze
 
@@ -380,7 +391,8 @@ module DataFix
       version = populate.is_a?(Hash) ? populate['binding_version'].to_i : 0
       return false if version >= Import::Phase5Populator::BINDING_VERSION
 
-      GogglesDb::DataImportMeetingIndividualResult.exists?(phase_file_path: source_path)
+      GogglesDb::DataImportMeetingIndividualResult.exists?(phase_file_path: source_path) ||
+        GogglesDb::DataImportMeetingRelayResult.exists?(phase_file_path: source_path)
     end
 
     # True when the phase holds new (nil-id) entities and the local DB was committed to since it was built.
@@ -604,6 +616,10 @@ module DataFix
     # Phase 5 populate stats kept in '_meta.populate' (read by the phase 5 verdict and by #staging_rules_stale?).
     # 'binding_version' is 0 when the stats carry none; 'ambiguous_bindings' holds the first 50
     # { 'meeting_program_id', 'swimmer_id', 'import_keys', 'mir_ids' } (all counted in 'ambiguous_bindings_count').
+    # The rank step of the build (Import::Phase5Steps::ProgramRanks) adds its two counts; its lists live in
+    # '_meta.ranks' (kept up to date by every later rank refresh), not here. 'relay_categories': the relay category
+    # tally of Phase5::DataIntegrator#relay_categories_report (counters, and its lists of the first 50 inconsistent
+    # and unresolved relays), {} when the stats carry none.
     def populate_summary(stats)
       stats = stats.to_h
       {
@@ -615,7 +631,22 @@ module DataFix
         'auto_verify' => stats[:auto_verify].to_h.deep_stringify_keys,
         'binding_version' => stats[:binding_version].to_i, 'cross_team_bindings' => stats[:cross_team_bindings].to_i,
         'ambiguous_bindings' => Array(stats[:ambiguous_bindings]).first(50).map { |row| row.to_h.deep_stringify_keys },
-        'ambiguous_bindings_count' => stats[:ambiguous_bindings_count].to_i
+        'ambiguous_bindings_count' => stats[:ambiguous_bindings_count].to_i,
+        **relay_binding_summary(stats),
+        'ranks_recomputed_count' => stats[:ranks_recomputed_count].to_i, 'ranks_unverified_count' => stats[:ranks_unverified_count].to_i,
+        'relay_categories' => stats[:relay_categories].to_h.deep_stringify_keys
+      }
+    end
+
+    # The relay binding stats of the populate (Import::Phase5Steps::RelayBinder / RelayStager): how the relays were
+    # bound, and the first 50 ambiguous groups and leg conflicts (both block the phase 5 verdict).
+    def relay_binding_summary(stats)
+      {
+        'relay_bindings' => stats[:relay_bindings].to_h.stringify_keys, 'relay_results_matched' => stats[:relay_results_matched].to_i,
+        'ambiguous_relay_bindings' => Array(stats[:ambiguous_relay_bindings]).first(50).map { |row| row.to_h.deep_stringify_keys },
+        'ambiguous_relay_bindings_count' => stats[:ambiguous_relay_bindings_count].to_i,
+        'relay_swimmer_conflicts' => Array(stats[:relay_swimmer_conflicts]).first(50).map { |row| row.to_h.deep_stringify_keys },
+        'relay_swimmer_conflicts_count' => stats[:relay_swimmer_conflicts_count].to_i
       }
     end
 
@@ -676,13 +707,24 @@ module DataFix
         next unless fresh
 
         matched += 1 if fresh['swimmer_id'].present?
-        swimmer.merge!(fresh.slice('swimmer_id', 'fuzzy_matches', 'match_percentage', 'complete_name', 'last_name',
-                                   'first_name', 'gender_guessed', 'auto_assigned_from_secondary_match'))
+        merge_refreshed_swimmer!(swimmer, fresh)
         sync_swimmer_badges!(data, swimmer)
       end
       write_payload!(3, payload)
       restamp!(3, generation: true)
       matched
+    end
+
+    # Merges a re-resolved +fresh+ entry into the stored +swimmer+: the match (id, candidates, names), the
+    # REFRESHED_SWIMMER_FLAGS as the solver returned them, and — only for an entry stored without a gender — the
+    # REFRESHED_SWIMMER_GENDER_FIELDS (else a swimmer bound through a gender adopted from the DB would get an id
+    # without a gender). The key stays the stored one (badges and staged rows refer to it).
+    def merge_refreshed_swimmer!(swimmer, fresh)
+      swimmer.merge!(fresh.slice('swimmer_id', 'fuzzy_matches', 'match_percentage', 'complete_name', 'last_name', 'first_name'))
+      REFRESHED_SWIMMER_FLAGS.each { |key| fresh.key?(key) ? swimmer[key] = fresh[key] : swimmer.delete(key) }
+      return if swimmer['gender_type_code'].present?
+
+      swimmer.merge!(fresh.slice(*REFRESHED_SWIMMER_GENDER_FIELDS))
     end
 
     def sync_swimmer_badges!(data, swimmer)

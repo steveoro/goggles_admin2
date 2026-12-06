@@ -1,0 +1,69 @@
+-#
+  Step 5: "Stored relays to correct". The stored relays of the meeting that no imported relay binds (the relay
+  reconciler's candidates, _meta.relay_result_overwrite): the switches, the counts and one row per stored relay.
+  A second instance of data_fix_overwrite_controller.js (kind=relay: same endpoints, the relay block).
+  Locals: candidates, counts (DataFix::OverwriteMetadata.overwrite_counts), correction_enabled, purge_enabled, file_path.
+:ruby
+  scope = 'data_import.data_fix'
+  controller_data = { controller: 'data-fix-overwrite', data_fix_overwrite_kind_value: 'relay',
+                      data_fix_overwrite_update_url_value: update_individual_result_overwrite_candidate_path,
+                      data_fix_overwrite_merge_url_value: update_individual_result_merge_candidate_path,
+                      data_fix_overwrite_bulk_url_value: bulk_update_individual_result_overwrite_path,
+                      data_fix_overwrite_file_path_value: file_path,
+                      data_fix_overwrite_merged_label_value: t("#{scope}.relay_action_merged"),
+                      data_fix_overwrite_update_failed_message_value: t("#{scope}.relay_update_failed"),
+                      data_fix_overwrite_correction_enabled_value: correction_enabled == true,
+                      data_fix_overwrite_purge_enabled_value: purge_enabled == true,
+                      data_fix_overwrite_correct_label_value: t("#{scope}.relay_action_correct"),
+                      data_fix_overwrite_delete_label_value: t("#{scope}.relay_action_delete"),
+                      data_fix_overwrite_keep_label_value: t("#{scope}.relay_action_keep") }
+.card.mb-3.border-info#relay-overwrite-section{ data: controller_data }
+  .card-header
+    %strong= t("#{scope}.relay_section_title")
+    %small.d-block.text-body-secondary= t("#{scope}.relay_section_help")
+  .card-body.py-2
+    .row.g-3.align-items-start.mb-2
+      .col-lg-6
+        = render(Switch::ToggleFormComponent.new(url: toggle_individual_result_overwrite_path, name: 'enabled', checked: correction_enabled == true,
+                                                 label: t("#{scope}.relay_correction_switch"), id: 'data-fix-relay-correction-switch',
+                                                 params: { file_path:, mode: 'correction', kind: 'relay' },
+                                                 label_class: (correction_enabled ? 'text-primary-emphasis fw-semibold' : nil)))
+        %small.d-block.text-body-secondary= t("#{scope}.relay_correction_help")
+      .col-lg-6
+        = render(Switch::ToggleFormComponent.new(url: toggle_individual_result_overwrite_path, name: 'enabled', checked: purge_enabled == true,
+                                                 label: t("#{scope}.relay_purge_switch"), id: 'data-fix-relay-purge-switch',
+                                                 params: { file_path:, mode: 'purge', kind: 'relay' },
+                                                 label_class: (purge_enabled ? 'text-danger-emphasis fw-semibold' : nil)))
+        %small.d-block.text-body-secondary= t("#{scope}.relay_purge_help")
+    .d-flex.flex-wrap.align-items-center.gap-2.mb-2{ data: { data_fix_overwrite_target: 'toolbar' } }
+      %span.badge.text-bg-primary
+        = t("#{scope}.relay_count_correct")
+        %span.ms-1{ data: { data_fix_overwrite_target: 'correctCount' } }= counts[:correct_count]
+      %span.badge.text-bg-danger
+        = t("#{scope}.relay_count_delete")
+        %span.ms-1{ data: { data_fix_overwrite_target: 'deleteCount' } }= counts[:delete_count]
+      %span.badge.text-bg-secondary
+        = t("#{scope}.relay_count_keep")
+        %span.ms-1{ data: { data_fix_overwrite_target: 'keepCount' } }= counts[:keep_count]
+      -# haml-lint:disable InlineStyles (the wrapper is shown and hidden by data_fix_overwrite_controller.js through style.display)
+      %span.badge.text-bg-info{ data: { data_fix_overwrite_target: 'mergeCountWrapper' }, style: (counts[:merge_count].positive? ? '' : 'display: none;') }
+        = t("#{scope}.individual_result_overwrite_merge_count", count: counts[:merge_count])
+      %span.badge.text-bg-warning= t("#{scope}.individual_result_review_count", count: counts[:review_count])
+      .btn-group.btn-group-sm.ms-auto
+        - bulk = { action: 'click->data-fix-overwrite#bulk' }
+        %button.btn.btn-outline-danger{ type: 'button', data: bulk.merge(operation: 'select_all_deletions') }
+          = t("#{scope}.individual_result_overwrite_select_all_deletions")
+        %button.btn.btn-outline-secondary{ type: 'button', data: bulk.merge(operation: 'clear_all_deletions') }
+          = t("#{scope}.individual_result_overwrite_clear_all_deletions")
+      %span.small.d-none{ data: { overwrite_total_count: true } }= counts[:total_count]
+    .table-responsive
+      %table.table.table-sm.align-middle.mb-0
+        %thead
+          %tr
+            %th.text-end= t("#{scope}.relay_col_action")
+            %th= t("#{scope}.relay_col_stored")
+            %th= t("#{scope}.relay_col_target")
+            %th= t("#{scope}.relay_col_notes")
+        %tbody
+          - candidates.each do |candidate|
+            = render(partial: 'data_fix/relay_overwrite_candidate_row', locals: { candidate: })

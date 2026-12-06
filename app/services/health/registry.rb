@@ -88,12 +88,19 @@ module Health
                                                       rake: 'bin/rails check:swimmer src=%<src>s dest=%<dest>s', actions: %i[ignore],
                                                       version: 2),
       # results
+      # (results.duplicates version 2: payload 'informational', the tied / unverifiable relay counts)
       check('results.duplicates', 'results', cost: :heavy, severities: %w[error], subject_type: 'meeting',
-                                             rake: 'bin/rails check:dup_mir_swimmers meeting_id=%<meeting_id>s autofix=1'),
+                                             rake: 'bin/rails check:dup_mir_swimmers meeting_id=%<meeting_id>s autofix=1',
+                                             version: 2),
       check('results.null_swimmers', 'results', cost: :cheap, severities: %w[error], subject_type: 'meeting',
                                                 rake: 'bin/rails fix:nil_swimmers_in_results meeting_id=%<meeting_id>s'),
       check('results.dup_mir_per_badge', 'results', cost: :cheap, severities: %w[warning], subject_type: 'meeting',
                                                     rake: 'bin/rails check:dup_mir_badges meeting_id=%<meeting_id>s'),
+      # (read-only SQL, Health::ResultChecks; 'results.ranks' is fixed by 'ranks.recompute')
+      check('results.cross_program_duplicates', 'results', cost: :cheap, severities: %w[error], subject_type: 'meeting', actions: %i[ignore]),
+      check('results.relays_without_swimmers', 'results', cost: :cheap, severities: %w[warning], subject_type: 'meeting', actions: %i[ignore]),
+      check('results.empty_programs', 'results', cost: :cheap, severities: %w[info], subject_type: 'meeting', actions: %i[ignore]),
+      check('results.ranks', 'results', cost: :cheap, severities: %w[error warning], subject_type: 'meeting', actions: %i[ignore]),
       # setup
       check('season.setup', 'setup', cost: :cheap, severities: %w[error info], subject_type: 'season',
                                      doc: 'docs/HOWTO_prepare_new_season_at_championship_start.md')

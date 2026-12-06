@@ -1,0 +1,169 @@
+en:
+  data_fix_gate:
+    commit:
+      ack_required:
+        one: 'The correction gate failed (1 check): tick "Commit although the gate failed" to commit anyway.'
+        other: 'The correction gate failed (%{count} checks): tick "Commit although the gate failed" to commit anyway.'
+    gate:
+      title: Correction gate
+      loading: Checking the re-import against the PDF and the DB...
+      intro: >-
+        What the commit will do, checked against the independent comparison of the PDF with the DB: every paired DB
+        row corrected by exactly one row, created rows only for the rows only in the PDF, no deletion without purge
+        mode, moves only where the category or gender differs, no team change.
+      recompute: Recompute
+      computed_at: computed %{time}
+      error: 'The gate could not be computed: %{error}'
+      ack_label: Commit although the gate failed
+      ack_help: The commit button requires this confirmation while the gate fails.
+      passed_checks: 'Passed: %{list}'
+      more_rows: "... and %{count} more"
+      statuses:
+        pass: Pass
+        fail: Fail
+        not_applicable: Not applicable
+      reasons:
+        not_pdf_source: 'Not applicable: the source is not extracted from a result PDF.'
+        result_free: 'Not applicable: the source carries no results.'
+        not_prepared: Not applicable until the source is prepared up to Phase 5.
+        new_meeting: 'Not applicable: a new meeting (nothing in the DB to correct).'
+        no_results: 'Not applicable: the meeting has no results in the DB yet.'
+      columns:
+        problem: Problem
+        id: DB id
+        event: Event
+        name: Swimmer / team
+        source_time: Source time
+        db_time: DB time
+        detail: Detail
+      outcome:
+        title: Expected outcome
+        by_field: 'changed fields: %{list}.'
+        moved_by: 'moved by: %{list}.'
+        deleted_ids: 'deleted ids: %{list}.'
+        kinds:
+          individual: Individual results
+          relays: Relays
+        counts:
+          updated: Updated in place
+          changed: of which changed
+          moved: Moved to another program
+          created: Created
+          deleted: Deleted
+          untouched: Left untouched
+          laps_added: Laps added
+          relay_swimmers_added: Relay swimmers added
+          relay_laps_added: Relay laps added
+        fields:
+          rank: rank
+          timing: time
+          disqualified: DSQ
+          dsq_notes: DSQ notes
+          out_of_race: out of race
+          standard_points: points
+          team: team
+          program: program
+        move_reasons:
+          category: category
+          gender: gender
+          session: session
+          program: program
+        entities:
+          title: New entities
+          new_teams: teams
+          new_affiliations: affiliations
+          new_swimmers: swimmers
+          new_badges: badges
+          badge_team_changes: badge team changes
+      checks:
+        report: Comparison report
+        meeting: Meeting
+        verdict: Phase 5 verdict
+        overwrite_plan: Correction plan
+        individual_targets: Individual results corrected once each
+        individual_creates: Individual results created only for the rows only in the PDF
+        individual_untouched: Individual results only in the DB left untouched
+        individual_moves: Individual results moved only where the PDF differs
+        individual_teams: No team change on an individual result
+        relay_targets: Relays corrected once each
+        relay_creates: Relays created only for the rows only in the PDF
+        relay_untouched: Relays only in the DB left untouched
+        relay_moves: Relays moved only where the PDF differs
+        relay_teams: No team change on a relay
+        new_teams: No new team
+        badge_moves: No badge moved to another team
+        new_swimmers: New swimmers only for rows only in the PDF
+      problems:
+        report_error: Comparison failed
+        meeting_mismatch: The Phase 1 meeting is another one
+        lt4_mismatch: The PDF does not look like this meeting
+        verdict_blocked: Phase 5 verdict blocked
+        verdict_failed: Phase 5 build failed
+        verdict_stale: Phase 5 is stale
+        verdict_unbuilt: Phase 5 not built
+        overwrite_plan_refused: The commit would refuse the correction plan
+        untargeted: Paired DB row not corrected by any staged row
+        targeted_twice: DB row targeted by several staged rows
+        event_mismatch: Staged row of another event
+        time_mismatch: Staged time differs from the PDF
+        deleted: Paired DB row deleted
+        not_created: Row only in the PDF not created
+        created_not_in_pdf: Row created that is not only in the PDF
+        touched_only_db: DB row only in the DB changed
+        unknown_target: DB row the comparison does not know
+        deleted_without_purge: Deletion without purge mode
+        moved_without_difference: Moved although the PDF agrees with the DB
+        difference_not_moved: Category or gender differs but the row stays
+        move_mismatch: Moved for another reason than the PDF difference
+        session_move: Moved to another session (the PDF cannot confirm it)
+        team_change: Team change
+        new_team: New team
+        new_affiliation: New team affiliation
+        badge_team_move: Badge moved to another team
+        badge_team_create: New badge next to a badge of another team
+        new_swimmer: New swimmer with a paired row
+        new_swimmer_unstaged: New swimmer without staged rows
+        new_badge: New badge with a paired row
+        new_badge_unstaged: New badge without staged rows
+    report:
+      line: 'Correction gate at the commit:'
+      pass: Pass
+      fail_acknowledged: Fail, committed after the operator's confirmation
+      fail_unacknowledged: Fail
+      not_applicable: Not applicable
+      failed_checks: 'failed checks: %{list}'
+      computed_at: computed %{time}
+    rehearsal:
+      title: Commit rehearsal
+      intro: >-
+        Runs the real commit in the local DB up to its last step, then rolls it back: the statistics, the SQL and the
+        checks of what it would write. Nothing is committed, pushed or archived.
+      button: Rehearse the commit
+      pending: Rehearsal in progress...
+      queued: 'Rehearsal queued: it runs on the pipeline worker, then rolls back.'
+      busy: A rehearsal of this source is already queued or running.
+      refused_ops: The ops DB is not available.
+      finished_at: finished %{time}
+      outdated: The source or the DB changed since
+      download_sql: Download the SQL
+      sql_note: For reading only (ends with ROLLBACK).
+      statuses:
+        queued: Queued
+        running: Running
+        rehearsed: Rehearsed (rolled back)
+        failed: Failed
+        refused: Refused
+      statements:
+        title: SQL statements
+        table: Table
+        insert: INSERT
+        update: UPDATE
+        delete: DELETE
+        total: Total
+      checks:
+        title: Checks inside the transaction
+        duplicate_results: Programs with a swimmer twice
+        swimmer_in_two_programs: Events with a swimmer in two programs
+        relays_without_swimmers: Relays without swimmers
+        empty_programs: Programs without results
+        ranked_out_of_race: Disqualified or out-of-race results with a rank

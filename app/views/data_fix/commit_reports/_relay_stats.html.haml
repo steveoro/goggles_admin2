@@ -1,0 +1,16 @@
+-#
+  Stored-relay card of the commit report statistics (the relay reconciliation of a re-import: Import::Committers::RelayOverwrite
+  and the relay swimmer committer); only the non-zero counts, nothing without any. Locals: stats.
+:ruby
+  relay_rows = %i[mrrs_reassigned mrrs_merged mrrs_deleted mrss_deleted relay_laps_merged relay_laps_deleted relay_laps_realigned]
+               .index_with { |key| stats[key].to_i }.select { |_key, count| count.positive? }
+- if relay_rows.present?
+  .card.mb-3#commit-report-relay-stats
+    .card-header.text-bg-info
+      %strong= t('data_import.data_fix.relay_stats.title')
+    .card-body
+      %ul.mb-0
+        - relay_rows.each do |key, count|
+          %li{ data: { relay_stat: key } }
+            %strong= count
+            = " #{t("data_import.data_fix.relay_stats.#{key}")}"

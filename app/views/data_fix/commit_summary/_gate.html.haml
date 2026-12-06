@@ -1,0 +1,34 @@
+-#
+  Correction gate card of the commit summary (plan phase E, DataFix::CorrectionGate): pass / fail / not applicable,
+  the expected outcome and the failed checks with their rows. Rendered by DataFix::CommitsController#gate inside the
+  lazy frame 'commit-summary-gate'. A failed gate adds the checkbox 'gate_ack' to the Commit form (HTML 'form'
+  attribute: the frame lies outside the form); the controller checks it again. Locals: gate (Result), file_path.
+:ruby
+  status_css = { 'pass' => 'text-bg-success', 'fail' => 'text-bg-danger', 'not_applicable' => 'text-bg-secondary' }
+  computed_at = Time.zone.parse(gate.computed_at.to_s) if gate.computed_at.present?
+  reason = gate.reason.to_s
+%turbo-frame#commit-summary-gate
+  .card.mt-3{ data: { correction_gate: gate.status } }
+    .card-header.d-flex.flex-wrap.align-items-center.gap-2
+      %strong= t('data_fix_gate.gate.title')
+      %span.badge#commit-gate-status{ class: status_css.fetch(gate.status, 'text-bg-secondary') }= t("data_fix_gate.gate.statuses.#{gate.status}")
+      - if computed_at
+        %small.text-body-secondary= t('data_fix_gate.gate.computed_at', time: l(computed_at, format: :short))
+      = link_to(data_fix_commit_gate_path(file_path:, refresh: 1), class: 'btn btn-sm btn-outline-secondary ms-auto', id: 'btn-commit-gate-refresh') do
+        %i.fa-solid.fa-rotate{ 'aria-hidden': 'true' }
+        = t('data_fix_gate.gate.recompute')
+    .card-body
+      - if gate.applicable?
+        %p.small.text-body-secondary= t('data_fix_gate.gate.intro')
+        - if reason.start_with?('error')
+          .alert.alert-danger.py-2#commit-gate-error= t('data_fix_gate.gate.error', error: reason.delete_prefix('error: '))
+        = render(partial: 'data_fix/commit_summary/gate_outcome', locals: { outcome: gate.outcome }) if gate.outcome.present?
+        = render(partial: 'data_fix/commit_summary/gate_checks', locals: { gate: })
+        - if gate.fail?
+          .form-check.mt-3.border-top.pt-3
+            = check_box_tag(:gate_ack, '1', false, class: 'form-check-input', id: 'commit-gate-ack', form: 'commit-summary-form', required: true)
+            = label_tag('commit-gate-ack', t('data_fix_gate.gate.ack_label'), class: 'form-check-label text-danger-emphasis fw-semibold')
+            .small.text-body-secondary= t('data_fix_gate.gate.ack_help')
+      - else
+        %p.mb-0.text-body-secondary#commit-gate-not-applicable
+          = t("data_fix_gate.gate.reasons.#{reason}", default: reason)

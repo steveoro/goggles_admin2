@@ -18,6 +18,7 @@ it:
         confirmed: Salvato
         missing_data: DATI MANCANTI
         team_change: CAMBIO SQUADRA
+        name_cut: NOME TRONCATO NELLA FONTE
       sessions:
         header: Sessioni (sessioni del meeting, piscine e città)
         total: 'Sessioni totali: %{count}'
@@ -43,6 +44,8 @@ it:
         search_placeholder: Cerca nome...
         quick_match: Selezione rapida (abbinamenti fuzzy)
         quick_match_hint: Scegli un abbinamento dall'elenco per compilare i campi del nuotatore tramite l'autocompletamento.
+        # (Import::Solvers::MeetingRoster: nome stampato troncato, abbinato al nuotatore che il meeting ha già)
+        name_cut_title: 'Stampato come "%{printed}": abbinato a %{stored}, nuotatore di questo meeting (o della sua squadra) con lo stesso anno. Il nome completo resta.'
         # (DataFix::BadgeTeamChange: il nuotatore ha già un cartellino della stagione con un'altra squadra)
         team_change:
           title: Il nuotatore ha già un cartellino di questa stagione con un'altra squadra
@@ -70,6 +73,34 @@ it:
         session: 'Sessione %{order}'
         session_order: 'Ordine: %{order}'
       results:
+        relay_build:
+          title: Staffette che la costruzione non ha potuto collocare
+          program: Programma
+          team: Squadra
+          timing: Tempo
+          why: Motivo
+          printed: Categoria stampata
+          age_sum: Somma età
+          computed: Categoria calcolata
+          staged: Staffette in staging
+          stored: Staffette registrate
+          relay: Staffetta registrata
+          leg: Frazione
+          stored_swimmers: Nuotatori registrati su questa frazione
+          swimmers:
+            one: '%{count} nuotatore'
+            other: '%{count} nuotatori'
+          reason_category: categoria sconosciuta
+          reason_gender: sesso sconosciuto
+          facts: '(stampata %{printed}, somma età %{age_sum}, calcolata %{computed})'
+          unresolved_title: '%{count} staffetta/e escluse dallo staging'
+          unresolved_help: Non sono in staging, quindi non vengono salvate. Usa il PDF dei risultati, oppure imposta la categoria o il sesso dei componenti nella sorgente o nel Passo 3, poi ricostruisci il Passo 5.
+          inconsistent_title: '%{count} staffetta/e con categoria stampata non coerente con le età dei componenti'
+          inconsistent_help: Sono in staging con la categoria stampata. Controlla gli anni di nascita dei componenti nel Passo 3 e la categoria stampata nella sorgente.
+          ambiguous_title: '%{count} gruppo/i di staffette che corrispondono a più staffette registrate'
+          ambiguous_help: Non vengono collegate e il commit le rifiuta. Elimina le staffette registrate in più di quel programma (o correggi i loro tempi), poi ricostruisci il Passo 5.
+          conflicts_title: '%{count} frazione/i di staffette registrate con due nuotatori'
+          conflicts_help: La staffetta registrata è incoerente. Elimina la riga errata del nuotatore di staffetta, oppure reimporta la gara, poi ricostruisci il Passo 5.
         populate_hint: Nessun risultato caricato dal JSON della fase 5.
         issues_found: '%{count} programmi con problemi'
         issues_help: (genere del programma mancante, collegamenti obbligatori non risolti esclusi i programmi NUOVI del meeting, o incoerenze di nuotatore/squadra/cartellino/affiliazione)

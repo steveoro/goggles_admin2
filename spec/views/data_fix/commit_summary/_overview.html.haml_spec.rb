@@ -5,8 +5,13 @@ require 'rails_helper'
 RSpec.describe 'data_fix/commit_summary/_overview.html.haml' do
   let(:breakdown) { { reassign: 0, merge: 0, delete: 0, ignored: 0, correction_inactive: 0, delete_inactive: 0 } }
   let(:overwrite_deletions) { 0 }
+  # (the relay block rows: none here, see commits_controller_relay_overwrite_spec)
+  let(:relay_breakdown) { { moves: 0, correction_inactive: 0, deleted: 0, delete_inactive: 0, merged: 0, kept: 0, review: 0 } }
   let(:team_change_counts) { { team_changes: 0, badge_moves: 0, badge_team_change_creates: 0 } }
   let(:badge_team_changes) { [] }
+
+  # (the stored Phase 5 '_meta' read for the reasons of the corrections in place, 0.10.124)
+  let(:phase5_meta) { {} }
 
   def render_overview
     planner = instance_double(DataFix::ResultOutcomePlanner, warnings: [])
@@ -15,8 +20,9 @@ RSpec.describe 'data_fix/commit_summary/_overview.html.haml' do
       meeting: { 'id' => 1, 'name' => 'Overview Spec Meeting', 'header_date' => '2026-11-30', 'matched_by' => 'fin' },
       new_teams: [], new_swimmers: [], result_free?: false, result_outcome_planner: planner, team_scores: [],
       rows: [DataFix::CommitSummary::Row.new(key: :results, existing: 4, new: 1)],
-      overwrite_deletions:, overwrite_breakdown: breakdown, outcome_counts: Hash.new(0).merge(net_mir_delta: -1),
-      team_change_counts:, badge_team_changes:
+      overwrite_deletions:, overwrite_breakdown: breakdown, relay_overwrite_breakdown: relay_breakdown, relay_move_reasons: {},
+      outcome_counts: Hash.new(0).merge(net_mir_delta: -1),
+      team_change_counts:, badge_team_changes:, pipeline: instance_double(DataFix::Pipeline, phase_meta: phase5_meta)
     )
     render(partial: 'data_fix/commit_summary/overview', locals: { commit_summary: })
     Nokogiri::HTML.fragment(rendered)
@@ -73,6 +79,35 @@ RSpec.describe 'data_fix/commit_summary/_overview.html.haml' do
 
     expect(rows.keys).to eq(%w[reassign])
     expect(rows['reassign'].text).to include(I18n.t('data_fix.commit_summary.outcome_reassignments'), '2')
+  end
+
+  context 'with corrections in place moving results to another program (0.10.124)' do
+    let(:phase5_meta) do
+      candidate = { 'target_state' => 'target_unbound', 'action' => 'correct', 'meeting_program_key' => '1-100SL-M45-M' }
+      { DataFix::OverwriteMetadata::META_KEY => {
+        'correction_enabled' => true, 'purge_enabled' => false,
+        'snapshot' => { 'version' => DataFix::IndividualResultOverwriteReconciler::SNAPSHOT_VERSION, 'candidates' => [
+          candidate.merge('id' => 1, 'merge_target_program_key' => '1-100SL-M50-M'),
+          candidate.merge('id' => 2, 'merge_target_program_key' => '2-100SL-M45-F', 'review_reasons' => ['outcome_change']),
+          candidate.merge('id' => 3, 'merge_target_program_key' => '1-100SL-M50-M', 'action' => 'keep')
+        ] }
+      } }
+    end
+
+    it 'counts the moved results by reason under the corrections row (the kept ones not counted)' do
+      breakdown[:reassign] = 2
+      rows = overwrite_rows(render_overview)
+
+      expect(rows.keys).to eq(%w[reassign move_category move_gender move_session move_outcome])
+      expect(rows['move_category'].text).to include(I18n.t('data_fix.commit_summary.move_reasons.category'), '1')
+      expect(rows['move_gender'].text).to include(I18n.t('data_fix.commit_summary.move_reasons.gender'), '1')
+      expect(rows['move_session'].text).to include(I18n.t('data_fix.commit_summary.move_reasons.session'), '1')
+      expect(rows['move_outcome'].text).to include(I18n.t('data_fix.commit_summary.move_reasons.outcome'), '1')
+    end
+
+    it 'shows no reason row without corrections in place' do
+      expect(overwrite_rows(render_overview).keys).to be_empty
+    end
   end
 
   it 'lists the correct and delete actions left inactive by a mode switched off' do

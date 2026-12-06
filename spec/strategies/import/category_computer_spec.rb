@@ -46,4 +46,10 @@ RSpec.describe Import::CategoryComputer do
 
     expect(result).to eq([younger_relay.id, '200-239'])
   end
+
+  it 'computes no relay category when a member has no year of birth (Import::RelayCategory.age_sum)' do
+    swimmer_keys = %w[ROSSI VERDI BIANCHI].map { |name| "M|#{name}|MARIO|1967|TEAM" } + ['|NERI|MARIO||TEAM']
+
+    expect(described_class.compute_relay_category(swimmer_keys:, meeting_date: '2026-11-22', season:, categories_cache:)).to eq([nil, nil])
+  end
 end

@@ -16,7 +16,9 @@
   # - deletion_candidates: Array<Hash>, existing MIRs absent from the imported set
   # - program_card_index_by_key: Hash, program key => card index for merge target links
   # - issue: Boolean, the program is in the issue list (DataFix::IssueDetector): next/previous issue marker
+  # - rank_note: Hash or nil, ranks recomputed / not checked by Phase 5 (Import::Phase5Steps::RankNotes#note_for)
   deletion_candidates ||= []
+  rank_note = local_assigns[:rank_note]
   issue = local_assigns[:issue] == true
   program_card_index_by_key ||= {}
   parts = program_key.split('-')
@@ -24,10 +26,9 @@
   event_code = parts[1]
   category = parts[2]
   gender = parts[3]
-  # Split results: non-DSQ first (sorted by rank), then DSQ (natural order)
-  non_dsq_results = results.reject(&:disqualified?).sort_by(&:rank)
-  dsq_results = results.select(&:disqualified?)
-  sorted_results = non_dsq_results + dsq_results
+  # Ranked rows first (by rank), then the other rows with rank 0 (out of race, no time), then the DSQ (natural order)
+  rank_group = ->(row) { if row.disqualified? then 2 elsif row.rank.to_i.positive? then 0 else 1 end }
+  sorted_results = results.each_with_index.sort_by { |row, idx| [rank_group.call(row), row.rank.to_i, idx] }.map(&:first)
   program_id = results.first&.meeting_program_id || deletion_candidates.first&.fetch('meeting_program_id', nil)
   has_match = program_id.present?
   border_width = 'border-2'
@@ -93,8 +94,12 @@
         = "#{sorted_results.size} results"
       - if deletion_candidates.present?
         %span.badge.text-bg-danger.ms-1= "#{deletion_candidates.size} to delete"
+      - if rank_note
+        %span.badge.ms-1{ class: rank_note[:status] == 'unverified' ? 'text-bg-warning' : 'text-bg-light text-info' }= t("data_fix.ranks.#{rank_note[:status]}")
 
   .collapse.show{ id: "program-panel-#{card_index}", 'aria-labelledby': "program-header-#{card_index}", data: { issue_panel: true } }
+    - if rank_note
+      = render(partial: 'data_fix/rank_note', locals: { note: rank_note })
     .card-body.p-0.table-responsive
       %table.table.table-sm.table-hover.mb-0
         %thead.table-body-tertiary
@@ -293,7 +298,14 @@
                 %span.badge{ class: status_class, data: { data_fix_overwrite_status: status_key } }= t(status_label_key)
                 - if review_required
                   %span.badge.text-bg-warning.ms-1= t('data_import.data_fix.individual_result_review_badge')
+                -# (why the pairing needs a look: gender, session, outcome change, category jump..., DataFix::OverwriteReviewClassifier)
+                - Array(candidate['review_reasons']).each do |reason|
+                  %span.badge.text-bg-light.text-warning-emphasis.border.border-warning-subtle.ms-1{ data: { review_reason: reason } }
+                    = t("data_import.data_fix.overwrite_review_reasons.#{reason}", default: reason.to_s.humanize)
                 %small.d-block= t('data_import.data_fix.individual_result_overwrite_reason')
+                - if candidate['provable_duplicate'] == true
+                  %small.d-block.fw-semibold{ data: { provable_duplicate: true } }
+                    = t('data_import.data_fix.individual_result_provable_duplicate', mir_id: candidate['target_mir_id'])
                 - if merge_ambiguous
                   %small.d-block.text-warning= t('data_import.data_fix.individual_result_overwrite_merge_ambiguous')
                 - elsif merge_available && action != 'keep'

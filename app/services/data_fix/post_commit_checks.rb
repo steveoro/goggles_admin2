@@ -2,30 +2,37 @@
 
 module DataFix
   # PostCommitChecks: read-only integrity checks run after a successful Phase 6
-  # commit and shown on the commit report — badge-per-season merge candidates
-  # and duplicate result rows.
+  # commit and shown on the commit report — badge-per-season merge candidates,
+  # duplicate result rows (with the informational relay lists: tied relays and relays without swimmers, which are
+  # never errors) and the result health checks (DataFix::PostCommitChecks::ResultHealth: cross-program duplicates,
+  # relays without swimmers, empty programs, ranks).
   module PostCommitChecks
     module_function
 
-    def build_post_commit_checks_report(season_id)
+    # == Params:
+    # - season_id: the committed season;
+    # - meeting_id: when given, the result health checks look at this meeting only (the duplicate and badge checks
+    #   stay season-wide, as before).
+    def build_post_commit_checks_report(season_id, meeting_id: nil)
       season = GogglesDb::Season.find_by(id: season_id.to_i)
       return { error: "Unable to run post-commit checks: invalid season '#{season_id}'." } unless season
 
       badge_check = build_badge_season_check_report(season)
       duplicate_check = build_duplicate_results_check_report(season)
-      overall_status = if badge_check[:status] == 'error' || duplicate_check[:status] == 'error'
+      result_health = ResultHealth.build(season.id, meeting_id:)
+      statuses = [badge_check[:status], duplicate_check[:status], result_health[:status]]
+      overall_status = if statuses.include?('error')
                          'error'
-                       elsif badge_check[:status] == 'warning'
-                         'warning'
                        else
-                         'ok'
+                         statuses.include?('warning') ? 'warning' : 'ok'
                        end
 
       {
         season_id: season.id,
         overall_status: overall_status,
         badge_season_check: badge_check,
-        duplicate_results_check: duplicate_check
+        duplicate_results_check: duplicate_check,
+        result_health_checks: result_health
       }
     rescue StandardError => e
       Rails.logger.error("[DataFix::PostCommitChecks] Post-commit checks failed: #{e.message}")
@@ -90,8 +97,10 @@ module DataFix
         mrrs: 0
       }
       meetings_with_findings = []
+      informational = { totals: { mrrs_tied: 0, mrrs_no_swimmers: 0 }, meetings: [] }
 
       cleaner.meetings_to_process.each do |meeting|
+        info_counts = add_informational_relays(informational, meeting, cleaner)
         dup_mirs = cleaner.find_duplicate_mirs(meeting.id)
         dup_laps = cleaner.find_duplicate_laps(meeting.id)
         dup_mrss = cleaner.find_duplicate_mrss(meeting.id)
@@ -112,7 +121,8 @@ module DataFix
           meeting_id: meeting.id,
           meeting_description: meeting.description,
           counts: counts,
-          duplicate_mirs: serialize_duplicate_mirs(dup_mirs)
+          duplicate_mirs: serialize_duplicate_mirs(dup_mirs),
+          informational: info_counts
         }
       end
 
@@ -120,8 +130,23 @@ module DataFix
         status: totals.values.sum.positive? ? 'error' : 'ok',
         totals: totals,
         meetings_with_findings_count: meetings_with_findings.size,
-        meetings_with_findings: meetings_with_findings
+        meetings_with_findings: meetings_with_findings,
+        informational_totals: informational[:totals],
+        informational_meetings: informational[:meetings]
       }
+    end
+
+    # Adds to +informational+ the relay lists of the meeting that are NOT errors (they never change the report status):
+    # 'mrrs_tied' (same team and time, different swimmers: two real relays that tied) and 'mrrs_no_swimmers' (same
+    # team and time, no swimmers: copies cannot be told from tied relays). Only meetings with something are listed;
+    # returns the meeting's counts.
+    def add_informational_relays(informational, meeting, cleaner)
+      counts = { mrrs_tied: cleaner.find_ambiguous_mrrs(meeting.id).size, mrrs_no_swimmers: cleaner.find_unverifiable_mrrs(meeting.id).size }
+      return counts if counts.values.sum.zero?
+
+      counts.each { |key, value| informational[:totals][key] += value }
+      informational[:meetings] << { meeting_id: meeting.id, meeting_description: meeting.description }.merge(counts)
+      counts
     end
 
     def serialize_duplicate_mirs(dup_mirs)

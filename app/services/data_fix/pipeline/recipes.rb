@@ -53,10 +53,14 @@ module DataFix
       end
 
       # Stages the results (data_import_* tables) and writes the Phase 5 program list; then verifies the staged
-      # rows that have exactly one perfect match in the DB (DataFix::ResultVerifier); last, refreshes the
-      # individual-result overwrite block from the final staged rows (DataFix::OverwriteMetadata.refresh_phase5!:
+      # rows that have exactly one perfect match in the DB (DataFix::ResultVerifier); then refreshes the
+      # individual-result and the relay-result overwrite blocks from the final staged rows
+      # (DataFix::OverwriteMetadata.refresh_phase5!, '_meta.individual_result_overwrite' and '_meta.relay_result_overwrite':
       # switches and operator choices kept; a result-free source is left alone), so that an unattended build carries
-      # the corrections the commit applies. Runs inside the build lease, before the build stamp ('_meta' only: no edit).
+      # the corrections the commit applies; last, once every binding pass is done, checks the ranks of every staged
+      # program against the times (Import::Phase5Steps::ProgramRanks: recomputed, or kept and listed as unverified
+      # when the DB program holds valid results the source lacks; '_meta.ranks', stats :ranks_*).
+      # Runs inside the build lease, before the build stamp ('_meta' only: no edit).
       def build_phase5(pipeline)
         populator = Import::Phase5Populator.new(
           source_path: pipeline.source_path,
@@ -69,10 +73,19 @@ module DataFix
         verify = DataFix::ResultVerifier.new(source_path: pipeline.source_path, season_id: pipeline.season&.id)
                                         .verify_all!(progress: pipeline.progress)
         DataFix::OverwriteMetadata.refresh_phase5!(pipeline)
+        DataFix::OverwriteMetadata.refresh_phase5!(pipeline, key: DataFix::OverwriteMetadata::RELAY_META_KEY)
+        ranks = rank_programs(pipeline)
         {
           notice: "Phase 5 rebuilt. Populated DB: #{stats[:mir_created]} results, #{stats[:laps_created]} laps",
-          stats: stats.merge(auto_verify: verify)
+          stats: stats.merge(auto_verify: verify).merge(ranks)
         }
+      end
+
+      # The rank step of the Phase 5 build (after the binding passes): the staging was just rebuilt, so the printed
+      # ranks stored by an earlier run are ignored. Returns its stats.
+      def rank_programs(pipeline)
+        pipeline.progress.call('Checking the ranks...', 99, 100)
+        Import::Phase5Steps::ProgramRanks.refresh!(pipeline, fresh: true)
       end
     end
   end

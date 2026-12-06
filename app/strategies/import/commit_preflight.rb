@@ -10,8 +10,16 @@ module Import
   #
   # - every Phase 5 program must find its event ("<session_order>-<event_key>") among the Phase 4 events
   #   committable under a Phase 1 session (Main skips the program otherwise);
-  # - category and gender of every program resolvable (relays may fall back to their swimmers: warning only);
-  # - the overwrite snapshot still valid (DataFix::IndividualResultOverwriteReconciler.commit_plan_for);
+  # - category and gender of every program resolvable; a relay program by Import::Committers::RelayPrograms, as Main
+  #   reads it (nothing computes a relay category at commit any more: an unresolvable one is an error);
+  # - no relay left out of the staging because its category or gender is unknown ('_meta.populate.relay_categories',
+  #   Phase5::DataIntegrator#relay_categories_report: the commit would silently miss it);
+  # - the overwrite snapshot of the current version (DataFix::OverwriteMetadata.outdated_snapshot_error) and still valid
+  #   (DataFix::IndividualResultOverwriteReconciler.commit_plan_for), its deletions and merge sources not referenced
+  #   by a season score or a record (Import::Committers::ResultReferences): Main refuses all three before writing;
+  # - the same for the relay overwrite snapshot ('_meta.relay_result_overwrite', DataFix::RelayResultOverwriteReconciler,
+  #   Import::Committers::RelayResultReferences): Import::Committers::RelayOverwrite refuses all three before writing
+  #   ('relay_overwrite_snapshot_outdated', 'relay_overwrite_snapshot_invalid', 'relay_overwrite_deletions_referenced');
   # - the FIN event id not linked to a calendar of ANOTHER meeting (Import::Committers::Calendar);
   # - EXACT-NAME check: every nil-id team (editable name or name) and nil-id swimmer (complete name + year +
   #   gender) that would be created is looked up in the local DB: a hit is an error ("would duplicate team 123;
@@ -21,7 +29,8 @@ module Import
   #   would refuse the commit: the swimmer goes back to Step 3), the unconfirmed ones a warning (their default action
   #   applies);
   # - individual results staged by older Phase 5 binding rules ('_meta.populate.binding_version' lower than
-  #   Import::Phase5Populator::BINDING_VERSION): an error (rebuild phase 5).
+  #   Import::Phase5Populator::BINDING_VERSION): an error (rebuild phase 5);
+  # - staged ranks out of date (Import::Phase5Steps::ProgramRanks.stale?): an error (rebuild phase 5).
   #
   # Runs in the Phase 5 verdict, on the commit summary page and again at commit job start.
   #
@@ -54,8 +63,11 @@ module Import
       check_badge_team_changes
       unless pipeline.result_free?
         check_programs
+        check_relays_not_staged
         check_overwrite
+        check_relay_overwrite
         check_staging_version
+        check_ranks
         check_team_scores
       end
       Result.new(errors: @errors, warnings: @warnings)
@@ -173,29 +185,53 @@ module Import
       check_program_categories(programs)
     end
 
-    def check_program_categories(programs) # rubocop:disable Metrics/AbcSize
+    def check_program_categories(programs)
       cache = pipeline.categories_cache
-      unresolved = programs.reject { |program| category_resolvable?(cache, program['category_code'], relay: program['relay'] == true) }
-      relays, individuals = unresolved.partition { |program| program['relay'] == true }
-      if individuals.any?
-        error!(:category_unresolved, individuals.pluck('category_code').uniq.join(', '),
-               count: individuals.size, phase: 5)
-      end
-      warning!(:relay_category_unresolved, relays.pluck('category_code').uniq.join(', '), count: relays.size, phase: 5) if relays.any?
+      relays, individuals = programs.partition { |program| program['relay'] == true }
+      unresolved = individuals.reject { |program| category_resolvable?(cache, program['category_code']) }
+      error!(:category_unresolved, unresolved.pluck('category_code').uniq.join(', '), count: unresolved.size, phase: 5) if unresolved.any?
+      check_relay_program_categories(relays, cache)
 
       bad_gender = programs.reject { |program| GENDER_CODES.include?(program['gender_code'].to_s.upcase.first) }
       error!(:gender_unresolved, nil, count: bad_gender.size, phase: 5) if bad_gender.any?
     end
 
-    def category_resolvable?(cache, code, relay:)
+    # The relay programs whose category is not a relay category of the season, read as the commit reads it
+    # (Import::Committers::RelayPrograms#category_type_for: Main refuses such a program before writing anything).
+    def check_relay_program_categories(relays, cache)
+      relay_programs = Import::Committers::RelayPrograms.new(season_id: pipeline.season&.id, categories_cache: cache)
+      unresolved = relays.reject { |program| relay_programs.category_type_for(program['category_code']) }
+      return if unresolved.empty?
+
+      error!(:relay_category_unresolved, relay_programs.preflight_errors(unresolved).first, count: unresolved.size, phase: 5,
+                                                                                            details: unresolved.pluck('category_code').uniq)
+    end
+
+    def category_resolvable?(cache, code)
       return false if code.blank?
       return true if cache&.[](code)
 
-      scope = GogglesDb::CategoryType.where(code:, season_id: pipeline.season&.id)
-      scope = scope.where(relay: true) if relay
-      scope.exists? || (relay && code.to_s[/\d+/].to_i.positive?)
+      GogglesDb::CategoryType.exists?(code:, season_id: pipeline.season&.id)
     end
 
+    # The relays Phase 5 left out of the staging because their category or gender is unknown (Import::RelayCategory,
+    # Import::RelayGender): the commit would miss them without a word.
+    def check_relays_not_staged
+      report = pipeline.phase_meta(5).dig('populate', 'relay_categories')
+      count = report.is_a?(Hash) ? report['not_staged'].to_i : 0
+      return unless count.positive?
+
+      details = Array(report['unresolved_relays']).filter_map do |relay|
+        "#{relay['program_key']} #{relay['team']} #{relay['timing']} (#{relay['reason']} unknown)".squish if relay.is_a?(Hash)
+      end
+      error!(:relays_not_staged, "#{count} relay(s) left out of Step 5 (category or gender unknown): use the result PDF, or set the " \
+                                 "category / the members' gender in the source or in Step 3, then rebuild Step 5", count:, phase: 5, details:)
+    end
+
+    # The individual-result overwrite block, checked as Import::Committers::Main checks it before writing (only with
+    # correction or purge on): a snapshot older than the current version is refused (its default actions are not the
+    # current ones: Step 5 or the commit summary rebuild it), then the plan is built (a stale or malformed snapshot is
+    # refused) and the results it deletes or merges away must not be referenced.
     def check_overwrite
       raw_overwrite = pipeline.phase_meta(5)['individual_result_overwrite']
       overwrite = raw_overwrite.is_a?(Hash) ? DataFix::OverwriteMetadata.normalize_overwrite(raw_overwrite) : nil
@@ -203,9 +239,24 @@ module Import
       purge_enabled = DataFix::OverwriteMetadata.purge_enabled?(overwrite)
       return unless overwrite.is_a?(Hash) && (correction_enabled || purge_enabled)
 
-      overwrite_warnings(overwrite, overwrite_plan(overwrite, correction_enabled:, purge_enabled:))
+      outdated = DataFix::OverwriteMetadata.outdated_snapshot_error(raw_overwrite)
+      return error!(:overwrite_snapshot_outdated, outdated, phase: 5) if outdated
+
+      plan = overwrite_plan(overwrite, correction_enabled:, purge_enabled:)
+      check_overwrite_references(plan)
+      overwrite_warnings(overwrite, plan)
     rescue ArgumentError => e
       error!(:overwrite_snapshot_invalid, e.message, phase: 5)
+    end
+
+    # Results the plan deletes or merges away that a season score or a record still references
+    # (Import::Committers::ResultReferences): Main would refuse the commit, and roll it back.
+    def check_overwrite_references(plan)
+      referenced = Import::Committers::ResultReferences.counts(Array(plan['delete_ids']) + plan['merge_targets'].to_h.keys).keys.sort
+      return if referenced.empty?
+
+      error!(:overwrite_deletions_referenced, Import::Committers::ResultReferences.error_message(referenced),
+             count: referenced.size, phase: 5, details: referenced)
     end
 
     def overwrite_plan(overwrite, correction_enabled:, purge_enabled:)
@@ -236,6 +287,47 @@ module Import
       warning!(:overwrite_purge_inactive, 'rows marked for deletion are inactive because purge mode is off', count: inactive, phase: 5)
     end
 
+    # The relay-result overwrite block, checked as Import::Committers::RelayOverwrite#prepare! checks it before writing
+    # (only with correction or purge on): an outdated snapshot is refused, then the plan is built (a stale or malformed
+    # snapshot is refused) and the relays it deletes or merges away must not be referenced. Warnings: the rows to review
+    # and the deletions inert while purge is off.
+    def check_relay_overwrite
+      key = DataFix::OverwriteMetadata::RELAY_META_KEY
+      raw = pipeline.phase_meta(5)[key]
+      overwrite = raw.is_a?(Hash) ? DataFix::OverwriteMetadata.normalize_overwrite(raw, key:) : nil
+      correction_enabled = DataFix::OverwriteMetadata.correction_enabled?(overwrite)
+      purge_enabled = DataFix::OverwriteMetadata.purge_enabled?(overwrite)
+      return unless overwrite.is_a?(Hash) && (correction_enabled || purge_enabled)
+
+      outdated = DataFix::OverwriteMetadata.outdated_snapshot_error(raw, key:)
+      return error!(:relay_overwrite_snapshot_outdated, outdated, phase: 5) if outdated
+
+      plan = DataFix::RelayResultOverwriteReconciler.commit_plan_for(
+        meeting_id: phase1['id'] || phase1['meeting_id'], import_rows: DataFix::RelayResultOverwriteReconciler.staged_rows(pipeline.source_path),
+        snapshot: overwrite['snapshot'], correction_enabled:, purge_enabled:
+      )
+      check_relay_overwrite_references(plan)
+      relay_overwrite_warnings(overwrite, plan)
+    rescue ArgumentError => e
+      error!(:relay_overwrite_snapshot_invalid, e.message, phase: 5)
+    end
+
+    def check_relay_overwrite_references(plan)
+      referenced = Import::Committers::RelayResultReferences.counts(Array(plan['delete_ids']) + plan['merge_targets'].to_h.keys).keys.sort
+      return if referenced.empty?
+
+      error!(:relay_overwrite_deletions_referenced, Import::Committers::RelayResultReferences.error_message(referenced),
+             count: referenced.size, phase: 5, details: referenced)
+    end
+
+    def relay_overwrite_warnings(overwrite, plan)
+      candidates = Array(overwrite.dig('snapshot', 'candidates'))
+      inactive = candidates.count { |candidate| candidate['action'] == 'delete' } - plan['delete_ids'].size - plan['merge_targets'].size
+      warning!(:relay_overwrite_purge_inactive, 'relays marked for deletion are inactive because purge mode is off', count: inactive, phase: 5) if inactive.positive?
+      review_rows = candidates.count { |candidate| candidate['review_required'] == true || candidate['target_state'] == 'target_conflict' }
+      warning!(:relay_overwrite_review_required, 'relay reconciliation rows require manual review', count: review_rows, phase: 5) if review_rows.positive?
+    end
+
     # Stored choices made stale, whatever their action (error, as Import::Committers::Main refuses them: the operator
     # decided on other facts, the default never replaces such a choice) and team changes without a choice (warning:
     # the default action applies at commit; the stale choices are not counted twice).
@@ -251,6 +343,16 @@ module Import
 
       warning!(:badge_team_changes_unconfirmed, 'team changes without a confirmed choice: the default action applies',
                count: unconfirmed.size, phase: 3, details: unconfirmed.pluck('swimmer_key'))
+    end
+
+    # Staged ranks out of date with the staging, the bindings or the overwrite actions (Import::Phase5Steps::ProgramRanks
+    # .stale?, read-only): the commit would write ranks that do not fit the times. The Step 5 actions check the ranks
+    # again by themselves; a rebuild of Step 5 always does. (Refused rather than refreshed here: the preflight writes
+    # nothing, and the commit path never re-ranks.)
+    def check_ranks
+      return unless Import::Phase5Steps::ProgramRanks.stale?(pipeline)
+
+      error!(:ranks_stale, 'ranks out of date with the current bindings or reconciliation actions: rebuild Step 5', phase: 5)
     end
 
     def check_staging_version

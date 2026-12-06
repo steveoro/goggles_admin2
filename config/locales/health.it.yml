@@ -247,6 +247,10 @@ it:
       pending:
         one: "1 controllo in coda o in esecuzione"
         other: "%{count} controlli in coda o in esecuzione"
+    post_commit:
+      informational: "Non sono errori: %{tied} gruppi di staffette a pari tempo (stessa squadra e tempo, nuotatori diversi), %{no_swimmers} gruppi di staffette senza nuotatori (le copie non si distinguono dalle staffette a pari tempo)."
+      result_health: "Controlli sulla salute dei risultati"
+      meetings_total: "%{meetings} meeting, %{total} elementi"
     checks:
       meetings:
         no_results:
@@ -315,6 +319,22 @@ it:
           title: "Più risultati per badge e programma"
           finding: "Meeting %{id} %{description}: %{count} badge con più di un risultato in un programma"
           howto: "Un badge ha più di un risultato individuale nello stesso programma: di solito un badge assegnato male o un import disallineato. Elencali con il comando rake, poi correggili con gli strumenti per i risultati duplicati o a mano."
+        cross_program_duplicates:
+          title: "Stesso nuotatore in due programmi della stessa gara"
+          finding: "Meeting %{id} %{description}: %{count} nuotatori con risultati in due programmi della stessa gara"
+          howto: "Un nuotatore ha due o più risultati individuali nella stessa gara del meeting, con categorie o sessi diversi: una delle righe è nel posto sbagliato (un nuotatore ha una categoria e un sesso in un meeting). Non c'è una correzione automatica: reimporta il meeting dalla sua fonte (l'import sposta ogni risultato nel programma giusto), poi ripeti il controllo."
+        relays_without_swimmers:
+          title: "Staffette senza nuotatori"
+          finding: "Meeting %{id} %{description}: %{count} risultati di staffetta senza nuotatori"
+          howto: "Questi risultati di staffetta non hanno righe di nuotatori (e il contatore è 0): squadra e tempo ci sono, i quattro componenti no. Non c'è una correzione automatica: reimporta il meeting da una fonte che elenca i componenti. Le staffette in cui contatore e righe non coincidono sono contate a parte nel dettaglio."
+        empty_programs:
+          title: "Programmi del meeting vuoti"
+          finding: "Meeting %{id} %{description}: %{count} programmi senza risultati né iscrizioni"
+          howto: "Questi programmi non hanno risultati individuali, risultati di staffetta né iscrizioni: di solito è ciò che resta dopo che i risultati sono stati spostati in un'altra categoria o sesso. Sono innocui ma ingombrano la pagina del meeting. Non c'è ancora un pulsante di correzione: la reimportazione del meeting pulisce i programmi che tocca."
+        ranks:
+          title: "Posizioni non coerenti con i tempi"
+          finding: "Meeting %{id} %{description}: %{invalid} risultati squalificati o senza tempo valido con una posizione, %{wrong} risultati con posizione errata"
+          howto: "Un risultato squalificato, fuori gara o senza tempo deve avere posizione 0 (altrimenti sul sito pubblico compare una medaglia), le altre posizioni seguono i tempi (tempi uguali, stessa posizione, la successiva viene saltata). \"Ricalcola le posizioni\" mostra prima gli UPDATE del meeting; non scrive nulla finché non confermi."
       season:
         setup:
           title: "Preparazione stagione"

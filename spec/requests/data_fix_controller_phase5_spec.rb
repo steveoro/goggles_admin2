@@ -292,15 +292,30 @@ RSpec.describe DataFixController do
     end
 
     describe 'POST /data_fix/toggle_individual_result_overwrite' do
-      def write_overwrite_metadata!(candidates)
+      # (a current snapshot: the JSON endpoints refuse an outdated one, see the example below; rows still carrying
+      # the pre-v4 'selected' flag are normalized to an action)
+      def write_overwrite_metadata!(candidates, version: DataFix::IndividualResultOverwriteReconciler::SNAPSHOT_VERSION)
         payload = JSON.parse(File.read(phase5_file_a))
         payload['_meta'] = {
           'individual_result_overwrite' => {
             'enabled' => true,
-            'snapshot' => { 'version' => 2, 'candidates' => candidates }
+            'snapshot' => { 'version' => version, 'candidates' => candidates }
           }
         }
         File.write(phase5_file_a, JSON.pretty_generate(payload))
+      end
+
+      it 'refuses an action change on an outdated snapshot, asking for the rebuild (0.10.121)' do
+        write_overwrite_metadata!([{ 'id' => 900, 'meeting_program_id' => 200, 'swimmer_id' => 1, 'team_id' => 2,
+                                     'minutes' => 0, 'seconds' => 36, 'hundredths' => 5, 'action' => 'keep' }], version: 4)
+        before = File.binread(phase5_file_a)
+
+        post update_individual_result_overwrite_candidate_path(file_path: source_file_a, candidate_id: 900, candidate_action: 'delete')
+
+        expect(response).to be_unprocessable
+        expect(response.parsed_body).to include('success' => false)
+        expect(response.parsed_body['error']).to include('Outdated individual-result overwrite snapshot (v4')
+        expect(File.binread(phase5_file_a)).to eq(before)
       end
 
       it 'persists enabled overwrite metadata and clears it when disabled' do
@@ -401,6 +416,7 @@ RSpec.describe DataFixController do
       end
 
       it 'labels each candidate status with its action text and offers Delete only when the target is not conflicted' do
+        reconciler_version = DataFix::IndividualResultOverwriteReconciler::SNAPSHOT_VERSION
         base = { 'meeting_program_id' => 200, 'swimmer_id' => 1, 'team_id' => 2, 'session_order' => 1, 'event_code' => '50SL',
                  'category_code' => 'M55', 'gender_code' => 'M', 'minutes' => 0, 'seconds' => 36, 'hundredths' => 5 }
         candidates = [
@@ -410,7 +426,7 @@ RSpec.describe DataFixController do
         ]
         payload = JSON.parse(File.read(phase5_file_a))
         payload['_meta'] = { 'individual_result_overwrite' => { 'enabled' => true, 'purge_enabled' => true,
-                                                                'snapshot' => { 'version' => 4, 'candidates' => candidates } } }
+                                                                'snapshot' => { 'version' => reconciler_version, 'candidates' => candidates } } }
         File.write(phase5_file_a, JSON.pretty_generate(payload))
         # (one staged row: a source without results renders no program card)
         GogglesDb::DataImportMeetingIndividualResult.create!(import_key: 'status-spec-row', phase_file_path: source_file_a,
@@ -524,8 +540,9 @@ RSpec.describe DataFixController do
         stored_block.dig('snapshot', 'candidates').to_h { |row| [row['id'], row['action']] }
       end
 
-      def v4_block(candidates, correction: true, purge: false)
-        { 'correction_enabled' => correction, 'purge_enabled' => purge, 'snapshot' => { 'version' => 4, 'candidates' => candidates } }
+      def current_block(candidates, correction: true, purge: false)
+        { 'correction_enabled' => correction, 'purge_enabled' => purge,
+          'snapshot' => { 'version' => reconciler::SNAPSHOT_VERSION, 'candidates' => candidates } }
       end
 
       def hold_lease_elsewhere!
@@ -545,8 +562,8 @@ RSpec.describe DataFixController do
                                                    .at_least(:once)
         end
 
-        it 'keeps a current (v4) block as stored' do
-          block = v4_block([discovered.first.merge('action' => 'keep')])
+        it 'keeps a current block as stored' do
+          block = current_block([discovered.first.merge('action' => 'keep')])
           store_block!(block)
 
           get review_results_path(file_path: source_file_a, phase5_v2: 1, filter_issues: 0)
@@ -555,14 +572,14 @@ RSpec.describe DataFixController do
           expect(stored_block).to eq(block)
         end
 
-        it 'refreshes a pre-v4 block, carrying the operator choices' do
+        it 'refreshes an outdated (pre-v4) block, carrying the operator choices' do
           legacy = base_candidate.merge('id' => 901, 'meeting_program_id' => 201, 'target_state' => 'target_missing', 'selected' => true)
           store_block!('enabled' => true, 'snapshot' => { 'version' => 3, 'candidates' => [legacy] })
 
           get review_results_path(file_path: source_file_a, phase5_v2: 1, filter_issues: 0)
 
           expect(response).to be_successful
-          expect(stored_block['snapshot']['version']).to eq(4)
+          expect(stored_block['snapshot']['version']).to eq(reconciler::SNAPSHOT_VERSION)
           expect(stored_block).to include('correction_enabled' => true, 'purge_enabled' => false)
           expect(stored_actions).to eq(900 => 'correct', 901 => 'delete')
         end
@@ -604,7 +621,7 @@ RSpec.describe DataFixController do
         end
 
         it 'rebuilds a stale, unedited Phase 5 by itself even with correction actions (the build keeps the choices)' do
-          store_block!(v4_block(discovered))
+          store_block!(current_block(discovered))
           DataFix::Pipeline.for(source_file_a).send(:stamp_built!, 5)
           payload = JSON.parse(File.read(phase5_file_a))
           payload['_meta']['built']['inputs']['source'] = 'an older source'
@@ -629,7 +646,7 @@ RSpec.describe DataFixController do
         end
 
         it 'refreshes the snapshot when correction is switched on, keeping the operator choices and the other switch' do
-          store_block!(v4_block([discovered.last.merge('action' => 'delete')], correction: false, purge: true))
+          store_block!(current_block([discovered.last.merge('action' => 'delete')], correction: false, purge: true))
 
           post toggle_individual_result_overwrite_path(file_path: source_file_a, enabled: '1')
 
@@ -660,7 +677,7 @@ RSpec.describe DataFixController do
       end
 
       describe 'the JSON overwrite endpoints' do
-        before(:each) { store_block!(v4_block(discovered)) }
+        before(:each) { store_block!(current_block(discovered)) }
 
         it 'replace only the overwrite block of the file re-read before the write' do
           rebuilt_programs = [programs.first.merge('result_count' => 7)]
@@ -773,9 +790,9 @@ RSpec.describe DataFixController do
         File.write(phase5_file_a, JSON.pretty_generate(payload))
       end
 
-      # +version+: 2 (a legacy snapshot) for the JSON endpoints; the Step 5 GET refreshes a pre-v4 snapshot from the
-      # discovery, so the review pages get a v4 one (the stored merge target is not a discoverable one).
-      def setup_merge_target!(version: 2) # rubocop:disable Metrics/AbcSize
+      # A current snapshot: the Step 5 GET would refresh an outdated one from the discovery (the stored merge target is
+      # not a discoverable one) and the JSON endpoints refuse it.
+      def setup_merge_target!(version: DataFix::IndividualResultOverwriteReconciler::SNAPSHOT_VERSION) # rubocop:disable Metrics/AbcSize
         season = GogglesDb::Season.first || FactoryBot.create(:season)
         File.write(phase1_file_a, JSON.pretty_generate({ 'data' => { 'season_id' => season.id } }))
         meeting = FactoryBot.create(:meeting, season: season)
@@ -845,7 +862,7 @@ RSpec.describe DataFixController do
       end
 
       it 'renders the merge target detail line on review_results' do
-        source_mir, _target_row = setup_merge_target!(version: 4)
+        source_mir, _target_row = setup_merge_target!
 
         get review_results_path(file_path: source_file_a, phase5_v2: 1, filter_issues: 0)
 
@@ -858,7 +875,7 @@ RSpec.describe DataFixController do
       end
 
       it 'auto-activates the issue filter on first render when issues are detected' do
-        setup_merge_target!(version: 4)
+        setup_merge_target!
 
         get review_results_path(file_path: source_file_a, phase5_v2: 1)
 
@@ -868,7 +885,7 @@ RSpec.describe DataFixController do
       end
 
       it 'keeps the issue filter off when explicitly disabled' do
-        setup_merge_target!(version: 4)
+        setup_merge_target!
 
         get review_results_path(file_path: source_file_a, phase5_v2: 1, filter_issues: 0)
 

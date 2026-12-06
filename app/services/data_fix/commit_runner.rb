@@ -13,9 +13,20 @@ module DataFix
   # script registered: only the bookkeeping failed, see #retry_archive!), 'failed' (rolled back), 'refused' (a gate
   # stopped it before anything was written).
   #
+  # == Rehearsal (#call with +rehearse: true+, plan phase E)
+  # The same precheck and the same commit path (Main#commit_all on the same phase files and staging rows), inside an
+  # outer transaction; the +before_commit:+ hook (the last step before COMMIT, after the sweepers, the team scores
+  # and the error check) captures the SQL, the stats and the meeting checks run inside the transaction
+  # (DataFix::CommitRehearsal::Checks), then raises RehearsalRollback; the outer transaction is always rolled back
+  # (ActiveRecord::Rollback), even if the hook were never reached. Nothing else of the commit runs: no Outbox script
+  # (the hook never writes one), no manifest flag on the Phase 1 file, no archiving, no DB generation bump, no commit
+  # event, no health run, no stage change; the commit log goes to a temporary folder. Only the AUTO_INCREMENT counters
+  # of the tables written move. Returns a Rehearsal (state 'rehearsed' | 'failed' | 'refused').
+  #
   # == Usage
   #   outcome = DataFix::CommitRunner.new(source_path:, progress: Import::Progress::Ops.new(report),
   #                                       actor_user_id: report.requested_by_user_id).call
+  #   rehearsal = DataFix::CommitRunner.new(source_path:, progress:).call(rehearse: true)
   #
   class CommitRunner
     # A gate stopping the commit before anything is written (shown as a flash by the POST, stored on the report by
@@ -28,6 +39,19 @@ module DataFix
       def sql_filename = script&.filename
       def script_id = script.respond_to?(:id) ? script.id : nil
     end
+
+    # The outcome of a rehearsal: +state+ 'rehearsed' (the commit ran to its end, then was rolled back), 'failed' (it
+    # raised before its end: +error_message+, +first_error_phase+) or 'refused' (the precheck stopped it); the commit
+    # +stats+ and +sql+ (ending with ROLLBACK, for reading only), the +meeting_id+ and the in-transaction +checks+.
+    Rehearsal = Data.define(:state, :stats, :sql, :error_message, :first_error_phase, :meeting_id, :checks) do
+      def rehearsed? = state == 'rehearsed'
+    end
+
+    # Raised by the +before_commit:+ hook of a rehearsal: rolls the local transaction back.
+    class RehearsalRollback < StandardError; end
+
+    # Header of the SQL text of a rehearsal.
+    REHEARSAL_SQL_HEADER = '-- REHEARSAL of a Data-Fix commit: rolled back, for reading only. Never run this script.'
 
     # First logged error entity => phase to review.
     PHASE_HINTS = {
@@ -91,8 +115,11 @@ module DataFix
       Refusal.new(message: I18n.t('data_import.data_fix.no_phase5_data'), flash_key: :error, step: 5, step_params: { rescan: 1 })
     end
 
-    # Runs the commit. Never raises for a commit failure (see Outcome#commit_state).
-    def call
+    # Runs the commit. Never raises for a commit failure (see Outcome#commit_state). +rehearse+: rehearse it instead
+    # (see Rehearsal above): returns a Rehearsal.
+    def call(rehearse: false)
+      return rehearse! if rehearse
+
       refusal = precheck
       return refused_outcome(refusal.message) if refusal
 
@@ -153,6 +180,54 @@ module DataFix
     end
 
     private
+
+    # The commit path, always rolled back (see Rehearsal above). Never raises.
+    def rehearse!
+      refusal = precheck
+      return rehearsal_outcome('refused', error_message: refusal.message) if refusal
+
+      Dir.mktmpdir('data-fix-rehearsal') do |dir|
+        committer = Import::Committers::Main.new(
+          phase1_path: phase_path(1), phase2_path: phase_path(2), phase3_path: phase_path(3),
+          phase4_path: phase_path(4), phase5_path: phase_path(5), source_path:, log_path: File.join(dir, 'rehearsal.log'), progress:
+        )
+        outcome = nil
+        ActiveRecord::Base.transaction do
+          outcome = rehearse_with(committer)
+          raise ActiveRecord::Rollback
+        end
+        outcome
+      end
+    rescue StandardError => e
+      Rails.logger.error("[Phase 6 Rehearsal] #{e.class}: #{e.message}")
+      rehearsal_outcome('failed', error_message: "#{e.class}: #{e.message}")
+    end
+
+    # Runs commit_all inside the rehearsal transaction; its hook captures what the commit did and raises.
+    def rehearse_with(committer)
+      captured = nil
+      committer.commit_all(before_commit: lambda { |sql|
+        captured = { sql:, stats: committer.stats.deep_dup, checks: DataFix::CommitRehearsal::Checks.call(committer.meeting_id) }
+        raise RehearsalRollback, 'rehearsal: rolled back'
+      })
+      # (unreachable while Main calls the hook last: the outer transaction rolls back anyway)
+      rehearsal_outcome('failed', stats: committer.stats, error_message: 'the commit returned without reaching its last step')
+    rescue RehearsalRollback
+      rehearsal_outcome('rehearsed', stats: captured[:stats], sql: rolled_back_sql(captured[:sql]), meeting_id: committer.meeting_id,
+                                     checks: captured[:checks])
+    rescue StandardError => e
+      rehearsal_outcome('failed', stats: committer.stats, sql: rolled_back_sql(committer.sql_log.join("\n")), meeting_id: committer.meeting_id,
+                                  error_message: "Phase 6 commit failed: #{e.message}", first_error_phase: first_error_phase_for(committer))
+    end
+
+    def rehearsal_outcome(state, stats: nil, sql: nil, error_message: nil, first_error_phase: nil, meeting_id: nil, checks: [])
+      Rehearsal.new(state:, stats: stats || { errors: [] }, sql:, error_message:, first_error_phase:, meeting_id:, checks:)
+    end
+
+    # The SQL of the commit for reading: a warning header, and ROLLBACK in place of the final COMMIT.
+    def rolled_back_sql(sql)
+      [REHEARSAL_SQL_HEADER, sql.to_s.sub(/COMMIT;\s*\z/, 'ROLLBACK;')].join("\n")
+    end
 
     def structure_refusal
       report = Import::StructureValidator.new(phase1_data: PhaseFileManager.new(phase_path(1)).data)

@@ -17,12 +17,17 @@ module Merge
   # - **Duplicate Laps**: Same swimmer_id + meeting_individual_result_id + length_in_meters
   # - **Duplicate MRSs**: Same swimmer_id + meeting_relay_result_id
   # - **Duplicate RelayLaps**: Same swimmer_id + meeting_relay_swimmer_id + length_in_meters
-  # - **Duplicate MRRs**: Same team_id + meeting_program_id + same swimmer composition (GROUP_CONCAT pattern)
+  # - **Duplicate MRRs**: Same team_id + meeting_program_id + same (non-zero) final time, with equal swimmer sets
+  #   or one side without swimmers; same time but different swimmer sets, or no swimmers on any relay of the
+  #   group, are reported and never deleted
+  #   (see RelayDuplicates)
   #
   # == Deletion Rules (when autofix=true):
   # - Keep the row with the lowest ID (oldest)
   # - If one row links to a non-existing badge, prefer deleting that one (after timing verification)
-  # - Delete associated laps/relay_laps first (FK constraint)
+  # - Delete associated laps/relay_laps first (FK constraint); a removed relay result goes with its
+  #   relay_laps and relay swimmers (relay_laps => meeting_relay_swimmers => meeting_relay_results)
+  # - Relays: keep the one with swimmers (most first), then the lowest ID
   #
   # == Usage:
   #   cleaner = Merge::DuplicateResultCleaner.new(meeting: meeting, autofix: true)
@@ -135,44 +140,24 @@ module Merge
         .keys
     end
 
-    # Finds duplicate MRRs (same team + program + swimmer composition) for a specific meeting.
-    # Uses GROUP_CONCAT pattern similar to TeamInMeeting.
+    # Finds duplicate MRRs (same program + team + final time, with equal swimmer sets or one side without
+    # swimmers) for a specific meeting. Returns an array of <tt>[dup_id, keep_id]</tt> pairs.
+    # See RelayDuplicates for the rules.
     def find_duplicate_mrrs(meeting_id)
-      # This requires raw SQL due to GROUP_CONCAT complexity
-      sql = <<~SQL.squish
-        SELECT sig1.id AS dup_id, sig2.id AS keep_id
-        FROM meeting_relay_results mrr1
-        INNER JOIN meeting_programs mp ON mrr1.meeting_program_id = mp.id
-        INNER JOIN meeting_events me ON mp.meeting_event_id = me.id
-        INNER JOIN meeting_sessions ms ON me.meeting_session_id = ms.id
-        INNER JOIN (
-          SELECT mrr_inner.id, mrr_inner.meeting_program_id, mrr_inner.team_id,
-                 GROUP_CONCAT(mrs_inner.swimmer_id ORDER BY mrs_inner.swimmer_id) AS swimmer_sig
-          FROM meeting_relay_results mrr_inner
-          INNER JOIN meeting_relay_swimmers mrs_inner ON mrs_inner.meeting_relay_result_id = mrr_inner.id
-          INNER JOIN meeting_programs mp_inner ON mrr_inner.meeting_program_id = mp_inner.id
-          INNER JOIN meeting_events me_inner ON mp_inner.meeting_event_id = me_inner.id
-          INNER JOIN meeting_sessions ms_inner ON me_inner.meeting_session_id = ms_inner.id
-          WHERE ms_inner.meeting_id = #{meeting_id}
-          GROUP BY mrr_inner.id
-        ) AS sig1 ON mrr1.id = sig1.id
-        INNER JOIN (
-          SELECT mrr_inner.id, mrr_inner.meeting_program_id, mrr_inner.team_id,
-                 GROUP_CONCAT(mrs_inner.swimmer_id ORDER BY mrs_inner.swimmer_id) AS swimmer_sig
-          FROM meeting_relay_results mrr_inner
-          INNER JOIN meeting_relay_swimmers mrs_inner ON mrs_inner.meeting_relay_result_id = mrr_inner.id
-          INNER JOIN meeting_programs mp_inner ON mrr_inner.meeting_program_id = mp_inner.id
-          INNER JOIN meeting_events me_inner ON mp_inner.meeting_event_id = me_inner.id
-          INNER JOIN meeting_sessions ms_inner ON me_inner.meeting_session_id = ms_inner.id
-          WHERE ms_inner.meeting_id = #{meeting_id}
-          GROUP BY mrr_inner.id
-        ) AS sig2 ON sig1.meeting_program_id = sig2.meeting_program_id
-                  AND sig1.team_id = sig2.team_id
-                  AND sig1.swimmer_sig = sig2.swimmer_sig
-                  AND sig1.id > sig2.id
-        WHERE ms.meeting_id = #{meeting_id}
-      SQL
-      ActiveRecord::Base.connection.execute(sql).to_a
+      RelayDuplicates.new(meeting_id).pairs
+    end
+
+    # Finds the relay groups of the same team, program and time where no relay has swimmers: copies cannot be told
+    # from distinct tied relays, so they are never deleted, only reported. Same hash shape as #find_ambiguous_mrrs.
+    def find_unverifiable_mrrs(meeting_id)
+      RelayDuplicates.new(meeting_id).undecided
+    end
+
+    # Finds the relay groups that share program + team + final time but have different non-empty swimmer sets
+    # (two real relays that tied): never deleted, only reported. Returns an array of hashes
+    # (<tt>:meeting_program_id, :team_id, :time, :mrr_ids</tt>).
+    def find_ambiguous_mrrs(meeting_id)
+      RelayDuplicates.new(meeting_id).ambiguous
     end
     #-- -----------------------------------------------------------------------
     #++
@@ -192,6 +177,8 @@ module Merge
       total_dup_mrss = 0
       total_dup_relay_laps = 0
       total_dup_mrrs = 0
+      total_tied_mrrs = 0
+      total_blind_mrrs = 0
 
       meetings_to_process.each do |mtg|
         dup_mirs = find_duplicate_mirs(mtg.id)
@@ -199,9 +186,10 @@ module Merge
         dup_mrss = find_duplicate_mrss(mtg.id)
         dup_relay_laps = find_duplicate_relay_laps(mtg.id)
         dup_mrrs = find_duplicate_mrrs(mtg.id)
+        relays = RelayDuplicates.new(mtg.id)
 
         next if dup_mirs.empty? && dup_laps.empty? && dup_mrss.empty? &&
-                dup_relay_laps.empty? && dup_mrrs.empty?
+                dup_relay_laps.empty? && dup_mrrs.empty? && relays.ambiguous.empty? && relays.undecided.empty?
 
         puts "\r\n--- Meeting #{mtg.id}: #{mtg.description} ---"
 
@@ -225,15 +213,18 @@ module Merge
         puts "  Duplicate MRSs: #{dup_mrss.size} groups" if dup_mrss.any?
         puts "  Duplicate relay_laps: #{dup_relay_laps.size} groups" if dup_relay_laps.any?
         puts "  Duplicate MRRs: #{dup_mrrs.size} pairs" if dup_mrrs.any?
+        print_unresolved_relays(relays.ambiguous, relays.undecided)
 
         total_dup_laps += dup_laps.size
         total_dup_mrss += dup_mrss.size
         total_dup_relay_laps += dup_relay_laps.size
         total_dup_mrrs += dup_mrrs.size
+        total_tied_mrrs += relays.ambiguous.size
+        total_blind_mrrs += relays.undecided.size
 
         @duplicates_report[mtg.id] = {
           mirs: dup_mirs, laps: dup_laps, mrss: dup_mrss,
-          relay_laps: dup_relay_laps, mrrs: dup_mrrs
+          relay_laps: dup_relay_laps, mrrs: dup_mrrs, mrrs_tied: relays.ambiguous, mrrs_no_swimmers: relays.undecided
         }
       end
 
@@ -244,6 +235,8 @@ module Merge
       puts "  Duplicate MRS groups: #{total_dup_mrss}"
       puts "  Duplicate relay_lap groups: #{total_dup_relay_laps}"
       puts "  Duplicate MRR pairs: #{total_dup_mrrs}"
+      puts "  Same team and time, different swimmers (not deleted): #{total_tied_mrrs}" if total_tied_mrrs.positive?
+      puts "  Same team and time, no swimmers (not deleted): #{total_blind_mrrs}" if total_blind_mrrs.positive?
       puts "#{'=' * 60}\r\n"
     end
     #-- -----------------------------------------------------------------------
@@ -283,6 +276,19 @@ module Merge
 
     private
 
+    # Prints the relay groups that are reported but never deleted.
+    def print_unresolved_relays(tied_mrrs, blind_mrrs)
+      [[tied_mrrs, 'Same team and time, different swimmers (NOT duplicates, left as they are)'],
+       [blind_mrrs, 'Same team and time, no swimmers: cannot tell copies from tied relays (not deleted)']].each do |groups, label|
+        next if groups.empty?
+
+        $stdout.puts "  #{label}: #{groups.size} groups"
+        groups.each do |grp|
+          $stdout.puts "    Program #{grp[:meeting_program_id]}, team #{grp[:team_id]}, #{grp[:time]}: MRRs #{grp[:mrr_ids].join(', ')}"
+        end
+      end
+    end
+
     def add_script_header
       @sql_log << "-- Duplicate Result Cleaner - Generated #{Time.zone.now}"
       @sql_log << "-- Season: #{@season.id}" if @season
@@ -296,10 +302,10 @@ module Merge
       dup_laps = find_duplicate_laps(mtg.id)
       dup_mrss = find_duplicate_mrss(mtg.id)
       dup_relay_laps = find_duplicate_relay_laps(mtg.id)
-      dup_mrrs = find_duplicate_mrrs(mtg.id)
+      relays = RelayDuplicates.new(mtg.id)
 
-      return if dup_mirs.empty? && dup_laps.empty? && dup_mrss.empty? &&
-                dup_relay_laps.empty? && dup_mrrs.empty?
+      # Nothing to delete: no section (the relay groups that are only reported stay in the report)
+      return if dup_mirs.empty? && dup_laps.empty? && dup_mrss.empty? && dup_relay_laps.empty? && relays.empty?
 
       @sql_log << "-- Meeting #{mtg.id}: #{mtg.description}"
       @sql_log << ''
@@ -310,14 +316,12 @@ module Merge
       # Step 2: Delete duplicate MIRs
       prepare_mir_deletions(mtg.id, dup_mirs)
 
-      # Step 3: Delete duplicate relay_laps (FK constraint - must delete before MRSs)
+      # Step 3: Delete duplicate relay_laps
       prepare_relay_lap_deletions(mtg.id)
 
-      # Step 4: Delete duplicate MRSs
-      prepare_mrs_deletions(mtg.id)
-
-      # Step 5: Delete duplicate MRRs
-      prepare_mrr_deletions(mtg.id)
+      # Step 4: Delete duplicate MRSs and duplicate MRRs, in FK order (relay_laps => MRSs => MRRs),
+      # with the relay swimmer counters recomputed
+      @sql_log.concat(relays.sql_lines)
 
       @sql_log << ''
     end
@@ -380,62 +384,6 @@ module Merge
           AND rl1.swimmer_id = rl2.swimmer_id
           AND rl1.length_in_meters = rl2.length_in_meters
           AND rl1.id > rl2.id
-        WHERE ms.meeting_id = #{meeting_id};
-      SQL
-      @sql_log << ''
-    end
-
-    def prepare_mrs_deletions(meeting_id)
-      @sql_log << '-- Delete duplicate MRSs (same swimmer + MRR, keep lowest ID)'
-      @sql_log << <<~SQL.squish
-        DELETE mrs1
-        FROM meeting_relay_swimmers mrs1
-        INNER JOIN meeting_relay_results mrr ON mrs1.meeting_relay_result_id = mrr.id
-        INNER JOIN meeting_programs mp ON mrr.meeting_program_id = mp.id
-        INNER JOIN meeting_events me ON mp.meeting_event_id = me.id
-        INNER JOIN meeting_sessions ms ON me.meeting_session_id = ms.id
-        INNER JOIN meeting_relay_swimmers mrs2 ON
-          mrs1.meeting_relay_result_id = mrs2.meeting_relay_result_id
-          AND mrs1.swimmer_id = mrs2.swimmer_id
-          AND mrs1.id > mrs2.id
-        WHERE ms.meeting_id = #{meeting_id};
-      SQL
-      @sql_log << ''
-    end
-
-    def prepare_mrr_deletions(meeting_id)
-      @sql_log << '-- Delete duplicate MRRs (same program + team + swimmer composition, keep lowest ID)'
-      @sql_log << <<~SQL.squish
-        DELETE mrr1
-        FROM meeting_relay_results mrr1
-        INNER JOIN meeting_programs mp ON mrr1.meeting_program_id = mp.id
-        INNER JOIN meeting_events me ON mp.meeting_event_id = me.id
-        INNER JOIN meeting_sessions ms ON me.meeting_session_id = ms.id
-        INNER JOIN (
-          SELECT mrr_inner.id, mrr_inner.meeting_program_id, mrr_inner.team_id,
-                 GROUP_CONCAT(mrs_inner.swimmer_id ORDER BY mrs_inner.swimmer_id) AS swimmer_sig
-          FROM meeting_relay_results mrr_inner
-          INNER JOIN meeting_relay_swimmers mrs_inner ON mrs_inner.meeting_relay_result_id = mrr_inner.id
-          INNER JOIN meeting_programs mp_inner ON mrr_inner.meeting_program_id = mp_inner.id
-          INNER JOIN meeting_events me_inner ON mp_inner.meeting_event_id = me_inner.id
-          INNER JOIN meeting_sessions ms_inner ON me_inner.meeting_session_id = ms_inner.id
-          WHERE ms_inner.meeting_id = #{meeting_id}
-          GROUP BY mrr_inner.id
-        ) AS sig1 ON mrr1.id = sig1.id
-        INNER JOIN (
-          SELECT mrr_inner.id, mrr_inner.meeting_program_id, mrr_inner.team_id,
-                 GROUP_CONCAT(mrs_inner.swimmer_id ORDER BY mrs_inner.swimmer_id) AS swimmer_sig
-          FROM meeting_relay_results mrr_inner
-          INNER JOIN meeting_relay_swimmers mrs_inner ON mrs_inner.meeting_relay_result_id = mrr_inner.id
-          INNER JOIN meeting_programs mp_inner ON mrr_inner.meeting_program_id = mp_inner.id
-          INNER JOIN meeting_events me_inner ON mp_inner.meeting_event_id = me_inner.id
-          INNER JOIN meeting_sessions ms_inner ON me_inner.meeting_session_id = ms_inner.id
-          WHERE ms_inner.meeting_id = #{meeting_id}
-          GROUP BY mrr_inner.id
-        ) AS sig2 ON sig1.meeting_program_id = sig2.meeting_program_id
-                  AND sig1.team_id = sig2.team_id
-                  AND sig1.swimmer_sig = sig2.swimmer_sig
-                  AND sig1.id > sig2.id
         WHERE ms.meeting_id = #{meeting_id};
       SQL
       @sql_log << ''

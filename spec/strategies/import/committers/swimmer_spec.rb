@@ -97,5 +97,51 @@ RSpec.describe Import::Committers::Swimmer do
         existing_swimmer.destroy
       end
     end
+
+    context 'with a matched swimmer and names from the source' do
+      let(:token) { SecureRandom.alphanumeric(6).upcase.tr('0-9', 'A-J') }
+      let(:existing_swimmer) do
+        FactoryBot.create(:swimmer, last_name: "MONDINELLI#{token}", first_name: 'ALESSANDRO', complete_name: "MONDINELLI#{token} ALESSANDRO",
+                                    year_of_birth: 1990, year_guessed: false)
+      end
+
+      def commit_names(last_name, first_name, extra = {})
+        committer.commit({ 'key' => "M|#{last_name}|#{first_name}|1990", 'swimmer_id' => existing_swimmer.id, 'last_name' => last_name,
+                           'first_name' => first_name, 'complete_name' => "#{last_name} #{first_name}", 'year_of_birth' => 1990 }.merge(extra))
+      end
+
+      it 'never replaces the stored names with a name cut short by the source' do
+        commit_names("MONDINELLI#{token}", 'ALESSAND')
+
+        expect(existing_swimmer.reload).to have_attributes(last_name: "MONDINELLI#{token}", first_name: 'ALESSANDRO',
+                                                           complete_name: "MONDINELLI#{token} ALESSANDRO")
+        expect(stats[:swimmers_updated]).to eq(0)
+        expect(sql_log).to be_empty
+      end
+
+      it 'still applies the other changes of a row with a cut name' do
+        commit_names("MONDINELLI#{token}", 'ALESSAND', 'year_guessed' => true)
+
+        expect(existing_swimmer.reload).to have_attributes(first_name: 'ALESSANDRO', year_guessed: true)
+        expect(sql_log.last).not_to include('ALESSAND\'')
+      end
+
+      it 'completes a name stored cut short' do
+        existing_swimmer.update_columns(first_name: 'ALESSAND', complete_name: "MONDINELLI#{token} ALESSAND") # rubocop:disable Rails/SkipsModelValidations
+
+        commit_names("MONDINELLI#{token}", 'ALESSANDRO')
+
+        expect(existing_swimmer.reload).to have_attributes(first_name: 'ALESSANDRO', complete_name: "MONDINELLI#{token} ALESSANDRO")
+      end
+
+      it 'still applies a real correction ("ROSI" => "ROSSI")' do
+        existing_swimmer.update_columns(last_name: 'ROSI', first_name: "MARIO#{token}", complete_name: "ROSI MARIO#{token}") # rubocop:disable Rails/SkipsModelValidations
+
+        commit_names('ROSSI', "MARIO#{token}")
+
+        expect(existing_swimmer.reload).to have_attributes(last_name: 'ROSSI', complete_name: "ROSSI MARIO#{token}")
+        expect(stats[:swimmers_updated]).to eq(1)
+      end
+    end
   end
 end

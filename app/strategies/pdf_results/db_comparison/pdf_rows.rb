@@ -13,9 +13,9 @@ module PdfResults
     # nil), +:team+, +:category+ (code or nil), +:time+ (hundredths or nil), +:rank+ (Integer or nil), +:dsq+,
     # +:notes+ (the printed DSQ label), +:out_of_race+, +:points+ (standard points or nil).
     #
-    # Individual results add +:name+ ("LAST FIRST" as printed), +:year+ and +:laps+ ({ metres => cumulative
-    # hundredths }); relays add +:relay_name+ and +:legs+ ([{ order:, name:, year:, delta:, cum: }], one per printed
-    # member, in relay order).
+    # Individual results add +:name+ ("LAST FIRST" as printed), +:year+, +:swimmer_key+ (the LT4 swimmer key of the
+    # row) and +:laps+ ({ metres => cumulative hundredths }); relays add +:relay_name+ and +:legs+ ([{ order:, name:,
+    # year:, delta:, cum: }], one per printed member, in relay order).
     #
     class PdfRows
       attr_reader :individuals, :relays, :rank_scopes
@@ -57,7 +57,7 @@ module PdfResults
       def individual_fields(result)
         info = Scoring::Entries.swimmer_info(result['swimmer'], @dict)
         {
-          relay: false, name: "#{info[:last]} #{info[:first]}".squish, year: info[:year],
+          relay: false, name: "#{info[:last]} #{info[:first]}".squish, year: info[:year], swimmer_key: result['swimmer'].to_s.presence,
           gender: gender(result['gender']) || gender(info[:gender]), laps: laps(result)
         }
       end

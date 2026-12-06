@@ -61,13 +61,11 @@ module Import
       nil
     end
 
-    # Compute relay CategoryType from the sum of swimmer ages in a relay team.
+    # Compute relay CategoryType from the sum of swimmer ages in a relay team: the band of the age sum of the
+    # members (one key each, all of them with a year of birth), with the age rule of Import::RelayCategory
+    # (Import::RelayCategory.age_sum, ages at Import::RelayCategory.age_reference_year; never the undivided category).
     #
-    # Extracts YOB from each swimmer key in +swimmer_keys+, calculates individual
-    # ages at +meeting_date+, sums them, and finds the matching relay CategoryType
-    # via +CategoriesCache#find_category_for_age+ with +relay: true+.
-    #
-    # @param swimmer_keys [Array<String>] swimmer keys from relay laps (e.g. "M|ROSSI|MARIO|1990|TEAM")
+    # @param swimmer_keys [Array<String>] swimmer keys from relay laps (e.g. "M|ROSSI|MARIO|1990|TEAM"), one per member
     # @param meeting_date [String,Date] meeting date to calculate ages
     # @param season [GogglesDb::Season] current season for CategoriesCache
     # @param categories_cache [PdfResults::CategoriesCache,nil] optional pre-built cache
@@ -76,28 +74,10 @@ module Import
       return [nil, nil] unless swimmer_keys.is_a?(Array) && swimmer_keys.any? && meeting_date && season
 
       cache = categories_cache || PdfResults::CategoriesCache.cached_for(season)
-
-      meeting_year = begin
-        Date.parse(meeting_date.to_s).year
-      rescue StandardError
-        nil
-      end
-      return [nil, nil] unless meeting_year
-
-      ages = swimmer_keys.filter_map do |key|
-        yob = extract_yob_from_key(key)
-        next unless yob&.positive?
-
-        meeting_year - yob
-      end
-      return [nil, nil] if ages.empty? || ages.size != swimmer_keys.size
-
-      age_sum = ages.sum
-      result = cache.find_category_for_age(age_sum, relay: true)
-      return [nil, nil] unless result
-
-      _category_code, category_type = result
-      [category_type.id, category_type.code]
+      years = swimmer_keys.map { |key| extract_yob_from_key(key) }
+      age_sum = Import::RelayCategory.age_sum(years, meeting_date:, season:, legs: swimmer_keys.size)
+      code, category_type = Import::RelayCategory.computed_category(age_sum, cache)
+      code ? [category_type.id, code] : [nil, nil]
     end
 
     # Extract year of birth from a swimmer key string.

@@ -11,7 +11,8 @@ module DataFix
   class CommitReportsController < ApplicationController
     # Findings offering a Fix link on the report: season-wide badge checks, meeting-scoped result checks.
     BADGE_CHECKS = %w[badges.duplicate.sure badges.relay_category badges.duplicate.possible].freeze
-    RESULT_CHECKS = %w[results.null_swimmers results.duplicates results.dup_mir_per_badge].freeze
+    RESULT_CHECKS = %w[results.null_swimmers results.duplicates results.dup_mir_per_badge results.cross_program_duplicates
+                       results.ranks results.relays_without_swimmers results.empty_programs].freeze
     MAX_FIX_FINDINGS = 10
 
     before_action :set_report

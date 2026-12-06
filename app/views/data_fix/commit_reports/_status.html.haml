@@ -33,6 +33,7 @@
             = t('outbox.commit_report.open_outbox')
 
       = render(partial: 'data_fix/commit_reports/outcome', locals: { report:, errors:, error_step:, error_step_link: })
+      = render(partial: 'data_fix/commit_reports/gate_line', locals: { report: })
 
       %dl.row.small.mb-0
         %dt.col-sm-3= t('data_fix.commit_report.requested')

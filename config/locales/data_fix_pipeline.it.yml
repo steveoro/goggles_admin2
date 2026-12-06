@@ -61,26 +61,55 @@ it:
         collisions: Risultati già in staging per un'altra sorgente
         parity: Le righe in staging differiscono dalla sorgente
         ambiguous_mir_bindings: Risultati che corrispondono a più righe esistenti dello stesso atleta
+        ambiguous_relay_bindings: Staffette che corrispondono a più staffette esistenti della stessa squadra (abbinarle nello Step 5)
+        relay_swimmer_conflicts: Staffette esistenti con due o più frazionisti per la stessa frazione
         nothing_staged: Nessun risultato in staging
         result_issues: Programmi con problemi
         overwrite_selected: Azioni di riconciliazione dei risultati individuali configurate
+        overwrite_correction_inactive: 'Correzioni marcate con Correzione disattivata: le righe della sorgente vengono create accanto ai vecchi risultati'
+        overwrite_deletions_inactive: 'Risultati marcati da eliminare (i duplicati, per default): attivare Purge per eliminarli'
+        relay_overwrite_selected: Azioni di riconciliazione delle staffette configurate (staffette esistenti spostate nel loro programma o eliminate)
+        relay_overwrite_correction_inactive: 'Correzioni di staffette marcate con Correzione disattivata: le staffette della sorgente vengono create accanto alle vecchie'
+        relay_overwrite_deletions_inactive: 'Staffette marcate da eliminare (i duplicati, per default): attivare Purge per eliminarle'
+        relay_overwrite_undecided: 'Staffette esistenti che la riconciliazione non ha potuto abbinare a una staffetta della sorgente della stessa squadra (mantenute): controllarle'
+        relay_overwrite_duplicate_risk: 'Staffette esistenti mantenute mentre il commit crea una staffetta della stessa squadra e con lo stesso tempo in un altro programma: correggerle, eliminarle o controllarle'
         partial_duplicates: Possibili duplicati (tempo diverso)
+        relay_category_unresolved: "Staffette escluse dallo Step 5, categoria o sesso sconosciuti: usare il PDF dei risultati, oppure indicare la categoria / il sesso dei frazionisti nella sorgente o nello Step 3, poi ricostruire lo Step 5"
+        relay_category_inconsistent: "Staffette stampate in una categoria non compatibile con l'età dei frazionisti (resta quella stampata): controllarle"
+        ranks_recomputed: Posizioni ricalcolate dai tempi (le posizioni stampate non corrispondevano)
+        ranks_unverified: 'Posizioni non verificate: il programma nel DB ha risultati validi assenti dalla sorgente (mantenute quelle stampate)'
+        ranks_stale: 'Posizioni non aggiornate rispetto agli abbinamenti o alle azioni di riconciliazione: ricostruire lo Step 5'
         preflight_fin_link_conflict: Evento FIN collegato a un altro meeting
         preflight_existing_team_name: Squadre nuove già presenti nel DB
         preflight_existing_swimmer_name: Atleti nuovi già presenti nel DB
         preflight_program_event_missing: Programmi senza evento
         preflight_category_unresolved: Categorie sconosciute
-        preflight_relay_category_unresolved: Categorie staffetta da calcolare
+        preflight_relay_category_unresolved: 'Programmi staffetta senza una categoria staffetta della stagione: il commit li rifiuta (ricostruire lo Step 5)'
+        preflight_relays_not_staged: "Staffette escluse dallo Step 5, categoria o sesso sconosciuti: usare il PDF dei risultati, oppure indicare la categoria / il sesso dei frazionisti nella sorgente o nello Step 3, poi ricostruire lo Step 5"
         preflight_gender_unresolved: Sesso sconosciuto
         preflight_overwrite_snapshot_invalid: Selezione di sovrascrittura non aggiornata
+        preflight_overwrite_snapshot_outdated: 'Azioni di riconciliazione salvate da una versione precedente: aprire lo Step 5 o il riepilogo commit per ricostruirle'
+        preflight_overwrite_deletions_referenced: 'Risultati da eliminare ancora usati da punteggi stagionali o record: mantenerli o correggerli'
         preflight_overwrite_timing_corrections: Correzioni in place con tempo diverso (lap obsoleti sostituiti)
         preflight_overwrite_review_required: Righe di riconciliazione da revisionare
         preflight_overwrite_purge_inactive: Eliminazioni marcate con Purge disattivata (non applicate)
+        preflight_relay_overwrite_snapshot_invalid: Selezione di riconciliazione delle staffette non aggiornata
+        preflight_relay_overwrite_snapshot_outdated: 'Azioni di riconciliazione delle staffette salvate da una versione precedente: aprire lo Step 5 o il riepilogo commit per ricostruirle'
+        preflight_relay_overwrite_deletions_referenced: 'Staffette da eliminare ancora referenziate: mantenerle o correggerle'
+        preflight_relay_overwrite_review_required: Righe di riconciliazione delle staffette da revisionare
+        preflight_relay_overwrite_purge_inactive: Eliminazioni di staffette marcate con Purge disattivata (non applicate)
         preflight_team_score_without_team: Punteggi di squadra senza squadra
         preflight_badge_team_choice_stale: 'Scelte sui cartellini non più valide: riaprire lo Step 3'
         preflight_badge_team_changes_unconfirmed: Cambi di squadra dei cartellini non confermati (si applica la scelta predefinita)
         preflight_staging_outdated: 'Risultati preparati con regole precedenti: ricostruire lo Step 5'
+        preflight_ranks_stale: 'Posizioni non aggiornate rispetto agli abbinamenti o alle azioni di riconciliazione: ricostruire lo Step 5'
         preflight_preflight_failed: Preflight fallito
+    ranks:
+      recomputed: Posizioni ricalcolate dai tempi
+      recomputed_hint: 'Le posizioni stampate non corrispondevano ai tempi: a tempo uguale posizione uguale; squalificati, fuori gara e senza tempo hanno 0.'
+      recomputed_row: '%{name}: %{printed} → %{computed}'
+      unverified: Mantenute le posizioni stampate
+      unverified_hint: 'Le posizioni stampate non corrispondono ai tempi, ma %{count} risultati validi di questo programma nel DB non sono nella sorgente: impossibile verificarle.'
     pipeline:
       phase5_auto_rebuilt: Fase 5 ricostruita automaticamente (uno step precedente è cambiato).
       lease_busy: 'Questa sorgente è in costruzione da parte di un''altra richiesta o di un job: riprova tra poco.'
@@ -108,7 +137,12 @@ it:
       results: Risultati da creare
       results_update: Risultati da aggiornare
       relay_results: Risultati staffetta
-      outcome_reassignments: Correzioni di categoria in place
+      outcome_reassignments: Risultati corretti in place (spostati nel loro programma)
+      move_reasons:
+        category: '…di cui con un''altra categoria'
+        gender: '…di cui con un altro sesso'
+        session: '…di cui in un''altra sessione'
+        outcome: '…di cui squalificati o senza tempo da una parte sola'
       outcome_plain_deletions: Eliminazioni distruttive / rimozioni per merge
       no_net_change: nessuna variazione netta
       net_mir_delta: variazione MIR netta %{count}
@@ -210,3 +244,8 @@ it:
       reports: Report dei commit
       not_found: Report del commit non trovato.
       legacy_checks: Controlli di integrità post-commit
+      cleanup: Pulizia
+      cleanup_stats:
+        laps_swept: vasche a tempo zero dei risultati corretti eliminate (assenti nella sorgente)
+        laps_empty_skipped: vasche a tempo zero della sorgente non create
+        programs_deleted: programmi rimasti vuoti dopo il commit eliminati

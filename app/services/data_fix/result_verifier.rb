@@ -6,8 +6,11 @@ module DataFix
   #
   # Matches staged individual results (data_import_meeting_individual_results) with the existing DB rows, as the
   # Step 5 "verify" button always did (Import::Verification::ResultDuplicateChecker): a row with EXACTLY ONE perfect
-  # match (same event, category, team and timing) takes that row's ids and values, so the commit updates it
-  # instead of creating a duplicate. Never touches a row that is the merge target of an overwrite candidate.
+  # match (same meeting program, team and timing) is bound to that row (its ids only, AUTO_FIX_COLUMNS), so the commit
+  # updates it with the source values instead of creating a duplicate: rank, flags, timing and points stay the
+  # source's. A same-time row in another program (category or gender) is never bound here: the overwrite reconciler
+  # pairs it (DataFix::IndividualResultOverwriteReconciler). Never touches a row that is the merge target of an
+  # overwrite candidate.
   #
   # - #verify_row(row): one row (the JSON endpoint GET data_fix/verify_result);
   # - #verify_all!: every unmatched staged row of the source (run after each Phase 5 populate and by the
@@ -15,8 +18,8 @@ module DataFix
   #   is ticked along the way (it can take a while on a large meeting: the progress strip stays alive).
   #
   class ResultVerifier
-    AUTO_FIX_COLUMNS = %i[meeting_program_id swimmer_id team_id badge_id rank minutes seconds hundredths disqualified
-                          standard_points meeting_points goggle_cup_points].freeze
+    # The ids copied from the perfect match (the staged row keeps its own values).
+    AUTO_FIX_COLUMNS = %i[meeting_program_id swimmer_id team_id badge_id].freeze
     # Rows checked between two progress ticks of #verify_all!, and its default message.
     PROGRESS_EVERY = 25
     PROGRESS_MESSAGE = 'Verifying the staged results'
@@ -72,7 +75,9 @@ module DataFix
       return result unless result[:perfect_matches]&.length == 1
 
       existing = GogglesDb::MeetingIndividualResult.find_by(id: result[:perfect_matches].first['id'])
-      return result unless existing
+      # (a perfect match is in the row's own program, by id or, without one, by program key: anything else is left
+      # to the overwrite reconciler)
+      return result unless existing && (row.meeting_program_id.blank? || existing.meeting_program_id.to_i == row.meeting_program_id.to_i)
 
       row.update!(AUTO_FIX_COLUMNS.index_with { |column| existing.public_send(column) }
                                   .merge(meeting_individual_result_id: existing.id))

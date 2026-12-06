@@ -29,16 +29,18 @@
   = render(partial: 'data_fix/commit_summary/overview', locals: { commit_summary: @commit_summary })
   = render(partial: 'data_fix/commit_summary/preflight', locals: { preflight: @preflight, needs_create_anyway:, file_path: @file_path })
 
+  -# (plan phase E) correction gate: computed lazily (GET data_fix/commit_gate, cached by its inputs)
+  %turbo-frame#commit-summary-gate{ src: data_fix_commit_gate_path(file_path: @file_path), loading: 'lazy' }
+    .card.mt-3
+      .card-body.d-flex.align-items-center.gap-2.text-body-secondary
+        .spinner-border.spinner-border-sm{ role: 'status' }
+        = t('data_fix_gate.gate.loading')
+
   = form_with(url: commit_phase6_path(file_path: @file_path), method: :post, id: 'commit-summary-form', class: 'card mt-3',
               data: { turbo_confirm: t('data_fix.commit_summary.commit_confirm') }) do |form|
     .card-body.d-flex.flex-wrap.align-items-center.gap-3
-      - if @commit_summary.overwrite_deletions.positive?
-        .alert.alert-danger.w-100.mb-0.py-2
-          %strong= t('data_import.data_fix.individual_result_purge_required_title')
-          %small.d-block= t('data_import.data_fix.individual_result_purge_required_help', count: @commit_summary.overwrite_deletions)
-        .form-check
-          = check_box_tag(:purge_ack, '1', params[:purge_ack].to_s == '1', class: 'form-check-input', id: 'commit-purge-ack', required: true)
-          = label_tag('commit-purge-ack', t('data_import.data_fix.individual_result_purge_ack', count: @commit_summary.overwrite_deletions), class: 'form-check-label text-danger-emphasis fw-semibold')
+      - purge_partial = 'data_fix/commit_summary/purge_acknowledgement'
+      = render(partial: purge_partial, locals: { commit_summary: @commit_summary }) if @commit_summary.purge_deletions_total.positive?
       - if @guards.warn?
         .form-check
           = check_box_tag(:drift_ack, '1', params[:drift_ack].to_s == '1', class: 'form-check-input', id: 'commit-drift-ack')
@@ -51,3 +53,9 @@
       = form.button(type: :submit, class: 'btn btn-success ms-auto', disabled: commit_disabled, id: 'btn-commit-summary') do
         %i.fa-solid.fa-database{ 'aria-hidden': 'true' }
         = t('data_fix.commit_summary.commit')
+
+  -# (plan phase E) commit rehearsal: its own live-frames container (polled only while a rehearsal is pending)
+  - if @rehearsal
+    %div{ data: { controller: 'live-frames', live_frames_interval_value: 2000 } }
+      = render(partial: 'data_fix/commit_summary/rehearsal',
+               locals: { rehearsal: @rehearsal, file_path: @file_path, polling: true, guards: @guards, needs_create_anyway: })

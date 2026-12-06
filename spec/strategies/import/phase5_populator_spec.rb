@@ -411,8 +411,10 @@ RSpec.describe Import::Phase5Populator, type: :strategy do
     end
 
     it 'states the binding rules version in the stats' do
-      expect(described_class::BINDING_VERSION).to eq(2)
-      expect(subject.stats).to include(binding_version: 2, cross_team_bindings: 0, ambiguous_bindings: [], ambiguous_bindings_count: 0)
+      # (3 since the relay binding of Import::Phase5Steps::RelayBinder, 0.10.128; 4 since the relay overwrite block)
+      expect(described_class::BINDING_VERSION).to eq(4)
+      expect(subject.stats).to include(binding_version: 4, cross_team_bindings: 0, ambiguous_bindings: [], ambiguous_bindings_count: 0,
+                                       ambiguous_relay_bindings: [], ambiguous_relay_bindings_count: 0)
     end
 
     it 'runs the second binding pass right after staging the individual results (inside the populate transaction)' do
@@ -604,7 +606,6 @@ RSpec.describe Import::Phase5Populator, type: :strategy do
       allow(subject).to receive_messages(
         build_team_key_from_result: 'Relay Team',
         find_team_id: nil,
-        find_existing_mrr: nil,
         parse_timing_string: { minutes: 2, seconds: 0, hundredths: 0 },
         create_mrr_record: instance_double(GogglesDb::DataImportMeetingRelayResult)
       )
@@ -846,21 +847,14 @@ RSpec.describe Import::Phase5Populator, type: :strategy do
         )
       end
 
-      it 'matches MRS by parent, swimmer, and relay order' do
+      it 'matches MRS by parent and relay order (0.10.128: the swimmer of a leg may be corrected)' do
         allow(subject).to receive(:find_existing_mrs).and_call_original
-        relation = instance_double(ActiveRecord::Relation, pick: 456)
-        allow(GogglesDb::MeetingRelaySwimmer).to receive(:where).with(
-          meeting_relay_result_id: 321,
-          swimmer_id: 98,
-          relay_order: 1
-        ).and_return(relation)
+        relation = instance_double(ActiveRecord::Relation)
+        allow(relation).to receive_messages(where: relation, order: relation, pluck: [[455, 2, 98], [456, 1, 77]])
+        allow(GogglesDb::MeetingRelaySwimmer).to receive(:unscoped).and_return(relation)
 
         expect(subject.send(:find_existing_mrs, 321, 98, 1)).to eq(456)
-        expect(GogglesDb::MeetingRelaySwimmer).to have_received(:where).with(
-          meeting_relay_result_id: 321,
-          swimmer_id: 98,
-          relay_order: 1
-        )
+        expect(relation).to have_received(:where).with(meeting_relay_result_id: 321)
       end
 
       it 'matches RelayLap by MRS and lap distance' do

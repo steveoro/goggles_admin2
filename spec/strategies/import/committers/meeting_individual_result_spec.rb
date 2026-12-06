@@ -71,12 +71,21 @@ RSpec.describe Import::Committers::MeetingIndividualResult do
       expect(sql_log.join).to include('`disqualification_notes`=')
     end
 
-    it 'leaves disqualification_notes alone when nothing was staged' do
-      existing_mir.update!(disqualification_notes: 'kept')
-      committer.commit(import_row(notes: nil), season_id: season_id)
+    it 'leaves disqualification_notes alone when a disqualified row has no staged label' do
+      existing_mir.update!(disqualified: true, disqualification_notes: 'kept')
+      committer.commit(import_row(disqualified: true, notes: nil), season_id: season_id)
 
       expect(existing_mir.reload.disqualification_notes).to eq('kept')
       expect(sql_log.join).not_to include('disqualification_notes')
+    end
+
+    it 'clears the DSQ flag, code and notes when the staged row is no longer disqualified' do
+      existing_mir.update!(disqualified: true, disqualification_notes: 'stale')
+      committer.commit(import_row(disqualified: false, notes: nil), season_id: season_id)
+
+      expect(existing_mir.reload).to have_attributes(disqualified: false, disqualification_notes: nil,
+                                                     disqualification_code_type_id: nil)
+      expect(sql_log.join).to include('`disqualified`=FALSE', '`disqualification_notes`=NULL')
     end
   end
 end

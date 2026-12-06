@@ -122,7 +122,7 @@ describe('FicrCrawler', () => {
 
     const individualEvent = output.events.find((event) => event.relay === false);
     const individual = individualEvent.results[0];
-    expect(individual).to.include({ ranking: 1, category: 'M25', timing: '29.83', lane: 5 });
+    expect(individual).to.include({ ranking: null, category: 'M25', timing: '29.83', lane: 5 });
     expect(individual.standard_points).to.equal(812);
     expect(individual.team_points).to.equal(3);
     expect(individual.meeting_points).to.equal(7);
@@ -133,7 +133,9 @@ describe('FicrCrawler', () => {
     const relayEvent = output.events.find((event) => event.relay === true);
     expect(relayEvent.eventCode).to.equal('4X50SL');
     expect(relayEvent.eventGender).to.equal('X');
-    expect(relayEvent.results[0]).to.include({ ranking: 1, category: '100-119', relay: true });
+    // the per-category request of the relay returns nothing: summary rows carry no category
+    expect(relayEvent.results[0]).to.include({ ranking: null, category: null, relay: true });
+    expect(output.crawlerWarnings.join(' ')).to.match(/relay categories of event 4X50SL.*unknown/);
     expect(relayEvent.results[0].standard_points).to.equal(null);
   });
 
@@ -173,6 +175,70 @@ describe('FicrCrawler', () => {
     expect(output.layoutType).to.equal(4);
     expect(output.events).to.deep.equal([]);
     expect(output.crawlerWarnings[0]).to.match(/trying browser fallback/i);
+  });
+
+  function customFetch(results, subcategories, event) {
+    return (url) => {
+      const values = new URL(url).pathname.split('/').filter(Boolean).slice(2);
+      const type = values[values.indexOf('get') + 1];
+      if (type === 'descrizione') return response(fixture.description);
+      if (type === 'categorie') return response({ code: 200, status: true, data: [{ ct_Categoria: 'AAX', ct_Sesso: 'X' }] });
+      if (type === 'gare') return response({ code: 200, status: true, data: [event] });
+      if (type === 'sottocategorie') return response({ code: 200, status: true, data: subcategories });
+      if (type === 'result') {
+        return response({ code: 200, status: true, data: results[values.at(-1)] || { results: [], staffetta: event.tg_AStaffetta } });
+      }
+      return response({ code: 404, status: false, data: {} });
+    };
+  }
+
+  const relayRow = (conc, time, lane, extra = {}) => ({
+    Conc: conc, Nome: null, Cognome: null, Numero: null, Soc: 'TEAM A', Sq: 'TEAM A',
+    Tempo: time, Corsia: lane, Batteria: 1, Causa: null, ...extra
+  });
+
+  it('files summary-only relays without category and warns', async () => {
+    const event = { tg_TipoGara: 1, tg_Descrizione: '4X50m SL', tg_Sigla: '4X50SL', tg_AStaffetta: true, tg_NumeroFrazionisti: 4, tg_Distanza: 200, tg_Stile: 'L' };
+    const subcategories = [{ ct_Categoria: '10X', ct_Descrizione: 'Master Misti 100 - 119' }, { ct_Categoria: '16X', ct_Descrizione: 'Master Misti 160 - 199' }];
+    const results = {
+      '*': { staffetta: true, results: [relayRow(1, "1'52.50", 4, { Pos: 1 }), relayRow(2, "1'58.10", 5, { Pos: 2 }), relayRow(3, "1'52.50", 6, { Pos: 3, Sq: 'TEAM B', Soc: 'TEAM B' })] }
+    };
+    const crawler = new FicrCrawler(242, meetingUrl, { fetchImpl: customFetch(results, subcategories, event), maxRetries: 0 });
+    const output = await crawler.crawlFromApi(crawler.parseMeetingUrl());
+
+    const rows = output.events[0].results;
+    expect(rows).to.have.lengthOf(3);
+    rows.forEach((row) => {
+      expect(row.relay).to.equal(true);
+      expect(row.category).to.equal(null);
+    });
+    expect(output.crawlerWarnings).to.have.lengthOf(1);
+    expect(output.crawlerWarnings[0]).to.match(/4X50SL.*3 relays/);
+  });
+
+  it('ranks only valid timed rows and never invents a position', async () => {
+    const event = { tg_TipoGara: 4, tg_Descrizione: '50 SL', tg_Sigla: '50SL', tg_AStaffetta: false, tg_Distanza: 50, tg_Stile: 'L' };
+    const subcategories = [{ ct_Categoria: '25F', ct_Descrizione: 'M25 Master Femmine 25 - 29' }];
+    const person = (n, extra) => ({
+      Conc: n, Nome: `N${n}`, Cognome: `C${n}`, Sex: 'F', Anno: 1990 + n, Numero: null,
+      Soc: 'TEAM A', Sq: 'TEAM A', Corsia: n, Batteria: 1, Causa: null, ...extra
+    });
+    const results = {
+      '25F': { staffetta: false, results: [
+        person(1, { Tempo: '30.00', Pos: 2, Causa: 'Falsa partenza' }),
+        person(2, { Tempo: null }),
+        person(3, { Tempo: '31.00', Pos: 1 }),
+        person(4, { Tempo: '32.00' })
+      ] }
+    };
+    const crawler = new FicrCrawler(242, meetingUrl, { fetchImpl: customFetch(results, subcategories, event), maxRetries: 0 });
+    const output = await crawler.crawlFromApi(crawler.parseMeetingUrl());
+
+    const rows = output.events[0].results;
+    expect(rows.map((row) => row.ranking)).to.deep.equal([null, null, 1, null]);
+    expect(rows[0].disqualified).to.equal(true);
+    expect(output.crawlerWarnings).to.have.lengthOf(1);
+    expect(output.crawlerWarnings[0]).to.match(/50SL.*1 valid rows have no position/);
   });
 
   it('computes cumulative lap deltas', () => {

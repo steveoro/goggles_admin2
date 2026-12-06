@@ -345,7 +345,7 @@ it:
           unfixable: "%{count} righe non si possono correggere (senza badge, badge mancante o badge senza nuotatore): sono elencate e mai toccate."
       ranks_recompute:
         title: "Ricalcola le posizioni"
-        description: "Ricalcola le posizioni individuali e staffetta di un meeting (o di un'intera stagione) in base ai tempi. Proposto dopo un'eliminazione di duplicati o un'unione di badge, mai concatenato. Stesso codice di recompute:ranks."
+        description: "Ricalcola le posizioni individuali e staffetta di un meeting (o di un'intera stagione) in base ai tempi: a tempo uguale posizione uguale (1, 1, 3), squalificati, fuori gara e senza tempo hanno posizione 0. Proposto dopo un'eliminazione di duplicati o un'unione di badge, mai concatenato. Stesso codice di recompute:ranks."
         fix_label: "Ricalcola posizioni"
         label_meeting: "Ricalcola le posizioni del meeting %{id}"
         label_season: "Ricalcola le posizioni della stagione %{id}"

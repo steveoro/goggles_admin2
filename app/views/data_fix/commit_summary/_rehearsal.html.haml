@@ -1,0 +1,91 @@
+-#
+  Commit rehearsal card of the commit summary (plan phase E, DataFix::CommitRehearsal): the button (operator click,
+  POST data_fix/rehearse_commit), then the last rehearsal: state, statement counts by table, stats, in-transaction
+  checks, error, SQL download. The summary renders it with its +src+ (polling: true) inside its own live-frames
+  container (reloaded while a rehearsal is pending); DataFix::CommitsController#rehearsal answers without +src+.
+  Locals: rehearsal, file_path, polling (optional), guards and needs_create_anyway (optional: the button's
+  acknowledgements, as on the Commit form).
+:ruby
+  status_css = { 'queued' => 'text-bg-info', 'running' => 'text-bg-primary', 'rehearsed' => 'text-bg-success', 'failed' => 'text-bg-danger',
+                 'refused' => 'text-bg-secondary' }
+  guards = local_assigns[:guards]
+  stats = rehearsal.stats
+  statements = rehearsal.statements
+  totals = %w[insert update delete].index_with { |verb| statements.values.sum { |row| row[verb].to_i } }
+  finished_at = rehearsal.time('finished_at')
+  progress = rehearsal.progress
+  frame_src = (data_fix_commit_rehearsal_path(file_path:) if local_assigns[:polling])
+  status_class = status_css.fetch(rehearsal.status, 'text-bg-secondary')
+  show_stats = rehearsal.finished? && stats.except(:errors).values.any? { |value| value.to_i.positive? }
+%turbo-frame#commit-summary-rehearsal{ src: frame_src, data: { live_frames_target: 'frame' } }
+  .card.mt-3{ data: { live_busy: rehearsal.pending?.to_s, commit_rehearsal_status: rehearsal.status.to_s } }
+    .card-header.d-flex.flex-wrap.align-items-center.gap-2
+      %strong= t('data_fix_gate.rehearsal.title')
+      - if rehearsal.present?
+        %span.badge#commit-rehearsal-status{ class: status_class }= t("data_fix_gate.rehearsal.statuses.#{rehearsal.status}")
+      - if finished_at
+        %small.text-body-secondary= t('data_fix_gate.rehearsal.finished_at', time: l(finished_at, format: :short))
+      - if rehearsal.outdated?
+        %span.badge.text-bg-warning#commit-rehearsal-outdated= t('data_fix_gate.rehearsal.outdated')
+    .card-body
+      %p.small.text-body-secondary= t('data_fix_gate.rehearsal.intro')
+      = form_with(url: data_fix_rehearse_commit_path(file_path:), method: :post, id: 'commit-rehearsal-form',
+                  class: 'd-flex flex-wrap align-items-center gap-3 mb-2', data: { turbo_frame: '_top' }) do |form|
+        - if guards&.warn?
+          .form-check
+            = check_box_tag(:drift_ack, '1', false, class: 'form-check-input', id: 'rehearsal-drift-ack')
+            = label_tag('rehearsal-drift-ack', t('data_fix.commit_summary.drift_ack'), class: 'form-check-label')
+        - if local_assigns[:needs_create_anyway]
+          .form-check
+            = check_box_tag(:create_anyway, '1', false, class: 'form-check-input', id: 'rehearsal-create-anyway')
+            = label_tag('rehearsal-create-anyway', t('data_fix.commit_summary.create_anyway'), class: 'form-check-label')
+        = form.button(type: :submit, class: 'btn btn-outline-primary', id: 'btn-commit-rehearse', disabled: rehearsal.pending?) do
+          %i.fa-solid.fa-flask{ 'aria-hidden': 'true' }
+          = t('data_fix_gate.rehearsal.button')
+
+      - if rehearsal.pending?
+        .d-flex.align-items-center.gap-2#commit-rehearsal-pending
+          .spinner-border.spinner-border-sm.text-primary{ role: 'status' }
+            %span.visually-hidden= t('data_fix_gate.rehearsal.pending')
+          %span.text-body-secondary= progress['message'].presence || t('data_fix_gate.rehearsal.pending')
+      - if rehearsal.error.present?
+        .alert.py-2#commit-rehearsal-error{ class: rehearsal.status == 'refused' ? 'alert-warning' : 'alert-danger' }
+          = rehearsal.error
+      - if rehearsal.finished? && statements.present?
+        %h6.mt-3= t('data_fix_gate.rehearsal.statements.title')
+        .table-responsive
+          %table.table.table-sm.table-striped.small#commit-rehearsal-statements
+            %thead
+              %tr
+                %th= t('data_fix_gate.rehearsal.statements.table')
+                %th.text-end= t('data_fix_gate.rehearsal.statements.insert')
+                %th.text-end= t('data_fix_gate.rehearsal.statements.update')
+                %th.text-end= t('data_fix_gate.rehearsal.statements.delete')
+            %tbody
+              - statements.each do |table, row|
+                %tr{ data: { statement_table: table } }
+                  %td.font-monospace= table
+                  %td.text-end= row['insert']
+                  %td.text-end= row['update']
+                  %td.text-end{ class: ('text-danger-emphasis fw-semibold' if row['delete'].to_i.positive?) }= row['delete']
+              %tr.table-info.fw-bold
+                %td= t('data_fix_gate.rehearsal.statements.total')
+                %td.text-end= totals['insert']
+                %td.text-end= totals['update']
+                %td.text-end= totals['delete']
+      - if rehearsal.finished? && rehearsal.checks.present?
+        %h6.mt-3= t('data_fix_gate.rehearsal.checks.title')
+        %ul.small.mb-2#commit-rehearsal-checks
+          - rehearsal.checks.each do |check|
+            %li{ class: check['count'].to_i.positive? ? 'text-danger-emphasis' : 'text-success-emphasis', data: { rehearsal_check: check['key'] } }
+              = t("data_fix_gate.rehearsal.checks.#{check['key']}", default: check['key'].to_s)
+              %strong= check['count']
+              - if Array(check['ids']).any?
+                %span.font-monospace (#{Array(check['ids']).join(', ')})
+      - if rehearsal.finished? && rehearsal.status != 'refused'
+        = link_to(data_fix_commit_rehearsal_sql_path(file_path:), class: 'btn btn-sm btn-outline-secondary', id: 'btn-commit-rehearsal-sql',
+                                                                  data: { turbo: false }) do
+          %i.fa-solid.fa-file-arrow-down{ 'aria-hidden': 'true' }
+          = t('data_fix_gate.rehearsal.download_sql')
+        %small.text-body-secondary.ms-2= t('data_fix_gate.rehearsal.sql_note')
+  = render(partial: 'data_fix/commit_reports/stats', locals: { stats: }) if show_stats

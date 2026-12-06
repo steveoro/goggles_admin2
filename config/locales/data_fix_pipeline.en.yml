@@ -61,26 +61,55 @@ en:
         collisions: Results staged by another source
         parity: Staged rows differ from the source
         ambiguous_mir_bindings: Results matching several existing rows of the same swimmer
+        ambiguous_relay_bindings: Relays matching several existing relays of the same team (bind them in Step 5)
+        relay_swimmer_conflicts: Existing relays holding two or more swimmers for one leg
         nothing_staged: No results staged
         result_issues: Programs with issues
         overwrite_selected: Individual-result reconciliation actions configured
+        overwrite_correction_inactive: 'Corrections marked while Correction is off: the source rows are created next to the old results'
+        overwrite_deletions_inactive: 'Results marked for deletion (duplicates by default): turn Purge on to remove them'
+        relay_overwrite_selected: Relay reconciliation actions configured (existing relays moved to their program or deleted)
+        relay_overwrite_correction_inactive: 'Relay corrections marked while Correction is off: the source relays are created next to the old ones'
+        relay_overwrite_deletions_inactive: 'Relays marked for deletion (duplicates by default): turn Purge on to remove them'
+        relay_overwrite_undecided: 'Existing relays the reconciliation could not pair with a source relay of their team (kept): check them'
+        relay_overwrite_duplicate_risk: 'Existing relays kept while the commit creates a relay of the same team and time in another program: correct, delete or check them'
         partial_duplicates: Possible duplicates (different timing)
+        relay_category_unresolved: "Relays left out of Step 5, category or gender unknown: use the result PDF, or set the category / the members' gender in the source or in Step 3, then rebuild Step 5"
+        relay_category_inconsistent: "Relays printed under a category their members' ages do not fit (the printed category is kept): check them"
+        ranks_recomputed: Ranks recomputed from the times (the printed ranks did not match)
+        ranks_unverified: 'Ranks not checked: the DB program holds valid results the source lacks (printed ranks kept)'
+        ranks_stale: 'Ranks out of date with the current bindings or reconciliation actions: rebuild Step 5'
         preflight_fin_link_conflict: FIN event linked to another meeting
         preflight_existing_team_name: New teams already in the DB
         preflight_existing_swimmer_name: New swimmers already in the DB
         preflight_program_event_missing: Programs without an event
         preflight_category_unresolved: Unknown categories
-        preflight_relay_category_unresolved: Relay categories to compute
+        preflight_relay_category_unresolved: 'Relay programs without a relay category of the season: the commit refuses them (rebuild Step 5)'
+        preflight_relays_not_staged: "Relays left out of Step 5, category or gender unknown: use the result PDF, or set the category / the members' gender in the source or in Step 3, then rebuild Step 5"
         preflight_gender_unresolved: Unknown genders
         preflight_overwrite_snapshot_invalid: Overwrite selection out of date
+        preflight_overwrite_snapshot_outdated: 'Reconciliation actions saved by an older version: open Step 5 or the commit summary to rebuild them'
+        preflight_overwrite_deletions_referenced: 'Results to delete still referenced by season scores or records: keep or correct them'
         preflight_overwrite_timing_corrections: In-place corrections with a different timing (stale laps replaced)
         preflight_overwrite_review_required: Reconciliation rows to review
         preflight_overwrite_purge_inactive: Deletions marked while Purge is off (not applied)
+        preflight_relay_overwrite_snapshot_invalid: Relay reconciliation selection out of date
+        preflight_relay_overwrite_snapshot_outdated: 'Relay reconciliation actions saved by an older version: open Step 5 or the commit summary to rebuild them'
+        preflight_relay_overwrite_deletions_referenced: 'Relays to delete still referenced: keep or correct them'
+        preflight_relay_overwrite_review_required: Relay reconciliation rows to review
+        preflight_relay_overwrite_purge_inactive: Relay deletions marked while Purge is off (not applied)
         preflight_team_score_without_team: Team scores without a team
         preflight_badge_team_choice_stale: 'Saved badge choices no longer valid: open Step 3'
         preflight_badge_team_changes_unconfirmed: Badge team changes not confirmed (the default applies)
         preflight_staging_outdated: 'Results staged with older rules: rebuild Step 5'
+        preflight_ranks_stale: 'Ranks out of date with the current bindings or reconciliation actions: rebuild Step 5'
         preflight_preflight_failed: Preflight failed
+    ranks:
+      recomputed: Ranks recomputed from the times
+      recomputed_hint: 'The printed ranks did not match the times: equal times share a rank, disqualified, out-of-race and timeless results get 0.'
+      recomputed_row: '%{name}: %{printed} → %{computed}'
+      unverified: Printed ranks kept
+      unverified_hint: 'The printed ranks do not match the times, but %{count} valid result(s) of this program in the DB are not in the source: the ranks could not be checked.'
     pipeline:
       phase5_auto_rebuilt: Phase 5 rebuilt automatically (an earlier step changed).
       lease_busy: 'This source is being built by another request or job: retry in a moment.'
@@ -108,7 +137,12 @@ en:
       results: Results to create
       results_update: Results to update
       relay_results: Relay results
-      outcome_reassignments: Category corrections in place
+      outcome_reassignments: Results corrected in place (moved to their program)
+      move_reasons:
+        category: '…of which with another category'
+        gender: '…of which with another gender'
+        session: '…of which in another session'
+        outcome: '…of which disqualified or without a time on one side only'
       outcome_plain_deletions: Destructive deletions / merge removals
       no_net_change: no net count change
       net_mir_delta: net MIR change %{count}
@@ -210,3 +244,8 @@ en:
       reports: Commit reports
       not_found: Commit report not found.
       legacy_checks: Post-commit integrity checks
+      cleanup: Clean-up
+      cleanup_stats:
+        laps_swept: zero-time laps of corrected results removed (absent from the source)
+        laps_empty_skipped: zero-time laps of the source not created
+        programs_deleted: programs left empty by the commit deleted

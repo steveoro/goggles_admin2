@@ -62,7 +62,6 @@ UPDATE meeting_individual_results SET updated_at=NOW(), rank=1 WHERE id = 840598
 UPDATE meeting_individual_results SET updated_at=NOW(), rank=1 WHERE id = 840601; -- MPrg: 163634, 0'49"32
 UPDATE meeting_individual_results SET updated_at=NOW(), rank=1 WHERE id = 840597; -- MPrg: 163635, 0'35"19
 UPDATE meeting_individual_results SET updated_at=NOW(), rank=1 WHERE id = 840567; -- MPrg: 163602, 1'09"54
-UPDATE meeting_individual_results SET updated_at=NOW(), rank=1 WHERE id = 840564; -- MPrg: 163603, 1'14"62
 UPDATE meeting_individual_results SET updated_at=NOW(), rank=1 WHERE id = 840568; -- MPrg: 163604, 1'08"51
 UPDATE meeting_individual_results SET updated_at=NOW(), rank=1 WHERE id = 840565; -- MPrg: 163605, 0'59"10
 UPDATE meeting_individual_results SET updated_at=NOW(), rank=2 WHERE id = 840569; -- MPrg: 163605, 1'00"10

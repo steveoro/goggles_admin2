@@ -37,6 +37,16 @@ Merge::Badge.new(source: src_badge, dest: dest_badge, keep_dest_team: true, forc
 | `Merge::Badge` | Handles per-badge duplicate elimination (composed inline) |
 | `Merge::DuplicateResultCleaner` | Final safety net for remaining duplicates |
 
+### Duplicate relay results (`Merge::DuplicateResultCleaner::RelayDuplicates`)
+
+The cleaner (also the `results.dedupe` operation and `check:dup_mir_swimmers`) compares relays of the same program and team with the same non-zero final time; relays with different times are never touched. Rules:
+
+- equal swimmer sets: duplicates; one relay has no swimmers while the others share one non-empty set: the empty ones are duplicates of the keeper (the relay with most swimmers, then the lowest id);
+- same time, two or more different non-empty swimmer sets: two real relays that tied, only exact copies are removed, the group is reported as `mrrs_tied`;
+- same time and no relay of the group has swimmers (FICR imports): copies cannot be told from tied relays, nothing is deleted, the group is reported as `mrrs_no_swimmers`.
+
+A removed relay goes with its relay laps and relay swimmers in foreign key order (relay laps, relay swimmers, relay results), and the swimmer counter of a kept relay is recomputed.
+
 ## Usage
 
 ```bash

@@ -26,12 +26,20 @@ RSpec.describe Import::Committers::MeetingRelayResult do
       expect(sql_log.join).to include("`disqualification_notes`='Cambio irregolare'")
     end
 
-    it 'leaves disqualification_notes alone when nothing was staged' do
-      existing_mrr.update!(disqualification_notes: 'kept')
-      committer.commit(import_row(notes: nil), program_id: existing_mrr.meeting_program_id)
+    it 'leaves disqualification_notes alone when a disqualified row has no staged label' do
+      existing_mrr.update!(disqualified: true, disqualification_notes: 'kept')
+      committer.commit(import_row(disqualified: true, notes: nil), program_id: existing_mrr.meeting_program_id)
 
       expect(existing_mrr.reload.disqualification_notes).to eq('kept')
       expect(sql_log.join).not_to include('disqualification_notes')
+    end
+
+    it 'clears the DSQ flag and notes when the staged row is no longer disqualified' do
+      existing_mrr.update!(disqualified: true, disqualification_notes: 'stale')
+      committer.commit(import_row(disqualified: false, notes: nil), program_id: existing_mrr.meeting_program_id)
+
+      expect(existing_mrr.reload).to have_attributes(disqualified: false, disqualification_notes: nil)
+      expect(sql_log.join).to include('`disqualified`=FALSE', '`disqualification_notes`=NULL')
     end
   end
 end

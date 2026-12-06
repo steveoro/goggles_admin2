@@ -1,0 +1,43 @@
+-#
+  Expected outcome of the commit (DataFix::CorrectionGate::Outcome, string keys): one column per kind (individual
+  results, relays), then the breakdowns and the new entities. Locals: outcome.
+:ruby
+  kinds = %w[individual relays]
+  counts = %w[updated changed moved created deleted untouched laps_added relay_swimmers_added relay_laps_added].select do |count|
+    kinds.any? { |kind| outcome[kind].to_h.key?(count) }
+  end
+  scope = 'data_fix_gate.gate.outcome'
+  # "label n, label n" of a { key => count } breakdown, labels from the i18n group +group+
+  breakdown = ->(hash, group) { hash.to_h.map { |key, value| "#{t("#{scope}.#{group}.#{key}", default: key.to_s)} #{value}" }.join(', ') }
+  details = kinds.to_h do |kind|
+    data = outcome[kind].to_h
+    texts = [(t("#{scope}.by_field", list: breakdown.call(data['by_field'], 'fields')) if data['by_field'].present?),
+             (t("#{scope}.moved_by", list: breakdown.call(data['moved_by'], 'move_reasons')) if data['moved_by'].present?)]
+    [kind, { texts: texts.compact, deleted: data['deleted_ids'].presence }]
+  end
+%h6.mt-2= t("#{scope}.title")
+.table-responsive
+  %table.table.table-sm.align-middle.mb-2#commit-gate-outcome
+    %thead
+      %tr
+        %th
+        - kinds.each do |kind|
+          %th.text-end= t("#{scope}.kinds.#{kind}")
+    %tbody
+      - counts.each do |count|
+        %tr{ data: { outcome_count: count } }
+          %td= t("#{scope}.counts.#{count}")
+          - kinds.each do |kind|
+            - value = outcome[kind].to_h[count]
+            %td.text-end{ class: ('fw-semibold text-danger-emphasis' if count == 'deleted' && value.to_i.positive?) }= value.nil? ? '-' : value
+- details.each do |kind, detail|
+  - next if detail[:texts].empty? && detail[:deleted].nil?
+
+  .small.mb-1{ data: { outcome_details: kind } }
+    %strong #{t("#{scope}.kinds.#{kind}")}:
+    = detail[:texts].join(' ')
+    - if detail[:deleted]
+      %span.text-danger-emphasis= t("#{scope}.deleted_ids", list: detail[:deleted].join(', '))
+.small{ data: { outcome_details: 'entities' } }
+  %strong #{t("#{scope}.entities.title")}:
+  = breakdown.call(outcome['entities'], 'entities')

@@ -18,6 +18,7 @@ en:
         confirmed: Saved
         missing_data: MISSING DATA
         team_change: TEAM CHANGE
+        name_cut: NAME CUT IN SOURCE
       sessions:
         header: Sessions (Meeting Sessions, Pools & Cities)
         total: 'Total sessions: %{count}'
@@ -43,6 +44,8 @@ en:
         search_placeholder: Search name...
         quick_match: Quick match selection (fuzzy matches)
         quick_match_hint: Select a match from the list to quickly populate swimmer fields via AutoComplete.
+        # (Import::Solvers::MeetingRoster: a printed name cut short, bound to the swimmer the meeting already has)
+        name_cut_title: 'Printed as "%{printed}": bound to %{stored}, a swimmer of this meeting (or of its team) with the same year. The complete name is kept.'
         # (DataFix::BadgeTeamChange: the swimmer already holds a badge of the import season on another team)
         team_change:
           title: This swimmer already has a badge of this season on another team
@@ -70,6 +73,34 @@ en:
         session: 'Session %{order}'
         session_order: 'Order: %{order}'
       results:
+        relay_build:
+          title: Relays the build could not place
+          program: Program
+          team: Team
+          timing: Time
+          why: Why
+          printed: Printed category
+          age_sum: Age sum
+          computed: Computed category
+          staged: Staged relays
+          stored: Stored relays
+          relay: Stored relay
+          leg: Leg
+          stored_swimmers: Stored swimmers on this leg
+          swimmers:
+            one: '%{count} swimmer'
+            other: '%{count} swimmers'
+          reason_category: category unknown
+          reason_gender: gender unknown
+          facts: '(printed %{printed}, age sum %{age_sum}, computed %{computed})'
+          unresolved_title: '%{count} relay(s) left out of the staging'
+          unresolved_help: Not staged, so not committed. Use the result PDF, or set the category or the members' gender in the source or in Step 3, then rebuild Step 5.
+          inconsistent_title: '%{count} relay(s) whose printed category does not fit the members'' ages'
+          inconsistent_help: They are staged with the printed category. Check the members' years of birth in Step 3 and the category printed in the source.
+          ambiguous_title: '%{count} group(s) of relays matching several stored relays'
+          ambiguous_help: Never bound, the commit refuses them. Purge the extra stored relays of that program (or fix their times), then rebuild Step 5.
+          conflicts_title: '%{count} stored relay leg(s) with two swimmers'
+          conflicts_help: The stored relay is inconsistent. Remove the wrong relay swimmer row, or re-import the meeting, then rebuild Step 5.
         populate_hint: No results loaded from the phase 5 JSON yet.
         issues_found: '%{count} program(s) with issues detected'
         issues_help: (missing program gender, unresolved required links excluding NEW meeting programs, or swimmer/team/badge/affiliation inconsistencies)

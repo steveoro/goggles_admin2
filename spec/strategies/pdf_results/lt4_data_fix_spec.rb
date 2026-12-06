@@ -190,13 +190,24 @@ RSpec.describe PdfResults::Lt4Writer, type: :strategy do # rubocop:disable RSpec
                    ])
     end
 
-    it 'keeps the gender-less keys through phases 3 and 5 (no default gender)', :aggregate_failures do
+    it 'keeps the gender-less keys through phases 3 and 5 (no default gender), never staging a relay of unknown gender', :aggregate_failures do
       build_phases!
       expect(phase_data(3)['swimmers'].map { |swimmer| [swimmer['key'], swimmer['gender_type_code']] }).to include(['|ZZNOGEN|PAT|1980|ZZ Team', nil])
 
       stats = populate!
-      expect(stats).to include(mir_created: 1, relay_swimmers_created: 4, errors: [])
+      expect(stats).to include(mir_created: 1, relay_swimmers_created: 0, errors: [])
       expect(GogglesDb::DataImportMeetingIndividualResult.find_by(phase_file_path: source_path).meeting_program_key).to eq('1-100RA-M45-')
+      expect(stats[:relay_categories]).to include(gender_unresolved: 1, not_staged: 1)
+    end
+
+    it 'stages the relay with the gender-less member keys once the operator sets their gender in Phase 3', :aggregate_failures do
+      build_phases!
+      phase3 = JSON.parse(File.read(phase_path(3)))
+      phase3['data']['swimmers'].each { |row| row['gender_type_code'] = 'F' if row['key'].start_with?('|ZZNOGEN|') }
+      File.write(phase_path(3), JSON.generate(phase3))
+
+      expect(populate!).to include(relay_swimmers_created: 4, errors: [])
+      expect(GogglesDb::DataImportMeetingRelayResult.find_by(phase_file_path: source_path).meeting_program_key).to end_with('-160-199-F')
       expect(GogglesDb::DataImportMeetingRelaySwimmer.where(phase_file_path: source_path).order(:relay_order).pluck(:swimmer_key))
         .to eq(['|ZZNOGEN|PAT|1980|ZZ Team', '|ZZNOGEN|BEA|1980|ZZ Team', '|ZZNOGEN|CLEO|1980|ZZ Team', '|ZZNOGEN|DEA|1980|ZZ Team'])
     end

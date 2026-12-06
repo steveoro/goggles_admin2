@@ -147,10 +147,15 @@ class FicrCrawler {
           : ['*'];
 
         let resultCount = 0;
-        const appendRows = (resultPayload, rawCategory) => {
+        const rankStats = { missingPosition: 0 };
+        // categoryUnknown: summary rows of a relay event; the site did not say
+        // which category each relay belongs to and none is invented.
+        const appendRows = (resultPayload, rawCategory, { categoryUnknown = false } = {}) => {
           const rows = Array.isArray(resultPayload.results) ? resultPayload.results : [];
           const isRelay = definition.relay || resultPayload.staffetta === true;
-          const normalizedCategory = this.normalizeCategory(rawCategory, subcategories, definition.relay);
+          const normalizedCategory = categoryUnknown
+            ? null
+            : this.normalizeCategory(rawCategory, subcategories, definition.relay);
           const eventOutput = this.ensureEvent(output, definition);
 
           rows.forEach((row, index) => {
@@ -162,7 +167,8 @@ class FicrCrawler {
               rawCategory,
               sourceCategory: categoryId,
               output,
-              athleteQueue
+              athleteQueue,
+              rankStats
             });
             if (result) this.addResult(eventOutput, result);
           });
@@ -173,8 +179,17 @@ class FicrCrawler {
           appendRows(await this.loadResults(source, categoryId, event.tg_TipoGara, rawCategory), rawCategory);
         }
         if (definition.relay && resultCount === 0 && requestedCategories[0] !== '*') {
-          this.warn(`FICR relay category filtering returned no rows for ${definition.eventCode}; retrying summary.`);
-          appendRows(await this.loadResults(source, categoryId, event.tg_TipoGara, '*'), requestedCategories[0]);
+          const summary = await this.loadResults(source, categoryId, event.tg_TipoGara, '*');
+          appendRows(summary, null, { categoryUnknown: true });
+          const relayCount = Array.isArray(summary.results) ? summary.results.length : 0;
+          if (relayCount > 0) {
+            this.warn(`FICR relay categories of event ${definition.eventCode} (${definition.eventGender}) are unknown: ` +
+              `the site returned no per-category rows, so its ${relayCount} relays come from the summary without category.`);
+          }
+        }
+        if (rankStats.missingPosition > 0) {
+          this.warn(`FICR event ${definition.eventCode} (${definition.eventGender}): ` +
+            `${rankStats.missingPosition} valid rows have no position; ranking left empty.`);
         }
       }
     }
@@ -270,10 +285,19 @@ class FicrCrawler {
     };
   }
 
-  normalizeResultRow({ row, index, definition, category, rawCategory, sourceCategory, output, athleteQueue }) {
+  normalizeResultRow({ row, index, definition, category, rawCategory, sourceCategory, output, athleteQueue, rankStats }) {
     const teamName = clean(row.Sq || row.Soc);
     const timing = cleanNullable(row.Tempo);
-    const ranking = row.Pos !== undefined && row.Pos !== null && row.Pos !== '' ? row.Pos : index + 1;
+    const disqualified = row.Causa !== null && row.Causa !== undefined && row.Causa !== '';
+    // Only a valid timed row is ranked; DSQ / absent / not classified rows get no rank.
+    // The rank is the site's own: never computed here.
+    const hasTime = !!timing && /^\d/.test(timing);
+    const hasPosition = row.Pos !== undefined && row.Pos !== null && row.Pos !== '';
+    let ranking = null;
+    if (!disqualified && hasTime) {
+      if (hasPosition) ranking = row.Pos;
+      else if (rankStats) rankStats.missingPosition += 1;
+    }
     const common = {
       ranking,
       team: this.addTeam(output, teamName),
@@ -285,7 +309,7 @@ class FicrCrawler {
       standard_points: positiveOrNull(row.PuntiAss),
       team_points: positiveOrNull(row.PuntiSottoCat),
       meeting_points: positiveOrNull(row.PuntiP),
-      disqualified: row.Causa !== null && row.Causa !== undefined && row.Causa !== ''
+      disqualified
     };
 
     if (definition.relay) {
@@ -435,7 +459,7 @@ class FicrCrawler {
 
   addResult(event, result) {
     const key = result.relay
-      ? `relay|${result.team}|${result.category}|${result.timing}|${result.lane || ''}`
+      ? `relay|${result.team}|${result.category}|${result.timing}|${result.lane || ''}|${result.heat || ''}|${result.source_competitor_id || ''}`
       : `${result.swimmer}|${result.category}`;
     if (!event.results.some((item) => item.__key === key)) {
       result.__key = key;

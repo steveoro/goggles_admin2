@@ -30,5 +30,8 @@
                   timing_delta = candidate['timing_delta_hundredths'].to_i / 100.0
                 %small.d-block.text-body-secondary
                   = t('data_import.data_fix.individual_result_review_details', category_delta:, timing_delta:, action:)
+                - if candidate['provable_duplicate'] == true
+                  %small.d-block.text-body-secondary
+                    = t('data_import.data_fix.individual_result_provable_duplicate', mir_id: candidate['target_mir_id'])
                 - Array(candidate['review_reasons']).each do |reason|
                   %span.badge.text-bg-warning.me-1= t("data_import.data_fix.overwrite_review_reasons.#{reason}", default: reason.to_s.humanize)

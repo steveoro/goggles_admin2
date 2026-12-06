@@ -36,12 +36,58 @@ RSpec.describe Import::CommitPreflight do
     expect(result.errors.first).to include(count: 1, phase: 4, details: ['1-100RA'])
   end
 
-  it 'reports the unresolvable individual categories and genders (relays only warned)' do
+  # (0.10.124: a relay category is no longer computed at commit, Import::Committers::RelayPrograms refuses the program)
+  it 'reports the unresolvable categories and genders, relays included (an error: the commit refuses them)', :aggregate_failures do
     write_later_phases(programs: [program(category: 'ZZZ'), program(gender: '?'), program(category: 'WHAT', relay: true)],
                        events: [{ 'key' => '50SL', 'session_order' => 1 }])
     result = described_class.new(pipeline:).call
-    expect(codes(result.errors)).to contain_exactly('category_unresolved', 'gender_unresolved')
-    expect(codes(result.warnings)).to eq(['relay_category_unresolved'])
+    expect(codes(result.errors)).to contain_exactly('category_unresolved', 'gender_unresolved', 'relay_category_unresolved')
+    expect(result.warnings).to be_empty
+    relay = result.errors.find { |row| row[:code] == 'relay_category_unresolved' }
+    expect(relay).to include(count: 1, phase: 5, details: ['WHAT'])
+    expect(relay[:message]).to start_with('1 relay program(s) without a relay category or gender of season 242: 1-50SL-WHAT-M')
+  end
+
+  describe 'the relay programs, read as the commit reads them (Import::Committers::RelayPrograms)' do
+    let(:relay_code) { GogglesDb::CategoryType.where(season_id: 242, relay: true, undivided: false).order(:age_begin).pick(:code) }
+
+    it 'accepts a relay category code of the season and a printed shorthand the commit reads the same way' do
+      shorthand = "M#{relay_code.to_i}"
+      write_later_phases(programs: [program(category: relay_code, relay: true), program(category: shorthand, gender: 'F', relay: true)])
+      expect(described_class.new(pipeline:).call).to be_ok
+    end
+
+    it 'refuses a code with digits that names no relay category of the season (accepted before as computable later)' do
+      write_later_phases(programs: [program(category: '9999', relay: true)])
+      expect(codes(described_class.new(pipeline:).call.errors)).to eq(['relay_category_unresolved'])
+    end
+  end
+
+  describe 'the relays left out of the staging (_meta.populate.relay_categories)' do
+    def write_relay_report!(report)
+      write_later_phases(programs: [program])
+      payload = JSON.parse(File.read(pipeline.phase_path(5)))
+      payload['_meta'] = { 'populate' => { 'relay_categories' => report } }
+      File.write(pipeline.phase_path(5), JSON.generate(payload))
+      pipeline.reload!
+    end
+
+    it 'is an error naming each relay and the reason (the commit would miss them without a word)', :aggregate_failures do
+      write_relay_report!('not_staged' => 2, 'unresolved_relays' => [
+                            { 'program_key' => '1-S4X50SL-?-M', 'team' => 'NUOTO BETA', 'timing' => "1'59.00", 'reason' => 'category' },
+                            { 'program_key' => '1-S4X50SL-160-199-?', 'team' => 'NUOTO GAMMA', 'timing' => "2'10.00", 'reason' => 'gender' }
+                          ])
+      error = described_class.new(pipeline:).call.errors.sole
+
+      expect(error).to include(code: 'relays_not_staged', count: 2, phase: 5,
+                               details: ["1-S4X50SL-?-M NUOTO BETA 1'59.00 (category unknown)", "1-S4X50SL-160-199-? NUOTO GAMMA 2'10.00 (gender unknown)"])
+      expect(error[:message]).to include('2 relay(s) left out of Step 5', 'rebuild Step 5')
+    end
+
+    it 'says nothing when every relay was staged' do
+      write_relay_report!('not_staged' => 0, 'inconsistent' => 3)
+      expect(described_class.new(pipeline:).call).to be_ok
+    end
   end
 
   it 'reports a FIN event already linked to another meeting' do
@@ -174,12 +220,93 @@ RSpec.describe Import::CommitPreflight do
     end
   end
 
-  it 'reports a stale overwrite selection' do
+  # (0.10.124: a snapshot older than the current version is refused as outdated before its plan is built, as
+  # Import::Committers::Main refuses it)
+  it 'reports an outdated overwrite selection (saved by an older version)' do
     write_later_phases(programs: [program])
     payload = JSON.parse(File.read(pipeline.phase_path(5)))
     snapshot = { 'version' => 2, 'candidates' => [{ 'id' => 1, 'selected' => true }] }
     payload['_meta'] = { 'individual_result_overwrite' => { 'enabled' => true, 'snapshot' => snapshot } }
     File.write(pipeline.phase_path(5), JSON.generate(payload))
+    errors = described_class.new(pipeline: pipeline.reload!).call.errors
+    expect(codes(errors)).to eq(['overwrite_snapshot_outdated'])
+    expect(errors.first[:message]).to include("(v2, current v#{DataFix::IndividualResultOverwriteReconciler::SNAPSHOT_VERSION})")
+  end
+
+  it 'reports a stale overwrite selection of the current version' do
+    write_later_phases(programs: [program])
+    payload = JSON.parse(File.read(pipeline.phase_path(5)))
+    snapshot = { 'version' => DataFix::IndividualResultOverwriteReconciler::SNAPSHOT_VERSION,
+                 'candidates' => [{ 'id' => 1, 'action' => 'correct', 'target_state' => 'target_unbound', 'meeting_program_id' => 1,
+                                    'swimmer_id' => 1, 'team_id' => 1, 'minutes' => 0, 'seconds' => 30, 'hundredths' => 0 }] }
+    payload['_meta'] = { 'individual_result_overwrite' => { 'correction_enabled' => true, 'snapshot' => snapshot } }
+    File.write(pipeline.phase_path(5), JSON.generate(payload))
     expect(codes(described_class.new(pipeline: pipeline.reload!).call.errors)).to eq(['overwrite_snapshot_invalid'])
+  end
+
+  describe 'the re-import gates (0.10.124): outdated snapshot, referenced deletions, stale ranks' do
+    def store_overwrite!(block)
+      payload = JSON.parse(File.read(pipeline.phase_path(5)))
+      payload['_meta'] = { 'individual_result_overwrite' => block }
+      File.write(pipeline.phase_path(5), JSON.generate(payload))
+      pipeline.reload!
+    end
+
+    def add_season_score!(result)
+      GogglesDb::MeetingIndividualResult.connection.execute(
+        'INSERT INTO `swimmer_season_scores` (`meeting_individual_result_id`, `badge_id`, `event_type_id`, `score`, `created_at`, `updated_at`) ' \
+        "VALUES (#{result.id}, #{result.badge_id}, #{result.meeting_program.meeting_event.event_type_id}, 800, NOW(), NOW())"
+      )
+    end
+
+    def stage!(name, seconds, rank:)
+      GogglesDb::DataImportMeetingIndividualResult.create!(
+        import_key: "1-50SL-#{category_code}-M/M|#{name}|Ugo|1980|ZZ Team", phase_file_path: pipeline.source_path,
+        swimmer_key: "M|#{name}|Ugo|1980|ZZ Team", meeting_program_key: "1-50SL-#{category_code}-M", minutes: 0, seconds:, hundredths: 0, rank:
+      )
+    end
+
+    before(:each) { write_later_phases(programs: [program]) }
+
+    it 'says nothing about an outdated snapshot with both modes off (the commit ignores the block, as Main does)' do
+      store_overwrite!('correction_enabled' => false, 'purge_enabled' => false, 'snapshot' => { 'version' => 4, 'candidates' => [] })
+      expect(codes(described_class.new(pipeline:).call.errors)).to be_empty
+    end
+
+    it 'reports the deletions and merge sources still referenced by a season score or a record (Main would roll back)' do
+      deleted, merged, free = FactoryBot.create_list(:meeting_individual_result, 3)
+      add_season_score!(deleted)
+      FactoryBot.create(:individual_record, meeting_individual_result: merged)
+      store_overwrite!('correction_enabled' => true, 'purge_enabled' => true,
+                       'snapshot' => { 'version' => DataFix::IndividualResultOverwriteReconciler::SNAPSHOT_VERSION, 'candidates' => [] })
+      allow(DataFix::IndividualResultOverwriteReconciler).to receive(:commit_plan_for)
+        .and_return('delete_ids' => [deleted.id, free.id], 'merge_targets' => { merged.id.to_s => { 'import_key' => 'k' } }, 'reassign_targets' => {})
+
+      error = described_class.new(pipeline:).call.errors.find { |row| row[:code] == 'overwrite_deletions_referenced' }
+
+      expect(error).to include(count: 2, phase: 5, details: [deleted.id, merged.id].sort)
+      expect(error[:message]).to include("result #{deleted.id}: swimmer_season_scores 1", "result #{merged.id}: individual_records 1")
+      expect(error[:message]).not_to include("result #{free.id}:")
+    end
+
+    it 'accepts deletions nothing references' do
+      free = FactoryBot.create(:meeting_individual_result)
+      store_overwrite!('correction_enabled' => true, 'purge_enabled' => true,
+                       'snapshot' => { 'version' => DataFix::IndividualResultOverwriteReconciler::SNAPSHOT_VERSION, 'candidates' => [] })
+      allow(DataFix::IndividualResultOverwriteReconciler).to receive(:commit_plan_for)
+        .and_return('delete_ids' => [free.id], 'merge_targets' => {}, 'reassign_targets' => {})
+      expect(codes(described_class.new(pipeline:).call.errors)).to be_empty
+    end
+
+    it 'reports staged ranks out of date with the times (rebuild Step 5), and accepts them once the rank step ran', :aggregate_failures do
+      stage!('AAA', 31, rank: 1)
+      stage!('BBB', 30, rank: 2)
+      error = described_class.new(pipeline:).call.errors.find { |row| row[:code] == 'ranks_stale' }
+      expect(error).to include(phase: 5)
+      expect(error[:message]).to include('rebuild Step 5')
+
+      Import::Phase5Steps::ProgramRanks.refresh!(pipeline)
+      expect(codes(described_class.new(pipeline: pipeline.reload!).call.errors)).not_to include('ranks_stale')
+    end
   end
 end

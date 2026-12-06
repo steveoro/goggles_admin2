@@ -38,9 +38,10 @@ RSpec.describe Phase5::DataIntegrator, type: :service do
     FactoryBot.create(:category_type, season: season, code: 'U25', age_begin: 16, age_end: 24)
     FactoryBot.create(:category_type, season: season, code: 'M25', age_begin: 25, age_end: 29)
     FactoryBot.create(:category_type, season: season, code: 'M30', age_begin: 30, age_end: 34)
-    # Relay categories: catch-all + a real age-sum range
+    # Relay categories: catch-all + real age-sum ranges
     FactoryBot.create(:category_type, season: season, code: '000-999', age_begin: 1, age_end: 999, relay: true, undivided: true)
     FactoryBot.create(:category_type, season: season, code: '100-119', age_begin: 100, age_end: 119, relay: true)
+    FactoryBot.create(:category_type, season: season, code: '200-239', age_begin: 200, age_end: 239, relay: true)
   end
 
   describe '#integrate_individual_result' do
@@ -135,7 +136,8 @@ RSpec.describe Phase5::DataIntegrator, type: :service do
       relay_event = { 'eventCode' => 'S4X50SL', 'eventGender' => 'M', 'relay' => true }
       members = %w[ROSSI BIANCHI VERDI NERI].map { |last| { 'swimmer' => "|#{last}|X|1970|TEAM X" } }
       result = { 'category' => '*', 'gender' => 'M', 'team' => 'TEAM X', 'laps' => members }
-      expect(integrator.integrate_relay_result(result: result, event: relay_event)[:category]).to eq('M212')
+      # 4 x 53 at 2023 = 212
+      expect(integrator.integrate_relay_result(result: result, event: relay_event)[:category]).to eq('200-239')
     end
   end
 
@@ -186,30 +188,61 @@ RSpec.describe Phase5::DataIntegrator, type: :service do
   end
 
   describe '#integrate_relay_result' do
-    let(:event) { { 'eventCode' => 'S4X50SL', 'eventGender' => 'M', 'relay' => true } }
+    let(:event) { { 'eventCode' => '4X50SL', 'eventGender' => 'M', 'relay' => true } }
+    let(:members) do
+      %w[ROSSI BIANCHI VERDI NERI].map { |last| { 'swimmer' => "M|#{last}|MARIO|1970|TEAM X" } } # 4 x 53 at 2023 = 212
+    end
+
+    def integrate(result, on: event, **program)
+      integrator.integrate_relay_result(result:, event: on, **program)
+    end
 
     it 'keeps a valid relay age-range category' do
       result = { 'category' => '100-119', 'gender' => 'M', 'team' => 'TEAM X' }
-      expect(integrator.integrate_relay_result(result: result, event: event)[:category]).to eq('100-119')
+      expect(integrate(result)).to include(category: '100-119', gender: 'M', missing_data: [])
+      expect(integrate(result)[:relay_category]).to have_attributes(source: 'printed', consistent: nil)
     end
 
-    it 'maps the "*" summary token to the undivided relay category' do
-      result = { 'category' => '*', 'gender' => 'M', 'team' => 'TEAM X' }
-      expect(integrator.integrate_relay_result(result: result, event: event)[:category]).to eq('000-999')
+    it 'computes a real category code of the season from the swimmer ages' do
+      result = { 'category' => '*', 'gender' => 'M', 'team' => 'TEAM X', 'laps' => members }
+      expect(integrate(result)[:category]).to eq('200-239')
     end
 
-    it 'computes the category from swimmer ages when resolvable' do
-      result = {
-        'category' => '*', 'gender' => 'M', 'team' => 'TEAM X',
-        'laps' => [
-          { 'swimmer' => 'M|ROSSI|MARIO|1970|TEAM X' },
-          { 'swimmer' => 'M|BIANCHI|LUCA|1970|TEAM X' },
-          { 'swimmer' => 'M|VERDI|PAOLO|1970|TEAM X' },
-          { 'swimmer' => 'M|NERI|GIANNI|1970|TEAM X' }
-        ]
-      }
-      # 4 x ~53y at 2023-01-29 -> sum 212 -> "M212" (committer re-resolves to an age range)
-      expect(integrator.integrate_relay_result(result: result, event: event)[:category]).to eq('M212')
+    it 'takes the undivided category only when the source names it' do
+      expect(integrate({ 'category' => 'A', 'gender' => 'M', 'team' => 'TEAM X' })[:category]).to eq('000-999')
+    end
+
+    it 'leaves an unresolved relay without a category (it must not be staged) and lists it' do
+      integrated = integrate({ 'category' => '*', 'gender' => 'M', 'team' => 'TEAM X', 'timing' => "1'50.00" }, session_order: 2, event_code: 'S4X50SL')
+
+      expect(integrated).to include(category: nil, gender: 'M', missing_data: ['relay_category'])
+      expect(integrator.relay_categories_report).to include(unresolved: 1, not_staged: 1, printed: 0)
+      expect(integrator.relay_categories_report[:unresolved_relays]).to eq(
+        [{ program_key: '2-S4X50SL-?-M', team: 'TEAM X', relay_name: nil, timing: "1'50.00", printed: '*', age_sum: nil, computed: nil,
+           reason: 'category' }]
+      )
+    end
+
+    it 'keeps a printed category contradicting the ages, and lists it as inconsistent' do
+      integrate({ 'category' => '100-119', 'gender' => 'M', 'team' => 'TEAM X', 'relay_name' => 'TEAM X A', 'laps' => members },
+                session_order: 1, event_code: 'S4X50SL')
+
+      report = integrator.relay_categories_report
+      expect(report).to include(printed: 1, inconsistent: 1, not_staged: 0)
+      expect(report[:inconsistent_relays].first).to include(program_key: '1-S4X50SL-100-119-M', relay_name: 'TEAM X A', printed: '100-119',
+                                                            age_sum: 212, computed: '200-239')
+    end
+
+    it 'takes the gender from a complete relay of one gender, else the event, and never stages a relay without one' do
+      genderless = members.map { |lap| { 'swimmer' => lap['swimmer'].sub(/\AM\|/, '|') } }
+      female = members.map { |lap| { 'swimmer' => lap['swimmer'].sub(/\AM\|/, 'F|') } }
+
+      expect(integrate({ 'category' => '100-119', 'laps' => female }, on: event.merge('eventGender' => nil))).to include(gender: 'F')
+      expect(integrate({ 'category' => '100-119', 'laps' => genderless })).to include(gender: 'M', category: '100-119')
+      unknown = integrate({ 'category' => '100-119', 'laps' => genderless }, on: { 'relay' => true })
+      expect(unknown).to include(gender: nil, category: nil, missing_data: ['relay_gender'])
+      expect(integrator.relay_categories_report).to include(gender_unresolved: 1, not_staged: 1)
+      expect(integrator.relay_categories_report[:unresolved_relays].first).to include(reason: 'gender', program_key: '?-?-100-119-?')
     end
   end
 end

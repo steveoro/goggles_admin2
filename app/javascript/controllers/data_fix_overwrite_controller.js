@@ -27,6 +27,7 @@ export default class extends Controller {
     mergeUrl: String,
     bulkUrl: String,
     filePath: String,
+    kind: String,
     confirmation: String,
     mergedLabel: String,
     correctLabel: String,
@@ -113,6 +114,8 @@ export default class extends Controller {
     try {
       const formData = new FormData()
       Object.entries(body).forEach(([key, value]) => formData.append(key, value))
+      // (the stored-relay section of Step 5 is a second instance of this controller: its endpoints take kind=relay)
+      if (this.kindValue) formData.append('kind', this.kindValue)
       const response = await fetch(url, {
         method: 'POST',
         headers: { Accept: 'application/json', 'X-CSRF-Token': this.csrfToken },
@@ -199,7 +202,7 @@ export default class extends Controller {
     state = {
       row,
       // (the candidate row plus its merge-target line, which share the candidate id and the row classes)
-      rows: candidateId ? Array.from(this.element.querySelectorAll(`tr[data-candidate-id="${candidateId}"]`)) : [row].filter(Boolean),
+      rows: candidateId ? this.ownNodes(`tr[data-candidate-id="${candidateId}"]`) : [row].filter(Boolean),
       status: row?.querySelector('[data-data-fix-overwrite-status]') || null,
       merge: row?.querySelector('input[data-data-fix-overwrite-target="merge"]') || null,
       mergeTarget: row?.querySelector('[data-data-fix-overwrite-target="mergeTarget"]') || null
@@ -228,13 +231,20 @@ export default class extends Controller {
     this.bulkButtons.forEach((button) => { button.disabled = disabled })
   }
 
+  // The nodes matching +selector+ inside this controller's element but not inside a nested instance of it
+  // (the page controller and the stored-relay section use the same node markup and candidate ids).
+  ownNodes (selector) {
+    return Array.from(this.element.querySelectorAll(selector))
+      .filter((node) => node.closest('[data-controller~="data-fix-overwrite"]') === this.element)
+  }
+
   get bulkButtons () {
-    if (!this.bulkButtonNodes) this.bulkButtonNodes = Array.from(this.element.querySelectorAll('button[data-operation]'))
+    if (!this.bulkButtonNodes) this.bulkButtonNodes = this.ownNodes('button[data-operation]')
     return this.bulkButtonNodes
   }
 
   get totalCountNodes () {
-    if (!this.totalCountNodeList) this.totalCountNodeList = Array.from(this.element.querySelectorAll('[data-overwrite-total-count]'))
+    if (!this.totalCountNodeList) this.totalCountNodeList = this.ownNodes('[data-overwrite-total-count]')
     return this.totalCountNodeList
   }
 }

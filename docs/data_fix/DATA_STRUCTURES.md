@@ -319,13 +319,25 @@ A native LT4 file written by `PdfResults::Extraction` (`results.new/<season>/<pd
 |---|---|---|
 | `_meta.source` (`'pdf_profile'`), `profile`, `profile_version`, `pdf_sha256`, `generated_at`, `warnings` | root | Information only (the warnings are the extraction's flags in words, at most 200). `source` marks the file as the extraction's own: a forced re-extraction replaces only such a file, after backing it up as `<base>-lt4.orig[-N].json`. |
 | `teamRankings` | root | Phase 2 copies it to `data.team_scores` (see above). |
-| `ranks: 'heat' \| 'event'` | event | The printed ranks are positions in the heat or across the whole event, so the results of the event carry no `ranking`. Phase 5 ranks the staged rows of each program (category + gender) by time on every build: equal times share a rank; disqualified, no-time and out-of-race rows get none. Without the key (category ranks, any other source) the printed ranks are kept. |
+| `ranks: 'heat' \| 'event'` | event | The printed ranks are positions in the heat or across the whole event, so the results of the event carry no `ranking`. Phase 5 ranks the staged rows of each program (category + gender) by time on every build: equal times share a rank; disqualified, no-time and out-of-race rows get rank 0. Without the key (category ranks, any other source) the printed ranks are kept only when they match the times (see `_meta.ranks` below). |
 | `disqualification_notes` | result | The printed DSQ reason. Phase 5 stages it in `notes` (at most 500 characters), the committers copy it to `disqualification_notes` (255) of the result. For individual and relay results. |
 | `out_of_race` | result | `true` for a swim printed out of competition. Phase 5 stages it as `out_of_race` when the key is present. |
 | `source_badge` | individual result | The FIN athlete code some systems print (DBMEETING). Kept in the file only: Data-Fix reads no athlete code. |
 | swimmer key `\|LAST\|FIRST\|YEAR\|TEAM` | `swimmers` | The PDF prints no gender (mixed events, some layouts) and the writer never guesses it: the key starts with `\|` and has four fields. Step 3 resolves the gender (DB match, or the operator's choice); the choice reaches the staged results and their programs. An unresolved one blocks Phase 3 (`new_swimmer_incomplete`) and Phase 5 (`preflight_gender_unresolved`). |
 | `laps[]` of a relay result: `{ distance, delta, swimmer }` | relay result | One entry per printed relay swimmer (`distance` is the end of the leg). Phase 5 stages the relay swimmers and relay laps from them (`data_import_relay_swimmers`, `data_import_relay_laps`); `delta: ''` (a leg time not printed) is staged empty, not as 0'00.00. A relay swimmer who swam no individual event is in `swimmers` too. |
-| `category` of a result | result | The printed code when it is one of the season, else computed by the writer from the year of birth; a relay's category is the sum of ages as printed (`'100'`, `'80X'`). |
+| `category` of a result | result | The printed code when it is one of the season, else computed by the writer from the year of birth; a relay's category is the sum of ages as printed (`'100'`, `'80X'`; `80X` is FIN's label of the 80-99 band). Phase 5 resolves it to a category code of the season (`Import::RelayCategory`). |
+
+#### Phase 5 file `_meta` blocks
+
+Besides the program list, `phase5.json` keeps these blocks in `_meta` (none of them is an operator edit):
+
+- `ranks` (written by `Import::Phase5Steps::ProgramRanks`, read through `RankNotes`): `version`, `staging` (token of the staging run the printed ranks belong to), `recomputed` (the first programs whose ranks were recomputed, each with its `program_key`, `relay`, the changed `rows` as `import_key`, `name`, `time`, `printed`, `computed`, and `rows_count`) and `recomputed_count`, `unverified` (the same entries for programs left unchecked because the DB holds valid results the source lacks, plus `missing_count` and `missing_ids`) and `unverified_count`, `programs` (`{ kind => { program key => { status, missing } } }`), `printed` (`{ kind => { import key => printed rank } }`).
+- `individual_result_overwrite` and `relay_result_overwrite` (the reconciliation of stored results and of stored relays): `correction_enabled`, `purge_enabled` and `snapshot` with `version` 5 and one candidate per stored row. Individual candidates add `merge_target_disqualified`, `merge_target_timeless` and `provable_duplicate`; `review_reasons` include `gender_change`, `session_change` and `outcome_change`. Relay candidates have `target_state` (`target_unbound`, `target_bound`, `target_conflict`, `target_missing`), `pairing_step` (`time`, `tied_time`, `swimmers`, `leftover`), `provable_duplicate`, `review_reasons` (`multiple_imported_targets`, `multiple_stored_relays`, `category_widening`, `gender_change`, `outcome_change`, `timing_delta`, `swimmers_differ`), `action` (`keep`, `correct`, `delete`) and `merge`.
+- `populate` (stats of the build): among others `binding_version`, `ambiguous_bindings(_count)`, `relay_bindings`, `relay_results_matched`, `ambiguous_relay_bindings(_count)`, `relay_swimmer_conflicts(_count)` and `relay_categories` (`printed`, `computed`, `undivided`, `unresolved`, `inconsistent`, `gender_unresolved`, `not_staged`, with the lists of the first unresolved and inconsistent relays).
+
+#### Phase 3 fields of a swimmer bound by the meeting roster
+
+A swimmer entry of `phase3.json` bound by `Import::Solvers::MeetingRoster` has `match_kind: 'meeting_roster'` and `roster_net` (`meeting` or `team`); a printed name cut short adds `name_cut_in_source: true` and `source_name` (the printed name). An unmatched entry with several roster hits or a gender conflict has `roster_conflict` (`several` or `gender`) and its `fuzzy_matches` carry `from_meeting_roster: true` and `name_match` (`exact` or `prefix`).
 
 ---
 
@@ -613,15 +625,18 @@ Example: "regit-1-200SL-ROSSI|MARIO|1978"
 ### Text keys - Relay Results
 
 ```
-"<meeting_code>-<session_order>-<event_code>-<team_name>-<gender>"
-Example: "regit-1-S4X50MI-DLF Nuoto Livorno-F"
+"<session_order>-<event_code>-<category>-<gender>/<team_key>-<time>"[#<n>]
+Example: "1-S4X50MI-120-159-F/DLF Nuoto Livorno-4'07.25"
 ```
 
-### Text keys - Relay Swimmers
+The second and later relays of a source with the same key (one team, same program and time) end with `#2`, `#3`..., in source order, so that none is lost in staging.
+
+### Text keys - Relay Swimmers and Laps
 
 ```
-"<relay_import_key>-<relay_order>"
-Example: "regit-1-S4X50MI-DLF Nuoto Livorno-F-1"
+"<relay_import_key>-swimmer<relay_order>"
+"<relay_import_key>-lap<relay_order>"
+Example: "1-S4X50MI-120-159-F/DLF Nuoto Livorno-4'07.25-swimmer1"
 ```
 
 ---
@@ -646,9 +661,11 @@ Completed:       crawler/data/results.done/<season_id>/<filename>.json
 | Code | Meaning | Flag |
 |------|---------|------|
 | Rank 1-999 | Normal placement | `out_of_race: false` |
-| "SQ" | Disqualified | `disqualified: true` |
-| "RT" | Retired | `out_of_race: true` |
-| "NP" | Did Not Participate | `out_of_race: true` |
+| "SQ" | Disqualified | `disqualified: true`, rank 0 |
+| "RT" | Retired | `out_of_race: true`, rank 0 |
+| "NP" | Did Not Participate | `out_of_race: true`, rank 0 |
+
+Rank 0 also holds for any row without a time; see PHASES.md, *Ranks*.
 
 ### Gender Codes
 

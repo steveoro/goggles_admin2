@@ -126,19 +126,26 @@ module DataFix
       index[:name_only][name_key] << swimmer if name_key.present?
     end
 
-    def walk_results(node, swimmer_index, stats, relay_context: false)
+    # Walks the source: individual results with a category, relay results (an LT4 relay result row: inside a relay
+    # event or marked 'relay', with 'laps' or a 'category' key) with or without one; +relay_event+ is the relay event
+    # being walked (for the legs of its relays).
+    def walk_results(node, swimmer_index, stats, relay_event: nil)
       case node
       when Array
-        node.each { |child| walk_results(child, swimmer_index, stats, relay_context:) }
+        node.each { |child| walk_results(child, swimmer_index, stats, relay_event:) }
       when Hash
-        current_relay = relay_context || node['relay'] == true
-        if node['category'].present? && !current_relay && node['swimmer'].present?
-          update_result_category(node, swimmer_index, stats)
-        elsif node['category'].present? && current_relay
-          update_relay_result_category(node, swimmer_index, stats)
+        relay_event = node if node['relay'] == true && node.key?('results')
+        if relay_event.nil? && node['relay'] != true
+          update_result_category(node, swimmer_index, stats) if node['category'].present? && node['swimmer'].present?
+        elsif relay_result_row?(node)
+          update_relay_result_category(node, relay_event || {}, swimmer_index, stats)
         end
-        node.each_value { |child| walk_results(child, swimmer_index, stats, relay_context: current_relay) }
+        node.each_value { |child| walk_results(child, swimmer_index, stats, relay_event:) }
       end
+    end
+
+    def relay_result_row?(node)
+      !node.key?('results') && (node.key?('laps') || node.key?('category'))
     end
 
     def update_result_category(result, swimmer_index, stats)
@@ -163,66 +170,42 @@ module DataFix
       end
     end
 
-    def update_relay_result_category(result, swimmer_index, stats)
-      laps = result['laps'] || []
-      swimmer_keys = laps.filter_map { |lap| lap['swimmer'].presence }
-      if swimmer_keys.empty?
-        # Without member keys the age-sum category can't be computed; keep valid
-        # codes, but remap unresolvable ones (e.g., FICR '*' summaries) to the
-        # season's undivided catch-all relay category (e.g., '000-999').
-        catch_all = categories_cache.find_undivided_category(relay: true)
-        if catch_all.present? && !categories_cache.key?(result['category'].to_s.strip.upcase)
-          if result['category'].to_s == catch_all
-            stats[:unchanged_categories] += 1
-          else
-            result['category'] = catch_all
-            stats[:result_categories_changed] += 1
-          end
-        else
-          stats[:skipped_categories] << { scope: 'relay_result', reason: 'no_swimmer_keys_in_laps' }
-        end
-        return
-      end
-
-      # Fallback: resolve missing YOBs from the swimmer index
-      resolved_keys = swimmer_keys.map do |key|
-        yob = Import::CategoryComputer.extract_yob_from_key(key)
-        next key if yob&.positive?
-
-        indexed = find_swimmer(key, swimmer_index)
-        next unless indexed
-
-        identity = swimmer_identity(indexed)
-        next if identity[:year_of_birth].blank? || !identity[:year_of_birth].positive?
-
-        # Reconstruct a key with YOB from the indexed swimmer, preserving gender prefix
-        prefix = key.to_s.split('|').first if key.to_s.split('|').first.to_s.match?(/\A[MF]\z/i)
-        parts = [prefix, identity[:last_name], identity[:first_name], identity[:year_of_birth]].compact
-        parts.join('|')
-      end
-
-      if resolved_keys.any?(&:nil?)
-        stats[:skipped_categories] << { scope: 'relay_result', reason: 'unresolved_swimmer_yob', swimmers: swimmer_keys }
-        return
-      end
-
-      _category_id, category_code = Import::CategoryComputer.compute_relay_category(
-        swimmer_keys: resolved_keys,
-        meeting_date: meeting_date,
-        season: season,
-        categories_cache: categories_cache
+    # The one relay category rule (Import::RelayCategory.resolve, the same as Phase 5): a printed category of the
+    # season wins and is kept as printed (a band the members' age sum misses included: Phase 5 flags it); the
+    # season's undivided category only when the source says so; computed from the members' years of birth (from
+    # their keys, else from the swimmers of the source) only when nothing valid is printed; otherwise unresolved:
+    # the category becomes null (Phase 5 then blocks the relay), never the undivided catch-all.
+    def update_relay_result_category(result, relay_event, swimmer_index, stats)
+      members = Array(result['laps']).filter_map { |lap| lap['swimmer'].presence if lap.is_a?(Hash) }.uniq
+      resolution = Import::RelayCategory.resolve(
+        source_category: result['category'], years_of_birth: members.map { |key| member_year_of_birth(key, swimmer_index) },
+        meeting_date:, categories_cache:, legs: Import::RelayCategory.legs_of(relay_event)
       )
-      if category_code.blank?
-        stats[:skipped_categories] << { scope: 'relay_result', reason: 'missing_ages_or_meeting_date', swimmers: swimmer_keys }
-        return
-      end
-
-      if result['category'].to_s == category_code
-        stats[:unchanged_categories] += 1
+      stats[:skipped_categories] << relay_skip_reason(result, members) unless resolution.resolved?
+      if %w[printed undivided].include?(resolution.source) || result['category'] == resolution.code
+        stats[:unchanged_categories] += 1 if resolution.resolved?
       else
-        result['category'] = category_code
+        result['category'] = resolution.code
         stats[:result_categories_changed] += 1
       end
+    end
+
+    # The year of birth of a relay member: from its key, else from its swimmer in the source; nil when unknown.
+    def member_year_of_birth(key, swimmer_index)
+      year = Import::CategoryComputer.extract_yob_from_key(key)
+      return year if year&.positive?
+
+      indexed = find_swimmer(key, swimmer_index)
+      year = indexed && swimmer_identity(indexed)[:year_of_birth]
+      year if year.to_i.positive?
+    end
+
+    def relay_skip_reason(result, members)
+      reason = if members.empty? then 'no_swimmer_keys_in_laps'
+               elsif meeting_date.blank? then 'missing_ages_or_meeting_date'
+               else 'unresolved_swimmer_yob'
+               end
+      { scope: 'relay_result', reason:, printed: result['category'], swimmers: members }
     end
 
     def find_swimmer(key, index)

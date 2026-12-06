@@ -47,11 +47,11 @@ RSpec.describe Health::Checks::Results do
       expect(duplicates.first.payload['null_swimmers_first']).to be(true)
     end
 
-    it 'pins the report-versus-delete mismatch: the generated MRS deletion joins on swimmer_id (never NULL)' do
+    it 'reports the NULL-swimmer pair but generates no relay swimmer deletion for it' do
       cleaner = Merge::DuplicateResultCleaner.new(meeting:, autofix: true)
       expect(cleaner.find_duplicate_mrss(meeting.id)).to eq([[nil, mrr.id]])
       sql = cleaner.prepare.join("\n")
-      expect(sql).to include('mrs1.swimmer_id = mrs2.swimmer_id')
+      expect(sql).not_to include('DELETE FROM meeting_relay_swimmers')
     end
   end
 end
