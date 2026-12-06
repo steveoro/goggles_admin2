@@ -65,6 +65,9 @@ en:
         result_issues: Programs with issues
         overwrite_selected: Individual-result reconciliation actions configured
         partial_duplicates: Possible duplicates (different timing)
+        ranks_recomputed: Ranks recomputed from the times (the printed ranks did not match)
+        ranks_unverified: 'Ranks not checked: the DB program holds valid results the source lacks (printed ranks kept)'
+        ranks_stale: 'Ranks out of date with the current bindings or reconciliation actions: rebuild Step 5'
         preflight_fin_link_conflict: FIN event linked to another meeting
         preflight_existing_team_name: New teams already in the DB
         preflight_existing_swimmer_name: New swimmers already in the DB
@@ -81,6 +84,12 @@ en:
         preflight_badge_team_changes_unconfirmed: Badge team changes not confirmed (the default applies)
         preflight_staging_outdated: 'Results staged with older rules: rebuild Step 5'
         preflight_preflight_failed: Preflight failed
+    ranks:
+      recomputed: Ranks recomputed from the times
+      recomputed_hint: 'The printed ranks did not match the times: equal times share a rank, disqualified, out-of-race and timeless results get 0.'
+      recomputed_row: '%{name}: %{printed} → %{computed}'
+      unverified: Printed ranks kept
+      unverified_hint: 'The printed ranks do not match the times, but %{count} valid result(s) of this program in the DB are not in the source: the ranks could not be checked.'
     pipeline:
       phase5_auto_rebuilt: Phase 5 rebuilt automatically (an earlier step changed).
       lease_busy: 'This source is being built by another request or job: retry in a moment.'

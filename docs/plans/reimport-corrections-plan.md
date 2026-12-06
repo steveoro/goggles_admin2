@@ -8,7 +8,7 @@ Follow-up of `docs/plans/done/pdf-geometry-extraction-plan.md` (its phase P12). 
 | S0 seams (move-only split of the two hot files) | 0 | done |
 | K1 FICR crawler | 0 | done (0.10.120) |
 | K2 duplicate cleaner | 0 | done (0.10.120) |
-| A ranks | 1 | todo |
+| A ranks | 1 | done (0.10.121) |
 | B individual results (B1-B5) | 1 | todo |
 | B6 cut names | 1 | todo |
 | Wiring 1 | 1w | todo |

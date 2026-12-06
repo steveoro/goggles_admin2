@@ -92,6 +92,8 @@ module Import
     #   mirs_matched), ambiguous_bindings ([{ meeting_program_id:, swimmer_id:, import_keys:, mir_ids: }], first
     #   AMBIGUOUS_BINDINGS_LIMIT) and ambiguous_bindings_count: see #bind_remaining_rows_by_swimmer!;
     # - ranks_computed: staged rows ranked by Phase5Steps::RankAssigner#assign! (events marked "ranks": "heat" | "event").
+    # Every staged row not valid for ranking (disqualified, out of race, no time) is staged with rank 0; the ranks of
+    # the other programs are checked after the binding passes (Phase5Steps::ProgramRanks, run by the Phase 5 recipe).
     def populate!
       @stats[:collisions] = []
       @parity = Hash.new { |hash, key| hash[key] = { 'expected' => 0, 'staged' => 0 } }
@@ -213,7 +215,6 @@ module Import
       bind_remaining_rows_by_swimmer!
       populate_lt4_relay_results!
       rank_assigner.assign!
-      # NOTE: DSQ results keep rank=0 in DB; display sorting handled in view layer
     end
 
     # -------------------------------------------------------------------
@@ -1078,8 +1079,9 @@ module Import
         record.swimmer_key = swimmer_key
         record.team_key = team_key
         record.meeting_program_key = meeting_program_key
-        # Result data
-        record.rank = rank_int
+        # Result data (rank 0 for a row not valid for ranking, whatever the source prints)
+        record.rank = Phase5Steps::RankAssigner.staged_rank(rank_int, disqualified: disqualified_flag, out_of_race: result['out_of_race'],
+                                                                      timing_zero:)
         record.minutes = timing[:minutes]
         record.seconds = timing[:seconds]
         record.hundredths = timing[:hundredths]

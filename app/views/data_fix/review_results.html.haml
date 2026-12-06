@@ -3,6 +3,10 @@
 :ruby
   basename = File.basename(@file_path).split('.json').first
   results_params = { file_path: @file_path, phase5_v2: 1 }
+  # Ranks checked by Phase 5 (Import::Phase5Steps::ProgramRanks): the note of each recomputed / unverified program card
+  rank_notes = Import::Phase5Steps::RankNotes.load(@source_path || @file_path)
+  # Program rows in rank order, the rows with rank 0 (not valid for ranking) last
+  rank_order = ->(row) { [row.rank.to_i.positive? ? 0 : 1, row.rank.to_i] }
   overwrite_data = { controller: 'collapse-all data-fix-overwrite',
                      collapse_all_selector_value: '[id^="program-panel-"], [id^="relay-program-panel-"]',
                      collapse_all_collapse_label_value: t('data_fix.wizard.buttons.collapse_all'),
@@ -263,8 +267,9 @@
           :ruby
             program_key = "#{program['session_order']}-#{program['event_code']}-#{program['category_code']}-#{program['gender_code'] || ''}"
             # Program results from the staging rows bucketed in the controller
-            results = (@mirs_by_program[program_key] || []).sort_by { |row| row.rank.to_i }
+            results = (@mirs_by_program[program_key] || []).sort_by(&rank_order)
             deletion_candidates = @overwrite_candidates_by_program_key.fetch(program_key, [])
+            rank_note = rank_notes.note_for('individual', program_key, results)
           .col-12.col-lg-6
             = render(partial: 'data_fix/result_program_card',
                      locals: { program_key:, results:, deletion_candidates:, swimmers_by_id: @swimmers_by_id,
@@ -272,7 +277,7 @@
                                team_key_by_swimmer_key: @team_key_by_swimmer_key,
                                laps_by_parent_key: @laps_by_parent_key, card_index: idx,
                                program_card_index_by_key:, issue: @issue_program_keys.include?(program_key),
-                               outcome_planner: @result_outcome_planner })
+                               outcome_planner: @result_outcome_planner, rank_note: })
 
     -# Relay Results Section
     - if relay_programs.any?
@@ -289,7 +294,8 @@
             :ruby
               program_key = "#{program['session_order']}-#{program['event_code']}-#{program['category_code']}-#{program['gender_code']}"
               # Program relay results from the staging rows bucketed in the controller
-              relay_results = (@mrrs_by_program[program_key] || []).sort_by { |row| row.rank.to_i }
+              relay_results = (@mrrs_by_program[program_key] || []).sort_by(&rank_order)
+              rank_note = rank_notes.note_for('relay', program_key, relay_results)
             .col-12.col-lg-6
               = render(partial: 'data_fix/relay_program_card',
                        locals: { program_key:, relay_results:,
@@ -298,7 +304,7 @@
                                  relay_swimmers_by_parent_key: @relay_swimmers_by_parent_key,
                                  relay_laps_by_parent_key: @relay_laps_by_parent_key,
                                  relay_swimmer_names: @relay_swimmer_names,
-                                 card_index: idx, issue: @issue_program_keys.include?(program_key) })
+                                 card_index: idx, issue: @issue_program_keys.include?(program_key), rank_note: })
   .mb-4
 
 -# Verify/confirm logic handled by the verify-result Stimulus controller (verify_result_controller.js)

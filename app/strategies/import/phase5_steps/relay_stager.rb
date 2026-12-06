@@ -158,7 +158,7 @@ module Import
       # Create MRR record
       def create_mrr_record(import_key:, result:, timing_hash:, team_id:, team_affiliation_id:, # rubocop:disable Metrics/ParameterLists,Metrics/AbcSize,Metrics/CyclomaticComplexity,Metrics/PerceivedComplexity
                             team_key:, meeting_program_id:, meeting_program_key:, meeting_relay_result_id:)
-        rank_int, rank_non_numeric = RankAssigner.source_rank(result, relay: true)
+        rank_int, rank_non_numeric = RankAssigner.source_rank(result)
 
         timing_zero = timing_hash[:minutes].to_i.zero? && timing_hash[:seconds].to_i.zero? && timing_hash[:hundredths].to_i.zero?
 
@@ -175,8 +175,8 @@ module Import
           # String keys for referencing entities when IDs are nil
           mrr.team_key = team_key
           mrr.meeting_program_key = meeting_program_key
-          # Result data
-          mrr.rank = rank_int
+          # Result data (rank 0 for a row not valid for ranking, whatever the source prints)
+          mrr.rank = RankAssigner.staged_rank(rank_int, disqualified: disqualified_flag, out_of_race: result['out_of_race'], timing_zero:)
           mrr.minutes = timing_hash[:minutes]
           mrr.seconds = timing_hash[:seconds]
           mrr.hundredths = timing_hash[:hundredths]

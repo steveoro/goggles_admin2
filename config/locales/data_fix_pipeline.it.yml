@@ -65,6 +65,9 @@ it:
         result_issues: Programmi con problemi
         overwrite_selected: Azioni di riconciliazione dei risultati individuali configurate
         partial_duplicates: Possibili duplicati (tempo diverso)
+        ranks_recomputed: Posizioni ricalcolate dai tempi (le posizioni stampate non corrispondevano)
+        ranks_unverified: 'Posizioni non verificate: il programma nel DB ha risultati validi assenti dalla sorgente (mantenute quelle stampate)'
+        ranks_stale: 'Posizioni non aggiornate rispetto agli abbinamenti o alle azioni di riconciliazione: ricostruire lo Step 5'
         preflight_fin_link_conflict: Evento FIN collegato a un altro meeting
         preflight_existing_team_name: Squadre nuove già presenti nel DB
         preflight_existing_swimmer_name: Atleti nuovi già presenti nel DB
@@ -81,6 +84,12 @@ it:
         preflight_badge_team_changes_unconfirmed: Cambi di squadra dei cartellini non confermati (si applica la scelta predefinita)
         preflight_staging_outdated: 'Risultati preparati con regole precedenti: ricostruire lo Step 5'
         preflight_preflight_failed: Preflight fallito
+    ranks:
+      recomputed: Posizioni ricalcolate dai tempi
+      recomputed_hint: 'Le posizioni stampate non corrispondevano ai tempi: a tempo uguale posizione uguale; squalificati, fuori gara e senza tempo hanno 0.'
+      recomputed_row: '%{name}: %{printed} → %{computed}'
+      unverified: Mantenute le posizioni stampate
+      unverified_hint: 'Le posizioni stampate non corrispondono ai tempi, ma %{count} risultati validi di questo programma nel DB non sono nella sorgente: impossibile verificarle.'
     pipeline:
       phase5_auto_rebuilt: Fase 5 ricostruita automaticamente (uno step precedente è cambiato).
       lease_busy: 'Questa sorgente è in costruzione da parte di un''altra richiesta o di un job: riprova tra poco.'

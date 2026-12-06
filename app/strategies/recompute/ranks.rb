@@ -4,10 +4,14 @@ module Recompute
   #
   # = Recompute::Ranks
   #
-  # Recomputes the ranks of the MIRs and MRRs of a whole Season or of a single Meeting, program by program, sorting
-  # the rows by timing (timed rows first, then the zero timings), and collects one UPDATE per row whose rank changes,
-  # wrapped in a single transaction (Merge::Badge.start_transaction_log / end_transaction_log). Never writes: the
-  # caller runs or registers the script ('recompute:ranks' rake task, 'ranks.recompute' maintenance operation).
+  # Recomputes the ranks of the MIRs and MRRs of a whole Season or of a single Meeting, program by program, with the
+  # one rank rule (Recompute::CompetitionRanking: the results valid for ranking ranked by time, equal times sharing a
+  # rank and the next rank skipped; rank 0 for a disqualified, out-of-race or timeless result), and collects one UPDATE
+  # per row whose rank changes, wrapped in a single transaction (Merge::Badge.start_transaction_log /
+  # end_transaction_log). Never writes: the caller runs or registers the script ('recompute:ranks' rake task,
+  # 'ranks.recompute' maintenance operation).
+  #
+  # The UPDATEs of a program come in rank order (equal ranks by id), then the rows set to rank 0 (by id).
   #
   # Extracted from lib/tasks/recompute.rake (phase 11); the task output is unchanged: its progress lines (meeting
   # headers, one dot per program) are printed by the task from the events yielded by #call, never by this class.
@@ -67,18 +71,22 @@ module Recompute
 
     private
 
-    def rank_program(meeting_row, meeting_program) # rubocop:disable Metrics/AbcSize
-      rows = meeting_program.relay? ? meeting_program.meeting_relay_results : meeting_program.meeting_individual_results
-      with_time = rows.by_timing.to_a.keep_if { |row| row.to_timing.positive? }
-      with_no_time = rows.by_timing.to_a.keep_if { |row| row.to_timing.zero? }
+    def rank_program(meeting_row, meeting_program)
+      rows = (meeting_program.relay? ? meeting_program.meeting_relay_results : meeting_program.meeting_individual_results).to_a
+      ranks = CompetitionRanking.for_rows(rows)
+      in_log_order(rows, ranks).each do |row|
+        next if row.rank == ranks[row]
 
-      (with_time + with_no_time).each_with_index do |row, row_index|
-        next if row.rank == row_index + 1
-
-        @sql_log << "UPDATE #{row.class.table_name} SET updated_at=NOW(), rank=#{row_index + 1} WHERE id = #{row.id}; " \
+        @sql_log << "UPDATE #{row.class.table_name} SET updated_at=NOW(), rank=#{ranks[row]} WHERE id = #{row.id}; " \
                     "-- MPrg: #{meeting_program.id}, #{row.to_timing}"
         @updates_by_meeting[meeting_row.id] += 1
       end
+    end
+
+    # The rows ranked (by rank, equal ranks by id), then the rows with rank 0 (by id).
+    def in_log_order(rows, ranks)
+      ranked, unranked = rows.partition { |row| ranks[row].positive? }
+      ranked.sort_by { |row| [ranks[row], row.id] } + unranked.sort_by(&:id)
     end
   end
 end

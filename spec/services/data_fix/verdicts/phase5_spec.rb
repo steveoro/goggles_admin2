@@ -96,6 +96,69 @@ RSpec.describe DataFix::Verdicts::Phase5 do
     expect(pipeline.verdict(5, refresh: true).status).not_to eq('failed')
   end
 
+  describe 'ranks (_meta.ranks of Import::Phase5Steps::ProgramRanks)' do
+    let(:recomputed) do
+      { 'program_key' => '1-50SL-M45-F', 'relay' => false, 'rows_count' => 4,
+        'rows' => [{ 'name' => 'AA Ada', 'time' => "0'30\"00", 'printed' => 2, 'computed' => 1 },
+                   { 'name' => 'BB Bea', 'time' => "0'31\"00", 'printed' => 1, 'computed' => 2 }] }
+    end
+    let(:unverified) { { 'program_key' => '1-S4X50SL-160-199-F', 'relay' => true, 'missing_count' => 2, 'missing_ids' => [7, 8] } }
+    let(:ranks) do
+      { 'version' => 1, 'recomputed' => [recomputed], 'recomputed_count' => 1, 'unverified' => [], 'unverified_count' => 0 }
+    end
+
+    before(:each) { allow(Import::Phase5Steps::ProgramRanks).to receive(:stale?).and_return(false) }
+
+    def verdict_with(ranks)
+      write_phase5(meta: { 'ranks' => ranks })
+      stage_row!
+      described_class.new(pipeline.reload!).call
+    end
+
+    it 'lists the recomputed programs as an info line for a crawler source', :aggregate_failures do
+      verdict = verdict_with(ranks)
+      expect(verdict).to be_clean
+      issue = verdict.issues.find { |row| row['code'] == 'ranks_recomputed' }
+      expect(issue).to include('level' => 'info', 'count' => 1)
+      expect(issue['details']).to eq(["1-50SL-M45-F: AA Ada 0'30\"00 2 → 1, BB Bea 0'31\"00 1 → 2, +2"])
+      expect(verdict.counts).to include('ranks_recomputed' => 1, 'ranks_unverified' => 0)
+    end
+
+    it 'asks a review of the recomputed ranks of a PDF-extracted source (a misread row?)' do
+      allow(pipeline).to receive(:source_json).and_return('_meta' => { 'source' => 'pdf_profile' })
+      verdict = verdict_with(ranks)
+      expect(verdict).to be_review
+      expect(verdict.issues.find { |row| row['code'] == 'ranks_recomputed' }).to include('level' => 'review')
+    end
+
+    it 'asks a review of the programs whose ranks could not be checked, for every source', :aggregate_failures do
+      verdict = verdict_with(ranks.merge('recomputed' => [], 'recomputed_count' => 0, 'unverified' => [unverified], 'unverified_count' => 1))
+      expect(verdict).to be_review
+      issue = verdict.issues.find { |row| row['code'] == 'ranks_unverified' }
+      expect(issue).to include('level' => 'review', 'count' => 1)
+      expect(issue['details']).to eq(['relay 1-S4X50SL-160-199-F: 2 valid DB result(s) not in the source (7, 8)'])
+      expect(verdict.issues.pluck('code')).not_to include('ranks_recomputed')
+    end
+
+    it 'asks a review when the staged ranks are out of date (never blocked)' do
+      allow(Import::Phase5Steps::ProgramRanks).to receive(:stale?).and_return(true)
+      verdict = verdict_with({})
+      expect(verdict).to be_review
+      expect(verdict.issues.pluck('code', 'level')).to eq([%w[ranks_stale review]])
+    end
+
+    it 'never fails the verdict when the stale check raises' do
+      allow(Import::Phase5Steps::ProgramRanks).to receive(:stale?).and_raise(ActiveRecord::StatementInvalid, 'gone')
+      expect(verdict_with({})).to be_clean
+    end
+
+    it 'reads an older or malformed block as no rank issue', :aggregate_failures do
+      expect(verdict_with(ranks.merge('version' => 0))).to be_clean
+      write_phase5(meta: { 'ranks' => 'oops' })
+      expect(described_class.new(pipeline.reload!).call.issues).to be_empty
+    end
+  end
+
   it 'is clean for a result-free source once Phase 1 is valid (result_free_manifest)' do
     FileUtils.cp(Rails.root.join('spec/fixtures/data_fix/pipeline/result_free_manifest.json'), pipeline.source_path)
     [2, 3].each { |phase| FileUtils.rm_f(pipeline.phase_path(phase)) } # (a manifest source needs Phase 1 only)

@@ -345,7 +345,7 @@ en:
           unfixable: "%{count} rows can't be fixed (no badge, missing badge or badge without swimmer): they are listed and never touched."
       ranks_recompute:
         title: "Recompute ranks"
-        description: "Recomputes the individual and relay ranks of a meeting (or of a whole season) by timing. Offered after a duplicate deletion or a badge merge, never chained. Same code as recompute:ranks."
+        description: "Recomputes the individual and relay ranks of a meeting (or of a whole season) from the times: equal times share a rank (1, 1, 3), disqualified, out-of-race and timeless results get rank 0. Offered after a duplicate deletion or a badge merge, never chained. Same code as recompute:ranks."
         fix_label: "Recompute ranks"
         label_meeting: "Recompute the ranks of meeting %{id}"
         label_season: "Recompute the ranks of season %{id}"

@@ -6,7 +6,8 @@ module Maintenance
     # = Maintenance::Operations::RanksRecompute ('ranks.recompute')
     #
     # Recomputes the MIR / MRR ranks of one meeting (or of a whole season) with Recompute::Ranks (the code of
-    # 'recompute:ranks'). Fixes no finding by itself: it is offered as a follow-up button after a 'results.dedupe' or
+    # 'recompute:ranks'; rule: Recompute::CompetitionRanking, equal times share a rank, rank 0 for a disqualified,
+    # out-of-race or timeless result). Fixes no finding by itself: it is offered as a follow-up button after a 'results.dedupe' or
     # 'badge.merge' apply on the same meeting, never chained. One click.
     # The console holds the progress lines of the rake task (one line per meeting, one dot per program).
     #

@@ -10,11 +10,18 @@ module DataFix
     # program (Import::Phase5Populator#bind_remaining_rows_by_swimmer!: 'ambiguous_mir_bindings', never bound);
     # programs flagged by DataFix::IssueDetector (today's Step 5 gate);
     # nothing staged for a result-bearing source; Import::CommitPreflight errors.
-    # Review: overwrite mode with selected deletions; partial duplicate matches found by the auto-verify.
+    # Review: overwrite mode with selected deletions; partial duplicate matches found by the auto-verify; programs
+    # whose ranks could not be checked because the DB holds valid results the source lacks ('ranks_unverified');
+    # ranks recomputed from the times for a PDF-extracted source ('_meta.source' 'pdf_profile': a rank that disagrees
+    # with the times suggests a misread row; an info line for any other source); ranks out of date with the current
+    # staging, bindings or overwrite actions ('ranks_stale', see Import::Phase5Steps::ProgramRanks.stale?).
+    # The ranks are never "blocked".
     # A result-free source is clean when Phase 1 is structurally valid and nothing is staged.
     #
     class Phase5 < Base
       PHASE = 5
+      # Programs named in the details of a rank issue (with at most RANK_ROWS_SHOWN rows each).
+      RANK_ROWS_SHOWN = 3
 
       protected
 
@@ -27,6 +34,7 @@ module DataFix
         check_staging
         check_preflight
         check_overwrite_and_verify(populate)
+        check_ranks
       end
 
       private
@@ -91,6 +99,42 @@ module DataFix
         partial = Array(populate.dig('auto_verify', 'partial')).size
         review!(:partial_duplicates, count: partial)
         counts['auto_verified'] = populate.dig('auto_verify', 'verified').to_i
+      end
+
+      # '_meta.ranks' (Import::Phase5Steps::ProgramRanks, read through RankNotes) and the read-only stale check.
+      def check_ranks
+        notes = Import::Phase5Steps::RankNotes.new(meta[Import::Phase5Steps::RankNotes::META_KEY])
+        recomputed = { count: notes.recomputed_count, details: notes.recomputed.map { |entry| rank_detail(entry) } }
+        pdf_source? ? review!(:ranks_recomputed, **recomputed) : info!(:ranks_recomputed, **recomputed)
+        review!(:ranks_unverified, count: notes.unverified_count, details: notes.unverified.map { |entry| unverified_detail(entry) })
+        counts.merge!('ranks_recomputed' => notes.recomputed_count, 'ranks_unverified' => notes.unverified_count)
+        review!(:ranks_stale) if ranks_stale?
+      end
+
+      def pdf_source?
+        pipeline.source_json.dig('_meta', 'source') == 'pdf_profile'
+      end
+
+      # "<program key>: NAME time printed → computed, ..." (relay programs prefixed with 'relay').
+      def rank_detail(entry)
+        rows = Array(entry['rows'])
+        shown = rows.first(RANK_ROWS_SHOWN).map { |row| "#{row['name']} #{row['time']} #{row['printed']} → #{row['computed']}" }
+        more = [entry['rows_count'].to_i, rows.size].max - shown.size
+        shown << "+#{more}" if more.positive?
+        "#{'relay ' if entry['relay']}#{entry['program_key']}: #{shown.join(', ')}"
+      end
+
+      def unverified_detail(entry)
+        ids = Array(entry['missing_ids']).join(', ')
+        "#{'relay ' if entry['relay']}#{entry['program_key']}: #{entry['missing_count'].to_i} valid DB result(s) not in the source (#{ids})"
+      end
+
+      # (a failing check never fails the verdict)
+      def ranks_stale?
+        Import::Phase5Steps::ProgramRanks.stale?(pipeline)
+      rescue StandardError => e
+        Rails.logger.warn("[DataFix::Verdicts::Phase5] rank check failed for #{pipeline.source_path}: #{e.class}: #{e.message}")
+        false
       end
     end
   end

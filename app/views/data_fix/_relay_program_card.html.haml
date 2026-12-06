@@ -13,16 +13,17 @@
   # - relay_laps_by_parent_key: Hash of DataImportRelayLap arrays
   # - card_index: Integer, for unique IDs
   # - issue: Boolean, the program is in the issue list (DataFix::IssueDetector): next/previous issue marker
+  # - rank_note: Hash or nil, ranks recomputed / not checked by Phase 5 (Import::Phase5Steps::RankNotes#note_for)
   issue = local_assigns[:issue] == true
+  rank_note = local_assigns[:rank_note]
   parts = program_key.split('-')
   session_order = parts[0]
   event_code = parts[1]
   category = parts[2]
   gender = parts[3]
-  # Split results: non-DSQ first (sorted by rank), then DSQ (natural order)
-  non_dsq_results = relay_results.reject(&:disqualified?).sort_by(&:rank)
-  dsq_results = relay_results.select(&:disqualified?)
-  sorted_results = non_dsq_results + dsq_results
+  # Ranked rows first (by rank), then the other rows with rank 0 (out of race, no time), then the DSQ (natural order)
+  rank_group = ->(row) { if row.disqualified? then 2 elsif row.rank.to_i.positive? then 0 else 1 end }
+  sorted_results = relay_results.each_with_index.sort_by { |row, idx| [rank_group.call(row), row.rank.to_i, idx] }.map(&:first)
   program_id = relay_results.first&.meeting_program_id
   has_match = program_id.present?
   
@@ -84,9 +85,13 @@
         %span.badge.text-bg-danger.ms-2
           %i.fa.fa-exclamation-triangle
           = "#{total_issue_count} missing data"
+      - if rank_note
+        %span.badge.ms-2{ class: rank_note[:status] == 'unverified' ? 'text-bg-warning' : 'text-bg-light text-info' }= t("data_fix.ranks.#{rank_note[:status]}")
 
   .collapse{ class: ('show' if has_issues), id: "relay-program-panel-#{card_index}", 'aria-labelledby': "relay-program-header-#{card_index}",
              data: { issue_panel: true } }
+    - if rank_note
+      = render(partial: 'data_fix/rank_note', locals: { note: rank_note })
     .card-body.p-0
       - sorted_results.each_with_index do |mrr, idx|
         :ruby
