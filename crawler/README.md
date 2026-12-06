@@ -143,9 +143,9 @@ Required query parameters:
 | `season_id` | Goggles season ID used for the output directory. |
 | `meeting_url` | Full FICR hash URL, for example `https://nuoto.ficr.it/#/NUO/tempi/<meeting>/<year>/<eqCode>/<meetingId>/<category>/<event>`. |
 
-The crawler enumerates the available gender/category/event/subcategory combinations, preserves category-bound ranks from filtered event results, and enriches individual results from the same-meeting athlete-history endpoint. If direct API acquisition fails, it opens the FICR page with Puppeteer and repeats the same JSON acquisition through the browser context.
+The crawler enumerates the available gender/category/event/subcategory combinations, preserves category-bound ranks from filtered event results (a disqualified, absent or untimed row, or a valid row the site gives no position, gets no rank, never its list index), and enriches individual results from the same-meeting athlete-history endpoint. If direct API acquisition fails, it opens the FICR page with Puppeteer and repeats the same JSON acquisition through the browser context.
 
-FICR categories are normalized to Goggles conventions (`25F` → `M25`, `UNF` → `A20`, and relay age ranges such as `10X` → `100-119`). FICR zero-valued points that the source UI displays as blank are emitted as `null`. Missing athlete history is logged as a warning and does not discard the event result.
+FICR categories are normalized to Goggles conventions (`25F` → `M25`, `UNF` → `A20`, and relay age ranges such as `10X` → `100-119`). FICR zero-valued points that the source UI displays as blank are emitted as `null`. When the site returns no per-category rows for a relay event, the relays come from the summary without category (`category: null`) and a crawler warning names the event. Missing athlete history is logged as a warning and does not discard the event result.
 
 The optional `target_event` field used for Microplus debugging is ignored by FICR because the FICR crawler processes the complete meeting.
 
