@@ -12,8 +12,10 @@ module DataFix
     # - 'duplicate_results': individual results of one swimmer twice in one program (ids: the programs);
     # - 'swimmer_in_two_programs': a swimmer in two programs of one event (ids: the events);
     # - 'relays_without_swimmers': relay results without any relay swimmer (ids: the relay results);
-    # - 'empty_programs': programs of the meeting without any result (ids: the programs);
-    # - 'ranked_out_of_race': disqualified or out-of-race results with a rank above 0 (ids: the individual results).
+    # - 'empty_programs': programs of the meeting without any result or entry (ids: the programs);
+    # - 'ranked_out_of_race': disqualified, out-of-race or timeless results with a rank above 0 (ids: the individual
+    #   results).
+    # Same rules as the season checks Health::ResultChecks::*, kept as plain id lists here.
     #
     module Checks
       CHECKS = %w[duplicate_results swimmer_in_two_programs relays_without_swimmers empty_programs ranked_out_of_race].freeze
@@ -62,12 +64,15 @@ module DataFix
       def empty_programs(meeting_id)
         ids = GogglesDb::MeetingProgram.unscoped.joins(PROGRAMS).where(meeting_sessions: { meeting_id: }).pluck('meeting_programs.id')
         ids - GogglesDb::MeetingIndividualResult.unscoped.where(meeting_program_id: ids).distinct.pluck(:meeting_program_id) -
-          GogglesDb::MeetingRelayResult.unscoped.where(meeting_program_id: ids).distinct.pluck(:meeting_program_id)
+          GogglesDb::MeetingRelayResult.unscoped.where(meeting_program_id: ids).distinct.pluck(:meeting_program_id) -
+          GogglesDb::MeetingEntry.unscoped.where(meeting_program_id: ids).distinct.pluck(:meeting_program_id)
       end
 
       def ranked_out_of_race(meeting_id)
         individual_results(meeting_id).where('meeting_individual_results.rank > 0')
-                                      .where('meeting_individual_results.disqualified = TRUE OR meeting_individual_results.out_of_race = TRUE')
+                                      .where('meeting_individual_results.disqualified = TRUE OR meeting_individual_results.out_of_race = TRUE OR ' \
+                                             '(meeting_individual_results.minutes * 6000 + meeting_individual_results.seconds * 100 + ' \
+                                             'meeting_individual_results.hundredths) = 0')
                                       .pluck('meeting_individual_results.id')
       end
     end

@@ -386,6 +386,7 @@ RSpec.describe DataFix::CommitsController, type: :controller do
       allow(cleaner).to receive(:find_duplicate_mrss).with(meeting.id).and_return([])
       allow(cleaner).to receive(:find_duplicate_relay_laps).with(meeting.id).and_return([])
       allow(cleaner).to receive(:find_duplicate_mrrs).with(meeting.id).and_return([])
+      allow(cleaner).to receive_messages(find_ambiguous_mrrs: [], find_unverifiable_mrrs: [])
       allow(DataFix::PostCommitChecks).to receive(:serialize_duplicate_mirs).and_return([])
     end
 

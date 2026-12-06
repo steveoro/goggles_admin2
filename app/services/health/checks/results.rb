@@ -13,7 +13,14 @@ module Health
     #   swimmers first when the same meeting has them: the duplicate report groups NULL swimmer ids together, while
     #   the generated DELETE (joined on swimmer_id) never matches them;
     # - results.dup_mir_per_badge: more than one MIR per badge and program (season-scoped copy of
-    #   'check:dup_mir_badges', one grouped query) => warning.
+    #   'check:dup_mir_badges', one grouped query) => warning;
+    # - results.cross_program_duplicates (error), results.relays_without_swimmers (warning), results.empty_programs
+    #   (info), results.ranks (error when a result not valid for ranking has a rank, else warning): the Health::ResultChecks
+    #   classes, read-only SQL, no Fix button but 'ranks.recompute' on results.ranks (the others are repaired by a re-import
+    #   of the meeting, see their howto).
+    #
+    # results.duplicates also carries the relay lists that are not errors in its payload 'informational'
+    # ('mrrs_tied': same team and time, different swimmers; 'mrrs_no_swimmers': same team and time, no swimmers).
     #
     class Results < Base
       MAX_GROUPS_IN_PAYLOAD = 20
@@ -21,7 +28,7 @@ module Health
       def call
         null_findings = null_swimmer_findings
         @null_meeting_ids = null_findings.map(&:subject_id)
-        null_findings + duplicate_findings + dup_mir_per_badge_findings
+        null_findings + duplicate_findings + dup_mir_per_badge_findings + result_check_findings
       end
 
       private
@@ -72,9 +79,24 @@ module Health
                                         payload: { 'meeting_id' => meeting_id, 'description' => row[:meeting_description],
                                                    'counts' => row[:counts], 'duplicate_mirs' => groups.first(MAX_GROUPS_IN_PAYLOAD),
                                                    'duplicate_mir_groups' => groups.size,
+                                                   'informational' => row[:informational].to_h.stringify_keys,
                                                    'null_swimmers_first' => @null_meeting_ids.include?(meeting_id),
                                                    'rake' => { 'meeting_id' => meeting_id } })
         end
+      end
+
+      # == results.cross_program_duplicates, relays_without_swimmers, empty_programs, ranks
+
+      def result_check_findings
+        Health::ResultChecks.classes.flat_map do |key, klass|
+          klass.new(season_id:).rows.map { |row| result_check_finding(key, row) }
+        end
+      end
+
+      def result_check_finding(key, row)
+        finding(key, severity: row.severity, subject_type: 'meeting', subject_id: row.meeting_id, identity: "meeting:#{row.meeting_id}",
+                     title_args: { id: row.meeting_id, description: row.description.to_s.truncate(80), count: row.count }.merge(row.extra_args),
+                     payload: row.payload)
       end
 
       # == results.dup_mir_per_badge

@@ -10,6 +10,9 @@
   badge_label, badge_css = status_map.fetch(badge_check[:status], status_map['warning'])
   dup_label, dup_css = status_map.fetch(duplicate_check[:status], status_map['warning'])
   dup_totals = duplicate_check[:totals] || {}
+  dup_info = duplicate_check[:informational_totals] || {}
+  result_health = checks[:result_health_checks] || {}
+  health_css = Hash.new('success').merge('error' => 'danger', 'warning' => 'warning')
   dup_keys = %i[mirs laps mrss relay_laps mrrs]
   badge_counts = %i[sure_badge_merges_count possible_badge_merges_count multi_badges_count possible_team_merges_count relay_badges_count]
   merge_lists = [[:sure_badge_merges, 'Sure Badge Merge Candidates (Errors)', 'danger'],
@@ -47,6 +50,9 @@
                 %li
                   %strong Duplicate #{key} groups:
                   = dup_totals[key].to_i
+            - if dup_info.values.any?(&:positive?)
+              %p.small.text-body-secondary.mt-2.mb-0
+                = t('health.post_commit.informational', tied: dup_info[:mrrs_tied].to_i, no_swimmers: dup_info[:mrrs_no_swimmers].to_i)
       - merge_lists.each do |list_key, title, css|
         - next unless badge_check[:"#{list_key}_count"].to_i.positive?
 
@@ -79,7 +85,21 @@
               %ul.small
                 - dup_keys.each do |key|
                   %li Duplicate #{key} groups: #{meeting_entry.dig(:counts, key).to_i}
-      - if badge_check[:status] == 'ok' && duplicate_check[:status] == 'ok'
+      - if result_health[:checks].present?
+        .card.mt-2
+          .card-header
+            %strong= t('health.post_commit.result_health')
+          %ul.list-group.list-group-flush.small
+            - result_health[:checks].each do |key, check|
+              %li.list-group-item{ data: { check_key: key } }
+                %span.badge.me-2{ class: "text-bg-#{health_css[check[:status]]}" }= check[:status]
+                %strong= check[:label]
+                = t('health.post_commit.meetings_total', meetings: check[:meetings_count].to_i, total: check[:total].to_i)
+                - if key == 'results.ranks'
+                  - Array(check[:meetings]).each do |meeting_entry|
+                    = render(Maintenance::FixButtonComponent.new(operation_key: 'ranks.recompute', origin: 'commit_report',
+                                                                 params: { meeting_id: meeting_entry[:meeting_id] }))
+      - if badge_check[:status] == 'ok' && duplicate_check[:status] == 'ok' && result_health[:status].to_s != 'error'
         .alert.alert-success.mt-2.mb-0
           %strong All green.
           No duplicates or merge candidates detected by post-commit checks.

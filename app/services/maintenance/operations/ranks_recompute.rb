@@ -7,16 +7,17 @@ module Maintenance
     #
     # Recomputes the MIR / MRR ranks of one meeting (or of a whole season) with Recompute::Ranks (the code of
     # 'recompute:ranks'; rule: Recompute::CompetitionRanking, equal times share a rank, rank 0 for a disqualified,
-    # out-of-race or timeless result). Fixes no finding by itself: it is offered as a follow-up button after a 'results.dedupe' or
-    # 'badge.merge' apply on the same meeting, never chained. One click.
+    # out-of-race or timeless result). Fixes the 'results.ranks' finding (the results group is checked again after an apply);
+    # also offered as a follow-up button after a 'results.dedupe' or 'badge.merge' apply on the same meeting, never chained.
+    # One click.
     # The console holds the progress lines of the rake task (one line per meeting, one dot per program).
     #
     class RanksRecompute < Maintenance::Operation
       self.key = 'ranks.recompute'
       self.confirmation = :one_click
       self.outbox_kind = 'recompute'
-      self.health_group = nil
-      self.fixes = [].freeze
+      self.health_group = 'results'
+      self.fixes = %w[results.ranks].freeze
 
       param :meeting_id
       param :season_id

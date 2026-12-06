@@ -14,7 +14,7 @@ RSpec.describe Maintenance::Operations::RanksRecompute do
     expect(primary_db_statements { plan = operation.plan }.grep(HealthSpecHelpers::WRITE_SQL_REGEXP)).to be_empty
     expect(plan.sql_lines).to eq(Recompute::Ranks.new(meeting: GogglesDb::Meeting.find(meeting.id)).call.sql_log)
     expect(plan.summary).to include('updates' => 2, 'updates_by_meeting' => { meeting.id.to_s => 2 })
-    expect(plan).to have_attributes(season_id: meeting.season_id, health_group: nil)
+    expect(plan).to have_attributes(season_id: meeting.season_id, health_group: 'results')
     expect(operation.file_base).to eq("recompute_ranks-meeting_#{meeting.id}")
     expect(operation.to_params).to eq('meeting_id' => meeting.id)
   end
@@ -29,5 +29,15 @@ RSpec.describe Maintenance::Operations::RanksRecompute do
   it 'gives errors without raising for invalid params' do
     expect(described_class.new.plan.errors).to eq([I18n.t('maintenance.operations.ranks_recompute.errors.no_target')])
     expect(described_class.new(meeting_id: 0).plan.errors).to eq([I18n.t('maintenance.errors.not_found', what: 'Meeting', id: 0)])
+  end
+
+  it 'fixes the results.ranks finding, prefilled with the meeting of the finding (payload, else subject)' do
+    expect(described_class.fixes).to eq(['results.ranks'])
+    with_payload = FactoryBot.build(:ops_health_finding, check_key: 'results.ranks', subject_id: 5, payload: { 'meeting_id' => 7 })
+    without = FactoryBot.build(:ops_health_finding, check_key: 'results.ranks', subject_id: 5, payload: {})
+    expect(described_class.params_from_finding(with_payload)).to eq('meeting_id' => 7)
+    expect(described_class.params_from_finding(without)).to eq('meeting_id' => 5)
+    expect(described_class.offer_for?(without)).to be(true)
+    expect(described_class.offer_for?(FactoryBot.build(:ops_health_finding, check_key: 'results.duplicates'))).to be(false)
   end
 end
