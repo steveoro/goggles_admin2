@@ -17,6 +17,10 @@
 # - limits_concurrency key 'local_db_writer' (shared with Maintenance::RunJob in apply mode: both write the local
 #   primary DB); the explicit group makes the key really shared (Solid Queue prefixes the key with the group, which
 #   defaults to the job class name); priority 0 (before any prepare job of phase 10 on the same worker).
+# - With +rehearsal_source:+ (plan phase E; enqueued only by DataFix::CommitsController#rehearse_commit, an operator
+#   click) it rehearses the commit of that source instead: DataFix::CommitRehearsal#perform claims the request and
+#   re-runs the same guards and preflight, then DataFix::CommitRunner#call(rehearse: true) runs the commit path and
+#   rolls it back (no Outbox script, no archiving, no commit event). Same queue, priority and concurrency key.
 #
 class DataFixCommitJob < ApplicationJob
   queue_as :pipeline
@@ -24,7 +28,13 @@ class DataFixCommitJob < ApplicationJob
 
   limits_concurrency key: 'local_db_writer', group: 'local_db_writer', to: 1, duration: 1.hour
 
-  def perform(commit_report_id:)
+  def perform(commit_report_id: nil, rehearsal_source: nil)
+    rehearsal_source.present? ? rehearse(rehearsal_source) : commit(commit_report_id)
+  end
+
+  private
+
+  def commit(commit_report_id)
     report = Ops.safely { Ops::CommitReport.find_by(id: commit_report_id) }
     return unless report
     return refuse(report, I18n.t('data_fix.commit.job_refused_user')) if report.requested_by_user_id.blank?
@@ -37,7 +47,13 @@ class DataFixCommitJob < ApplicationJob
     Ops.safely { report&.finish!(status: 'failed', error_message: I18n.t('data_fix.commit.job_failed', error: "#{e.class}: #{e.message}").truncate(4.kilobytes)) }
   end
 
-  private
+  # The rehearsal of the commit of +source_path+ (never raises: DataFix::CommitRehearsal#perform closes it as failed).
+  def rehearse(source_path)
+    DataFix::CommitRehearsal.for(source_path).perform(job_id:) do |rehearsal, progress|
+      DataFix::CommitRunner.new(source_path:, file_path: rehearsal.file_path, progress:, actor_user_id: rehearsal.requested_by_user_id)
+                           .call(rehearse: true)
+    end
+  end
 
   # Takes the report (queued -> running). A report in any other state is left as it is (a duplicate perform).
   def claim(report) # rubocop:disable Naming/PredicateMethod

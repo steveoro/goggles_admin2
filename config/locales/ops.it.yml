@@ -12,6 +12,8 @@ it:
         committed: "Commit Data-Fix completato"
         commit_failed: "Commit Data-Fix fallito"
         purged: "Dati di staging Data-Fix eliminati"
+        rehearsed: "Prova del commit Data-Fix eseguita (annullata)"
+        rehearsal_failed: "Prova del commit Data-Fix non riuscita"
       push:
         uploaded: "Script SQL inviato all'API"
         failed: "Invio dello script SQL fallito"

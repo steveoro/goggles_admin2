@@ -133,6 +133,45 @@ namespace :pdf_results do # rubocop:disable Metrics/BlockLength
   end
 
   desc <<~DESC
+    Checks a prepared re-import from a result PDF against the meeting in the DB before its commit
+    (DataFix::CorrectionGate): every DB row the PDF pairs targeted by exactly one staged row, creates only for the
+    rows only in the PDF, no deletion without purge mode, moves only where the category or gender differs, no team
+    change, no new team, new swimmers only among the rows only in the PDF, Phase 5 verdict not blocked.
+    Writes nothing to the DB nor to any file but out=.
+    Args: lt4=<lt4.json> meeting_id=<id> [out=<file.json>]
+      - lt4: the LT4 source of a Data-Fix run prepared up to Phase 5 (its phase files next to it, rows staged);
+      - meeting_id: the meeting to check (must be the Phase 1 meeting);
+      - out: also write the gate result as JSON to this file.
+    Prints the expected outcome and each check with its offending rows; exits with 1 when the gate fails or the
+    input is missing (no phase files), with 0 when it passes or does not apply (not a PDF source, no results).
+  DESC
+  task gate: :environment do
+    lt4 = ENV.fetch('lt4', nil).presence
+    meeting_id = ENV.fetch('meeting_id', nil).to_i
+    if lt4.nil? || meeting_id <= 0
+      warn 'Usage: pdf_results:gate lt4=<lt4.json> meeting_id=<id> [out=<file.json>]'
+      exit 1
+    end
+
+    pipeline = DataFix::Pipeline.for(File.expand_path(lt4))
+    missing = (1..5).reject { |phase| pipeline.phase_exists?(phase) }
+    unless File.file?(pipeline.source_path) && missing.empty?
+      what = missing.map { |phase| "phase #{phase}" }.join(', ').presence || 'the LT4 file'
+      warn "Gate refused: #{pipeline.source_path} is not a prepared source (missing: #{what})"
+      exit 1
+    end
+
+    result = DataFix::CorrectionGate.new(pipeline:, meeting_id:).call
+    puts DataFix::CorrectionGate::Formatter.call(result)
+    out = ENV.fetch('out', nil).presence
+    if out
+      File.write(out, JSON.pretty_generate(result.to_h))
+      puts '', "Gate result written to #{out}"
+    end
+    exit 1 if result.fail?
+  end
+
+  desc <<~DESC
     Writes the TSV word boxes of one PDF page (pdftotext -tsv) as a spec fixture.
     Args: pdf=<path> page=<n> out=<path under spec/fixtures/pdf_results/>
   DESC

@@ -15,10 +15,13 @@ module PdfResults
     #   'event' }: the events whose ranks were not compared);
     # - +differences+: Tally#differences;
     # - +only_in_pdf+ / +only_in_db+: one row each ({ type:, event:, gender:, category:, name: / relay_name:, year:,
-    #   team:, time:, rank:, dsq:, mir_id: / mrr_id: and program_id: on the DB side });
-    # - +notes+: readable remarks (ReportNotes).
+    #   team:, time:, rank:, dsq:; +swimmer_key:+ (the LT4 key) on the PDF side of an individual result, mir_id: /
+    #   mrr_id:, program_id: and session_order: on the DB side });
+    # - +notes+: readable remarks (ReportNotes);
+    # - +pairs+: one entry per paired row, with the DB id it is paired with, how, and the fields that differ
+    #   (ReportPairs; read by DataFix::CorrectionGate; the last key, so that the older keys keep their order).
     #
-    Report = Data.define(:meeting, :summary, :differences, :only_in_pdf, :only_in_db, :notes) do
+    Report = Data.define(:meeting, :summary, :differences, :only_in_pdf, :only_in_db, :notes, :pairs) do
       # Builds the report of one comparison.
       # +parts+: { meeting: (DbRows#meeting), lt4:, pdf: PdfRows, individual: / relays: Pairing::Result, tally: Tally }
       def self.build(**parts)
@@ -26,11 +29,13 @@ module PdfResults
         relays = parts[:relays]
         meeting = meeting_check(parts[:meeting], parts[:lt4])
         summary = summary(parts[:pdf], individual, relays, parts[:tally])
-        new(meeting:, summary:, differences: parts[:tally].differences,
-            only_in_pdf: (individual.only_pdf + relays.only_pdf).map { |entry| row(entry) },
-            only_in_db: (individual.only_db + relays.only_db).map { |entry| row(entry) },
-            notes: ReportNotes.call(meeting, summary, individual, relays))
+        differences = parts[:tally].differences
+        new(meeting:, summary:, differences:, only_in_pdf: rows(individual.only_pdf + relays.only_pdf),
+            only_in_db: rows(individual.only_db + relays.only_db), notes: ReportNotes.call(meeting, summary, individual, relays),
+            pairs: ReportPairs.call(individual.pairs + relays.pairs, differences))
       end
+
+      def self.rows(entries) = entries.map { |entry| row(entry) }
 
       def self.summary(pdf, individual, relays, tally)
         { individual: counts(pdf.individuals, individual), relays: counts(pdf.relays, relays), fields: tally.fields, items: tally.details,
@@ -62,13 +67,13 @@ module PdfResults
         who = relay ? { relay_name: entry[:relay_name] || entry[:relay_code] } : { name: entry[:name], year: entry[:year] }
         outcome = { team: entry[:team], time: Lt4Writer::Laps.format_hundredths(entry[:time]), rank: entry[:rank], dsq: entry[:dsq],
                     out_of_race: (true if entry[:out_of_race]) }
-        head.merge(who, outcome, db_ids(entry)).compact
+        head.merge(who, outcome, db_ids(entry), swimmer_key: entry[:swimmer_key]).compact
       end
 
       def self.db_ids(entry)
         return {} unless entry[:side] == :db
 
-        { (entry[:relay] ? :mrr_id : :mir_id) => entry[:id], program_id: entry[:program_id] }
+        { (entry[:relay] ? :mrr_id : :mir_id) => entry[:id], program_id: entry[:program_id], session_order: entry[:session_order] }
       end
 
       private_class_method :summary, :counts, :meeting_check, :row, :db_ids

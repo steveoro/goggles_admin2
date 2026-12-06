@@ -29,6 +29,13 @@
   = render(partial: 'data_fix/commit_summary/overview', locals: { commit_summary: @commit_summary })
   = render(partial: 'data_fix/commit_summary/preflight', locals: { preflight: @preflight, needs_create_anyway:, file_path: @file_path })
 
+  -# (plan phase E) correction gate: computed lazily (GET data_fix/commit_gate, cached by its inputs)
+  %turbo-frame#commit-summary-gate{ src: data_fix_commit_gate_path(file_path: @file_path), loading: 'lazy' }
+    .card.mt-3
+      .card-body.d-flex.align-items-center.gap-2.text-body-secondary
+        .spinner-border.spinner-border-sm{ role: 'status' }
+        = t('data_fix_gate.gate.loading')
+
   = form_with(url: commit_phase6_path(file_path: @file_path), method: :post, id: 'commit-summary-form', class: 'card mt-3',
               data: { turbo_confirm: t('data_fix.commit_summary.commit_confirm') }) do |form|
     .card-body.d-flex.flex-wrap.align-items-center.gap-3
@@ -51,3 +58,9 @@
       = form.button(type: :submit, class: 'btn btn-success ms-auto', disabled: commit_disabled, id: 'btn-commit-summary') do
         %i.fa-solid.fa-database{ 'aria-hidden': 'true' }
         = t('data_fix.commit_summary.commit')
+
+  -# (plan phase E) commit rehearsal: its own live-frames container (polled only while a rehearsal is pending)
+  - if @rehearsal
+    %div{ data: { controller: 'live-frames', live_frames_interval_value: 2000 } }
+      = render(partial: 'data_fix/commit_summary/rehearsal',
+               locals: { rehearsal: @rehearsal, file_path: @file_path, polling: true, guards: @guards, needs_create_anyway: })

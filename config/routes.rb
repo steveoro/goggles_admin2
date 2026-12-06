@@ -173,6 +173,11 @@ Rails.application.routes.draw do
                                             constraints: { id: /\d+/ }
   get 'data_fix/commit_reports/:id/health', to: 'data_fix/commit_reports#health', as: 'data_fix_commit_report_health',
                                             constraints: { id: /\d+/ }
+  # (plan phase E) correction gate card (lazy frame), commit rehearsal: request (operator click), polled card, SQL text
+  get 'data_fix/commit_gate', to: 'data_fix/commits#gate', as: 'data_fix_commit_gate'
+  post 'data_fix/rehearse_commit', to: 'data_fix/commits#rehearse_commit', as: 'data_fix_rehearse_commit'
+  get 'data_fix/commit_rehearsal', to: 'data_fix/commits#rehearsal', as: 'data_fix_commit_rehearsal'
+  get 'data_fix/commit_rehearsal_sql', to: 'data_fix/commits#rehearsal_sql', as: 'data_fix_commit_rehearsal_sql'
 
   # SQL Outbox (phase 07): the old Push page only redirects here.
   get 'push/index', to: 'push#index', as: 'push_index'

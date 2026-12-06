@@ -16,6 +16,7 @@ module PdfResults
   #   report.summary      # counts (see Report)
   #   report.differences  # [{ kind:, type:, field:, event:, gender:, category_pdf:, category_db:, name:, year:, team:,
   #                       #    pdf:, db:, mir_id: | mrr_id:, hint:, details: }, ...]
+  #   report.pairs        # [{ type:, event:, ..., mir_id: | mrr_id:, db: {...}, paired_by:, differences: [...] }, ...]
   #   PdfResults::DbComparison::Formatter.call(report, limit: 30) # => text
   #
   # Raises DbComparison::Error for an unreadable LT4 or an unknown meeting.

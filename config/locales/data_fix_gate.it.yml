@@ -1,0 +1,161 @@
+it:
+  data_fix_gate:
+    commit:
+      ack_required:
+        one: 'Il controllo delle correzioni non è superato (1 verifica): spunta "Esegui il commit anche se il controllo non è superato" per procedere.'
+        other: 'Il controllo delle correzioni non è superato (%{count} verifiche): spunta "Esegui il commit anche se il controllo non è superato" per procedere.'
+    gate:
+      title: Controllo delle correzioni
+      loading: Confronto della reimportazione con il PDF e con il DB...
+      intro: >-
+        Cosa farà il commit, verificato sul confronto indipendente tra PDF e DB: ogni riga del DB abbinata corretta da
+        una sola riga, righe create solo per quelle presenti solo nel PDF, nessuna cancellazione senza la modalità di
+        eliminazione, spostamenti solo dove categoria o sesso differiscono, nessun cambio di squadra.
+      recompute: Ricalcola
+      computed_at: calcolato %{time}
+      error: 'Impossibile calcolare il controllo: %{error}'
+      ack_label: Esegui il commit anche se il controllo non è superato
+      ack_help: Finché il controllo non è superato, il pulsante di commit richiede questa conferma.
+      passed_checks: 'Superate: %{list}'
+      more_rows: "... e altre %{count}"
+      statuses:
+        pass: Superato
+        fail: Non superato
+        not_applicable: Non applicabile
+      reasons:
+        not_pdf_source: 'Non applicabile: la sorgente non è estratta da un PDF dei risultati.'
+        result_free: 'Non applicabile: la sorgente non contiene risultati.'
+        not_prepared: Non applicabile finché la sorgente non è preparata fino alla Fase 5.
+        new_meeting: 'Non applicabile: meeting nuovo (nulla da correggere nel DB).'
+        no_results: 'Non applicabile: il meeting non ha ancora risultati nel DB.'
+      columns:
+        problem: Problema
+        id: Id DB
+        event: Gara
+        name: Atleta / squadra
+        source_time: Tempo sorgente
+        db_time: Tempo DB
+        detail: Dettaglio
+      outcome:
+        title: Esito previsto
+        by_field: 'campi cambiati: %{list}.'
+        moved_by: 'spostati per: %{list}.'
+        deleted_ids: 'id cancellati: %{list}.'
+        kinds:
+          individual: Risultati individuali
+          relays: Staffette
+        counts:
+          updated: Aggiornati sul posto
+          changed: di cui cambiati
+          moved: Spostati in un altro programma
+          created: Creati
+          deleted: Cancellati
+          untouched: Lasciati invariati
+          laps_added: Vasche aggiunte
+          relay_swimmers_added: Frazionisti aggiunti
+          relay_laps_added: Vasche di staffetta aggiunte
+        fields:
+          rank: posizione
+          timing: tempo
+          disqualified: squalifica
+          dsq_notes: note di squalifica
+          out_of_race: fuori gara
+          standard_points: punti
+          team: squadra
+          program: programma
+        move_reasons:
+          category: categoria
+          gender: sesso
+          session: sessione
+          program: programma
+        entities:
+          title: Nuove entità
+          new_teams: squadre
+          new_affiliations: affiliazioni
+          new_swimmers: atleti
+          new_badges: tessere
+          badge_team_changes: cambi di squadra di tessere
+      checks:
+        report: Confronto
+        meeting: Meeting
+        verdict: Verdetto della Fase 5
+        overwrite_plan: Piano di correzione
+        individual_targets: Risultati individuali corretti una sola volta
+        individual_creates: Risultati individuali creati solo per le righe presenti solo nel PDF
+        individual_untouched: Risultati individuali presenti solo nel DB lasciati invariati
+        individual_moves: Risultati individuali spostati solo dove il PDF differisce
+        individual_teams: Nessun cambio di squadra su un risultato individuale
+        relay_targets: Staffette corrette una sola volta
+        relay_creates: Staffette create solo per le righe presenti solo nel PDF
+        relay_untouched: Staffette presenti solo nel DB lasciate invariate
+        relay_moves: Staffette spostate solo dove il PDF differisce
+        relay_teams: Nessun cambio di squadra su una staffetta
+        new_teams: Nessuna squadra nuova
+        badge_moves: Nessuna tessera spostata in un'altra squadra
+        new_swimmers: Nuovi atleti solo per righe presenti solo nel PDF
+      problems:
+        report_error: Confronto non riuscito
+        meeting_mismatch: Il meeting della Fase 1 è un altro
+        lt4_mismatch: Il PDF non sembra questo meeting
+        verdict_blocked: Verdetto della Fase 5 bloccato
+        verdict_failed: Costruzione della Fase 5 non riuscita
+        verdict_stale: Fase 5 non aggiornata
+        verdict_unbuilt: Fase 5 non costruita
+        overwrite_plan_refused: Il commit rifiuterebbe il piano di correzione
+        untargeted: Riga del DB abbinata non corretta da alcuna riga
+        targeted_twice: Riga del DB puntata da più righe
+        event_mismatch: Riga di un'altra gara
+        time_mismatch: Tempo diverso da quello del PDF
+        deleted: Riga del DB abbinata cancellata
+        not_created: Riga presente solo nel PDF non creata
+        created_not_in_pdf: Riga creata che non è solo nel PDF
+        touched_only_db: Riga presente solo nel DB modificata
+        unknown_target: Riga del DB sconosciuta al confronto
+        deleted_without_purge: Cancellazione senza modalità di eliminazione
+        moved_without_difference: Spostata anche se PDF e DB concordano
+        difference_not_moved: Categoria o sesso differiscono ma la riga resta
+        move_mismatch: Spostata per un motivo diverso dalla differenza del PDF
+        session_move: Spostata in un'altra sessione (il PDF non può confermarlo)
+        team_change: Cambio di squadra
+        new_team: Squadra nuova
+        new_affiliation: Affiliazione nuova
+        badge_team_move: Tessera spostata in un'altra squadra
+        badge_team_create: Nuova tessera accanto a una di un'altra squadra
+        new_swimmer: Nuovo atleta con una riga abbinata
+        new_swimmer_unstaged: Nuovo atleta senza righe caricate
+        new_badge: Nuova tessera con una riga abbinata
+        new_badge_unstaged: Nuova tessera senza righe caricate
+    rehearsal:
+      title: Prova del commit
+      intro: >-
+        Esegue il commit reale nel DB locale fino all'ultimo passo, poi lo annulla: statistiche, SQL e verifiche di
+        ciò che scriverebbe. Nulla viene confermato, inviato o archiviato.
+      button: Prova il commit
+      pending: Prova in corso...
+      queued: 'Prova accodata: viene eseguita dal worker della pipeline, poi annullata.'
+      busy: Una prova di questa sorgente è già in coda o in esecuzione.
+      refused_ops: Il DB ops non è disponibile.
+      finished_at: terminata %{time}
+      outdated: Sorgente o DB cambiati da allora
+      download_sql: Scarica l'SQL
+      sql_note: Solo da leggere (termina con ROLLBACK).
+      statuses:
+        queued: In coda
+        running: In esecuzione
+        rehearsed: Provato (annullato)
+        failed: Non riuscito
+        refused: Rifiutato
+      statements:
+        title: Istruzioni SQL
+        table: Tabella
+        insert: INSERT
+        update: UPDATE
+        delete: DELETE
+        total: Totale
+      checks:
+        title: Verifiche dentro la transazione
+        duplicate_results: Programmi con un atleta due volte
+        swimmer_in_two_programs: Gare con un atleta in due programmi
+        relays_without_swimmers: Staffette senza frazionisti
+        empty_programs: Programmi senza risultati
+        ranked_out_of_race: Risultati squalificati o fuori gara con posizione

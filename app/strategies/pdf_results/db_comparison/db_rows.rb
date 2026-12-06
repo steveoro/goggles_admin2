@@ -10,7 +10,8 @@ module PdfResults
     # inside <tt>ActiveRecord::Base.while_preventing_writes</tt>: any write raises ActiveRecord::ReadOnlyError.
     #
     # - programs: event code (a relay code without its 'S' / 'M' prefix: 'M4X50SL' => '4X50SL', so that it matches
-    #   the LT4 code), category code and gender code of each meeting program;
+    #   the LT4 code), category code, gender code and session order of each meeting program (every entry carries
+    #   them: +:event+, +:category+, +:gender+, +:session_order+);
     # - individual entries (+:id+ = MIR id): +:program_id+, +:swimmer_id+, +:name+ ("LAST FIRST"), +:names+ (the
     #   complete name, "last first" and "first last", for Names.match), +:year+, +:team_id+, +:team_names+, +:laps+
     #   ({ metres => { id:, cum: } }; the cumulative time from start, else the sum of the deltas);
@@ -84,14 +85,18 @@ module PdfResults
         rows(GogglesDb::MeetingRelaySwimmer, LEG_COLUMNS, meeting_relay_result_id: mrr_ids).group_by { |leg| leg[:meeting_relay_result_id] }
       end
 
-      # { program id => { event:, relay:, category:, gender: } }
+      # { program id => { event:, relay:, category:, gender:, session_order: } }
       def load_programs
         GogglesDb::MeetingProgram.unscoped.joins(PROGRAM_JOINS).where(meeting_sessions: { meeting_id: @meeting[:id] })
-                                 .pluck('meeting_programs.id', 'event_types.code', 'event_types.relay', 'category_types.code', 'gender_types.code')
-                                 .to_h do |id, code, relay, category, gender|
-          [id, { event: code.to_s.sub(/\A[SM](?=\d+X)/, ''), relay: ActiveModel::Type::Boolean.new.cast(relay) == true,
-                 category: category.to_s.upcase, gender: gender.to_s.upcase }]
-        end
+                                 .pluck('meeting_programs.id', 'event_types.code', 'event_types.relay', 'category_types.code', 'gender_types.code',
+                                        'meeting_sessions.session_order')
+                                 .to_h { |values| program_entry(values) }
+      end
+
+      def program_entry(values)
+        id, code, relay, category, gender, session_order = values
+        [id, { event: code.to_s.sub(/\A[SM](?=\d+X)/, ''), relay: ActiveModel::Type::Boolean.new.cast(relay) == true,
+               category: category.to_s.upcase, gender: gender.to_s.upcase, session_order: session_order&.to_i }]
       end
 
       # Plucked rows of +model+ as Hashes (ordered by id).
@@ -139,7 +144,7 @@ module PdfResults
         points = row[:standard_points].to_f
         {
           side: :db, uid: "db-#{program[:relay] ? 'mrr' : 'mir'}-#{row[:id]}", id: row[:id], program_id: row[:meeting_program_id],
-          **program.slice(:event, :category, :gender), team_id: row[:team_id], time: delta(row), rank: row[:rank].to_i,
+          **program.slice(:event, :category, :gender, :session_order), team_id: row[:team_id], time: delta(row), rank: row[:rank].to_i,
           dsq: row[:disqualified] == true, notes: row[:disqualification_notes].to_s.squish.presence, out_of_race: row[:out_of_race] == true,
           points: (points if points.positive?)
         }.merge(@teams.fetch(row[:team_id], {}))

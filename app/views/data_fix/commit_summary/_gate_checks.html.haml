@@ -1,0 +1,38 @@
+-#
+  Checks of the correction gate: the failed ones with their offending rows (at most 20 each), the passed ones in one
+  line. Locals: gate (DataFix::CorrectionGate::Result).
+:ruby
+  failed = gate.failed_checks
+  passed = gate.checks.select { |check| check['passed'] }
+  columns = %w[problem id event name source_time db_time detail]
+- failed.each do |check|
+  .mt-3{ id: "commit-gate-check-#{check['key']}", data: { gate_check: check['key'] } }
+    %h6.text-danger-emphasis
+      %i.fa-solid.fa-circle-xmark{ 'aria-hidden': 'true' }
+      = t("data_fix_gate.gate.checks.#{check['key']}", default: check['key'])
+      %span.badge.text-bg-danger.ms-1= check['count']
+    .table-responsive
+      %table.table.table-sm.table-striped.small.mb-1
+        %thead
+          %tr
+            - columns.each do |column|
+              %th= t("data_fix_gate.gate.columns.#{column}")
+        %tbody
+          - Array(check['rows']).each do |row|
+            %tr
+              %td= t("data_fix_gate.gate.problems.#{row['problem']}", default: row['problem'].to_s)
+              %td.font-monospace= row['id']
+              %td= [row['event'], row['gender'], row['category']].compact.join(' ')
+              %td= row['name']
+              %td.font-monospace= row['source_time']
+              %td.font-monospace= row['db_time']
+              %td.small
+                = row['detail']
+                - if row['import_key'].present?
+                  .text-body-secondary.font-monospace= row['import_key']
+    - if check['count'].to_i > Array(check['rows']).size
+      .small.text-body-secondary= t('data_fix_gate.gate.more_rows', count: check['count'].to_i - Array(check['rows']).size)
+- if passed.any?
+  .small.text-success-emphasis.mt-3#commit-gate-passed
+    %i.fa-solid.fa-circle-check{ 'aria-hidden': 'true' }
+    = t('data_fix_gate.gate.passed_checks', list: passed.map { |check| t("data_fix_gate.gate.checks.#{check['key']}", default: check['key']) }.join(' · '))

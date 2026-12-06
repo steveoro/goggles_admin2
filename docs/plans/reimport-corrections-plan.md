@@ -12,7 +12,7 @@ Follow-up of `docs/plans/done/pdf-geometry-extraction-plan.md` (its phase P12). 
 | B individual results (B1-B5) | 1 | done (0.10.123) |
 | B6 cut names | 1 | done (0.10.122) |
 | Wiring 1 | 1w | done (0.10.125) |
-| E gate + rehearsal | 2 | todo |
+| E gate + rehearsal | 2 | done (0.10.126) |
 | C1-C2, C5 relay staging and binding | 2 | todo |
 | C4 relay category | 2 | done (0.10.124) |
 | C3 relay reconciler | 3 | todo |
