@@ -185,8 +185,8 @@ module PdfResults
     #   "Master Femmine 25 - 29" (range only) => ["M25", "F"]
     # Relay (+relay: true+): code is a relay CategoryType code ("60-79", "80-99", "100-119" ... "360-399").
     #   "240-279", "Master Misti 200 - 239" => as printed, normalised ("200-239");
-    #   age sums "80", "100", "120", "80X" (the X marks the lowest group) => their range
-    #   ("80-99", "100-119", "120-159", "60-79").
+    #   age sums "80", "100", "120" => their range ("80-99", "100-119", "120-159"); "80X" is FIN's label of the
+    #   80-99 band (the relays printed "80X" sum to 80-98; FIN never prints "80" or "60").
     def category_and_gender(text, relay: false)
       raw = text.to_s.strip
       return if raw.empty?
@@ -254,7 +254,7 @@ module PdfResults
         lo = m[1].to_i
         return RELAY_CODES[lo] if RELAY_CODES[lo]&.end_with?("-#{m[2].to_i}")
       end
-      return RELAY_CODES[60] if str == '80X'
+      return RELAY_CODES[80] if str == '80X'
 
       m = /\A(\d{2,3})\z/.match(str)
       m ? RELAY_CODES[m[1].to_i] : nil

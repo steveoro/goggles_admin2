@@ -178,7 +178,7 @@ RSpec.describe PdfResults::Tokens do
     {
       '240-279' => '240-279', '120-159' => '120-159', '100 - 119' => '100-119', '80-99' => '80-99',
       'Master Misti 200 - 239' => '200-239', 'MASTER 240-279 MISTI' => '240-279', '60-79' => '60-79',
-      '80' => '80-99', '100' => '100-119', '120' => '120-159', '160' => '160-199', '80X' => '60-79'
+      '80' => '80-99', '100' => '100-119', '120' => '120-159', '160' => '160-199', '80X' => '80-99'
     }.each do |input, expected|
       it "reads #{input.inspect}" do
         expect(described_class.category(input, relay: true)).to eq(expected)

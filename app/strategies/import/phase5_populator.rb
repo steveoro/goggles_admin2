@@ -106,6 +106,7 @@ module Import
         populate_lt4_results!
       end
       @stats[:parity] = parity_report
+      @stats[:relay_categories] = data_integrator.relay_categories_report # (C4 hand-over: see Phase5::DataIntegrator)
       write_phase5_output!
       stats
     end

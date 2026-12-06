@@ -5,17 +5,19 @@ module Phase5
   # = Phase5::DataIntegrator
   #
   # Service class for integrating and inferring missing data in Phase 5 results:
-  # - Relay gender inference from fin_sesso header or swimmer composition
-  # - Swimmer gender propagation based on relay type
-  # - Category code computation from swimmer ages
-  #
-  # Follows legacy l2_converter.rb patterns for category inference.
+  # - relay category and gender: Import::RelayCategory and Import::RelayGender (the printed category wins, else the
+  #   band of the members' age sum, the undivided category only when the source says so; an unresolved relay is not
+  #   staged), tallied in #relay_categories_report;
+  # - swimmer gender propagation based on relay type;
+  # - individual category code computation from the year of birth.
   #
   class DataIntegrator # rubocop:disable Metrics/ClassLength
     attr_reader :source_data, :phase3_data, :season, :categories_cache
 
     # Shortest partial phase-3 key tried during lookup: "|LAST|FIRST|YEAR"
     MIN_PARTIAL_KEY_TOKENS = 3
+    # Inconsistent and unresolved relays listed in #relay_categories_report (all of them are counted).
+    RELAY_LIST_LIMIT = 50
 
     # Initialize with source data and phase 3 data for swimmer lookup
     #
@@ -32,48 +34,56 @@ module Phase5
       @categories_cache = season ? (categories_cache || PdfResults::CategoriesCache.cached_for(season)) : nil
     end
 
-    # Integrate relay result data: infer missing gender and category
+    # Integrate relay result data: the category (Import::RelayCategory) and the gender (Import::RelayGender) of the
+    # relay, tallied in #relay_categories_report.
     #
     # == Params:
     # - result: Hash from source relay result
     # - event: Hash from source event containing relay
+    # - session_order, event_code: the session order and event code of the relay program (only for the program key
+    #   listed in the report; '?' when not given)
     #
     # == Returns:
     # Hash with integrated data:
     # {
-    #   gender: 'M' | 'F' | 'X',
-    #   category: 'M280',
+    #   gender: 'M' | 'F' | 'X' | nil,
+    #   category: '120-159' | nil,  # the code to stage the relay under: nil when the category or the gender is
+    #                               # unresolved (the relay must not be staged)
+    #   relay_category: Import::RelayCategory::Resolution,
+    #   gender_source: 'printed' | 'members' | 'event' | 'unresolved',
     #   inferred_swimmer_genders: { 'swimmer_key' => 'M' | 'F' },
-    #   missing_data: []  # Array of missing data issues
+    #   missing_data: []  # 'relay_gender', 'relay_category'
     # }
     #
-    def integrate_relay_result(result:, event:)
-      integrated = {
-        gender: nil,
-        category: nil,
-        inferred_swimmer_genders: {},
-        missing_data: []
+    def integrate_relay_result(result:, event:, session_order: nil, event_code: nil)
+      legs = Import::RelayCategory.legs_of(event)
+      members = relay_member_keys(result)
+      gender = resolve_relay_gender(result, event, members, legs)
+      category = resolve_relay_category(result, members, legs)
+      program_key = [session_order || '?', event_code || event['eventCode'] || '?', category.code || '?', gender.code || '?'].join('-')
+      record_relay_resolution!(result, category, gender, program_key:)
+      Rails.logger.debug { "[DataIntegrator] Relay #{result['team']}: category #{category.to_h}, gender #{gender.to_h}" }
+
+      missing_data = []
+      missing_data << 'relay_gender' unless gender.resolved?
+      missing_data << 'relay_category' unless category.resolved?
+      {
+        gender: gender.code, category: (category.code if gender.resolved?), relay_category: category,
+        gender_source: gender.source, inferred_swimmer_genders: infer_relay_swimmer_genders(result, gender.code), missing_data:
       }
+    end
 
-      # Step 1: Extract or infer relay gender
-      integrated[:gender] = extract_relay_gender(result, event)
-      Rails.logger.debug { "[DataIntegrator] Relay gender: #{integrated[:gender]}" }
-
-      # Step 2: Extract or compute category
-      integrated[:category] = extract_relay_category(result, event, integrated[:gender])
-      Rails.logger.debug { "[DataIntegrator] Relay category: #{integrated[:category]}" }
-
-      # Step 3: Infer missing swimmer genders based on relay gender
-      integrated[:inferred_swimmer_genders] = infer_relay_swimmer_genders(result, integrated[:gender])
-      unless integrated[:inferred_swimmer_genders].empty?
-        Rails.logger.debug { "[DataIntegrator] Inferred swimmer genders: #{integrated[:inferred_swimmer_genders]}" }
-      end
-
-      # Step 4: Track missing data
-      integrated[:missing_data] << 'relay_gender' if integrated[:gender].blank?
-      integrated[:missing_data] << 'relay_category' if integrated[:category].blank?
-
-      integrated
+    # The relay category tally of the #integrate_relay_result calls of this integrator (one integrator per Phase 5
+    # build), for the Phase 5 stats ('relay_categories'):
+    # - printed, computed, undivided, unresolved: relays per source of their category (Import::RelayCategory);
+    # - inconsistent: printed bands not covering the members' age sum (kept: the printed category wins);
+    # - gender_unresolved: relays without a gender (Import::RelayGender);
+    # - not_staged: relays left out of the staging (category or gender unresolved): Phase 5 must be blocked;
+    # - inconsistent_relays, unresolved_relays: the first RELAY_LIST_LIMIT of each, as
+    #   { program_key:, team:, relay_name:, timing:, printed:, age_sum:, computed: } (+ reason: 'category' | 'gender'
+    #   for the unresolved ones; '?' in the program key for what is unknown).
+    def relay_categories_report
+      relay_report.deep_dup
     end
 
     # Integrate individual result data: infer missing category
@@ -110,43 +120,67 @@ module Phase5
 
     private
 
-    # Extract relay gender from result/event, with fallback to swimmer inference
-    #
-    # Priority:
-    # 1. result['gender'] (may contain fin_sesso from source)
-    # 2. Infer from swimmer composition (all F → F, all M → M, mixed → X)
-    # 3. event['gender'] or event['eventGender']
-    #
-    def extract_relay_gender(result, event)
-      # Check result first (may have fin_sesso from LT2 section)
-      gender = result['gender'] || result['fin_sesso']
-      return normalize_gender(gender) if gender.present?
-
-      # Fallback: infer from swimmers
-      inferred = infer_gender_from_swimmers(result)
-      return inferred if inferred.present?
-
-      # Last fallback: event-level gender
-      gender = event['gender'] || event['eventGender']
-      normalize_gender(gender)
+    # The members of a relay result: the distinct swimmer keys of its laps (one lap per leg; a key repeated on the
+    # sub-laps of a leg counts once), in order.
+    def relay_member_keys(result)
+      Array(result['laps']).filter_map { |lap| lap['swimmer'].presence if lap.is_a?(Hash) }.uniq
     end
 
-    # Infer relay gender from swimmer composition
-    #
-    # Logic:
-    # - All female → 'F'
-    # - All male → 'M'
-    # - Mixed or unknown → 'X'
-    #
-    def infer_gender_from_swimmers(result)
-      swimmer_genders = extract_swimmer_genders_from_result(result)
-      return nil if swimmer_genders.empty?
+    # Import::RelayGender::Resolution of a relay: printed (result 'gender' / 'fin_sesso'), else the members (key
+    # token, else the Phase 3 swimmer), else the event.
+    def resolve_relay_gender(result, event, members, legs)
+      Import::RelayGender.resolve(
+        printed: result['gender'] || result['fin_sesso'],
+        member_genders: members.map { |key| relay_member_gender(key) },
+        event_gender: event['gender'] || event['eventGender'],
+        legs:
+      )
+    end
 
-      unique_genders = swimmer_genders.compact.uniq
-      return 'F' if unique_genders == ['F']
-      return 'M' if unique_genders == ['M']
+    # 'M' / 'F' of a relay member key: its gender token ("M|LAST|FIRST|YEAR|TEAM"), else its Phase 3 swimmer.
+    def relay_member_gender(swimmer_key)
+      tokens = swimmer_key.split('|')
+      return tokens[0].strip.upcase if tokens.size >= 4 && tokens[0].to_s.match?(/\A[MF]\z/i)
 
-      'X' # Mixed or indeterminate
+      phase3_key = partial_phase3_swimmer_key(tokens)
+      phase3_key ? lookup_swimmer_gender_from_phase3(phase3_key) : nil
+    end
+
+    # Import::RelayCategory::Resolution of a relay: the source category ('category', 'categoryTypeCode',
+    # 'category_code') against the members' years of birth (from their keys) at the meeting date.
+    def resolve_relay_category(result, members, legs)
+      Import::RelayCategory.resolve(
+        source_category: result['category'] || result['categoryTypeCode'] || result['category_code'],
+        years_of_birth: members.map { |key| Import::CategoryComputer.extract_yob_from_key(key) },
+        meeting_date: extract_meeting_date,
+        categories_cache:,
+        legs:
+      )
+    end
+
+    def relay_report
+      @relay_report ||= {
+        printed: 0, computed: 0, undivided: 0, unresolved: 0, inconsistent: 0, gender_unresolved: 0, not_staged: 0,
+        inconsistent_relays: [], unresolved_relays: []
+      }
+    end
+
+    # Tallies one relay resolution (see #relay_categories_report).
+    def record_relay_resolution!(result, category, gender, program_key:)
+      report = relay_report
+      report[category.source.to_sym] += 1
+      report[:inconsistent] += 1 if category.inconsistent?
+      report[:gender_unresolved] += 1 unless gender.resolved?
+      report[:not_staged] += 1 unless category.resolved? && gender.resolved?
+
+      entry = {
+        program_key:, team: result['team'], relay_name: result['relay_name'] || result['relayName'], timing: result['timing'],
+        printed: category.printed, age_sum: category.age_sum, computed: category.computed_code
+      }
+      report[:inconsistent_relays] << entry if category.inconsistent? && report[:inconsistent_relays].size < RELAY_LIST_LIMIT
+      return if (category.resolved? && gender.resolved?) || report[:unresolved_relays].size >= RELAY_LIST_LIMIT
+
+      report[:unresolved_relays] << entry.merge(reason: category.resolved? ? 'gender' : 'category')
     end
 
     # Extract individual gender from result/event with swimmer-based fallback.
@@ -213,35 +247,6 @@ module Phase5
       return 1 if first.strip.empty? && tokens.size >= 4
 
       0
-    end
-
-    # Extract known swimmer genders from result laps
-    #
-    # Returns array of gender codes: ['F', 'M', nil, ...]
-    #
-    def extract_swimmer_genders_from_result(result)
-      laps = result['laps'] || []
-      genders = []
-
-      laps.each do |lap|
-        swimmer_key = lap['swimmer']
-        next if swimmer_key.blank?
-
-        # Parse gender from 5-token format: "GENDER|LAST|FIRST|YEAR|TEAM"
-        tokens = swimmer_key.split('|')
-        if tokens.size >= 4 && tokens[0].to_s.match?(/\A[MF]\z/i)
-          gender_code = tokens[0].to_s.strip.upcase
-          genders << gender_code if %w[M F].include?(gender_code) # rubocop:disable Performance/CollectionLiteralInLoop
-        else
-          # 4-token format has no gender: "LAST|FIRST|YEAR|TEAM"
-          # Try to lookup from phase3 data
-          phase3_key = partial_phase3_swimmer_key(tokens)
-          gender = lookup_swimmer_gender_from_phase3(phase3_key) if phase3_key
-          genders << gender if gender.present?
-        end
-      end
-
-      genders
     end
 
     # Lookup swimmer gender from phase 3 data
@@ -318,73 +323,6 @@ module Phase5
       return true unless categories_cache
 
       categories_cache.key?(category_code.to_s.strip.upcase)
-    end
-
-    # Undivided "catch-all" relay category code for the season (e.g., '000-999'),
-    # used when a relay result carries an unresolvable category code.
-    def undivided_relay_category_code
-      categories_cache&.find_undivided_category(relay: true)
-    end
-
-    # Extract or compute relay category
-    #
-    # Priority:
-    # 1. result['category'] when it resolves to a CategoryType for the season
-    # 2. Compute from swimmer ages if all YOBs present
-    # 3. Undivided "catch-all" relay category for the season (e.g., '000-999')
-    # 4. Raw source value (lets the commit surface a lookup error)
-    #
-    def extract_relay_category(result, _event, relay_gender)
-      # Check explicit category
-      category = result['category'] || result['categoryTypeCode'] || result['category_code']
-      return category if category.present? && valid_category_code?(category)
-
-      # Compute from swimmer ages
-      compute_relay_category_from_ages(result, relay_gender) ||
-        undivided_relay_category_code ||
-        category
-    end
-
-    # Compute relay category code from sum of swimmer ages
-    #
-    # Example: 4 swimmers with ages ~70 each → M280
-    #
-    def compute_relay_category_from_ages(result, relay_gender)
-      meeting_date = extract_meeting_date
-      return nil unless meeting_date && relay_gender.present?
-
-      swimmer_ages = extract_swimmer_ages_from_result(result, meeting_date)
-      return nil if swimmer_ages.empty? || swimmer_ages.include?(nil)
-
-      age_sum = swimmer_ages.sum
-      gender_prefix = relay_gender == 'X' ? 'X' : relay_gender
-
-      "#{gender_prefix}#{age_sum}"
-    end
-
-    # Extract swimmer ages from result
-    #
-    # Returns array of ages or nil if YOB missing
-    #
-    def extract_swimmer_ages_from_result(result, meeting_date)
-      laps = result['laps'] || []
-      ages = []
-
-      laps.each do |lap|
-        swimmer_key = lap['swimmer']
-        next if swimmer_key.blank?
-
-        # Extract YOB from swimmer key
-        tokens = swimmer_key.split('|')
-        yob_idx = gender_offset(tokens) + 2
-        yob = tokens[yob_idx].to_i
-        next if yob.zero?
-
-        age = meeting_date.year - yob
-        ages << age
-      end
-
-      ages
     end
 
     # Infer missing swimmer genders based on relay gender

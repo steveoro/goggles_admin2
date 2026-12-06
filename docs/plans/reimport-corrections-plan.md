@@ -14,7 +14,7 @@ Follow-up of `docs/plans/done/pdf-geometry-extraction-plan.md` (its phase P12). 
 | Wiring 1 | 1w | todo |
 | E gate + rehearsal | 2 | todo |
 | C1-C2, C5 relay staging and binding | 2 | todo |
-| C4 relay category | 2 | todo |
+| C4 relay category | 2 | done (0.10.124) |
 | C3 relay reconciler | 3 | todo |
 | D health checks | 3 | todo |
 | Wiring 2 | 3w | todo |
@@ -125,3 +125,16 @@ bin/rails pdf_results:gate lt4=<lt4> meeting_id=<id>                            
 
 - Replay specs (factories shaped on the real cases): NP row in the wrong category → moved, not duplicated; result under the other gender → moved; valid row that became DSQ and back; two relays of one team with the same time → both staged and committed; relays of an event in one program → each moved to its category with its four swimmers; relay re-import over an existing program with three relays of one team → three distinct bindings.
 - After the five runs: `compare_db` shows only the expected residue; the four new health checks are clean for season 262; no disqualified result has a positive rank.
+
+## As built: notes for the docs phase
+
+Collected from the phase reports; the docs phase (wave 4) turns them into doc text and deletes this section.
+
+- `docs/pdf_processing/result_extraction.md` ~L298: "the committed results of these meetings already carry the PDF's category and rank, since Data-Fix recomputes them" is wrong (only heat/event-ranked events were recomputed). ~L302: "the DB stores NP rows as disqualified and ranks NP and DSQ rows after the timed ones" is no longer a convention: DSQ, NP, out-of-race and timeless rows have rank 0; `recompute:ranks` settles the ones still numbered.
+- `docs/operator_guide.md` ~L143 (ranks): Step 5 now checks every program of every source; recomputed (info for crawled files, review for PDFs), "ranks not checked" when the DB program holds valid rows the source lacks, rank-0 rows listed last, card notes; review item `ranks_stale`.
+- `docs/data_fix/DATA_STRUCTURES.md` ~L322: printed ranks are kept only when they match the times or the program is unverified. New `_meta.ranks` block of the phase 5 file (`version`, `staging`, `recomputed`, `unverified`, `programs`, `printed`). Phase 3 fields `match_kind: 'meeting_roster'`, `roster_net`, `name_cut_in_source`, `source_name`, `roster_conflict`; `from_meeting_roster` / `name_match` on match entries. Overwrite snapshot v5 (fields `merge_target_disqualified`, `merge_target_timeless`, `provable_duplicate`; reasons `gender_change`, `session_change`, `outcome_change`). The relay key section (~L82, L613-625) is out of date.
+- `docs/data_fix/TECHNICAL.md` ~L130: the Phase 5 recipe ends with `Import::Phase5Steps::ProgramRanks.refresh!`; the populator, committer and reconciler are split (`Import::Phase5Steps::*`, `Import::Committers::{IndividualOverwrite,RelayPrograms,RelayResults,LapSweeper,ProgramSweeper,ResultReferences,ResultUpdateRules,SourceKind}`, `DataFix::OverwriteSnapshot`).
+- `docs/data_fix/PHASES.md`: Phase 3 "roster first" (`Import::Solvers::MeetingRoster`); overwrite defaults (correct in place also for DSQ / no-time rows; provable duplicates marked for deletion, inert without Purge); pairing identity (swimmer + event, session when the event repeats; never gender); update rules (clearable DSQ flag / code / notes, `out_of_race` only for PDF sources, reaction time and relay points only when positive); sweepers; deletions of referenced results refused; relay staging / commit are no longer "TODO".
+- `docs/season_board.md` ~L239 (`ranks.recompute`): state the rule (ties shared, 0 for rows not valid for ranking). Duplicate cleaner: relay rules of 0.10.120.
+- `crawler/README.md` is already updated (0.10.120).
+- Operator follow-ups found on the way: swimmer duplicate pairs 2200 / 41350 (BORDONALI BERNARDO) and 51526 / 51349 (CHIARANDINI MASSIMO); Sporting 20144 has three programs whose stored ranks contradict the times (298594, 298566, 298476).

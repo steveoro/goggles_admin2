@@ -44,6 +44,20 @@ RSpec.describe PdfResults::CategoriesCache do
     expect(described_class.cached_for(season)['M70']).to eq(category)
   end
 
+  describe '#normalize_category_code' do
+    let(:cache) do
+      described_class.new(season, category_types: [[1, '60-79', 60, 79], [2, '80-99', 80, 99], [3, '100-119', 100, 119]].map do |id, code, first, last|
+        { 'id' => id, 'code' => code, 'age_begin' => first, 'age_end' => last, 'relay' => true, 'undivided' => false }
+      end)
+    end
+
+    it "reads FIN's relay label '80X' as the 80-99 band (its relays sum 80-99, never 60-79)" do
+      expect(cache.normalize_category_code('80X', relay: true)).to eq('80-99')
+      expect(cache.normalize_category_code('100', relay: true)).to eq('100-119')
+      expect(cache.normalize_category_code('60', relay: true)).to eq('60-79')
+    end
+  end
+
   context 'with a real cache store' do
     let(:store) { ActiveSupport::Cache::MemoryStore.new }
     let(:category) do

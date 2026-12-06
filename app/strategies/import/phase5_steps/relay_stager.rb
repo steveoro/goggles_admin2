@@ -55,12 +55,11 @@ module Import
           results_x_event_tot = results.size
 
           results.each_with_index do |result, res_idx| # rubocop:disable Metrics/BlockLength
-            # Use data integrator to infer missing gender/category
-            integrated = context.data_integrator.integrate_relay_result(result: result, event: event)
-
-            # Use integrated values (with fallbacks)
+            # Category and gender of the relay (Import::RelayCategory, Import::RelayGender, tallied by the integrator):
+            # an unresolved one has no category and is never staged (no fallback to the raw source code)
+            integrated = context.data_integrator.integrate_relay_result(result: result, event: event, session_order:, event_code:)
             gender = integrated[:gender]
-            category = integrated[:category] || result['category'] || result['categoryTypeCode'] || result['category_code']
+            category = integrated[:category]
             context.broadcast_progress(
               "Processing MRR for #{event_code} #{category} #{gender} (#{relay_idx + 1}/#{total_relay}, #{res_idx + 1}/#{results_x_event_tot})...",
               res_idx + 1, results_x_event_tot

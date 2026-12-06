@@ -26,7 +26,9 @@ module Import
     # - LapSweeper, ProgramSweeper (collaborators): the zero-time laps of the results this commit updates (correction
     #   mode) and the programs this commit empties;
     # - ResultReferences: the references refusing the deletion of a result (season scores, records);
-    # - RelayPrograms (collaborator): the category and gender of a relay program;
+    # - RelayPrograms (collaborator): the relay category of a staged program code, and the preflight of the relay
+    #   programs (a relay program without a relay category or gender of the season refuses the commit before any
+    #   write: Phase 5 resolves both, the commit never guesses them);
     # - RelayResults (mixin): the commit of the relay results of a program, with their swimmers and laps.
     #
     # @author Steve A.
@@ -146,6 +148,7 @@ module Import
 
         begin
           ActiveRecord::Base.transaction do
+            preflight_relay_programs!
             prepare_overwrite_deletions!
             prepare_badge_team_changes!
             broadcast_progress('Committing Phase 1', 1, 6)
@@ -722,8 +725,7 @@ module Import
             meeting_event_id: meeting_event_id,
             category_code: category_code,
             gender_code: gender_code,
-            is_relay: is_relay,
-            program_key: program_key
+            is_relay: is_relay
           )
 
           unless program_id
@@ -747,22 +749,15 @@ module Import
       # -----------------------------------------------------------------------
 
       # Commit MeetingProgram and return its ID
-      # For relays with unknown category/gender, attempts auto-computation from swimmer data.
-      def commit_meeting_program(meeting_event_id:, category_code:, gender_code:, is_relay: false, program_key: nil)
+      # (a relay program's category and gender come from its staged key only: see #preflight_relay_programs!)
+      def commit_meeting_program(meeting_event_id:, category_code:, gender_code:, is_relay: false)
         category_type = resolve_category_type(category_code, is_relay: is_relay)
         gender_type = gender_type_instance_from_code(gender_code)
 
-        # For relays with unknown category/gender, try auto-computation from swimmer data
-        if is_relay && program_key.present?
-          category_type, gender_type = relay_programs.complete_types(program_key, category_type:, gender_type:, category_code:, gender_code:) do |code|
-            gender_type_instance_from_code(code)
-          end
-        end
-
-        # rubocop:disable-next Layout/LineLength
         unless category_type && gender_type
-          @stats[:errors] << "MeetingProgram error: category=#{category_code} or gender=#{gender_code} not found (season=#{@season_id}, relay=#{is_relay}, meeting_event_id=#{meeting_event_id})"
-          Rails.logger.warn("[Main] MeetingProgram lookup failed: category=#{category_code}, gender=#{gender_code}, season=#{@season_id}, relay=#{is_relay}, meeting_event_id=#{meeting_event_id}")
+          details = "category=#{category_code} or gender=#{gender_code} not found (season=#{@season_id}, relay=#{is_relay}, meeting_event_id=#{meeting_event_id})"
+          @stats[:errors] << "MeetingProgram error: #{details}"
+          Rails.logger.warn("[Main] MeetingProgram lookup failed: #{details}")
           return nil
         end
 
@@ -777,30 +772,41 @@ module Import
       end
       # -----------------------------------------------------------------------
 
-      # Resolve CategoryType from code, handling relay categories specially.
-      # Relay categories in source data use simplified codes like "M100", "M120",
-      # but DB stores them as age ranges like "100-119", "120-159".
-      # For relays, we extract the age from the code and use find_category_for_age.
+      # Resolve CategoryType from code. Relays: a relay category of the season only (RelayPrograms#category_type_for,
+      # never an individual category of the same code); individual results: the code in the cache, else in the DB.
       def resolve_category_type(category_code, is_relay: false)
         return nil if category_code.blank?
+        return relay_programs.category_type_for(category_code) if is_relay
 
-        # Direct cache lookup first (handles DB-format codes like "100-119")
-        category_type = @categories_cache&.[](category_code)
-        return category_type if category_type
-
-        # IND. RESULTS:
-        return GogglesDb::CategoryType.find_by(code: category_code, season_id: @season_id) unless is_relay
-
-        # RELAYS: see RelayPrograms#category_type_for
-        relay_programs.category_type_for(category_code)
+        @categories_cache&.[](category_code) || GogglesDb::CategoryType.find_by(code: category_code, season_id: @season_id)
       end
       # -----------------------------------------------------------------------
 
-      # The relay program resolution with the current state of the commit (season, meeting, categories cache,
-      # phase 3): see RelayPrograms. A new instance on every call (that state changes during the commit).
+      # The relay programs of the commit with its current season and categories cache: see RelayPrograms. A new
+      # instance on every call (both are known only after Phase 1).
       def relay_programs
-        Import::Committers::RelayPrograms.new(season_id: @season_id, meeting: @meeting, categories_cache: @categories_cache,
-                                              phase3_data:)
+        Import::Committers::RelayPrograms.new(season_id: @season_id, categories_cache: @categories_cache)
+      end
+
+      # Before any write: every relay program of the phase 5 file must have a relay category and a gender of the
+      # season of the Phase 1 meeting (Phase 5 resolves both and never stages an unresolved relay; a file staged
+      # before that, or edited, may still hold one). Raises with the list of the failing programs.
+      def preflight_relay_programs!
+        season_id = phase1_season_id
+        errors = Import::Committers::RelayPrograms.new(season_id:, categories_cache: @categories_cache)
+                                                  .preflight_errors(Array(phase5_data&.dig('programs')))
+        return if errors.empty?
+
+        raise_phase5_binding_error!(entity_type: 'MeetingProgram', import_key: 'relay programs', details: errors.join('; '))
+      end
+
+      # The season of the Phase 1 meeting before it is committed: its 'season_id', else the season of its 'id'.
+      def phase1_season_id
+        data = phase1_data&.dig('data') || {}
+        season_id = data['season_id'].to_i
+        return season_id if season_id.positive?
+
+        data['id'].to_i.positive? ? GogglesDb::Meeting.where(id: data['id'].to_i).pick(:season_id) : nil
       end
       # -----------------------------------------------------------------------
 
@@ -1525,39 +1531,6 @@ module Import
         when 'X'
           GogglesDb::GenderType.intermixed
         end
-      end
-      # -----------------------------------------------------------------------
-
-      # =========================================================================
-      # Relay Category/Gender Auto-Computation: see RelayPrograms
-      # =========================================================================
-
-      def compute_relay_category_from_swimmers(program_key)
-        relay_programs.compute_relay_category_from_swimmers(program_key)
-      end
-
-      def compute_relay_gender_from_swimmers(program_key)
-        relay_programs.compute_relay_gender_from_swimmers(program_key)
-      end
-
-      def lookup_swimmer_gender_from_phase3(swimmer_key)
-        relay_programs.lookup_swimmer_gender_from_phase3(swimmer_key)
-      end
-
-      def extract_yob_from_swimmer_key(swimmer_key)
-        RelayPrograms.extract_yob_from_swimmer_key(swimmer_key)
-      end
-
-      def extract_gender_from_swimmer_key(swimmer_key)
-        RelayPrograms.extract_gender_from_swimmer_key(swimmer_key)
-      end
-
-      def normalize_to_partial_key(swimmer_key)
-        RelayPrograms.normalize_to_partial_key(swimmer_key)
-      end
-
-      def normalize_gender_code(gender_code)
-        RelayPrograms.normalize_gender_code(gender_code)
       end
       # -----------------------------------------------------------------------
 
