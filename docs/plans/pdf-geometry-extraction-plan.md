@@ -407,7 +407,23 @@ Scope measured on the local DB (read-only, script `db_vs_pdf.rb` of the P7 sessi
 
 So the DB already follows the PDFs for 2,867 of 2,883 rows. The 6 category differences are all swimmers at a five-year boundary (born 1957, 1962, 1967, 1972) filed one category too low in a single event; the 10 rank differences are off by one.
 
-Steps: (1) a read-only report "PDF against DB" per meeting (`rake pdf_results:compare_db pdf= meeting_id=`), listing every differing row, also for NP / DSQ rows and relays; (2) the operator reviews it; (3) the correction itself, either as a Data-Fix re-import of the PDF LT4 (check first that it updates the existing rows instead of duplicating them: FICR cuts names at about 20 characters, and Solidarietà prints no gender) or as a small generated SQL script through the Outbox; (4) push. Extend to the other meetings of the season that have a PDF.
+**Step 1 done (0.10.118):** `PdfResults::DbComparison` + `rake pdf_results:compare_db (lt4= | pdf=) meeting_id= [limit=] [out=]` (read-only, `while_preventing_writes`). Run on the five meetings with a profile and committed results (reports of the session in its scratch folder; re-run the task to get them again):
+
+| Meeting (id) | Individual PDF / DB / paired | Relays PDF / DB | What differs |
+|---|---|---|---|
+| Verolanuova (20135) | 650 / 650 / 650 | 18 / 18 | NP/SQ category 10; relay category 14, relay rank 15, relay swimmers missing 17; DSQ notes 7; laps of 1 result missing |
+| Saronno (20137) | 1,307 / 1,307 / 1,307 | 84 / 83 | NP/SQ category 19; relay category 66, relay rank 81, relay swimmers missing 83; 1 relay lost; DSQ notes 7 |
+| Solidarietà (20151) | 498 / 496 / 496 | 18 / 18 | NP/SQ category 5; relay category 12, relay swimmers missing 17; DSQ notes 11; RISI SARA 200FA stored not disqualified with her 100 m split as the time (mir 1435006) |
+| Sporting (20144) | 549 / 548 / 548 | none | NP/SQ category 5; 9 results of ITA 12001 SSD under the other gender; one program with two rank 1; DSQ notes 8; 4 empty laps only in the DB |
+| Lalla Cecchi (20147) | 498 / 465 / 465 | none | 805 laps of 241 results missing (imported without laps); 33 not-classified / retired / DSQ rows not in the DB |
+
+- Every paired final time agrees except RISI; every lap on both sides agrees (3,282).
+- Convention, not error: the DB stores NP rows as disqualified (Data-Fix rule) and ranks NP/DSQ rows after the timed ones and breaks ties (`Recompute::Ranks`), while the PDF prints no rank for them and a shared rank for ties, and Phase 5's computed ranks use 0 for DSQ and shared ranks for ties. The two rank conventions conflict: to decide before any rank correction.
+- Pipeline bug found: the Phase 5 relay import key is program + team + timing (`phase5_populator.rb`), so two relays of one team with the same time in one program collide and one is lost (Saronno 4X50MI, NUOTATORI DEL CARROCCIO 2'53.55).
+- Season-262 PDFs with a profile and no results in the DB yet: Campania, Lazio, Calvino, Firenze, Belluno, Flegreo, Sardinia. Without a profile, results in the DB: De Akker, Coopernuoto (Go&Swim).
+- What a re-import does: matched individual results are updated in place (program, swimmer, team, badge, rank, time, flags; notes and points only when the source has them), missing laps / relay swimmers / rows are created, nothing is deleted. A result under the wrong gender would NOT be matched (gender is part of the key): a duplicate. Relays bind by program + team only: moving them to their category creates duplicates. So: Lalla Cecchi laps → re-import is safe; categories, gender, RISI, notes, empty laps → targeted operations by id through the Outbox; relays → a new relay operation, or purge + full re-import.
+
+Remaining steps: (1) ~~a read-only report~~ "PDF against DB" per meeting (`rake pdf_results:compare_db pdf= meeting_id=`), listing every differing row, also for NP / DSQ rows and relays; (2) the operator reviews it; (3) the correction itself, either as a Data-Fix re-import of the PDF LT4 (check first that it updates the existing rows instead of duplicating them: FICR cuts names at about 20 characters, and Solidarietà prints no gender) or as a small generated SQL script through the Outbox; (4) push. Extend to the other meetings of the season that have a PDF.
 
 ## Verification
 

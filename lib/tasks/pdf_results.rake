@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'open3'
+require 'tmpdir'
 
 #
 # = Result PDF tasks (geometry extraction)
@@ -77,6 +78,58 @@ namespace :pdf_results do # rubocop:disable Metrics/BlockLength
     limit = limit == 'all' ? nil : (limit.to_i.nonzero? || PdfResults::Scoring::SAMPLE_LIMIT)
     report = PdfResults::Scoring.call(JSON.parse(File.read(candidate)), JSON.parse(File.read(truth)), limit:)
     puts PdfResults::Scoring.format(report)
+  end
+
+  desc <<~DESC
+    Read-only report "PDF against DB": compares the results of a PDF extraction with the results committed in the
+    DB for one meeting (PdfResults::DbComparison: category, rank, time, DSQ, notes, out of race, points, team, laps,
+    relay swimmers and legs; rows only in the PDF / only in the DB). Writes nothing to the DB.
+    Args: (lt4=<lt4.json> | pdf=<result PDF>) meeting_id=<id> [limit=<n>|all] [out=<file.json>]
+      - lt4: an LT4 file written by pdf_results:extract;
+      - pdf: a result PDF in crawler/data/pdfs/<season>/, extracted in memory first (into a temporary folder,
+        never into crawler/data/results.new);
+      - limit: how many rows of each list to print (default 30; 'all' prints every one);
+      - out: also write the full report as JSON to this file.
+    Prints the summary tables, the differences grouped by field and the rows on one side only; exits with 1 when
+    the input is missing or unreadable, the meeting does not exist or the extraction fails.
+  DESC
+  task compare_db: :environment do
+    lt4 = ENV.fetch('lt4', nil).presence
+    pdf = ENV.fetch('pdf', nil).presence
+    meeting_id = ENV.fetch('meeting_id', nil).to_i
+    if (lt4.nil? == pdf.nil?) || meeting_id <= 0
+      warn 'Usage: pdf_results:compare_db (lt4=<lt4.json> | pdf=<result PDF>) meeting_id=<id> [limit=<n>|all] [out=<file.json>]'
+      exit 1
+    end
+
+    limit = ENV.fetch('limit', nil).to_s
+    limit = limit == 'all' ? nil : (limit.to_i.nonzero? || 30)
+    out = ENV.fetch('out', nil).presence
+    compare = lambda do |lt4_path|
+      report = PdfResults::DbComparison.call(lt4_path:, meeting_id:)
+      puts PdfResults::DbComparison::Formatter.call(report, limit:)
+      if out
+        File.write(out, JSON.pretty_generate(report.to_h))
+        puts '', "Full report written to #{out}"
+      end
+    end
+
+    if lt4
+      compare.call(File.expand_path(lt4))
+    else
+      Dir.mktmpdir('pdf_compare_db') do |dir|
+        result = PdfResults::Extraction.call(pdf_path: File.expand_path(pdf), output_dir: dir)
+        puts "Extraction: #{result.status} - #{result.message}#{" (profile #{result.profile_id})" if result.profile_id}", ''
+        unless result.ok?
+          warn "Extraction failed: #{result.message}"
+          exit 1
+        end
+        compare.call(result.lt4_path)
+      end
+    end
+  rescue PdfResults::DbComparison::Error => e
+    warn "Comparison refused: #{e.message}"
+    exit 1
   end
 
   desc <<~DESC
