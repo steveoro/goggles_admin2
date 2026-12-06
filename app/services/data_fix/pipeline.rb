@@ -42,8 +42,9 @@ module DataFix
     # Bump when a verdict checker changes: cached verdicts are recomputed.
     # (2: Phase 3 badge team changes, Phase 5 ambiguous result bindings; 3: Phase 5 ranks, overwrite actions counted
     # by mode, preflight errors for an outdated snapshot, referenced deletions and stale ranks, relays left out of the
-    # staging or printed under a band their members' ages do not fit, relay programs without a relay category)
-    VERDICT_VERSION = 3
+    # staging or printed under a band their members' ages do not fit, relay programs without a relay category; 4: the
+    # relay overwrite block, its preflight errors and the stored relays left beside a created twin)
+    VERDICT_VERSION = 4
     # Phase 3 fields of a re-resolved new swimmer (#refresh_new_swimmers!) taken as the solver returns them, removed
     # when it returns none (a flag of the previous resolution must not survive it): the meeting-roster binding
     # (Import::Solvers::MeetingRoster), its conflicts and the team cross-reference.

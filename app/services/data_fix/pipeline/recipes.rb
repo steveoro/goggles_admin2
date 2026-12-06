@@ -54,7 +54,8 @@ module DataFix
 
       # Stages the results (data_import_* tables) and writes the Phase 5 program list; then verifies the staged
       # rows that have exactly one perfect match in the DB (DataFix::ResultVerifier); then refreshes the
-      # individual-result overwrite block from the final staged rows (DataFix::OverwriteMetadata.refresh_phase5!:
+      # individual-result and the relay-result overwrite blocks from the final staged rows
+      # (DataFix::OverwriteMetadata.refresh_phase5!, '_meta.individual_result_overwrite' and '_meta.relay_result_overwrite':
       # switches and operator choices kept; a result-free source is left alone), so that an unattended build carries
       # the corrections the commit applies; last, once every binding pass is done, checks the ranks of every staged
       # program against the times (Import::Phase5Steps::ProgramRanks: recomputed, or kept and listed as unverified
@@ -72,6 +73,7 @@ module DataFix
         verify = DataFix::ResultVerifier.new(source_path: pipeline.source_path, season_id: pipeline.season&.id)
                                         .verify_all!(progress: pipeline.progress)
         DataFix::OverwriteMetadata.refresh_phase5!(pipeline)
+        DataFix::OverwriteMetadata.refresh_phase5!(pipeline, key: DataFix::OverwriteMetadata::RELAY_META_KEY)
         ranks = rank_programs(pipeline)
         {
           notice: "Phase 5 rebuilt. Populated DB: #{stats[:mir_created]} results, #{stats[:laps_created]} laps",

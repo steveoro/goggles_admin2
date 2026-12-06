@@ -114,15 +114,15 @@ RSpec.describe DataFix::OverwriteMetadata do
       expect(described_class.readable_overwrite(stored_block([]))).to include('correction_enabled' => true)
       expect(described_class.readable_overwrite(nil)).to be_nil
       expect(described_class.readable_overwrite('x')).to be_nil
-      expect(described_class.readable_overwrite('enabled' => true, 'snapshot' => { 'version' => 4 })).to be_nil
-      expect(described_class.readable_overwrite('enabled' => true, 'snapshot' => { 'version' => 9, 'candidates' => [] })).to be_nil
+      expect(described_class.readable_overwrite({ 'enabled' => true, 'snapshot' => { 'version' => 4 } })).to be_nil
+      expect(described_class.readable_overwrite({ 'enabled' => true, 'snapshot' => { 'version' => 9, 'candidates' => [] } })).to be_nil
     end
 
     it 'is current only for a valid v4 block with a snapshot' do
       expect(described_class.current_overwrite?(stored_block([candidate(1, target_state: 'target_missing')]))).to be true
       expect(described_class.current_overwrite?(stored_block([], version: 3))).to be false
-      expect(described_class.current_overwrite?('correction_enabled' => true, 'purge_enabled' => false)).to be false
-      expect(described_class.current_overwrite?('correction_enabled' => true, 'snapshot' => { 'version' => 4 })).to be false
+      expect(described_class.current_overwrite?({ 'correction_enabled' => true, 'purge_enabled' => false })).to be false
+      expect(described_class.current_overwrite?({ 'correction_enabled' => true, 'snapshot' => { 'version' => 4 } })).to be false
       expect(described_class.current_overwrite?(nil)).to be false
     end
   end

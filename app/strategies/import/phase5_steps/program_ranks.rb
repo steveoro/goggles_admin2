@@ -53,7 +53,7 @@ module Import
 
       # == Params
       # - source_path: the staging rows of this source (phase_file_path)
-      # - phase5_path: its Phase 5 file ('_meta.ranks' read and written, '_meta.individual_result_overwrite' read)
+      # - phase5_path: its Phase 5 file ('_meta.ranks' read and written, the overwrite blocks of '_meta' read)
       # - fresh: true to ignore the printed ranks stored by an earlier run
       def initialize(source_path:, phase5_path:, fresh: false)
         @source_path = source_path
@@ -92,7 +92,11 @@ module Import
       def nothing_staged? = staged.values.all?(&:empty?)
       def meta = @meta ||= RankNotes.read_meta(phase5_path)
       def stored = @stored ||= RankNotes.new(meta[RankNotes::META_KEY])
-      def guard = @guard ||= RankGuard.new(staged:, overwrite: meta[DataFix::OverwriteMetadata::META_KEY])
+
+      def guard
+        @guard ||= RankGuard.new(staged:, overwrite: meta[DataFix::OverwriteMetadata::META_KEY],
+                                 relay_overwrite: meta[DataFix::OverwriteMetadata::RELAY_META_KEY])
+      end
 
       # The newest creation time of the staged rows of each kind: changes on every staging rebuild.
       def staging_token

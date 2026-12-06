@@ -68,6 +68,11 @@ it:
         overwrite_selected: Azioni di riconciliazione dei risultati individuali configurate
         overwrite_correction_inactive: 'Correzioni marcate con Correzione disattivata: le righe della sorgente vengono create accanto ai vecchi risultati'
         overwrite_deletions_inactive: 'Risultati marcati da eliminare (i duplicati, per default): attivare Purge per eliminarli'
+        relay_overwrite_selected: Azioni di riconciliazione delle staffette configurate (staffette esistenti spostate nel loro programma o eliminate)
+        relay_overwrite_correction_inactive: 'Correzioni di staffette marcate con Correzione disattivata: le staffette della sorgente vengono create accanto alle vecchie'
+        relay_overwrite_deletions_inactive: 'Staffette marcate da eliminare (i duplicati, per default): attivare Purge per eliminarle'
+        relay_overwrite_undecided: 'Staffette esistenti che la riconciliazione non ha potuto abbinare a una staffetta della sorgente della stessa squadra (mantenute): controllarle'
+        relay_overwrite_duplicate_risk: 'Staffette esistenti mantenute mentre il commit crea una staffetta della stessa squadra e con lo stesso tempo in un altro programma: correggerle, eliminarle o controllarle'
         partial_duplicates: Possibili duplicati (tempo diverso)
         relay_category_unresolved: "Staffette escluse dallo Step 5, categoria o sesso sconosciuti: usare il PDF dei risultati, oppure indicare la categoria / il sesso dei frazionisti nella sorgente o nello Step 3, poi ricostruire lo Step 5"
         relay_category_inconsistent: "Staffette stampate in una categoria non compatibile con l'età dei frazionisti (resta quella stampata): controllarle"
@@ -88,6 +93,11 @@ it:
         preflight_overwrite_timing_corrections: Correzioni in place con tempo diverso (lap obsoleti sostituiti)
         preflight_overwrite_review_required: Righe di riconciliazione da revisionare
         preflight_overwrite_purge_inactive: Eliminazioni marcate con Purge disattivata (non applicate)
+        preflight_relay_overwrite_snapshot_invalid: Selezione di riconciliazione delle staffette non aggiornata
+        preflight_relay_overwrite_snapshot_outdated: 'Azioni di riconciliazione delle staffette salvate da una versione precedente: aprire lo Step 5 o il riepilogo commit per ricostruirle'
+        preflight_relay_overwrite_deletions_referenced: 'Staffette da eliminare ancora referenziate: mantenerle o correggerle'
+        preflight_relay_overwrite_review_required: Righe di riconciliazione delle staffette da revisionare
+        preflight_relay_overwrite_purge_inactive: Eliminazioni di staffette marcate con Purge disattivata (non applicate)
         preflight_team_score_without_team: Punteggi di squadra senza squadra
         preflight_badge_team_choice_stale: 'Scelte sui cartellini non più valide: riaprire lo Step 3'
         preflight_badge_team_changes_unconfirmed: Cambi di squadra dei cartellini non confermati (si applica la scelta predefinita)

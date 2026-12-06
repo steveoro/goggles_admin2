@@ -12,9 +12,10 @@ module Import
     # program with such rows keeps its printed ranks: ranks recomputed over the staged rows alone would be wrong.
     #
     # A valid DB row is carried by the source when a staged row of the source (any program) is bound to it, or when
-    # the individual-result overwrite moves it ('correct' with correction on) or deletes it ('delete' with purge on).
-    # Only the stored candidate ids and actions of the overwrite block are read (DataFix::OverwriteMetadata public
-    # API). Relay results have no overwrite yet: a relay row is carried only when bound.
+    # the overwrite block of its kind moves it ('correct' with correction on) or deletes it ('delete' with purge on):
+    # '_meta.individual_result_overwrite' for the individual results, '_meta.relay_result_overwrite' for the relays
+    # (DataFix::RelayResultOverwriteReconciler). Only the stored candidate ids and actions of the blocks are read
+    # (DataFix::OverwriteMetadata public API).
     #
     # One instance per ProgramRanks run: one query per kind for the valid DB rows of all the staged programs.
     #
@@ -22,9 +23,10 @@ module Import
       # == Params
       # - staged: { 'individual' => staged MIR rows, 'relay' => staged MRR rows } (all the rows of the source)
       # - overwrite: the raw '_meta.individual_result_overwrite' block of the Phase 5 file (nil when missing)
-      def initialize(staged:, overwrite:)
+      # - relay_overwrite: the raw '_meta.relay_result_overwrite' block (nil when missing)
+      def initialize(staged:, overwrite:, relay_overwrite: nil)
         @staged = staged
-        @overwrite = overwrite
+        @overwrites = { 'individual' => overwrite, 'relay' => relay_overwrite }
         @valid_db_rows = {}
       end
 
@@ -52,7 +54,7 @@ module Import
       end
 
       def carried_ids(kind)
-        (@carried_ids ||= {})[kind] ||= bound_ids(kind) | (kind == 'relay' ? Set.new : leaving_ids)
+        (@carried_ids ||= {})[kind] ||= bound_ids(kind) | leaving_ids(kind)
       end
 
       def bound_ids(kind)
@@ -60,9 +62,11 @@ module Import
         Array(@staged[kind]).filter_map { |row| row.public_send(column).to_i if row.public_send(column).to_i.positive? }.to_set
       end
 
-      # Existing MIRs the overwrite moves to their program or deletes, as stored now (modes included).
-      def leaving_ids
-        overwrite = DataFix::OverwriteMetadata.readable_overwrite(@overwrite)
+      # Existing results of +kind+ the overwrite block of that kind moves to their program or deletes, as stored now
+      # (modes included).
+      def leaving_ids(kind)
+        key = kind == 'relay' ? DataFix::OverwriteMetadata::RELAY_META_KEY : DataFix::OverwriteMetadata::META_KEY
+        overwrite = DataFix::OverwriteMetadata.readable_overwrite(@overwrites[kind], key:)
         return Set.new unless overwrite
 
         correction = DataFix::OverwriteMetadata.correction_enabled?(overwrite)

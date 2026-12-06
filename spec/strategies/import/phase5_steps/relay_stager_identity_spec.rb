@@ -78,7 +78,7 @@ RSpec.describe Import::Phase5Steps::RelayStager, type: :strategy do
   it 'resets the relay binding stats on every build (nothing to bind without existing programs)' do
     stats = populate!
 
-    expect(stats).to include(binding_version: 3, relay_results_matched: 0, ambiguous_relay_bindings: [], ambiguous_relay_bindings_count: 0,
+    expect(stats).to include(binding_version: 4, relay_results_matched: 0, ambiguous_relay_bindings: [], ambiguous_relay_bindings_count: 0,
                              relay_swimmer_conflicts: [], relay_swimmer_conflicts_count: 0)
     expect(stats[:relay_bindings].values).to all(eq(0))
   end

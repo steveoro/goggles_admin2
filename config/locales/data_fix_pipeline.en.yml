@@ -68,6 +68,11 @@ en:
         overwrite_selected: Individual-result reconciliation actions configured
         overwrite_correction_inactive: 'Corrections marked while Correction is off: the source rows are created next to the old results'
         overwrite_deletions_inactive: 'Results marked for deletion (duplicates by default): turn Purge on to remove them'
+        relay_overwrite_selected: Relay reconciliation actions configured (existing relays moved to their program or deleted)
+        relay_overwrite_correction_inactive: 'Relay corrections marked while Correction is off: the source relays are created next to the old ones'
+        relay_overwrite_deletions_inactive: 'Relays marked for deletion (duplicates by default): turn Purge on to remove them'
+        relay_overwrite_undecided: 'Existing relays the reconciliation could not pair with a source relay of their team (kept): check them'
+        relay_overwrite_duplicate_risk: 'Existing relays kept while the commit creates a relay of the same team and time in another program: correct, delete or check them'
         partial_duplicates: Possible duplicates (different timing)
         relay_category_unresolved: "Relays left out of Step 5, category or gender unknown: use the result PDF, or set the category / the members' gender in the source or in Step 3, then rebuild Step 5"
         relay_category_inconsistent: "Relays printed under a category their members' ages do not fit (the printed category is kept): check them"
@@ -88,6 +93,11 @@ en:
         preflight_overwrite_timing_corrections: In-place corrections with a different timing (stale laps replaced)
         preflight_overwrite_review_required: Reconciliation rows to review
         preflight_overwrite_purge_inactive: Deletions marked while Purge is off (not applied)
+        preflight_relay_overwrite_snapshot_invalid: Relay reconciliation selection out of date
+        preflight_relay_overwrite_snapshot_outdated: 'Relay reconciliation actions saved by an older version: open Step 5 or the commit summary to rebuild them'
+        preflight_relay_overwrite_deletions_referenced: 'Relays to delete still referenced: keep or correct them'
+        preflight_relay_overwrite_review_required: Relay reconciliation rows to review
+        preflight_relay_overwrite_purge_inactive: Relay deletions marked while Purge is off (not applied)
         preflight_team_score_without_team: Team scores without a team
         preflight_badge_team_choice_stale: 'Saved badge choices no longer valid: open Step 3'
         preflight_badge_team_changes_unconfirmed: Badge team changes not confirmed (the default applies)

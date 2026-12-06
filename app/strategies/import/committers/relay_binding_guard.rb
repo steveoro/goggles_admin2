@@ -14,6 +14,10 @@ module Import
     #   commit refuses it here; the operator binds the pair in Step 5 (or rebuilds Phase 5 once the data is fixed).
     # A staged relay of a team the program does not hold (or of a new team, or in a new program) is a plain create.
     #
+    # A planned relay correction (RelayOverwrite, +reassigned+: { stored relay id => staged import key }) binds its
+    # staged relay to the stored relay it moves: that stored relay counts as bound (never "free" in the program it
+    # leaves), and a stored relay bound by a staged relay and corrected by another one is bound twice.
+    #
     # The check of a program runs before any of its relays is written: the relays created by the commit itself are
     # never mistaken for unbound existing ones.
     #
@@ -22,8 +26,11 @@ module Import
     class RelayBindingGuard
       # == Params:
       # - source_path: the source of the staged rows ('phase_file_path')
-      def initialize(source_path:)
+      # - reassigned: { stored relay id => staged import key } of the planned relay corrections
+      def initialize(source_path:, reassigned: {})
         @source_path = source_path
+        @reassigned = reassigned.to_h { |mrr_id, import_key| [mrr_id.to_i, import_key] }
+        @reassigned_by_key = @reassigned.invert
       end
 
       # The problems of the staged relays +staged_mrrs+ (DataImportMeetingRelayResult rows) committed into the
@@ -42,26 +49,35 @@ module Import
 
       private
 
-      # { mrr_id => [import keys] } of the staged relays of the source bound to an existing relay.
+      # { mrr_id => [import keys] } of the staged relays of the source bound to an existing relay (planned corrections
+      # included).
       def bound_keys
-        @bound_keys ||= GogglesDb::DataImportMeetingRelayResult.where(phase_file_path: @source_path).where.not(meeting_relay_result_id: nil)
-                                                               .order(:import_key).pluck(:meeting_relay_result_id, :import_key)
-                                                               .each_with_object({}) { |(id, key), index| (index[id] ||= []) << key }
+        @bound_keys ||= begin
+          pairs = GogglesDb::DataImportMeetingRelayResult.where(phase_file_path: @source_path).where.not(meeting_relay_result_id: nil)
+                                                         .pluck(:meeting_relay_result_id, :import_key)
+          (pairs + @reassigned.to_a).each_with_object({}) { |(id, key), index| (index[id.to_i] ||= []) << key }
+                                    .transform_values { |keys| keys.uniq.sort }
+        end
+      end
+
+      # The stored relay +row+ binds: its own binding, else its planned correction (0 without either).
+      def bound_id(row)
+        row.meeting_relay_result_id.to_i.positive? ? row.meeting_relay_result_id.to_i : @reassigned_by_key[row.import_key].to_i
       end
 
       def bound_twice(rows)
         rows.filter_map do |row|
-          keys = bound_keys[row.meeting_relay_result_id.to_i]
+          keys = bound_keys[bound_id(row)]
           next unless keys && keys.size > 1 && keys.first == row.import_key
 
-          { import_key: row.import_key, details: "existing relay #{row.meeting_relay_result_id} bound by #{keys.size} staged relays: #{keys.join(', ')}" }
+          { import_key: row.import_key, details: "existing relay #{bound_id(row)} bound by #{keys.size} staged relays: #{keys.join(', ')}" }
         end
       end
 
       def ambiguous(program_id, rows)
         return [] unless program_id.to_i.positive?
 
-        unbound = rows.select { |row| row.meeting_relay_result_id.to_i.zero? && row.team_id.to_i.positive? }
+        unbound = rows.select { |row| bound_id(row).zero? && row.team_id.to_i.positive? }
         return [] if unbound.empty?
 
         free = GogglesDb::MeetingRelayResult.unscoped.where(meeting_program_id: program_id, team_id: unbound.map(&:team_id).uniq)

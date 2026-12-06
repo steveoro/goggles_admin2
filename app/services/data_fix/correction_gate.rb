@@ -13,9 +13,10 @@ module DataFix
   # == Checks (CHECKS, in this order; each one Problem.check with its offending rows)
   # - 'meeting': the Phase 1 meeting is the meeting checked, and the LT4 looks like that meeting (report check);
   # - 'verdict': the Phase 5 verdict is not blocked (nor failed, stale or unbuilt: the staging must be current);
-  # - 'overwrite_plan': the reconciler's commit plan is readable (a stale or outdated snapshot is refused by the commit);
+  # - 'overwrite_plan': the reconcilers' commit plans (individual and relay) are readable (a stale or outdated snapshot
+  #   is refused by the commit);
   # - 'individual_*' / 'relay_*': RowChecks (targets, creates, untouched, moves, teams) for each kind; the relays read
-  #   their plan through RelayPlan (today: bound by id or created);
+  #   their plan through RelayPlan (bound by id, corrected in place by the relay reconciler, or created);
   # - 'new_teams', 'badge_moves', 'new_swimmers': EntityChecks.
   #
   # == Not applicable (Result#status 'not_applicable', reason in NOT_APPLICABLE)
@@ -95,9 +96,9 @@ module DataFix
       report = @comparison.call(lt4_path: pipeline.source_path, meeting_id:)
       staged = Staged.new(pipeline.source_path)
       individual = RowChecks.new(kind: 'individual', report:, plan: individual_plan(staged), db: db.individuals)
-      relays = RowChecks.new(kind: 'relay', report:, plan: RelayPlan.new(staged.relays), db: db.relays)
+      relays = RowChecks.new(kind: 'relay', report:, plan: relay_plan(staged), db: db.relays)
       entities = EntityChecks.new(pipeline:, allowed_keys: pdf_only_swimmer_keys(individual, staged), staged_keys: staged_swimmer_keys(staged))
-      checks = head_checks(report, verdict, individual.plan) + individual.call + relays.call + entities.call
+      checks = head_checks(report, verdict, [individual.plan, relays.plan]) + individual.call + relays.call + entities.call
       Result.build(checks:, outcome: Outcome.build(individual:, relays:, staged:, entities:, lap_lengths: db.lap_lengths), meeting_id:)
     end
 
@@ -106,9 +107,15 @@ module DataFix
                                              import_rows: GogglesDb::DataImportMeetingIndividualResult.where(phase_file_path: pipeline.source_path).to_a)
     end
 
-    def head_checks(report, verdict, plan)
+    def relay_plan(staged)
+      RelayPlan.new(staged.relays, overwrite: pipeline.phase_meta(5)[DataFix::OverwriteMetadata::RELAY_META_KEY], meeting_id: @phase1_meeting_id || meeting_id,
+                                   import_rows: DataFix::RelayResultOverwriteReconciler.staged_rows(pipeline.source_path))
+    end
+
+    def head_checks(report, verdict, plans)
+      refused = plans.filter_map { |plan| Problem.row(:overwrite_plan_refused, detail: plan.error) if plan.error }
       [Problem.check('meeting', meeting_problems(report)), Problem.check('verdict', verdict_problems(verdict)),
-       Problem.check('overwrite_plan', plan.error ? [Problem.row(:overwrite_plan_refused, detail: plan.error)] : [])]
+       Problem.check('overwrite_plan', refused)]
     end
 
     def meeting_problems(report)

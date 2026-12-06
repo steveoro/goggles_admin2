@@ -16,13 +16,19 @@ module Import
     # recomputed in the logged SQL (RelayCounters). #preflight_relay_bindings! runs the binding checks of the whole
     # source before any write (for Main#commit_all).
     #
+    # Relay overwrite plan (re-import corrections, plan phase C3: RelayOverwrite, '_meta.relay_result_overwrite'):
+    # #prepare_relay_overwrite! reads it before any write (and before the binding checks, which count a stored relay
+    # leaving its program by a correction as bound); a staged relay with a planned correction updates its stored relay
+    # in place (moved to the program of the staged relay, its legs matched by relay order); the deletions run before
+    # the Phase 5 entities (#delete_relay_overwrite_candidates!), the merges after them (#merge_relay_overwrite_candidates!).
+    #
     # A mixin, not a collaborator: it shares with Main the child committers, the id resolution helpers (which create
     # affiliations and badges through Main's committers and caches), the validation lookups preloaded for the whole
     # commit and the preflight error path, and the Main specs call these methods on the committer with its state set.
-    # Needs from the including class: +source_path+, +stats+, +@sql_log+, +@season_id+, +mrr_committer+, +mrs_committer+,
-    # +relay_lap_committer+, +resolve_team_id+, +resolve_swimmer_id+, +resolve_badge_id_for_result+,
-    # +resolve_team_affiliation_id_for_result+, +team_affiliation_by_id+, +badge_for_validation+ and
-    # +raise_phase5_binding_error!+.
+    # Needs from the including class: +source_path+, +stats+, +@sql_log+, +@logger+, +@season_id+, +phase1_data+,
+    # +phase5_data+, +mrr_committer+, +mrs_committer+, +relay_lap_committer+, +resolve_team_id+, +resolve_swimmer_id+,
+    # +resolve_badge_id_for_result+, +resolve_team_affiliation_id_for_result+, +team_affiliation_by_id+,
+    # +badge_for_validation+ and +raise_phase5_binding_error!+.
     #
     # @author Steve A.
     #
@@ -41,14 +47,53 @@ module Import
           data_import_mrr.meeting_program_id ||= program_id
           hydrate_relay_result_links!(data_import_mrr)
           validate_relay_result_row!(data_import_mrr, expected_program_id: program_id)
+          reassignment = apply_relay_reassignment!(data_import_mrr, program_id)
 
-          # Pass resolved IDs explicitly to committer
+          # Pass resolved IDs explicitly to committer (for a correction: the stored relay, moved and updated in place)
           mrr_id = mrr_committer.commit(data_import_mrr, program_id: program_id, season_id: @season_id)
+          relay_overwrite.record_reassigned!(mrr_id, reassignment) if reassignment
+          relay_mrr_id_by_import_key[data_import_mrr.import_key] = mrr_id
           commit_relay_swimmers(data_import_mrr, mrr_id, counters)
         end
         counters.flush!
       end
       # -----------------------------------------------------------------------
+
+      # The relay overwrite plan of the commit (RelayOverwrite; empty until #prepare_relay_overwrite!).
+      def relay_overwrite
+        @relay_overwrite ||= Import::Committers::RelayOverwrite.new(sql_log: @sql_log, stats:, logger: @logger)
+      end
+
+      # { staged import key => committed MRR id } of this commit (the merges look up the relay of a staged twin).
+      def relay_mrr_id_by_import_key
+        @relay_mrr_id_by_import_key ||= {}
+      end
+
+      # Reads the relay overwrite plan before any write (fails closed, see RelayOverwrite#prepare!).
+      def prepare_relay_overwrite!
+        meeting_id = phase1_data&.dig('data', 'id') || phase1_data&.dig('data', 'meeting_id')
+        relay_overwrite.prepare!(phase5_data:, meeting_id:, source_path:)
+      end
+
+      def delete_relay_overwrite_candidates!
+        relay_overwrite.delete_candidates!
+      end
+
+      def merge_relay_overwrite_candidates!
+        relay_overwrite.merge_candidates!(mrr_id_by_import_key: relay_mrr_id_by_import_key)
+      end
+
+      # The planned correction of +data_import_mrr+, checked and applied (the staged row binds the stored relay it
+      # corrects); nil without one.
+      def apply_relay_reassignment!(data_import_mrr, program_id)
+        reassignment = relay_overwrite.reassignment_for(data_import_mrr.import_key)
+        return nil unless reassignment
+
+        details = relay_overwrite.reassignment_error(reassignment, data_import_mrr, program_id)
+        raise_phase5_binding_error!(entity_type: 'MeetingRelayResult', import_key: data_import_mrr.import_key, details:) if details
+        data_import_mrr.meeting_relay_result_id = reassignment['source_mrr_id'].to_i
+        reassignment
+      end
 
       # The binding checks of every relay of the source (RelayBindingGuard#problems), before the commit writes anything
       # (raises the preflight error of the first problem; Phase 5 verdicts block on the same cases).
@@ -58,7 +103,7 @@ module Import
       # -----------------------------------------------------------------------
 
       def relay_binding_guard
-        @relay_binding_guard ||= Import::Committers::RelayBindingGuard.new(source_path:)
+        @relay_binding_guard ||= Import::Committers::RelayBindingGuard.new(source_path:, reassigned: relay_overwrite.reassigned_ids)
       end
 
       def refuse_relay_binding_problems!(problems)

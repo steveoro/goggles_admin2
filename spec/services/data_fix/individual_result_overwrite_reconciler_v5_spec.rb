@@ -94,7 +94,7 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
       expect(metadata.outdated_snapshot_error(block([], version: 2).merge('snapshot' => { 'candidates' => [] }))).to include('(v2,')
       expect(metadata.outdated_snapshot_error(block([]))).to be_nil
       expect(metadata.outdated_snapshot_error(nil)).to be_nil
-      expect(metadata.outdated_snapshot_error('correction_enabled' => true)).to be_nil
+      expect(metadata.outdated_snapshot_error({ 'correction_enabled' => true })).to be_nil
     end
 
     it 'is refused by .read_overwrite_metadata! (an action change would store its old defaults as current ones)' do

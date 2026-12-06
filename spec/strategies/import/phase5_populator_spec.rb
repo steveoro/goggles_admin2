@@ -411,9 +411,9 @@ RSpec.describe Import::Phase5Populator, type: :strategy do
     end
 
     it 'states the binding rules version in the stats' do
-      # (3 since the relay binding of Import::Phase5Steps::RelayBinder, 0.10.128)
-      expect(described_class::BINDING_VERSION).to eq(3)
-      expect(subject.stats).to include(binding_version: 3, cross_team_bindings: 0, ambiguous_bindings: [], ambiguous_bindings_count: 0,
+      # (3 since the relay binding of Import::Phase5Steps::RelayBinder, 0.10.128; 4 since the relay overwrite block)
+      expect(described_class::BINDING_VERSION).to eq(4)
+      expect(subject.stats).to include(binding_version: 4, cross_team_bindings: 0, ambiguous_bindings: [], ambiguous_bindings_count: 0,
                                        ambiguous_relay_bindings: [], ambiguous_relay_bindings_count: 0)
     end
 

@@ -22,11 +22,18 @@ module DataFix
     # with the times suggests a misread row; an info line for any other source); ranks out of date with the current
     # staging, bindings or overwrite actions ('ranks_stale', see Import::Phase5Steps::ProgramRanks.stale?: the safety
     # net when the preflight did not report them already).
+    # Relay overwrite block ('_meta.relay_result_overwrite', DataFix::RelayResultOverwriteReconciler, checked by
+    # RelayOverwriteReport::Checks#check_relay_overwrite): review for the actions that act ('relay_overwrite_selected'), the corrections marked while
+    # correction is off ('relay_overwrite_correction_inactive'), the stored relays it could not pair
+    # ('relay_overwrite_undecided') and the stored relays staying beside a staged relay of their team and time that the
+    # commit creates ('relay_overwrite_duplicate_risk'); info for its inert deletions ('relay_overwrite_deletions_inactive').
     # Info: deletions marked while purge is off ('overwrite_deletions_inactive': inert until Purge is switched on).
     # Only the preflight blocks on the ranks.
     # A result-free source is clean when Phase 1 is structurally valid and nothing is staged.
     #
     class Phase5 < Base
+      include RelayOverwriteReport::Checks
+
       PHASE = 5
       # Programs named in the details of a rank issue (with at most RANK_ROWS_SHOWN rows each).
       RANK_ROWS_SHOWN = 3
@@ -45,6 +52,7 @@ module DataFix
         check_staging
         check_preflight
         check_overwrite_and_verify(populate)
+        check_relay_overwrite
         check_ranks
       end
 

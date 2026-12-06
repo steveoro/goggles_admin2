@@ -172,8 +172,8 @@ RSpec.describe DataFix::Pipeline do
   end
 
   describe 'VERDICT_VERSION' do
-    it 'is 3 (the Phase 5 ranks, the overwrite actions counted by mode and the new preflight errors)' do
-      expect(described_class::VERDICT_VERSION).to eq(3)
+    it 'is 4 (3: the Phase 5 ranks, the overwrite actions counted by mode and the new preflight errors; 4: the relay overwrite block)' do
+      expect(described_class::VERDICT_VERSION).to eq(4)
     end
 
     # (SeasonBoard::PipelineIndex judges the stored verdicts of a source nobody opens by it)

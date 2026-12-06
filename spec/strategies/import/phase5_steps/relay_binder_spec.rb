@@ -29,8 +29,8 @@ RSpec.describe Import::Phase5Steps::RelayBinder do
 
   def bindings(entries) = entries.map { |entry| [entry.key, entry.mrr_id, entry.step] }
 
-  it 'resets the binding stats (version 3, one counter per step, no ambiguous group)' do
-    expect(stats).to eq(binding_version: 3, relay_bindings: { 'time' => 0, 'tied_time' => 0, 'swimmers' => 0, 'leftover' => 0 },
+  it 'resets the binding stats (version 4, one counter per step, no ambiguous group)' do
+    expect(stats).to eq(binding_version: 4, relay_bindings: { 'time' => 0, 'tied_time' => 0, 'swimmers' => 0, 'leftover' => 0 },
                         relay_results_matched: 0, ambiguous_relay_bindings: [], ambiguous_relay_bindings_count: 0)
   end
 

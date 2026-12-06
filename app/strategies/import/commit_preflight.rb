@@ -17,6 +17,9 @@ module Import
   # - the overwrite snapshot of the current version (DataFix::OverwriteMetadata.outdated_snapshot_error) and still valid
   #   (DataFix::IndividualResultOverwriteReconciler.commit_plan_for), its deletions and merge sources not referenced
   #   by a season score or a record (Import::Committers::ResultReferences): Main refuses all three before writing;
+  # - the same for the relay overwrite snapshot ('_meta.relay_result_overwrite', DataFix::RelayResultOverwriteReconciler,
+  #   Import::Committers::RelayResultReferences): Import::Committers::RelayOverwrite refuses all three before writing
+  #   ('relay_overwrite_snapshot_outdated', 'relay_overwrite_snapshot_invalid', 'relay_overwrite_deletions_referenced');
   # - the FIN event id not linked to a calendar of ANOTHER meeting (Import::Committers::Calendar);
   # - EXACT-NAME check: every nil-id team (editable name or name) and nil-id swimmer (complete name + year +
   #   gender) that would be created is looked up in the local DB: a hit is an error ("would duplicate team 123;
@@ -62,6 +65,7 @@ module Import
         check_programs
         check_relays_not_staged
         check_overwrite
+        check_relay_overwrite
         check_staging_version
         check_ranks
         check_team_scores
@@ -281,6 +285,47 @@ module Import
       return unless inactive.positive?
 
       warning!(:overwrite_purge_inactive, 'rows marked for deletion are inactive because purge mode is off', count: inactive, phase: 5)
+    end
+
+    # The relay-result overwrite block, checked as Import::Committers::RelayOverwrite#prepare! checks it before writing
+    # (only with correction or purge on): an outdated snapshot is refused, then the plan is built (a stale or malformed
+    # snapshot is refused) and the relays it deletes or merges away must not be referenced. Warnings: the rows to review
+    # and the deletions inert while purge is off.
+    def check_relay_overwrite
+      key = DataFix::OverwriteMetadata::RELAY_META_KEY
+      raw = pipeline.phase_meta(5)[key]
+      overwrite = raw.is_a?(Hash) ? DataFix::OverwriteMetadata.normalize_overwrite(raw, key:) : nil
+      correction_enabled = DataFix::OverwriteMetadata.correction_enabled?(overwrite)
+      purge_enabled = DataFix::OverwriteMetadata.purge_enabled?(overwrite)
+      return unless overwrite.is_a?(Hash) && (correction_enabled || purge_enabled)
+
+      outdated = DataFix::OverwriteMetadata.outdated_snapshot_error(raw, key:)
+      return error!(:relay_overwrite_snapshot_outdated, outdated, phase: 5) if outdated
+
+      plan = DataFix::RelayResultOverwriteReconciler.commit_plan_for(
+        meeting_id: phase1['id'] || phase1['meeting_id'], import_rows: DataFix::RelayResultOverwriteReconciler.staged_rows(pipeline.source_path),
+        snapshot: overwrite['snapshot'], correction_enabled:, purge_enabled:
+      )
+      check_relay_overwrite_references(plan)
+      relay_overwrite_warnings(overwrite, plan)
+    rescue ArgumentError => e
+      error!(:relay_overwrite_snapshot_invalid, e.message, phase: 5)
+    end
+
+    def check_relay_overwrite_references(plan)
+      referenced = Import::Committers::RelayResultReferences.counts(Array(plan['delete_ids']) + plan['merge_targets'].to_h.keys).keys.sort
+      return if referenced.empty?
+
+      error!(:relay_overwrite_deletions_referenced, Import::Committers::RelayResultReferences.error_message(referenced),
+             count: referenced.size, phase: 5, details: referenced)
+    end
+
+    def relay_overwrite_warnings(overwrite, plan)
+      candidates = Array(overwrite.dig('snapshot', 'candidates'))
+      inactive = candidates.count { |candidate| candidate['action'] == 'delete' } - plan['delete_ids'].size - plan['merge_targets'].size
+      warning!(:relay_overwrite_purge_inactive, 'relays marked for deletion are inactive because purge mode is off', count: inactive, phase: 5) if inactive.positive?
+      review_rows = candidates.count { |candidate| candidate['review_required'] == true || candidate['target_state'] == 'target_conflict' }
+      warning!(:relay_overwrite_review_required, 'relay reconciliation rows require manual review', count: review_rows, phase: 5) if review_rows.positive?
     end
 
     # Stored choices made stale, whatever their action (error, as Import::Committers::Main refuses them: the operator

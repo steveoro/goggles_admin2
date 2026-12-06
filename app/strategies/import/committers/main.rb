@@ -70,6 +70,9 @@ module Import
           mrrs_created: 0, mrrs_updated: 0,
           mrss_created: 0, mrss_updated: 0,
           relay_laps_created: 0, relay_laps_updated: 0,
+          # Relay overwrite plan (re-import corrections, RelayOverwrite): stored relays moved to their program and
+          # updated in place, deleted, merged into the relay of their staged twin, with their legs and relay laps
+          mrrs_reassigned: 0, mrrs_deleted: 0, mrrs_merged: 0, mrss_deleted: 0, relay_laps_deleted: 0, relay_laps_merged: 0,
           team_scores_created: 0, team_scores_updated: 0, team_scores_skipped: 0,
           team_links_auto_fixed: 0,
           affiliation_links_auto_fixed: 0,
@@ -149,6 +152,7 @@ module Import
         begin
           ActiveRecord::Base.transaction do
             preflight_relay_programs!
+            prepare_relay_overwrite! # (before the binding checks: a stored relay moved by a correction counts as bound)
             preflight_relay_bindings!
             prepare_overwrite_deletions!
             prepare_badge_team_changes!
@@ -165,11 +169,13 @@ module Import
             commit_phase4_entities  # MeetingEvents
 
             delete_overwrite_candidates!
+            delete_relay_overwrite_candidates!
             broadcast_progress('Committing Phase 5', 5, 6)
             commit_phase5_entities  # MeetingPrograms, MIRs, Laps (from DB tables)
 
             broadcast_progress('Merging overwrite candidates', 5, 6)
             merge_overwrite_candidates! # Move laps from wrong source MIRs to imported targets
+            merge_relay_overwrite_candidates! # Relay duplicates into the relays of their staged twins
             sweep_moved_badge_results! # Results of this meeting left on the old team of a moved badge
             sweep_zero_time_laps! # Zero-time laps of the updated results the source does not list (correction mode)
             sweep_emptied_programs! # Programs left empty by the corrections, deletions and merges
@@ -677,11 +683,13 @@ module Import
         Import::Committers::LapSweeper.new(sql_log: @sql_log, stats: @stats, logger: @logger).sweep!(@lap_sweep_targets)
       end
 
-      # Programs emptied by the corrections, deletions and merges of this commit: see ProgramSweeper.
+      # Programs emptied by the corrections, deletions and merges of this commit (individual and relay results): see
+      # ProgramSweeper.
       def sweep_emptied_programs!
-        return if @programs_losing_results.empty?
+        program_ids = (@programs_losing_results + relay_overwrite.programs_losing_relays).uniq
+        return if program_ids.empty?
 
-        Import::Committers::ProgramSweeper.new(sql_log: @sql_log, stats: @stats, logger: @logger).sweep!(@programs_losing_results)
+        Import::Committers::ProgramSweeper.new(sql_log: @sql_log, stats: @stats, logger: @logger).sweep!(program_ids)
       end
 
       # -----------------------------------------------------------------------

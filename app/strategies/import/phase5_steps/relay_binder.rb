@@ -25,9 +25,11 @@ module Import
     # commit refuses such a relay, see Import::Committers::RelayBindingGuard). A staged relay without candidates is
     # a create; a DB relay left unclaimed stays as it is (Import::Phase5Steps::RankGuard counts it as "missing").
     #
-    # Only relays of the same program are bound here. The relay reconciler across the programs of an event works on
-    # what is left: #unbound (the staged relays without a binding) and #unclaimed_db_relays (the DB relays of the event
-    # no staged relay claims), then #claim! for a pair it decides.
+    # Only relays of the same program are bound here. The relay reconciler across the programs of an event
+    # (DataFix::RelayResultOverwriteReconciler) works on what is left, read again from the staging rows and the DB (the
+    # staged relays without a binding, the DB relays of the event no staged relay binds): its pairs are applied by the
+    # commit (Import::Committers::RelayOverwrite), never bound here, so the operator's choice in Step 5 decides them.
+    # #unbound and #unclaimed_db_relays give the same view of one build (read-only simulations).
     #
     # The existing relays are read once per program (RelayBinder::DbRelays).
     #
@@ -39,8 +41,11 @@ module Import
     class RelayBinder
       # Version of the binding rules of a Phase 5 build ('_meta.populate.binding_version', also
       # Import::Phase5Populator::BINDING_VERSION): 3 = the individual rules (Phase5Steps::IndividualBinder, its version 2)
-      # plus this binding of the relays by (program, team), time, swimmers and leftover.
-      BINDING_VERSION = 3
+      # plus this binding of the relays by (program, team), time, swimmers and leftover; 4 = the same, plus the relay
+      # overwrite block ('_meta.relay_result_overwrite', DataFix::RelayResultOverwriteReconciler) every build writes: a
+      # Phase 5 built before it has none, so it is rebuilt before a commit (its relays would be created beside the
+      # stored ones of another program).
+      BINDING_VERSION = 4
       # Ambiguous groups kept in the stats (all of them are counted).
       AMBIGUOUS_LIMIT = 50
       STEPS = %w[time tied_time swimmers leftover].freeze
