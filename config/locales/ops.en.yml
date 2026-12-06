@@ -20,6 +20,8 @@ en:
         crawl_failed: "Meeting crawl failed"
         extract_finished: "Manifest extraction finished"
         extract_failed: "Manifest extraction failed"
+        pdf_extract_queued: "Automatic result-PDF extraction queued"
+        pdf_extract_skipped: "Result PDF not extracted automatically"
         calendar_linked: "Calendar linked to a FIN event"
       fin:
         watch_changed: "FIN events page changed"

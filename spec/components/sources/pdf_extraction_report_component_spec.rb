@@ -36,6 +36,27 @@ RSpec.describe Sources::PdfExtractionReportComponent, type: :component do
     expect(page).to have_css('#sources-pdf-extract-pending')
   end
 
+  # P11b: an extraction queued by the automatic result-PDF extraction.
+  it 'marks an automatic extraction with an "automatic" badge next to the outcome, whatever the outcome' do
+    render_state(state(outcome: 'no_profile', origin: 'auto'))
+    expect(page).to have_css('.card-header #sources-pdf-extract-status + #sources-pdf-extract-origin.badge', text: 'automatic')
+    expect(page.find_by_id('sources-pdf-extract-origin')['title']).to eq(I18n.t('sources.pdfs.extract.automatic_title'))
+    render_state(state(status: 'running', started_at: Time.current.iso8601, origin: 'auto'))
+    expect(page).to have_css('#sources-pdf-extract-origin', text: 'automatic')
+  end
+
+  it 'shows no origin badge for an operator extraction, nor without a state' do
+    render_state(state(outcome: 'no_profile'))
+    expect(page).to have_no_css('#sources-pdf-extract-origin')
+    render_state(nil)
+    expect(page).to have_no_css('#sources-pdf-extract-origin')
+  end
+
+  it 'says "automatica" in Italian' do
+    I18n.with_locale(:it) { render_state(state(outcome: 'no_profile', origin: 'auto')) }
+    expect(page).to have_css('#sources-pdf-extract-origin', text: 'automatica')
+  end
+
   it 'shows the error of a failed extraction' do
     render_state(state(status: 'failed', outcome: 'failed', error: 'PDF refused'))
     expect(page).to have_css('#sources-pdf-extract-error', text: 'PDF refused')

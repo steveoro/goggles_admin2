@@ -88,6 +88,91 @@ RSpec.describe PdfExtractJob do
     expect(Ops::Event.where(kind: 'sources.pdf_extract_failed', subject_key: 'sample.pdf')).to exist
   end
 
+  it "records an operator run's origin and leaves the board alone" do
+    allow(PdfResults::Extraction).to receive(:call).and_return(result(:ok, profile_id: 'fin', report:))
+    allow(PipelinePlannerJob).to receive(:enqueue_after)
+    perform
+    expect(Ops::Event.where(kind: 'sources.pdf_extract_finished').last.data).to include('origin' => 'operator')
+    expect(state.origin).to eq('operator')
+    expect(state.payload).not_to have_key('origin')
+    expect(state.file).to eq('size' => 4, 'mtime' => File.mtime(pdf_path).to_i)
+    expect(PipelinePlannerJob).not_to have_received(:enqueue_after)
+    expect(SeasonBoard::ActivityLog.new.entry('150091', :extract)).to be_nil
+  end
+
+  # P11b: the automatic run queued by SeasonBoard::Scheduler.pdf_extract!.
+  describe 'an automatic run (origin auto)' do
+    let(:activity_log) { SeasonBoard::ActivityLog.new }
+
+    def perform_auto = perform(origin: 'auto', fin_event_id: '150091', season_id: 242)
+
+    before(:each) do
+      FileUtils.rm_f(SeasonBoard::ActivityLog.default_path)
+      DataFix::Automation.store!(:auto_pdf_extract, true)
+      activity_log.queue!('150091', kind: :extract, origin: :auto)
+      PdfResults::ScanState.queue!(pdf_path, {}, engine: 'profile', origin: 'auto')
+      allow(SeasonBoard::Snapshot).to receive(:invalidate!)
+      allow(SeasonBoard::Notifier).to receive(:ping)
+      allow(PipelinePlannerJob).to receive(:enqueue_after)
+    end
+
+    after(:each) { FileUtils.rm_f(SeasonBoard::ActivityLog.default_path) }
+
+    it 'closes the activity entry as done, keeps the origin on the state and the event, and lets the chain go on' do
+      allow(PdfResults::Extraction).to receive(:call).and_return(result(:ok, profile_id: 'fin', report:))
+      perform_auto
+      expect(activity_log.reload!.entry('150091', :extract))
+        .to have_attributes(status: :done, origin: :auto, message: 'sample.pdf: ok message', pdf: 'pdfs/242/sample.pdf', pdf_extraction?: true)
+      expect(state).to have_attributes(status: 'done', origin: 'auto', auto?: true, outcome: 'ok')
+      expect(Ops::Event.where(kind: 'sources.pdf_extract_finished').last.data).to include('origin' => 'auto')
+      expect(SeasonBoard::Snapshot).to have_received(:invalidate!).with(242)
+      expect(SeasonBoard::Notifier).to have_received(:ping)
+      expect(PipelinePlannerJob).to have_received(:enqueue_after).with('PdfExtractJob')
+    end
+
+    it 'closes the entry as failed for a no_profile or failed outcome, and for an exception' do
+      allow(PdfResults::Extraction).to receive(:call).and_return(result(:no_profile, lt4_path: nil))
+      perform_auto
+      expect(activity_log.reload!.entry('150091', :extract)).to have_attributes(status: :failed)
+      activity_log.queue!('150091', kind: :extract, origin: :auto)
+      allow(PdfResults::Extraction).to receive(:call).and_raise(RuntimeError, 'boom')
+      perform_auto
+      expect(activity_log.reload!.entry('150091', :extract)).to have_attributes(status: :failed, message: 'error: RuntimeError: boom')
+      expect(PipelinePlannerJob).to have_received(:enqueue_after).twice
+    end
+
+    it 'refuses to run with the switch off: no extraction, a refused state (no outcome), the entry failed' do
+      DataFix::Automation.store!(:auto_pdf_extract, false)
+      allow(PdfResults::Extraction).to receive(:call)
+      perform_auto
+      expect(PdfResults::Extraction).not_to have_received(:call)
+      expect(state).to have_attributes(status: 'failed', refused: 'automation_paused', origin: 'auto')
+      expect(activity_log.reload!.entry('150091', :extract)).to have_attributes(status: :failed, message: I18n.t('pipeline_automation.reasons.automation_paused'))
+      expect(Ops::Event.where(kind: 'sources.pdf_extract_failed').last.data).to include('outcome' => 'refused', 'origin' => 'auto')
+    end
+
+    it 'marks its activity entry as a result-PDF extraction even when the queued entry is gone' do
+      FileUtils.rm_f(SeasonBoard::ActivityLog.default_path)
+      allow(PdfResults::Extraction).to receive(:call).and_return(result(:failed, lt4_path: nil))
+      perform_auto
+      expect(activity_log.reload!.entry('150091', :extract)).to have_attributes(status: :failed, pdf: 'pdfs/242/sample.pdf')
+    end
+
+    it 'closes its state and entry as refused when a DB restore skips it' do
+      job = described_class.new(pdf_path: pdf_path.to_s, origin: 'auto', fin_event_id: '150091', season_id: 242)
+      job.send(:skipped_by_db_restore)
+      expect(state).to have_attributes(status: 'failed', refused: 'db_restore')
+      expect(activity_log.reload!.entry('150091', :extract)).to have_attributes(status: :failed)
+    end
+
+    it 'treats an unknown origin as an operator run' do
+      allow(PdfResults::Extraction).to receive(:call).and_return(result(:ok, profile_id: 'fin', report:))
+      perform(origin: 'robot', fin_event_id: '150091')
+      expect(Ops::Event.where(kind: 'sources.pdf_extract_finished').last.data).to include('origin' => 'operator')
+      expect(activity_log.reload!.entry('150091', :extract)).to have_attributes(status: :queued)
+    end
+  end
+
   it 'drops the data of a previous legacy scan' do
     legacy = PdfResults::ScanRunner::Result.new(checked_formats: {}, page_count: 2, last_index: 2, result_format_type: '3-finlazio',
                                                 last_valid_scan: {}, json_path: '/x.json', log_path: nil, txt_path: nil, season_id: 242)

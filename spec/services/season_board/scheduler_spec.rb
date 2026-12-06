@@ -176,4 +176,38 @@ RSpec.describe SeasonBoard::Scheduler do
       expect(activity_log.entry(request.key, :crawl)).to have_attributes(status: :failed)
     end
   end
+
+  # P11b: the only automatic enqueue point of PdfExtractJob (called by SeasonBoard::PdfExtractPlanner only).
+  describe '.pdf_extract!' do
+    let(:pdf_path) { '/data/pdfs/262/2026-11-08-meeting-res.pdf' }
+
+    def pdf_extract! = described_class.pdf_extract!(season_id: 262, fin_event_id: fin_id, pdf_path:)
+
+    it "logs the automatic extraction under the row's FIN id, marks the PDF queued (origin auto) and enqueues the job" do
+      expect { expect(pdf_extract!).to be true }
+        .to have_enqueued_job(PdfExtractJob).with(pdf_path:, origin: 'auto', fin_event_id: fin_id, season_id: 262)
+                                            .on_queue('pipeline').at_priority(described_class::AUTO_PRIORITY)
+      expect(activity_log.entry(fin_id, :extract))
+        .to have_attributes(status: :queued, origin: :auto, pdf: 'pdfs/262/2026-11-08-meeting-res.pdf', pdf_extraction?: true)
+      expect(PdfResults::ScanState.read(pdf_path)).to have_attributes(status: 'queued', engine: 'profile', origin: 'auto', pending?: true)
+      expect(SeasonBoard::Notifier).to have_received(:ping)
+      expect(SeasonBoard::Snapshot).to have_received(:invalidate!).with(262)
+    end
+
+    it 'refuses while an extraction of the row is busy, while the PDF has a scan or extraction pending, and without a FIN id' do
+      activity_log.queue!(fin_id, kind: :extract, origin: :manual)
+      expect { expect(pdf_extract!).to be false }.not_to have_enqueued_job(PdfExtractJob)
+      FileUtils.rm_f(SeasonBoard::ActivityLog.default_path)
+      PdfResults::ScanState.queue!(pdf_path, {})
+      expect { expect(pdf_extract!).to be false }.not_to have_enqueued_job(PdfExtractJob)
+      expect { expect(described_class.pdf_extract!(season_id: 262, fin_event_id: nil, pdf_path: '/x-res.pdf')).to be false }
+        .not_to have_enqueued_job(PdfExtractJob)
+    end
+
+    it 'closes the entry as failed and re-raises when the enqueue fails' do
+      allow(PdfExtractJob).to receive(:set).and_raise(ActiveRecord::ConnectionNotEstablished, 'no queue db')
+      expect { pdf_extract! }.to raise_error(ActiveRecord::ConnectionNotEstablished)
+      expect(activity_log.entry(fin_id, :extract)).to have_attributes(status: :failed, message: 'enqueue failed: no queue db')
+    end
+  end
 end

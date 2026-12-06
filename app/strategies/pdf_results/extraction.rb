@@ -83,6 +83,12 @@ module PdfResults
       failed("#{e.class}: #{e.message}")
     end
 
+    # P11b: the id of the layout profile #call would detect (the first page ProfileRegistry recognises, every page read,
+    # as #call does without +profile+), or nil when none matches. Read-only: one pdftotext run, nothing written
+    # (SeasonBoard::PdfExtractPlanner asks it before an automatic extraction). Raises Geometry::WordSource::Error when
+    # the PDF or pdftotext is missing. Usage: PdfResults::Extraction.new(pdf_path:).detected_profile_id
+    def detected_profile_id = choose_profile(Geometry::WordSource.call(@pdf_path.to_s))&.id
+
     private
 
     def guard = @guard ||= Sources::FileGuard.new(root: @data_root)

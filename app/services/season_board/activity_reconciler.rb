@@ -28,9 +28,10 @@ module SeasonBoard
     GRACE = 2.minutes
     # A legacy prepare entry (no run id) matches the latest run created at most this long before it was queued.
     RUN_MATCH_WINDOW = 1.minute
-    # Job classes doing the work of each activity kind.
+    # Job classes doing the work of each activity kind (P11b: an automatic PdfExtractJob is logged under the FIN id of
+    # its board row, kind :extract).
     JOB_CLASSES = {
-      crawl: %w[MeetingCrawlJob SourceCrawlJob], extract: %w[ManifestExtractJob], prepare: %w[DataFixPrepareJob]
+      crawl: %w[MeetingCrawlJob SourceCrawlJob], extract: %w[ManifestExtractJob PdfExtractJob], prepare: %w[DataFixPrepareJob]
     }.freeze
     # Activity status of a finished prepare run.
     RUN_STATUSES = { 'done' => :done, 'yielded' => :done, 'failed' => :failed, 'refused' => :failed }.freeze
@@ -180,9 +181,14 @@ module SeasonBoard
         nil
       end
 
-      # The 'src:' key of a Sources manifest extraction (Sources::ManifestQueue), or nil.
+      # The 'src:' key of a Sources manifest extraction (Sources::ManifestQueue), or nil. An operator's PdfExtractJob (no
+      # FIN id: it writes no activity entry) gets a key of its own that names no entry, so it never holds back the
+      # closing of the others.
       def self.pdf_key(class_name, pdf_path)
-        ActivityLog.source_key('extract', pdf_path.to_s) if class_name == 'ManifestExtractJob' && pdf_path.present?
+        return if pdf_path.blank?
+        return ActivityLog.source_key('pdf_extract', pdf_path.to_s) if class_name == 'PdfExtractJob'
+
+        ActivityLog.source_key('extract', pdf_path.to_s) if class_name == 'ManifestExtractJob'
       end
     end
   end

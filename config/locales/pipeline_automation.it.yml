@@ -52,6 +52,27 @@ it:
       auto_calendar:
         label: "Scarica da solo il calendario FIN 'Eventi'"
         help: 'Scarica da solo il calendario FIN "Eventi" dopo una modifica FIN (al massimo una volta ogni 6 ore finché la modifica è in sospeso) e una volta al giorno, così i meeting senza link possono prenderlo da lì. Spento: lo fa solo il pulsante Scarica di Sorgenti › Crawler.'
+      auto_pdf_extract:
+        label: 'Estrazione automatica dei PDF dei risultati'
+        help: "Spento per impostazione predefinita. Estrae automaticamente, con un profilo di layout, i PDF dei risultati della stagione della plancia il cui meeting non ha altri risultati (né scaricati dal crawler, né nel DB) e non è in revisione: al massimo 2 alla volta, dal più vecchio, mai un PDF che nessun profilo sa leggere, mai due volte lo stesso file. Il nuovo file viene poi preparato come qualsiasi altro risultato (Preparazione automatica). Il pulsante Estrai della pagina del PDF continua a funzionare."
+    pdf_extract:
+      reasons:
+        lt4_exists: 'già estratto (il suo file LT4 è in results.new o in results.done)'
+        legacy_output: 'la scansione legacy di questo PDF ha già scritto il suo file JSON'
+        duplicate: "un doppione: il registro dei download lo elenca come alias di un altro PDF"
+        pending: 'una sua scansione o estrazione è in coda o in corso'
+        settled: 'già estratto una volta con lo stesso file: solo il pulsante Estrai della pagina del PDF lo rilancia'
+        unlinked: 'non collegato a una riga della plancia stagione (nessun link FIN trovato): estrailo a mano'
+        results_in_db: 'il suo meeting ha già dei risultati nel DB'
+        results_on_disk: 'il suo meeting ha già un file di risultati in results.new'
+        row_state: 'la sua riga della plancia è in revisione, annullata o in attesa di push: la lascia a te'
+        busy: 'la sua riga della plancia è in corso di crawl, estrazione o preparazione'
+        results_archived: 'il suo meeting ha un file di risultati archiviato in results.done'
+        budget: 'due estrazioni automatiche sono già in coda o in corso'
+        no_profile: 'nessun profilo di layout legge questo PDF: creane una bozza dalla pagina del PDF'
+        unreadable: 'pdftotext non è riuscito a leggere questo PDF (nuovo tentativo tra un giorno)'
+        detection_deferred: 'controllo del profilo di layout rimandato al prossimo passaggio'
+        refused: 'rifiutato dallo scheduler (nel frattempo occupato)'
     worker_mode:
       puma: 'I job girano dentro Puma (predefinito).'
       separate: 'I job girano in un processo bin/jobs separato (SOLID_QUEUE_IN_PUMA=false).'

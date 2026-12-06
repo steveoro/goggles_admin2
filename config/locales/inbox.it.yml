@@ -48,12 +48,16 @@ it:
         extract_stuck: "Estrazione del manifesto apparentemente bloccata: %{name}"
         crawl_lost: "Crawl perso (non più in coda): %{name}"
         extract_lost: "Estrazione del manifesto persa (non più in coda): %{name}"
+        pdf_extract_failed: "Estrazione automatica del PDF dei risultati fallita: %{name} (%{pdf})"
+        pdf_extract_stuck: "Estrazione automatica del PDF dei risultati apparentemente bloccata: %{name} (%{pdf})"
+        pdf_extract_lost: "Estrazione automatica del PDF dei risultati persa (non più in coda): %{name} (%{pdf})"
         prepare_lost: "Preparazione persa (non più in coda): %{name}"
         prepare_stuck: "Preparazione apparentemente bloccata: %{name}"
       calendar:
         failed: "Scaricamento automatico fallito: %{label}"
       job_title: "Job fallito: %{job}"
       retry: "Riprova"
+      open_pdf: "Apri il PDF"
       discard: "Scarta"
       discard_confirm: "Scartare il job %{job} fallito? Non verrà più eseguito."
     pending_sql:

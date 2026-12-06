@@ -73,7 +73,7 @@ en:
           laps: "Laps"
       save:
         saved: "Profile %{id} saved (%{file})."
-        saved_note: "Profile %{id} saved: the next extraction of this PDF uses it."
+        saved_note: "Profile %{id} saved: the next extraction of this PDF uses it. It is a file of the repository (app/strategies/pdf_results/profiles/%{id}.yml): commit it with git."
         extract: "Extract the PDF"
         refused: "Not saved: %{error}"
         overwrite: "Replace the stored profile (its version must be higher than the stored one)"

@@ -3,11 +3,12 @@
 #
 # = PipelinePlannerJob
 #
-# One pass of SeasonBoard::PipelinePlanner on the Season board season (phase 10): queues the prepares and the
-# automatic manifest extractions the rows need next (through SeasonBoard::Scheduler). Never commits, never pushes.
+# One pass of SeasonBoard::PipelinePlanner on the Season board season (phase 10): queues the prepares, the automatic
+# manifest extractions and (P11b, switch off by default) the automatic result-PDF extractions the rows need next
+# (through SeasonBoard::Scheduler). Never commits, never pushes.
 #
-# Enqueued (PipelinePlannerJob.enqueue_after) at the end of MeetingCrawlJob, SourceCrawlJob, ManifestExtractJob, a
-# successful DataFixPrepareJob and FedernuotoWatchJob, by the board's "Prepare all" button, and every 15 minutes as the
+# Enqueued (PipelinePlannerJob.enqueue_after) at the end of MeetingCrawlJob, SourceCrawlJob, ManifestExtractJob, an
+# automatic PdfExtractJob, a successful DataFixPrepareJob and FedernuotoWatchJob, by the board's "Prepare all" button, and every 15 minutes as the
 # recurring task 'pipeline_planner' (the safety net). Queues nothing with the master switch off
 # (DataFix::Automation, or ADMIN2_AUTOMATION=0). Never raises.
 #
@@ -87,6 +88,6 @@ class PipelinePlannerJob < ApplicationJob
     return unless plan.queued?
 
     Rails.logger.info("[PipelinePlannerJob] #{trigger}: prepares #{plan.prepares.join(', ').presence || '-'}; " \
-                      "extractions #{plan.extractions.join(', ').presence || '-'}")
+                      "extractions #{plan.extractions.join(', ').presence || '-'}; result PDFs #{plan.pdf_extractions.join(', ').presence || '-'}")
   end
 end

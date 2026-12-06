@@ -17,7 +17,8 @@ RSpec.describe 'Automation boundary' do # rubocop:disable RSpec/DescribeClass
        app/services/crawler/**/*.rb app/strategies/pdf_manifests/**/*.rb app/strategies/pdf_results/scan_*.rb
        app/services/federnuoto_watch.rb app/services/federnuoto_watch/**/*.rb app/controllers/federnuoto_watch_controller.rb
        app/strategies/pdf_results/profile_{draft,assist,store}*.rb app/strategies/pdf_results/profile_{draft,assist,store}/**/*.rb
-       app/strategies/pdf_results/profile_trial.rb]
+       app/strategies/pdf_results/profile_trial.rb app/strategies/pdf_results/extraction.rb app/strategies/pdf_results/lt4_writer.rb
+       app/strategies/pdf_results/source_link.rb]
   end
 
   # Files allowed to name them: the two jobs themselves, and the failed-job list that refuses to retry them.
@@ -97,6 +98,45 @@ RSpec.describe 'Automation boundary' do # rubocop:disable RSpec/DescribeClass
     expect(enqueues.uniq.sort).to eq(%w[app/controllers/sources/crawls_controller.rb app/controllers/sources/pdfs_controller.rb
                                         app/services/season_board/scheduler.rb app/services/sources/manifest_queue.rb])
     expect([SourceCrawlJob, PdfScanJob, PdfExtractJob, ManifestExtractJob].map(&:rescue_handlers)).to all(be_empty)
+  end
+
+  # P11b: the automatic result-PDF extraction (switch 'auto_pdf_extract', off by default) has one way in: the planner
+  # step, behind its switch, calling the one Scheduler entry; every other PdfExtractJob is an operator click.
+  describe 'the automatic result-PDF extraction (P11b)' do
+    # [path, code] of the non-comment lines of app/ and lib/ matching the regexp.
+    def code_lines(regexp)
+      Rails.root.glob('{app,lib}/**/*.rb').flat_map do |file|
+        path = file.relative_path_from(Rails.root).to_s
+        file.readlines.map { |line| line.chomp.sub(/#(?!\{).*\z/, '') }.grep(regexp).map { |code| [path, code.strip] }
+      end
+    end
+
+    it 'enqueues PdfExtractJob only from the Sources PDF controller (operator) and SeasonBoard::Scheduler.pdf_extract! (automatic)' do
+      enqueues = code_lines(/\bPdfExtractJob\b.*\.(?:perform_(?:later|now)|set)\b/)
+      expect(enqueues.map(&:first).uniq.sort).to eq(%w[app/controllers/sources/pdfs_controller.rb app/services/season_board/scheduler.rb])
+      expect(enqueues.select { |path, _code| path.end_with?('scheduler.rb') }.map(&:last))
+        .to eq(["PdfExtractJob.set(priority: AUTO_PRIORITY).perform_later(pdf_path: pdf_path.to_s, origin: 'auto', fin_event_id: fin_event_id.to_s, season_id:)"])
+      scheduler = Rails.root.join('app/services/season_board/scheduler.rb').read
+      expect(scheduler[/def self\.pdf_extract!.*?\n    end\n/m]).to include('PdfExtractJob')
+      expect(scheduler.scan('PdfExtractJob.set').size).to eq(1)
+    end
+
+    it 'calls Scheduler.pdf_extract! only from the planner step, which checks its switch first' do
+      callers = code_lines(/\bpdf_extract!\(/).reject { |_path, code| code.start_with?('def self.pdf_extract!') }
+      expect(callers.map(&:first).uniq).to eq(%w[app/services/season_board/pdf_extract_planner.rb])
+      planner = Rails.root.join('app/services/season_board/pdf_extract_planner.rb').read
+      expect(planner[/    def call\(rows\)\n.*?\n    end\n/m]).to include('return [] unless @season && DataFix::Automation.enabled?(:auto_pdf_extract)')
+      pipeline = Rails.root.join('app/services/season_board/pipeline_planner.rb').read
+      expect(pipeline[/def plan_pdf_extractions.*?\n    end\n/m]).to include('return [] unless DataFix::Automation.enabled?(:auto_pdf_extract)')
+      expect(code_lines(/PdfExtractPlanner\.new/).map(&:first).uniq).to eq(%w[app/services/season_board/pipeline_planner.rb])
+    end
+
+    it 'keeps the switch opt-in (off unless stored true), and an automatic run refuses to start with it off' do
+      expect(DataFix::Automation::OPT_IN).to include(:auto_pdf_extract)
+      expect(DataFix::Automation.enabled?(:auto_pdf_extract)).to be false
+      expect(Rails.root.join('app/jobs/pdf_extract_job.rb').read)
+        .to include("return refuse(pdf_path, 'automation_paused') if auto? && !DataFix::Automation.enabled?(:auto_pdf_extract)")
+    end
   end
 
   # P10: the layout profile draft (deterministic draft, optional LLM proposal) is queued only by an operator click on

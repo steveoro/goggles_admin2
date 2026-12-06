@@ -16,8 +16,8 @@
 | P7 `ficr` profile, benchmark against crawler truth | 4 | done (0.10.116) |
 | P8 `dbmeeting`, `niagara` profiles | 4 | done (0.10.115) |
 | P10 LLM-drafted profiles + review page | 5 | done (0.10.117) |
-| P11 docs, skill, automation switch, legacy decision | 5 | todo |
-| P12 corrections from the PDFs (after the plan; operator decision 2026-12-06) | 6 | todo |
+| P11 docs, skill, automation switch, legacy decision | 5 | done (0.10.119) |
+| P12 corrections from the PDFs (after the plan; operator decision 2026-12-06) | 6 | step 1 (report) done (0.10.118); corrections wait for the operator |
 
 ## Context
 
@@ -206,6 +206,15 @@ Gaps in Data-Fix found by P4, for P5 (`app/strategies/import/phase5_populator.rb
 - Review page `GET sources/pdfs/profile?path=` (`Sources::PdfProfilesController`: show, status, draft, try, save; navigation child `:sources_pdf_profile`).
 - Measured with the family's profile hidden (draft only, records ÷ hand-written profile): Calvino, Firenze, Belluno, Verolanuova, Campania, Lazio, Sporting, Lalla Cecchi, Flegreo 100%; Sardinia 99.9%, Saronno 99.5%, Solidarietà 99.0%. LLM runs (5 real calls): Devin on Calvino valid at once, equal to the draft; Devin on De Akker (no profile) coverage 84% → 96%; Devin on Verolanuova valid but worse than the draft (category regexp without the full heading), so the draft was kept; Ollama `gemma4:e4b` on CPU invalid twice in 284 s.
 - Open: `Titles.event` does not take a title printed after a mark (Go&Swim ". 50 STILE LIBERO MASTER 80 FEMMINILE - Serie …"), which is what holds De Akker and Coopernuoto at 68-76; `Profile::Invalid` names the refused key, not where it belongs (the corrective prompt adds a hint); the placement hint was not retried on a real Ollama model.
+
+### As built in P11: automatic extraction, docs, legacy path
+
+- Switch `auto_pdf_extract` in `DataFix::Automation` (`OPT_IN`: on only when stored true; never part of "paused"). `SeasonBoard::PdfExtractPlanner` (first step of `PipelinePlanner`) → `Scheduler.pdf_extract!` → `PdfExtractJob` with `origin: 'auto'`. Rules, in order: LT4 exists; legacy output exists; duplicate download; pending; settled (same size and mtime, any earlier outcome); no board row (FIN id through `SourceLink`); results in the DB; results on disk; row state not one of structure_committed, structure_ready, manifest_pending, crawled_no_manifest, link_not_crawled; busy; archived results; budget (2 outstanding); profile detection last (2 per pass, remembered in `Ops::Snapshot` `pdf_auto_extract:<sha1>`, an unreadable PDF retried after a day).
+- The activity entry keeps kind `:extract` (the row is busy) with a `pdf` mark; marked entries have their own inbox item, row flag and no effect on the 20 h manifest interval.
+- Dry read-only run on season 262 with the switch simulated on: Firenze and Belluno would be queued, Flegreo, Sardinia and Lazio next (budget); the others have results in the DB, on disk, or an LT4 already.
+- Open: a later FIN crawl bringing results for a meeting already extracted from its PDF gives the row two results sources; `PipelineIndex.active_source` prefers a source already in review.
+- Docs: `docs/pdf_processing/result_extraction.md` is the reference. The skill `goggles-pdf-format` (outside the repository) was updated to point there.
+- Legacy path: `FormatParser`, the 120 YAML formats and `L2Converter` stay, as the collapsed "Legacy scan" card. Retiring them is a later decision: the condition is one full season imported through profiles without a fallback to the legacy scan. Unrelated stale text found: `docs/data_fix/PHASES.md` still calls relay staging and commit "TODO".
 
 ### Records (P0 creates `records.rb`; P3 produces them, P4 consumes them)
 

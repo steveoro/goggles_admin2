@@ -134,3 +134,7 @@ bundle exec rails runner "
 ## Reference
 
 Implementation: `app/strategies/pdf_manifests/` (`OllamaClient::GENERATE_OPTIONS` holds the tuned defaults). Pipeline doc: `docs/pdf_processing/manifest_extraction.md`.
+
+## Other use: drafting a result-PDF layout profile
+
+`PdfResults::ProfileAssist` (`app/strategies/pdf_results/profile_assist.rb`) asks the same engines (`PdfManifests::ClientFactory`) to improve a drafted layout profile of a result PDF; see [result_extraction.md](result_extraction.md). The model never reads result rows: its answer is a profile, validated by the closed schema and judged by a trial extraction. Measured: `gemma4:e4b` on CPU gave no valid profile in two tries (about five minutes); Devin gave a valid one on the first try. The deterministic draft is kept when the model fails, so a weak local model costs time only.

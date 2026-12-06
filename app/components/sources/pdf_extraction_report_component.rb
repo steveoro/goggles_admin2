@@ -29,6 +29,9 @@ module Sources
 
     def pending? = @state&.pending?
 
+    # P11b: the extraction was queued by the automatic result-PDF extraction (SeasonBoard::PdfExtractPlanner).
+    def automatic? = @state&.auto? || false
+
     def outcome
       return if @state.nil? || pending?
 

@@ -124,4 +124,79 @@ RSpec.describe Inbox::Sources::FailedJobs do
       expect(described_class.new.items(context)).to eq([])
     end
   end
+
+  # P11b: an automatic result-PDF extraction shares the :extract kind of the row (busy row) but carries the 'pdf' marker.
+  describe 'a failed automatic result-PDF extraction (P11b)' do
+    around(:each) { |example| I18n.with_locale(:en) { example.run } }
+
+    let(:data_dir) { Pathname.new(Dir.mktmpdir('failed-jobs-pdf-')).realpath }
+    let(:pdf) { data_dir.join('pdfs', '262', 'm-res.pdf') }
+    let(:extraction) { PdfResults::Extraction::Result.new(status: :failed, message: 'no rows', lt4_path: nil, profile_id: 'fin', report: nil) }
+
+    before(:each) do
+      FileUtils.mkdir_p(pdf.dirname)
+      File.write(pdf, '%PDF')
+      PdfResults::ScanState.queue!(pdf, {}, engine: 'profile', origin: 'auto')
+      PdfResults::ScanState.start!(pdf, {})
+      PdfResults::ScanState.finish_extraction!(pdf, extraction)
+      log.queue!('3', kind: :extract, origin: :auto, pdf: SeasonBoard::ActivityLog.pdf_ref(pdf))
+      log.finish!('3', kind: :extract, status: :failed, message: 'm-res.pdf: no rows')
+    end
+
+    after(:each) { FileUtils.rm_rf(data_dir) }
+
+    def pdf_items(summary = board_summary(rows: [board_row_payload('3', :manifest_pending, :extract_manifest, pdf_path: '/m.pdf')]))
+      described_class.new.items(inbox_context(board_snapshot: summary, now: Time.current, data_dir:))
+    end
+
+    it 'is titled as a result-PDF extraction and opens the PDF page, never a manifest retry (even on a manifest_pending row)' do
+      item = pdf_items.sole
+      expect(item).to have_attributes(key: 'board:3:pdf_extract', kind: :pdf_extract_failed, band: :failed,
+                                      title: 'Automatic result-PDF extraction failed: Meeting 3 (m-res.pdf)')
+      expect(item.detail).to include('m-res.pdf: no rows')
+      expect(item.action).to have_attributes(http_method: :get, path: '/sources/pdfs/show?path=pdfs%2F262%2Fm-res.pdf',
+                                             label: I18n.t('inbox.failed_jobs.open_pdf'))
+      expect(item.subject).to include(pdf: 'pdfs/262/m-res.pdf', fin_event_id: '3')
+      I18n.with_locale(:it) do
+        expect(pdf_items.sole.title).to eq('Estrazione automatica del PDF dei risultati fallita: Meeting 3 (m-res.pdf)')
+      end
+    end
+
+    it 'shows also without a board summary or on any idle row state, but not on a busy row or a row gone from the board' do
+      expect(pdf_items(nil).map(&:key)).to eq(['board:3:pdf_extract'])
+      expect(pdf_items(board_summary(rows: [board_row_payload('3', :structure_committed, :check_results)])).map(&:kind)).to eq([:pdf_extract_failed])
+      expect(pdf_items(board_summary(rows: [board_row_payload('3', :structure_committed, :check_results, busy: true)]))).to eq([])
+      expect(pdf_items(board_summary(rows: []))).to eq([])
+    end
+
+    it 'goes away once the PDF is extracted again by the operator or an LT4 is written, and never shows a refusal or no profile' do
+      PdfResults::ScanState.queue!(pdf, {}, engine: 'profile')
+      PdfResults::ScanState.start!(pdf, {})
+      PdfResults::ScanState.finish_extraction!(pdf, extraction)
+      expect(pdf_items).to eq([])
+
+      PdfResults::ScanState.queue!(pdf, {}, engine: 'profile', origin: 'auto')
+      PdfResults::ScanState.refuse!(pdf, 'automation_paused', 'automation paused')
+      expect(pdf_items).to eq([])
+
+      PdfResults::ScanState.queue!(pdf, {}, engine: 'profile', origin: 'auto')
+      PdfResults::ScanState.finish_extraction!(pdf, extraction.with(status: :no_profile, profile_id: nil))
+      expect(pdf_items).to eq([])
+
+      PdfResults::ScanState.queue!(pdf, {}, engine: 'profile', origin: 'auto')
+      PdfResults::ScanState.finish_extraction!(pdf, extraction.with(status: :ok, lt4_path: data_dir.join('x-lt4.json').to_s))
+      expect(pdf_items).to eq([])
+    end
+
+    it 'shows nothing once the PDF is gone' do
+      FileUtils.rm_f(pdf)
+      expect(pdf_items).to eq([])
+    end
+
+    it 'reports a lost automatic PDF extraction as such' do
+      log.queue!('3', kind: :extract, origin: :auto, pdf: 'pdfs/262/m-res.pdf')
+      log.finish!('3', kind: :extract, status: :failed, message: 'lost: gone', reason: SeasonBoard::ActivityLog::LOST_REASON)
+      expect(pdf_items.sole).to have_attributes(kind: :pdf_extract_lost, title: start_with('Automatic result-PDF extraction lost'))
+    end
+  end
 end

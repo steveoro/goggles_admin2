@@ -73,7 +73,7 @@ it:
           laps: "Passaggi"
       save:
         saved: "Profilo %{id} salvato (%{file})."
-        saved_note: "Profilo %{id} salvato: la prossima estrazione di questo PDF lo userà."
+        saved_note: "Profilo %{id} salvato: la prossima estrazione di questo PDF lo userà. È un file del repository (app/strategies/pdf_results/profiles/%{id}.yml): va committato con git."
         extract: "Estrai il PDF"
         refused: "Non salvato: %{error}"
         overwrite: "Sostituisci il profilo salvato (la sua versione deve essere maggiore di quella salvata)"

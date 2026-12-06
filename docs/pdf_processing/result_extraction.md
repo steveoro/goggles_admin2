@@ -1,0 +1,315 @@
+# Result PDF extraction by word coordinates and layout profiles
+
+This is the default way to turn a result PDF into a Data-Fix source. It reads the words of the PDF with their coordinates, rebuilds rows and columns from the page's own header, and applies a small declarative **layout profile**. No `.txt` file is written, nothing is edited by hand, and no language model ever reads a result row. The older text-based scan (`FormatParser` and its YAML grammars) is still available as the "Legacy scan" card of the PDF page: see [pdf_processing.md](pdf_processing.md).
+
+The design, the measurements and the phase-by-phase history are in `docs/plans/pdf-geometry-extraction-plan.md`.
+
+## Overview and data flow
+
+```
+crawler/data/pdfs/<season>/<base>.pdf
+   |  pdftotext -tsv                  one word = text + left/top/width/height + page
+   v
+Geometry::WordSource                  drops rotated margin text
+   |  LineBuilder                     words -> lines (clustered by vertical centre)
+   |  ColumnBands                     header labels -> column bands, refined from the first data rows
+   v
+ProfileRegistry (detect per page) --> Profile (YAML, closed schema)
+   v
+RecordReader                          lines + bands -> events, results, relays, laps, team ranking
+   |  LapSolver                       laps by position and by arithmetic, never computed
+   v
+SourceLink + Validation               crawled FIN link; checks and flags
+   v
+Lt4Writer                             native LT4, _meta.source = 'pdf_profile'
+   v
+crawler/data/results.new/<season>/<base>-lt4.json   -->  Data-Fix, as any other source
+```
+
+Key points:
+
+- The PDFs of the seasons so far have an exact text layer: `pdftotext -tsv` (poppler) gives each word with its box. The wrapped names and the collisions of the old path came from the `-layout` flattening, not from the PDFs.
+- A layout is described once in a profile of at most 80 lines; a new layout does not need a new grammar family. A page of another layout in the same document is simply detected as such.
+- Every value is grounded: the validation checks that each printed value of a result comes from the words the record was built from.
+- An LLM is used only, and optionally, to improve a *drafted profile* for a layout that no profile matches. Its answer is schema-checked data and is judged by a trial extraction (see [How to add a layout](#how-to-add-a-layout)).
+
+## Entry point and statuses
+
+`PdfResults::Extraction.call(pdf_path:, data_root:, profile: nil, pages: nil, force: false, output_dir: nil)` (`app/strategies/pdf_results/extraction.rb`) is the only entry point. The Sources PDF page (through `PdfExtractJob`), the automatic mode and `rake pdf_results:extract` all use it. It never raises: the result says what happened.
+
+| Status | Meaning |
+|---|---|
+| `ok` | LT4 written; the report says how well it was read |
+| `no_profile` | no layout profile matches on any page: nothing written; **Draft a profile** is the way on |
+| `exists` | `results.new/<season>/<base>-lt4.json` is already there: nothing touched |
+| `failed` | the PDF could not be read, is outside `pdfs/<season>/`, or the profile asked for (`profile=<id>`) is unknown or invalid: the message says why |
+
+Rules about the output file:
+
+- The PDF must lie in `crawler/data/pdfs/<numeric season>/`; the season is taken from the folder. The output is `results.new/<season>/<pdf base>-lt4.json`.
+- It never overwrites without `force`. With `force`, the old file is first copied to `<base>-lt4.orig.json` (`.orig-2` and so on for the next ones), then replaced; the phase files of that source stay and the pipeline sees them as stale (an edited one blocks the source).
+- It only replaces a file it wrote itself (`_meta.source == 'pdf_profile'`). A crawled or manifest LT4 with the same name, or an unreadable JSON, is never touched, even with `force`.
+- The meeting header (name, dates, place, URLs) is filled from the crawled data of the same meeting when there is some (`PdfResults::SourceLink`: `pdfs/<season>/downloads.json` first, then the JSON with the same base name in `results.new`, `results.done`, `results.backup/<season>/cleanup-*`). The date otherwise comes from the PDF, then from the file name (`YYYY-MM-DD-...`); a PDF that prints no year gives no date of its own.
+
+## How rows and columns are rebuilt
+
+- **Lines.** Words are clustered by their vertical centre (tolerance about 0.35 x the median word height), then sorted: the order of the TSV is not the order of the rows. Words whose height exceeds 1.8 x their width (rotated margin text) are dropped.
+- **Bands.** The header row of a page gives the columns. A header label is only a seed: the band is refined from the first data rows, and the edge with the lower variance tells whether the column is left or right aligned. Each word goes to the band it overlaps most (gaps between words cannot separate cells).
+- **Persistence.** Bands stay in force until the next header row (Niagara prints the header once per event; continuation pages have none).
+- **Records.** A record starts at an anchor (a rank, or a lane) and runs to the next one, across lines and across a page break. Labels stacked in one band (name over team) take the lines in order.
+- **Laps.** Laps come from the lap columns of the header (their length from the label, no per-distance variant) or from packed lap tokens. A lap value is never computed: a missing cumulative time stays empty and flagged.
+
+## The layout profile
+
+A profile is a YAML file in `app/strategies/pdf_results/profiles/<id>.yml`. The schema is closed (`PdfResults::Profile::Schema` is the authority): an unknown key is refused with its path (`Profile::Invalid`), every regexp must compile and runs with a 0.25 s timeout, and a spec fails on a profile longer than 80 lines. There are no cell-content regexps: the type of a value (timing, year, rank, status, score, category) comes from the engine (`PdfResults::Tokens`).
+
+Keys marked with * are required.
+
+| Key | Meaning |
+|---|---|
+| `id`* | file name without `.yml`: lowercase letters, digits and `_`, a letter first |
+| `name`* | readable name |
+| `version`* | integer; a stored profile is replaced only by a higher version |
+| `detect`* | how a page is recognised (below) |
+| `meeting` | how to read the meeting header |
+| `header`* | the column labels of the page header |
+| `sections` | the headings that change the context of the rows |
+| `ignore` | regexps of page furniture lines to skip |
+| `record`* | how a record starts and continues |
+| `relay` | how a relay and its swimmer rows look |
+| `defaults` | where the gender and the category come from when the row does not print them |
+
+**`detect`**: `header_labels` (list of strings, case-sensitive substrings that must all be printed), `page_text` (list of regexps on the page lines), `footer_text` (list of regexps). A profile qualifies for a page when a `footer_text` pattern matches, or a `page_text` pattern matches and every `header_labels` entry is printed; among the qualifying profiles the one with the most footer, then page-text, then label hits wins. Header labels alone never decide: they match case-insensitively in the column search, so the label sets of two systems can coincide.
+
+**`meeting`**: `name_lines` (how many first lines are the meeting name; section headings and event titles are skipped), `pool` (regexp with the named group `pool`), `place_date` (regexp with the named groups `place` and `date`).
+
+**`header`**: `labels` maps a printed label to a field, either `LABEL: {field: rank}` or with an alignment, `{field: name, align: left}` (`left` or `right`; omitted: decided from the data). Matching ignores case and spaces; multi-word labels are allowed; a label printed twice is keyed `POS`, then `POS#2`, and a `POS#2` entry overrides field or alignment for that occurrence. `lap_labels` is a regexp with the named group `len` that makes the matching header labels lap columns (`'^(?<len>\d{2,4}) ?m$'`). The fields are:
+
+`rank lane heat heat_rank name relay_name team year nation category nation_or_category timing score badge_code region ignore`
+
+`ignore` reads a column and drops it; `region` (3-letter regional codes) is read so that a note printed over it is not taken for its value, then dropped; `nation_or_category` is the FIN `NAZ` column, which holds a nation or a category.
+
+**`sections`**: each entry is `{match: <regexp>}`; `event` also accepts `{match: event_title}` (any line `PdfResults::Titles.event` reads as an event title). Named group `cat` (category) and `heat` carry the value. The sections are `event`, `category`, `heat`, `unranked` (rows under it are not classified) and `ranking` (`{match: <regexp>, table: <labels>}`, a team ranking table; its labels use the fields `rank team score ignore` and are read into `teamRankings`).
+
+**`ignore`**: list of regexps; a line that matches is skipped.
+
+**`record`**: `anchor` (field or list: the fields whose value starts a record; default `rank`), `status_in` (field or list: the columns that may hold a status such as DSQ instead of a value; default `timing`), `continuation`: `laps` is `delta_row` (the laps are on the row below) or `{token: <regexp>}` (laps packed one per word, with the named groups `len`, `timing` and optionally `delta`); `text: append` (a wrapped cell goes on the line below); `note: dsq_reason` (a note line belongs to the disqualification).
+
+**`relay`**: `when: {header_has: <label>}` (the page is a relay page when its header holds that label), `swimmer_rows: {count: 4, fields: [name, year, ...]}` (the swimmer rows that follow a relay row and the fields they hold).
+
+**`defaults`**: `gender` is `from_event_or_category`, `from_category` or `none`; `category` is `from_row_or_section`, `from_row` or `none`. A gender that cannot be found stays empty: it is never guessed.
+
+### Worked example: `fin`
+
+`profiles/fin.yml` (51 lines) reads the FIN regional results software: heat sheets ("Serie N di M", laps on a delta row) and the "riepilogo" summaries (BATT / CRS / POS columns, category sections, three-line records on the 1500 m).
+
+```yaml
+id: fin
+name: "FIN regional results (heats and riepilogo)"
+version: 1
+detect:
+  header_labels: [POS, "COGNOME E NOME", NAZ, ARRIVO]
+  page_text: ['^Risultati$']
+  footer_text: ['^Elaborazione dati a cura della FEDERAZIONE ITALIANA NUOTO']
+meeting:
+  name_lines: 2
+  pool: 'V\. ?(?<pool>25|50) ?m'
+  place_date: '^(?<place>[^|/,]+?)(?: \| |, | / )(?<date>[^|/,]*\d[^|]*)$'
+header:
+  labels:
+    POS:              {field: rank}
+    "POS#2":          {field: heat_rank}
+    CR:               {field: lane}
+    BATT:             {field: heat}
+    "COGNOME E NOME": {field: name, align: left}
+    STAFFETTA:        {field: relay_name, align: left}
+    ANNO:             {field: year}
+    NAZ:              {field: nation_or_category}
+    "SOCIETA'":       {field: team, align: left}
+    ARRIVO:           {field: timing, align: right}
+    PUNTI:            {field: score}
+    Record:           {field: ignore}
+    # (CRS, "ARRIVO#2" omitted here: see the file)
+  lap_labels: '^(?<len>\d{2,4}) ?m$'
+sections:
+  event:    {match: event_title}
+  category: {match: '^MASTER (?<cat>\d{2,3} ?[MF])$'}
+  heat:     {match: '^(?:ACCORP\.\S+ )?Serie (?<heat>(?:\d+|unica)(?: [SD]X)?)(?: di \d+)?$'}
+  unranked: {match: '^NON CLASSIFICATI$'}
+ignore: ['^Risultati$', '^Pubblicata: ', '^Stampata il ', '^Elaborazione dati a cura', '^tempo MANUALE']
+record:
+  anchor: [rank, lane]               # a relay row has only the lane
+  status_in: [timing, rank]
+  continuation: {laps: delta_row, text: append, note: dsq_reason}
+relay:
+  when: {header_has: STAFFETTA}
+  swimmer_rows: {count: 4, fields: [name, year, nation_or_category]}
+defaults:
+  gender: from_event_or_category
+  category: from_row_or_section
+```
+
+### What the other profiles add
+
+All four are in `app/strategies/pdf_results/profiles/`; none needed a schema key of its own beyond the ones below.
+
+- **`dbmeeting`** (55 lines): one table per category (`sections.category`), the FIN athlete code in a `badge_code` column, a `region` column, laps printed one per word (`continuation.laps.token`: `-50m00.35.21(35,21)`), "nc" and "fc" rows, and the team ranking at the end (`sections.ranking` with its `table`).
+- **`niagara`** (43 lines): detected by `page_text` and a `footer_text` ("Foglio n. N"); name over team (stacked labels), a row of splits under each result (`delta_row`), the DSQ reason on a line of its own, relays introduced by the `Frazionista` label with one row per swimmer. It prints neither category nor gender for individuals in mixed events.
+- **`ficr`** (46 lines): the FICR "Riepilogo" listing: lane as a second anchor, category headings with the age range, `unranked` for "Non Classificati", a FINA points column stacked under the time, relay swimmer rows with nation and year. A benchmark more than a source: FICR meetings come from the crawler.
+
+Not covered yet: the Go&Swim PDFs (De Akker, Coopernuoto): see [Known limits](#known-limits-and-open-points).
+
+## Engine rules that need no key
+
+These apply to every profile; each is documented where it lives (the comments of `profile/schema.rb`). They exist because a real layout needed them, and a change to one must keep the reference outputs of the other families unchanged.
+
+- **Records and pages**
+  - A record can span a page break; a reprinted event title or category heading does not close a record split by one (profiles with a lap token only).
+  - A line made only of packed lap tokens continues the open record.
+  - Heat sheets and "riepilogo" listings of the same event are merged into one result: the summary's rank wins, the heat-sheet rank becomes `heat_rank`. `EventBook` merges two listings of a swim only when their printed laps agree, and keeps a swim printed twice once.
+  - A multi-heat event with no summary gets the document flag `heat_ranks`: its ranks are positions in the heat.
+- **Cells and spill**
+  - A token in a typed band that fails its type goes to the nearest text band on its left, with a `spill` flag.
+  - A word of a text column reaching into a typed column moves there only when a label of that column is still free on the line.
+  - A word just before a text band starts a cell of that band (Niagara relay names sit far left of their centred label).
+  - A value the timing column rejects goes to the label stacked under it (FINA points under "Arrivo").
+- **Status, notes, out of race**
+  - A run of words with a letter in or after the timing column of a row with a status is its DSQ note; a note right-aligned to the margin counts only when it reaches into the timing column; a text-only line aligned with the text above it is a wrapped team, not a note. An `NC` status with a note is a disqualification.
+  - `fc` and `FG` mark out of race (rank column, or past the points).
+- **Laps**
+  - `LapSolver` solves by position and by arithmetic (cumulative minus previous cumulative equals delta). Printed deltas are checked against their own lap and never moved or corrected; a wrong printed split stays as printed and is flagged.
+  - A time in brackets in a lap band is a delta; a time printed only under the full-distance lap label is the final time of a status row; a relay leg time is read once.
+- **Tokens**
+  - Ranks printed as `1)`, scores with thousands dots (`75.057,25`), `PATRICK1966` (two words with overlapping boxes), years of two digits.
+  - Categories: FICR `A20` is `M20`; `U20` and `U25` stay as printed and the writer resolves a code missing from the season by the age.
+- **Relays**
+  - A relay swimmer row needs a swimmer-field value in its own column; a line of values only completes the last swimmer row; a relay whose header has no relay-name column takes the name printed on its relay row.
+- **Ranks**
+  - A row with no printed rank, tied on time, category and gender with the row above takes its rank. Only profiles that anchor on the lane can have such rows anchored.
+
+## The validation report
+
+`PdfResults::Validation` runs before the writer, and every flag becomes a line of `_meta.warnings` (at most 200). The report card of the PDF page and the console print the same report: pages, events, results, relays, relay swimmers, how the printed ranks are scoped (`category`, `heat`, `event`), the share of words read (overall and on the worst page), errors and warnings, and the first 50 flagged rows (errors first). An extraction is `ok` even with errors in the report: the report is what the operator reads before opening the result in Data-Fix.
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `ungrounded` | error | "value not found on the page": a printed value with a token missing from the words of its record |
+| `no_timing` | error | "no timing and no status" |
+| `relay_swimmers` | error (warning when none is printed) | "relay swimmers missing": a number of named members other than the phases of the event |
+| `anchors_vs_records` | error | "records do not match the page": the rank anchors of a page differ from its records |
+| `coverage` | warning below 98%, error below 90% | "low word coverage": assigned words over the words of a page |
+| `no_profile` | warning (page with words and no profile); error (none on any page) | "no profile for the page" |
+| `no_event` | error | "result before any event title" |
+| `lap_sum` | warning | "laps do not add up to the final time" (no tolerance, only where both sides are printed) |
+| `lap_order` | warning | "laps out of order" |
+| `lap_token` | warning | "unreadable lap" |
+| `lap_missing` | warning | no lap time printed for a length (not translated in the card) |
+| `lap_lengths` | warning | lap lengths unknown or not found (not translated in the card) |
+| `lap_mismatch` | warning | a printed delta does not add up for its lap (not translated in the card) |
+| `lap_unplaced` | warning | printed deltas with no lap to take them (not translated in the card) |
+| `rank_order` | warning | "rank out of time order", within the scope of the printed ranks |
+| `year` | warning | "implausible birth year": unreadable, or an age outside 16..105 in the FIN reference year |
+| `heat_ranks` | warning | "ranks are positions within heats": a multi-heat event with no summary |
+| `unknown_line` | warning | "unrecognised line" |
+| `spill` | warning | "text moved into the nearest field" |
+| `out_of_race` | warning | "out of race" |
+| `unused_words` | warning | "words left unused" |
+
+What to look at first: errors, then the coverage (the worst page tells where), then `unknown_line` and `unused_words` (the layout holds something the profile does not know), then `lap_sum` (often an error printed in the PDF itself: it stays as printed).
+
+## The LT4 output
+
+The file is native layoutType 4: the same keys as a crawled LT4 (`meetingName`, `meetingURL`, `resultsPdfURL`, `dates`, `place`, `poolLength`, `seasonId`, `swimmers`, `teams`, `events`) plus the following. What Data-Fix does with each is in [DATA_STRUCTURES.md](../data_fix/DATA_STRUCTURES.md).
+
+| Key | Where | Meaning |
+|---|---|---|
+| `_meta` | root | `source: 'pdf_profile'`, `profile`, `profile_version`, `pdf_sha256`, `generated_at`, `warnings` (the flags in words) |
+| `teamRankings` | root | rows `{pos, team, overall_score}`; always present, possibly empty |
+| `ranks` | event | `'heat'` or `'event'` when the printed ranks are not ranks within category and gender; absent otherwise |
+| `disqualification_notes` | result | the printed DSQ reason |
+| `out_of_race` | result | `true` for a swim printed out of competition (status NC with a time, or an `fc` marker) |
+| `source_badge` | result | the FIN athlete code some systems print (DBMEETING); kept, Data-Fix reads none |
+| swimmer key `\|LAST\|FIRST\|YEAR\|TEAM` | `swimmers` | no gender printed: a leading `\|` and four fields |
+| `laps[].swimmer` | relay result | one entry per printed relay swimmer; `delta: ''` when the split is unknown |
+
+Printed ranks may be category ranks, heat positions or whole-event positions. `Validation::RankScope` decides per event; for `heat` and `event` the writer drops `ranking` and marks the event, and Phase 5 ranks each staged program by time on every build. The category is computed from the year of birth when the PDF does not print one, or prints one that is not a category of the season.
+
+## How to add a layout
+
+### Operator path (no code)
+
+1. **Sources › PDFs**, open the PDF, **Extract**. When no profile matches, the card says so, the PDF gets the **needs a profile** badge and the inbox lists it under "PDFs needing a profile".
+2. **Draft a profile**. The deterministic draft (a few seconds on the `pipeline` worker) is built from the page itself: header labels through a dictionary of the names the timing systems use, repeated page and footer lines, category and heat headings, lap columns. Optionally choose an engine (Devin CLI or a local Ollama model): the LLM gets the schema guide, the shipped profiles, the draft, its trial and one or two pages as lines with cells, and answers with a profile only; the answer is validated by `Profile.from_hash` (one corrective retry). Both proposals are judged by a real trial extraction (records against rank-like lines, share of words read, less errors and warnings) and the better one is shown.
+3. On the **Profile review** page (`Sources › PDFs › the PDF › Draft a profile`) edit the YAML, press **Try** (the real extraction with the edited profile on every page; summary, first lines not understood, first 30 records; nothing is written), repeat until the score and the records look right.
+4. **Save profile**: it validates the profile and writes `app/strategies/pdf_results/profiles/<id>.yml` (never over an existing id unless "replace" is ticked and the version is higher). Then **Extract the PDF**.
+5. **Commit the new file with git**: the profile is code of the application, and a profile that stays untracked on one machine is lost on the next checkout. A profile needs a fixture and a spec before it is kept (next section).
+
+### Developer path
+
+1. A fixture per page type: `bin/rails pdf_results:fixture pdf=<path> page=<n> out=<path under spec/fixtures/pdf_results/>` writes the TSV word boxes of one page. Specs feed these TSV excerpts; they never run `pdftotext`, an LLM or read `crawler/data`.
+2. A `spec/strategies/pdf_results/record_reader_<family>_spec.rb` with the fixtures: every anchor becomes a record, the fields of a few rows, a relay, a DSQ note.
+3. The `profile_registry_spec` (detection of the new profile on its pages and not on the others) and the schema spec (closed schema, at most 80 lines) must stay green.
+4. Run the whole PDF against the dry run (`rake pdf_results:extract ... out=<dir>`): anchors equal records on every page, word coverage at least 98% per page, lap-sum failures under 1% (FIN, Niagara), no ungrounded value.
+5. When a crawled LT4 of the same meeting exists, score against it: `rake pdf_results:score` (below). Remember what the crawler files are valid for.
+6. Any engine change this needs must be a general rule (no profile key unless several layouts need it), documented in the comments of `profile/schema.rb`, and must leave the reference outputs of the other families unchanged.
+
+## Rake tasks
+
+| Task | Use |
+|---|---|
+| `pdf_results:extract pdf=<path> [profile=<id>] [pages=<from>-<to>] [force=1] [out=<dir>]` | extract a PDF; prints the report and the output path; exit 1 on `failed` or `no_profile`. `out=` writes into another folder (dry run). |
+| `pdf_results:score candidate=<lt4.json> truth=<lt4.json> [limit=<n>\|all]` | scores an extracted LT4 against a truth LT4: result recall, final time, laps, names, teams, DSQ, relays, each next to its target |
+| `pdf_results:compare_db (lt4=<lt4.json> \| pdf=<PDF>) meeting_id=<id> [limit=<n>\|all] [out=<file.json>]` | read-only "PDF against DB" report (below) |
+| `pdf_results:fixture pdf=<path> page=<n> out=<path under spec/fixtures/pdf_results/>` | writes the TSV word boxes of one page as a spec fixture |
+
+```bash
+bin/rails pdf_results:extract pdf="crawler/data/pdfs/262/2026-11-01-17°_Memorial_F._Calvino-res.pdf"
+bin/rails pdf_results:extract pdf="crawler/data/pdfs/262/<file>.pdf" pages=3-5 out=tmp/pdf_dry
+bin/rails pdf_results:score candidate=tmp/pdf_dry/<file>-lt4.json truth=crawler/data/results.done/262/<crawled>-lt4.json
+bin/rails pdf_results:compare_db pdf="crawler/data/pdfs/262/<file>.pdf" meeting_id=<id> limit=all out=tmp/report.json
+```
+
+### "PDF against DB"
+
+`rake pdf_results:compare_db` compares what a result PDF prints with the results committed in the local DB for one meeting, and writes nothing (the DB is read with writes prevented; a PDF is extracted into a temporary folder, never into `results.new`). It compares category, gender, rank (skipped where the PDF prints heat or whole-event positions), final time, DSQ flag and printed reason, out of race, points, team, laps, relay swimmers and leg times, and lists the rows found on one side only. Rows pair within an event by swimmer (birth year and name, also when FICR cut the name), relays by team, and what is left by a final time unique on both sides (flagged).
+
+It is a console check. Correcting already imported meetings from their PDFs is a separate step that needs the operator's review and approval (plan phase P12) and is not available yet: the report only tells what differs.
+
+## Measured results
+
+**Source of truth.** Where a result PDF and a crawled file disagree, the PDF is the source of truth (operator decision of 2026-12-06). The benchmark below shows what the crawler files are good for: presence, times, laps, teams and DSQ; not category and rank.
+
+**The unsolved PDFs of season 262** (no crawler file): anchors equal records on every page; word coverage 100% except one page (99%) on the six FIN PDFs (206 pages, 5,143 records). Firenze (DBMEETING): 53 pages, 957 results, 56 ranking rows, coverage 100%. Belluno (Niagara): 40 pages, 1,280 results, 83 relays with 332 swimmers, coverage 99.99%. First real runs into Data-Fix on the development DB (not committed): Campania, 176 results, 1,577 laps, 119 of 126 swimmers matched; Calvino, 517 results, 28 relays, 112 relay swimmers, Phase 5 clean, parity 545/545.
+
+**Against crawler truth** (the four FICR PDFs of season 262: Verolanuova, Saronno, Solidarietà, Sporting):
+
+| Measure | Result | Target |
+|---|---|---|
+| Result recall | 99.85 / 100 / 100 / 100% | 99% |
+| Final time, exact | 100 / 100 / 99.79 / 99.62% | 99.5% |
+| Laps present on both sides | 100% in all four (3,282 laps) | 99% |
+| Team | 100% | 97% |
+| Swimmer name, prefix | 100% | 99% |
+| DSQ recall | 7/7, 7/7, 10/10, 8/8 | all |
+| Relays | 18/18, 84/84, 18/18, same time | |
+| Category | 78-83% | 99% (not met: see below) |
+| Rank | 0-49% | 99% (not met: see below) |
+
+Category and rank are not met because the crawler file carries the FICR site's grouping (age by calendar year, both genders ranked together, NP and DSQ rows ranked) while the PDF prints the FIN season categories. Checked on the local DB, the committed results of these meetings already carry the PDF's category and rank, since Data-Fix recomputes them. Exact names: 88% at Verolanuova, because FICR cuts names at about 20 characters.
+
+**Drafted profiles** (the family's own profile hidden; records read by the draft against the hand-written profile): Calvino, Firenze, Belluno, Verolanuova, Campania, Lazio, Sporting, Lalla Cecchi and Flegreo 100%; Sardinia 99.9%; Saronno 99.5%; Solidarietà 99.0%. With an LLM (5 real calls): Devin on Calvino valid at once, equal to the draft; Devin on De Akker (no profile) raised the words read from 84% to 96%; Devin on Verolanuova valid but worse than the draft (a category regexp without the full heading), so the draft was kept; Ollama `gemma4:e4b` on CPU gave no valid profile in two tries (284 s).
+
+**First "PDF against DB" run** on the five meetings with a profile and committed results (Verolanuova, Saronno, Solidarietà, Sporting, Lalla Cecchi): all paired individual results agree on the final time but one (a disqualified 200 m stored with its 100 m split as the time), and every lap present on both sides agrees. It found not-classified and disqualified rows filed one category too low, relays filed under another category and without their swimmers, one relay lost (two relays of one team with the same time), 9 results under the other gender, the laps of 242 results missing (805 laps at Lalla Cecchi) and printed DSQ reasons not stored. Two conventions are not errors: the DB stores NP rows as disqualified and ranks NP and DSQ rows after the timed ones, while the PDF prints no rank for them.
+
+## Known limits and open points
+
+- **No profile for Go&Swim PDFs** (De Akker, Coopernuoto). `Titles.event` does not take a title printed after a mark (". 50 STILE LIBERO MASTER 80 FEMMINILE - Serie ..."), which holds them at 68-76% of the words read; the older families (Gestman, Bolzano, others) are written on demand, and the legacy scan still reads them.
+- **FICR is a benchmark**: FICR meetings come from the crawler. Names cut at about 20 characters need prefix matching in Data-Fix; FICR-style files without gender headings (Solidarietà) give gender-less rows, resolved in Step 3.
+- **Gender**: Niagara prints no gender for individuals in mixed events (502 swimmer keys at Belluno), left to the Step 3 match; a gender-less swimmer unresolved blocks Phase 3 and Phase 5.
+- **Not stored**: lane, heat and heat position have no column in staging or in the result tables; the FIN athlete code (`source_badge`) is kept in the file only; a relay leg without a split is nil in staging but 0 after the commit (the model requires a time).
+- A DBMEETING `nc` row keeps its printed time with `disqualified: true`. A wrong split printed in the PDF stays as printed and flagged.
+- **Risks left in the engine**: a layout that prints left-aligned notes at the team column under NP rows would read them as team text; blank-rank ties are only anchored when the profile also anchors on the lane; Flegreo page 62 prints the footer over a relay swimmer row (flagged, no data lost: the heat-sheet copy of the relay has all four swimmers).
+- **Profile errors** name the refused key path, not where it belongs; the placement hint of the LLM prompt was not retried on a real Ollama model. A local `gemma4:e4b` on CPU is not a reliable engine for a draft.
+- **Pipeline bug found**: the Phase 5 relay import key is program + team + timing, so two relays of one team with the same time in one program collide and one is lost.
+- **Corrections of already imported meetings** from their PDFs are not done (plan P12, after the operator's review of the "PDF against DB" report). A re-import updates matched results in place and creates what is missing, but a result under the wrong gender is not matched (a duplicate) and relays bind by program and team only.
+- The word TSV is not cached: each extraction runs `pdftotext` again (0.15-1.3 s per PDF).

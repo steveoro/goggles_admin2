@@ -5,7 +5,7 @@
 #
 # The kill switches of the pipeline automation (phase 10, DataFix::Automation), toggled from the dashboard system
 # column and from the Season board header: POST automation/switch with +switch+ (enabled | auto_extract |
-# auto_prepare | auto_calendar) and +value+ (1 | 0). Each toggle writes an 'automation.switched' event; the ADMIN2_AUTOMATION=0
+# auto_prepare | auto_calendar | auto_pdf_extract) and +value+ (1 | 0). Each toggle writes an 'automation.switched' event; the ADMIN2_AUTOMATION=0
 # environment override cannot be changed from here.
 #
 # A Turbo request (the switches, Switch::ToggleFormComponent) is answered with a turbo stream replacing both switch

@@ -69,7 +69,8 @@ The board rows come from the FIN "Riepilogo Eventi" page, where many meetings ge
 | Pipeline planner (`PipelinePlannerJob`, `pipeline_planner`) | after every crawl, extraction, successful preparation and watcher change, every 15 minutes, and on **Prepare all** (see [Pipeline automation](#pipeline-automation)); each pass also follows up a pending FIN change and closes its alert once every changed meeting with a link is in the pipeline | `default` |
 | Preparations (`DataFixPrepareJob`) | when queued by the planner or by **Prepare** / **Retry** (also **Prepare** on a non-FIN source of the Sources Results tab) | `pipeline` (shared with the commit job, which runs first) |
 | Manual crawls (`SourceCrawlJob`) | **Crawl** on the Sources crawler tab, **Crawl selected** / **Crawl all** on a calendar CSV | `background`, priority 10 (after your board crawls, before every automatic one) |
-| PDF scans (`PdfScanJob`) | **Scan** on a PDF of the Sources PDFs tab | `pipeline`, priority 10 (a queued commit runs first) |
+| PDF scans (`PdfScanJob`) | **Scan** on a PDF of the Sources PDFs tab (the legacy scan) | `pipeline`, priority 10 (a queued commit runs first) |
+| Result PDF extractions (`PdfExtractJob`) | **Extract** on a PDF of the Sources PDFs tab (priority 10); automatically, only with the switch **Automatic result-PDF extraction** on (see [Pipeline automation](#pipeline-automation)) | `pipeline`, priority 10 (your click) or 20 (automatic); a queued commit runs first |
 
 The `background` queue has a single worker thread: crawls and extractions run strictly one at a time (a crawl is given up after 30 minutes). A failure is shown on the row (press the button again to retry; failed automatic crawls are also retried by the daily re-check). If a job could not even be queued, the board shows the error in a flash message. A queued or running job with no progress for too long shows **seems stuck** and its button is enabled again.
 
@@ -111,8 +112,33 @@ Never queued: rows held by you, busy rows, rows prepared less than 10 minutes ag
 - **Auto-extract manifests**: the unattended LLM extraction;
 - **Auto-prepare (Data-Fix steps 1-5)**: the unattended preparation;
 - **Auto-crawl the FIN 'Eventi' calendar**: the unattended "Eventi" calendar crawl (after a FIN change and once a day). Off: only the crawler tab of Sources crawls it.
+- **Automatic result-PDF extraction** (`automation.auto_pdf_extract`): opt-in, **off by default** (on only once stored on; the other switches are on by default). See [Automatic result-PDF extraction](#automatic-result-pdf-extraction). It is off too with the master switch off, without the ops DB and with `ADMIN2_AUTOMATION=0`; leaving it off is not an "automation paused" state.
 
-`ADMIN2_AUTOMATION=0` in the server environment forces all four off at once without touching the stored values (restart the server to apply or remove it): the switches then show off and cannot be flipped (the tooltip says why). A switch whose stored value cannot be read shows off (fail closed). While the master switch is off, the inbox shows **Automation paused**. The **Auto-prepare** switch of a row (on by default) turned off holds that meeting: the automation never prepares it (its buttons keep working); turned on again it releases the hold; the row updates in place. **Prepare all** (board header) runs a planner pass now.
+`ADMIN2_AUTOMATION=0` in the server environment forces all five off at once without touching the stored values (restart the server to apply or remove it): the switches then show off and cannot be flipped (the tooltip says why). A switch whose stored value cannot be read shows off (fail closed). While the master switch is off, the inbox shows **Automation paused**. The **Auto-prepare** switch of a row (on by default) turned off holds that meeting: the automation never prepares it (its buttons keep working); turned on again it releases the hold; the row updates in place. **Prepare all** (board header) runs a planner pass now.
+
+### Automatic result-PDF extraction
+
+The planner can also extract result PDFs by itself (`SeasonBoard::PdfExtractPlanner`, the first step of each `PipelinePlanner` pass, board season only), behind its own switch **Automatic result-PDF extraction**, off by default. It queues `PdfExtractJob` (origin `auto`) only through `SeasonBoard::Scheduler.pdf_extract!`; the job refuses to start while the switch is off. The new `<pdf base>-lt4.json` is then a **Results ready** source of the row, prepared by the next pass like any results (switch **Auto-prepare**). Commit and push stay your clicks (`spec/automation_boundary_spec.rb`).
+
+A PDF of `pdfs/<season>/` qualifies when none of these rules fails (first failing one is its skip reason, cheap rules first):
+
+| Rule (reason) | Skipped when |
+|---|---|
+| `lt4_exists` | its `<base>-lt4.json` is in `results.new` or `results.done` (never forced) |
+| `legacy_output` | the legacy scan wrote its `<base>.json` there |
+| `duplicate` | the download ledger lists its name as an alias of another PDF |
+| `pending` | a scan or extraction of it is queued or running |
+| `settled` | an extraction of the same file (size and mtime) already ended (ok, exists, no profile, failed) or was left stale: only the **Extract** button runs it again |
+| `unlinked` | no FIN event of a board row is found for it (the link the extraction would write): extract it by hand |
+| `results_in_db`, `results_on_disk`, `results_archived` | its meeting already has results in the DB, a results file in `results.new`, or an archived one in `results.done` |
+| `row_state` | the row is not in a state where the new file lets the chain go on by itself (only Structure committed, Structure ready, Manifest to extract, Header only and Not crawled qualify): never a cancelled row, SQL to push, a source in review, needs review, ready to commit or failed preparation |
+| `busy` | a crawl, extraction or preparation of the row is queued or running |
+| `budget` | 2 automatic extractions are already queued or running (`MAX_OUTSTANDING`); the oldest file goes first |
+| `no_profile`, `unreadable` | no layout profile matches it (the check is remembered per file and profile set, so it runs again only when a profile was saved or changed), or `pdftotext` cannot read it (tried again after a day); at most 2 profile checks per pass (`detection_deferred` otherwise) |
+
+The reasons that stay true for a file (`duplicate`, `settled`, `unlinked`, `no_profile`, `unreadable`) are written once per file content to `/activity` as `board.pdf_extract_skipped`; a queued PDF is written as `board.pdf_extract_queued`, and the board row shows the extraction in its activity strip (kind extract, origin auto, marked as a result PDF, never taken for a manifest extraction). The result of each run is the usual `sources.pdf_extract_finished` / `sources.pdf_extract_failed` event, with its origin.
+
+At the end of an automatic run the board summary is refreshed and a planner pass is queued. A **failed**, **stuck** or **lost** automatic extraction shows in **Needs you** (`Inbox::Sources::FailedJobs`, key `board:<fin_event_id>:pdf_extract`) with **Open the PDF** (the report card, **Extract again**, **Draft a profile**): there is no one-click retry, because the planner never retries a settled outcome. A PDF that no profile reads is the inbox item **PDFs needing a profile** (`Inbox::Sources::PdfNeedsProfile`, also for a manual extraction), not a failure.
 
 ### After a FIN calendar change
 
@@ -151,7 +177,7 @@ The **Sources** page (`/sources`, Import menu; it replaces the former Pull, PDF 
 - **Results**: the sources waiting in `results.new/<season>`, with their FIN id (a link to the board row) or **non-FIN**, layout, phase files, staged rows and preparation state. A FIN meeting is followed on the board. A non-FIN source (Microplus, FICR, Go&Swim, PDF) offers **Prepare**: the same background preparation as the board (steps 1-5, it stops at review; while it waits in the queue the row shows a disabled **Preparation queued**); the source then shows in "Needs you" as **Ready to commit**, **Needs review at step N** or **Preparation failed** like a board row. The automatic planner never prepares a non-FIN source by itself: the click is the opt-in.
 - **Calendars**: the FIN calendar CSVs (originals, `-sel-` selections, `-skip` leftovers, already crawled). **Select meetings** opens the meeting selection; **Crawl all** queues the whole file.
 - **Manifests**: the manifest PDFs waiting for extraction: **Extract** one file, or **Extract next 20** (lower priority, so the board crawls go first). One extraction path for the board, this tab and `rake manifests:extract`.
-- **PDFs**: a result PDF opens on a page with the first text page, the scan form (format family, page range, verbose log) and the last scan result; **Scan** runs in the background and ends as "parsed with <format>" (with **Open in Data-Fix**) or "no format matched at page N", with the checked formats and the parser log.
+- **PDFs**: a result PDF opens on a page with **Extract** (the default: the PDF is read by word coordinates with a layout profile, in the background; the report card shows the profile, the counts, the share of words read and the flags, with **Open in Data-Fix**, **Extract again** and, when no profile matches, **Draft a profile**; see [pdf_processing/result_extraction.md](pdf_processing/result_extraction.md)) and, in the collapsed **Legacy scan** card, the older scan (first text page, format family, page range, verbose log, last scan result: "parsed with <format>" or "no format matched at page N"). The list shows **LT4** for an extracted PDF and **needs a profile** otherwise.
 - **Crawler**: the crawler server state, the background activity and one form per crawl kind (FIN calendar, calendar CSV, FIN meeting, Microplus, FICR, Go&Swim) with a real URL field checked against the site; each crawl is queued as a job and a toast on every page tells when it ends, with a link to the new file.
 - **Files**: every folder of `crawler/data` (also `misc`, `goggle_cups`, `normalize`); rename, edit or delete a file. Paths never leave `crawler/data`; the backup and dated folders (`pdfs.done`, `pdfs.backup`, `results.backup`, `results.old`, `redo`, `results.done.YYYY`) and the state files of the data root are read-only, SQL scripts are left to the Outbox. A JSON is validated before saving; saving a Data-Fix phase file marks the step as edited by you, so no automatic build overwrites it.
 

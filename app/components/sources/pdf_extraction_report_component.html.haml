@@ -5,6 +5,10 @@
       - if pending?
         %i.fa-solid.fa-spinner.fa-spin{ 'aria-hidden' => 'true' }
       = status_text
+    - if automatic?
+      %span.badge.text-bg-info#sources-pdf-extract-origin{ title: t('sources.pdfs.extract.automatic_title') }
+        %i.fa-solid.fa-robot{ 'aria-hidden' => 'true' }
+        = t('sources.pdfs.extract.automatic')
     - if time_text
       %span.small.text-body-secondary= time_text
     %span.d-none{ data: { live_busy: pending?.to_s } }
