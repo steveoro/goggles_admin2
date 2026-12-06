@@ -18,6 +18,7 @@ it:
         confirmed: Salvato
         missing_data: DATI MANCANTI
         team_change: CAMBIO SQUADRA
+        name_cut: NOME TRONCATO NELLA FONTE
       sessions:
         header: Sessioni (sessioni del meeting, piscine e città)
         total: 'Sessioni totali: %{count}'
@@ -43,6 +44,8 @@ it:
         search_placeholder: Cerca nome...
         quick_match: Selezione rapida (abbinamenti fuzzy)
         quick_match_hint: Scegli un abbinamento dall'elenco per compilare i campi del nuotatore tramite l'autocompletamento.
+        # (Import::Solvers::MeetingRoster: nome stampato troncato, abbinato al nuotatore che il meeting ha già)
+        name_cut_title: 'Stampato come "%{printed}": abbinato a %{stored}, nuotatore di questo meeting (o della sua squadra) con lo stesso anno. Il nome completo resta.'
         # (DataFix::BadgeTeamChange: il nuotatore ha già un cartellino della stagione con un'altra squadra)
         team_change:
           title: Il nuotatore ha già un cartellino di questa stagione con un'altra squadra

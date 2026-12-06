@@ -49,6 +49,7 @@ module Import
         phase2_path = opts[:phase2_path] || default_phase_path_for(source_path, 2)
         @phase1_data = File.exist?(phase1_path) ? JSON.parse(File.read(phase1_path)) : nil
         @phase2_data = File.exist?(phase2_path) ? JSON.parse(File.read(phase2_path)) : nil
+        @meeting_roster = nil
         meeting_date = @phase1_data&.dig('data', 'header_date')
 
         # Initialize CategoriesCache for season-aware category lookups
@@ -188,6 +189,7 @@ module Import
         @phase1_data = phase1_payload.presence
         @phase2_data = phase2_payload.presence
         @built_swimmer_id_by_key = {}
+        @meeting_roster = nil
         self
       end
 
@@ -386,6 +388,13 @@ module Import
           end
         end
 
+        # Meeting roster first (Import::Solvers::MeetingRoster): one hit among the swimmers of this meeting (else of the
+        # row's team) binds the row with the DB name and gender, without fuzzy search; several hits or a gender
+        # conflict send it to review (below).
+        row_team_id = find_team_id_by_key(team_name) if team_name.present?
+        roster = meeting_roster.resolve(name: complete_name, year_of_birth:, gender_code: gender_type_code, team_id: row_team_id)
+        return apply_roster_binding!(entry, roster, key, row_team_id) if roster.bound?
+
         # Find fuzzy matches using CmdFindDbEntity with FuzzySwimmer
         matches = find_swimmer_matches(search_name, year_of_birth, search_last, gender_type_code)
         entry['fuzzy_matches'] = matches
@@ -444,11 +453,12 @@ module Import
           entry['fuzzy_matches'] = current_matches.sort_by { |m| [m['team_match'] ? 0 : 1, -(m['weight'] || 0)] }
           entry['match_percentage'] = entry['fuzzy_matches'].first&.dig('percentage') || 0.0
         end
+        return apply_roster_conflict!(entry, roster, key) if roster.ambiguous?
 
         # Handle gender-unknown swimmers: only accept very high confidence matches (>=90%)
         # to infer gender safely. Lower matches could be wrong-gender swimmers with similar names.
         if gender_type_code.blank?
-          top_match = matches.first
+          top_match = gender_inference_match(entry['fuzzy_matches'], matches, team_name)
           if top_match && top_match['percentage'] >= 90.0 && top_match['gender_type_code'].present?
             # High confidence match - safe to infer gender
             entry['gender_type_code'] = top_match['gender_type_code']
@@ -680,6 +690,101 @@ module Import
         return no_badge_match if no_badge_match
 
         matches.first
+      end
+
+      # The match a gender-less row takes its gender from: among the matches of 90% or more with a gender (team
+      # cross-reference candidates and team re-weighting included), the team-priority choice of the gendered path
+      # (#choose_best_match_by_team); without any, the top fuzzy match (as before).
+      def gender_inference_match(current_matches, raw_matches, team_name)
+        confident = Array(current_matches).select { |match| match['percentage'].to_f >= 90.0 && match['gender_type_code'].present? }
+        return raw_matches.first if confident.empty?
+
+        choose_best_match_by_team(confident, (find_team_id_by_key(team_name) if team_name.present?))
+      end
+
+      # == Meeting roster (Import::Solvers::MeetingRoster)
+
+      def meeting_roster
+        @meeting_roster ||= MeetingRoster.new(meeting_id: phase1_meeting_id, team_badges: ->(team_id) { teammate_badges_for(team_id) })
+      end
+
+      # The DB meeting of the import (Phase 1 'id'; nil for a meeting still to create).
+      def phase1_meeting_id
+        @phase1_data&.dig('data', 'id') || @phase1_data&.dig('data', 'meeting_id')
+      end
+
+      # Binds +entry+ to the swimmer of a bound roster result: DB id, names and gender, 'match_kind' 'meeting_roster'
+      # ('roster_net': 'meeting' | 'team'). Not a guess, so no forced review. A printed name cut short is flagged
+      # ('name_cut_in_source', 'source_name': the printed name). The key keeps the printed name (Phase 4/5 look the
+      # rows up by it); a gender the source did not print is added to it, as for a guessed gender, and the category
+      # follows it. The team cross-reference still runs (on the DB name), so that a similar teammate (a likely DB
+      # duplicate) keeps its 'similar_on_team' hint and its place in the matches.
+      def apply_roster_binding!(entry, roster, key, team_id)
+        swimmer = roster.candidate
+        printed_name = entry['complete_name']
+        entry.merge!('swimmer_id' => swimmer.id, 'complete_name' => swimmer.complete_name, 'last_name' => swimmer.last_name,
+                     'first_name' => swimmer.first_name, 'match_kind' => 'meeting_roster', 'roster_net' => roster.net.to_s,
+                     'name_cut_in_source' => roster.name_cut?, 'match_percentage' => 100.0, 'fuzzy_matches' => roster_matches(roster),
+                     'gender_guessed' => false, 'similar_on_team' => false)
+        entry['source_name'] = printed_name if roster.name_cut?
+        adopt_roster_gender!(entry, swimmer.gender_code) if entry['gender_type_code'].blank?
+        flag_similar_teammates!(entry, team_id)
+        @logger&.info("[SwimmerSolver] Roster (#{roster.net}) bound '#{key}' -> ID #{swimmer.id} (#{swimmer.complete_name})" \
+                      "#{' - name cut in source' if roster.name_cut?}")
+        entry
+      end
+
+      # Team cross-reference of a roster-bound +entry+: other teammates with a similar name (not the bound swimmer).
+      def flag_similar_teammates!(entry, team_id)
+        return unless team_id.to_i.positive?
+
+        cross_ref = find_teammates_with_similar_name(entry['complete_name'], entry['year_of_birth'], entry['gender_type_code'], team_id)
+        others = cross_ref['candidates'].reject { |candidate| candidate['id'] == entry['swimmer_id'] }
+        return if others.empty?
+
+        entry['similar_on_team'] = true
+        entry['team_cross_ref'] = cross_ref.merge('candidates' => others)
+        entry['fuzzy_matches'] += others
+      end
+
+      def adopt_roster_gender!(entry, gender_code)
+        return if gender_code.blank?
+
+        entry['gender_type_code'] = gender_code
+        entry['key'] = rebuild_key_with_gender(entry['key'], gender_code)
+        meeting_date = @phase1_data&.dig('data', 'header_date')
+        return unless entry['year_of_birth'].to_i.positive? && meeting_date.present? && @categories_cache
+
+        entry['category_type_id'], entry['category_type_code'] = Import::CategoryComputer.compute_category(
+          year_of_birth: entry['year_of_birth'], gender_code:, meeting_date:, season: @season, categories_cache: @categories_cache
+        )
+      end
+
+      # Several roster hits, or one of the other gender: not assigned (review), the hits listed first among the fuzzy
+      # matches; 'roster_conflict': 'several' | 'gender'.
+      def apply_roster_conflict!(entry, roster, key)
+        hit_ids = roster.hits.to_set { |hit| hit.candidate.id }
+        entry['fuzzy_matches'] = roster_matches(roster) + Array(entry['fuzzy_matches']).reject { |match| hit_ids.include?(match['id']) }
+        entry['roster_net'] = roster.net.to_s
+        entry['roster_conflict'] = roster.conflict.to_s
+        @logger&.info("[SwimmerSolver] Roster (#{roster.net}) conflict '#{roster.conflict}' for '#{key}': IDs #{hit_ids.to_a.join(', ')}")
+        entry
+      end
+
+      # The roster hits in the fuzzy match format (select of the review card).
+      def roster_matches(roster)
+        source = roster.net == :meeting ? 'This meeting' : 'Same team'
+        roster.hits.map do |hit|
+          swimmer = hit.candidate
+          note = hit.name_match == :prefix ? ', name cut in source' : ''
+          {
+            'id' => swimmer.id, 'complete_name' => swimmer.complete_name, 'last_name' => swimmer.last_name,
+            'first_name' => swimmer.first_name, 'year_of_birth' => swimmer.year_of_birth, 'gender_type_code' => swimmer.gender_code,
+            'weight' => 1.0, 'percentage' => 100.0, 'color_class' => roster.bound? ? 'success' : 'warning',
+            'from_meeting_roster' => true, 'name_match' => hit.name_match.to_s,
+            'display_label' => "(#{source}) #{swimmer.complete_name} (#{swimmer.year_of_birth}, #{swimmer.gender_code}, ID: #{swimmer.id}#{note})"
+          }
+        end
       end
 
       # Normalize swimmer names for matching: remove accents, unify apostrophes and extra spaces

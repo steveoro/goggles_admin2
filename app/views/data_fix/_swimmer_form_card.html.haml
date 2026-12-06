@@ -42,6 +42,13 @@
           %small.badge.text-bg-warning{ title: 'Gender inferred from high-confidence fuzzy match - please verify' }
             %i.fa.fa-question-circle{ 'aria-hidden': 'true' }
             GENDER GUESSED
+        - if swimmer_hash['name_cut_in_source'] == true && selected_match&.dig('from_meeting_roster') == true
+          -# (bound by Import::Solvers::MeetingRoster, still to the roster hit: the header shows the complete DB name,
+            the key the printed one)
+          - name_cut_title = t('data_fix.wizard.swimmers.name_cut_title', printed: swimmer_hash['source_name'], stored: swimmer_hash['complete_name'])
+          %small.badge.text-bg-info.data-fix-name-cut-badge{ title: name_cut_title }
+            %i.fa-solid.fa-scissors{ 'aria-hidden': 'true' }
+            = t('data_fix.wizard.badges.name_cut')
         - if similar_on_team
           %small.badge{ class: selected_match&.dig('percentage').to_f >= 100.0 ? 'text-bg-light' : 'text-bg-warning', title: xref_title }
             %i.fa.fa-exclamation-triangle{ 'aria-hidden': 'true' }

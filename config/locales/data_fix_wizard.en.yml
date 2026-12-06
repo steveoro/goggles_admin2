@@ -18,6 +18,7 @@ en:
         confirmed: Saved
         missing_data: MISSING DATA
         team_change: TEAM CHANGE
+        name_cut: NAME CUT IN SOURCE
       sessions:
         header: Sessions (Meeting Sessions, Pools & Cities)
         total: 'Total sessions: %{count}'
@@ -43,6 +44,8 @@ en:
         search_placeholder: Search name...
         quick_match: Quick match selection (fuzzy matches)
         quick_match_hint: Select a match from the list to quickly populate swimmer fields via AutoComplete.
+        # (Import::Solvers::MeetingRoster: a printed name cut short, bound to the swimmer the meeting already has)
+        name_cut_title: 'Printed as "%{printed}": bound to %{stored}, a swimmer of this meeting (or of its team) with the same year. The complete name is kept.'
         # (DataFix::BadgeTeamChange: the swimmer already holds a badge of the import season on another team)
         team_change:
           title: This swimmer already has a badge of this season on another team

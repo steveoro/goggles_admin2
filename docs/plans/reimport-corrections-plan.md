@@ -10,7 +10,7 @@ Follow-up of `docs/plans/done/pdf-geometry-extraction-plan.md` (its phase P12). 
 | K2 duplicate cleaner | 0 | done (0.10.120) |
 | A ranks | 1 | done (0.10.121) |
 | B individual results (B1-B5) | 1 | todo |
-| B6 cut names | 1 | todo |
+| B6 cut names | 1 | done (0.10.122) |
 | Wiring 1 | 1w | todo |
 | E gate + rehearsal | 2 | todo |
 | C1-C2, C5 relay staging and binding | 2 | todo |

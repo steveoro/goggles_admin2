@@ -48,10 +48,10 @@ module PdfResults
       end
 
       def prefix?(first, second)
-        short, long = [first, second].minmax_by(&:length)
+        short, long = [first, second].sort_by(&:length)
         return true if long.start_with?(short) && (long[short.length] == ' ' || short.length >= CUT_LENGTH)
 
-        short_compact, long_compact = [short.delete(' '), long.delete(' ')].minmax_by(&:length)
+        short_compact, long_compact = [short.delete(' '), long.delete(' ')].sort_by(&:length)
         short.length >= CUT_LENGTH && long_compact.start_with?(short_compact)
       end
     end
