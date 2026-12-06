@@ -17,15 +17,39 @@ RSpec.describe DataFix::CategoryRecomputer do
     File.write(source_path, JSON.pretty_generate(payload))
   end
 
+  # A season cache with the relay bands 80-99 .. 240-279 and the undivided '000-999' (no DB rows).
+  def relay_categories_cache
+    bands = [[80, 99], [100, 119], [120, 159], [160, 199], [200, 239], [240, 279]].each_with_index.map do |(age_begin, age_end), idx|
+      { 'id' => 1770 + idx, 'code' => format('%<b>d-%<e>d', b: age_begin, e: age_end), 'age_begin' => age_begin, 'age_end' => age_end, 'relay' => true }
+    end
+    undivided = { 'id' => 1790, 'code' => '000-999', 'age_begin' => 0, 'age_end' => 999, 'relay' => true, 'undivided' => true }
+    PdfResults::CategoriesCache.new(GogglesDb::Season.new(id: 242), category_types: bands + [undivided])
+  end
+
+  def relay_payload(category, laps)
+    { 'layoutType' => 4,
+      'swimmers' => [{ 'key' => 'F|DOE|JANE|1956|TEAM', 'last_name' => 'DOE', 'first_name' => 'JANE', 'year_of_birth' => 1956, 'gender_type_code' => 'F' }],
+      'events' => [{ 'relay' => true, 'eventCode' => '4X50SL', 'eventLength' => '4X50',
+                     'results' => [{ 'relay' => true, 'category' => category, 'laps' => laps }] }] }
+  end
+
+  def recompute_relay(category, laps)
+    write_source(relay_payload(category, laps))
+    allow(Import::CategoryComputer).to receive(:compute_category).and_return([70, 'M70'])
+    result = described_class.new(source_path:, season:, meeting_date: '2026-06-29', categories_cache: relay_categories_cache).call
+    [JSON.parse(File.read(source_path)).dig('events', 0, 'results', 0, 'category'), result]
+  end
+
+  # (0.10.128: a relay without a printed category gets the band of its members' age sum, Import::RelayCategory)
   it 'recomputes swimmer, individual and relay result categories and preserves a numbered backup' do
     write_source(recompute_payload)
-    allow(Import::CategoryComputer).to receive_messages(compute_category: [70, 'M70'], compute_relay_category: [1772, '80-99'])
+    allow(Import::CategoryComputer).to receive(:compute_category).and_return([70, 'M70'])
 
     result = described_class.new(
       source_path: source_path,
       season: season,
       meeting_date: '2025-06-24',
-      categories_cache: categories_cache,
+      categories_cache: relay_categories_cache,
       progress: ->(message, current, total) { progress << [message, current, total] }
     ).call
 
@@ -34,7 +58,7 @@ RSpec.describe DataFix::CategoryRecomputer do
 
     expect(updated['swimmers'].first['category']).to eq('M70')
     expect(updated['events'].first['results'].first['category']).to eq('M70')
-    expect(updated['events'].last['results'].first['category']).to eq('80-99')
+    expect(updated['events'].last['results'].first['category']).to eq('240-279') # (ages 69 + 75 + 70 + 65 in 2025)
     expect(backup['swimmers'].first['category']).to eq('M65')
     expect(result[:swimmer_categories_changed]).to eq(1)
     expect(result[:result_categories_changed]).to eq(2) # individual + relay
@@ -57,7 +81,7 @@ RSpec.describe DataFix::CategoryRecomputer do
       'events' => [
         { 'relay' => false, 'results' => [{ 'swimmer' => 'F|DOE|JANE|1956|TEAM', 'category' => 'M65' }] },
         { 'relay' => true, 'results' => [{
-          'relay' => true, 'category' => 'M60', 'laps' => [
+          'relay' => true, 'category' => nil, 'laps' => [
             { 'distance' => '50m', 'swimmer' => 'F|DOE|JANE|1956|TEAM' },
             { 'distance' => '100m', 'swimmer' => 'M|ROSSI|MARIO|1950|TEAM' },
             { 'distance' => '150m', 'swimmer' => 'F|SMITH|ANN|1955|TEAM' },
@@ -135,48 +159,9 @@ RSpec.describe DataFix::CategoryRecomputer do
       ],
       'events' => [
         { 'relay' => true, 'results' => [{
-          'relay' => true, 'category' => 'M60', 'laps' => [
+          'relay' => true, 'category' => nil, 'laps' => [
             { 'distance' => '50m', 'swimmer' => 'F|MARGIOTTA|ALICE|2004|TEAM' },
             { 'distance' => '100m', 'swimmer' => '|SALA|LUCA||TEAM' },
-            { 'distance' => '150m', 'swimmer' => 'M|SEMPRINI|TOMMASO|2003|TEAM' },
-            { 'distance' => '200m', 'swimmer' => 'F|CAMPORINI|ELISA|2004|TEAM' }
-          ]
-        }] }
-      ]
-    )
-    allow(Import::CategoryComputer).to receive_messages(compute_category: [70, 'M70'], compute_relay_category: [1772, '80-99'])
-
-    result = described_class.new(
-      source_path: source_path,
-      season: season,
-      meeting_date: '2026-06-29',
-      categories_cache: categories_cache
-    ).call
-
-    updated = JSON.parse(File.read(source_path))
-    expect(updated['events'].first['results'].first['category']).to eq('80-99')
-    expect(result[:result_categories_changed]).to eq(1)
-    expect(result[:skipped_categories]).to be_empty
-  end
-
-  it 'skips relay result recomputation when YOB cannot be resolved from lap key or swimmer index' do
-    write_source(
-      'layoutType' => 4,
-      'swimmers' => [
-        {
-          'key' => 'F|DOE|JANE|1956|TEAM',
-          'last_name' => 'DOE',
-          'first_name' => 'JANE',
-          'year_of_birth' => 1956,
-          'gender_type_code' => 'F',
-          'category' => 'M65'
-        }
-      ],
-      'events' => [
-        { 'relay' => true, 'results' => [{
-          'relay' => true, 'category' => 'M60', 'laps' => [
-            { 'distance' => '50m', 'swimmer' => 'F|UNKNOWN|PERSON||TEAM' },
-            { 'distance' => '100m', 'swimmer' => '|MISSING|YOB||TEAM' },
             { 'distance' => '150m', 'swimmer' => 'M|SEMPRINI|TOMMASO|2003|TEAM' },
             { 'distance' => '200m', 'swimmer' => 'F|CAMPORINI|ELISA|2004|TEAM' }
           ]
@@ -189,14 +174,66 @@ RSpec.describe DataFix::CategoryRecomputer do
       source_path: source_path,
       season: season,
       meeting_date: '2026-06-29',
-      categories_cache: categories_cache
+      categories_cache: relay_categories_cache
     ).call
 
     updated = JSON.parse(File.read(source_path))
-    expect(updated['events'].first['results'].first['category']).to eq('M60')
-    expect(result[:result_categories_changed]).to eq(0)
+    expect(updated['events'].first['results'].first['category']).to eq('80-99') # (ages 22 + 23 + 23 + 22)
+    expect(result[:result_categories_changed]).to eq(1)
+    expect(result[:skipped_categories]).to be_empty
+  end
+
+  # (0.10.128: an invalid printed category no member year can replace is left unresolved, null: Phase 5 blocks it)
+  it 'leaves a relay unresolved (null) when its printed category is invalid and a member year cannot be resolved' do
+    laps = [
+      { 'distance' => '50m', 'swimmer' => 'F|UNKNOWN|PERSON||TEAM' }, { 'distance' => '100m', 'swimmer' => '|MISSING|YOB||TEAM' },
+      { 'distance' => '150m', 'swimmer' => 'M|SEMPRINI|TOMMASO|2003|TEAM' }, { 'distance' => '200m', 'swimmer' => 'F|CAMPORINI|ELISA|2004|TEAM' }
+    ]
+
+    category, result = recompute_relay('M60', laps)
+
+    expect(category).to be_nil
+    expect(result[:result_categories_changed]).to eq(1)
     expect(result[:skipped_categories].size).to eq(1)
-    expect(result[:skipped_categories].first[:reason]).to eq('unresolved_swimmer_yob')
+    expect(result[:skipped_categories].first).to include(reason: 'unresolved_swimmer_yob', printed: 'M60')
+  end
+
+  describe 'the relay category rule (Import::RelayCategory: printed wins, computed only without one)' do
+    let(:laps) do # (ages 22 + 23 + 23 + 22 = 90 in 2026: the 80-99 band)
+      [
+        { 'distance' => '50m', 'swimmer' => 'F|MARGIOTTA|ALICE|2004|TEAM' }, { 'distance' => '100m', 'swimmer' => 'M|SALA|LUCA|2003|TEAM' },
+        { 'distance' => '150m', 'swimmer' => 'M|SEMPRINI|TOMMASO|2003|TEAM' }, { 'distance' => '200m', 'swimmer' => 'F|CAMPORINI|ELISA|2004|TEAM' }
+      ]
+    end
+
+    it 'keeps a printed band of the season even when the members sum to another one (never overwritten)' do
+      category, result = recompute_relay('120-159', laps)
+
+      expect(category).to eq('120-159')
+      expect(result).to include(result_categories_changed: 0, unchanged_categories: 1) # (the relay; the swimmer gets its category)
+    end
+
+    it "keeps a printed shorthand as printed (FIN's '80X')" do
+      expect(recompute_relay('80X', laps).first).to eq('80X')
+    end
+
+    it 'keeps the undivided category only because the source prints it' do
+      expect(recompute_relay('000-999', laps).first).to eq('000-999')
+    end
+
+    it 'computes the band of the members when nothing valid is printed' do
+      expect([recompute_relay(nil, laps).first, recompute_relay('*', laps).first]).to eq(%w[80-99 80-99])
+    end
+
+    it 'never maps a relay without members to the undivided catch-all: an invalid printed code becomes null, a null one stays null' do
+      invalid, invalid_result = recompute_relay('*', [])
+      missing, missing_result = recompute_relay(nil, [])
+
+      expect([invalid, missing]).to eq([nil, nil])
+      expect(invalid_result[:result_categories_changed]).to eq(1)
+      expect(missing_result[:result_categories_changed]).to eq(0)
+      expect(missing_result[:skipped_categories]).to contain_exactly(include(scope: 'relay_result', reason: 'no_swimmer_keys_in_laps'))
+    end
   end
 
   it 'rejects a missing or empty swimmers array before creating a backup' do

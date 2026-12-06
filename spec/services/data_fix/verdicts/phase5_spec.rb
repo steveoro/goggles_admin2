@@ -117,6 +117,27 @@ RSpec.describe DataFix::Verdicts::Phase5 do
                                     'program 7, swimmer 11: staged k2, k3; existing MIRs 12'])
   end
 
+  it 'is blocked by staged relays matching several existing relays of the team, and by a leg with two swimmers', :aggregate_failures do
+    groups = [{ 'program_key' => '1-S4X50MI-100-119-X', 'meeting_program_id' => 7, 'team_id' => 3, 'team_key' => 'TEAM A',
+                'staged' => [{ 'import_key' => 'k1', 'timing' => "2'10.00" }, { 'import_key' => 'k2', 'timing' => "2'11.00" }],
+                'db' => [{ 'id' => 21, 'timing' => "2'09.00", 'swimmers' => 4 }, { 'id' => 22, 'timing' => "2'12.00", 'swimmers' => 0 }] }]
+    conflicts = [{ 'meeting_relay_result_id' => 21, 'relay_order' => 2, 'mrs_ids' => [31, 32] }]
+    write_phase5(meta: { 'populate' => { 'binding_version' => Import::Phase5Populator::BINDING_VERSION,
+                                         'ambiguous_relay_bindings' => groups, 'ambiguous_relay_bindings_count' => 1,
+                                         'relay_swimmer_conflicts' => conflicts, 'relay_swimmer_conflicts_count' => 1 } })
+    stage_row!
+    verdict = described_class.new(pipeline.reload!).call
+
+    expect(verdict).to be_blocked
+    ambiguous = verdict.issues.find { |row| row['code'] == 'ambiguous_relay_bindings' }
+    expect(ambiguous).to include('level' => 'blocked', 'count' => 1)
+    expect(ambiguous['details']).to eq(["1-S4X50MI-100-119-X TEAM A (program 7, team 3): staged k1 2'10.00, k2 2'11.00; " \
+                                        "existing MRRs 21 2'09.00 (4 swimmers), 22 2'12.00 (0 swimmers)"])
+    conflict = verdict.issues.find { |row| row['code'] == 'relay_swimmer_conflicts' }
+    expect(conflict).to include('level' => 'blocked', 'count' => 1)
+    expect(conflict['details']).to eq(['relay 21, leg 2: existing MRS 31, 32'])
+  end
+
   it 'is not blocked when no binding is ambiguous' do
     write_phase5(meta: { 'populate' => { 'binding_version' => 2, 'ambiguous_bindings' => [], 'ambiguous_bindings_count' => 0 } })
     stage_row!

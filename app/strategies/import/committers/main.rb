@@ -81,7 +81,7 @@ module Import
           mirs_team_changed: 0, mirs_team_swept: 0, laps_team_realigned: 0,
           # Re-import corrections (0.10.121): zero-time laps of updated results absent from the source (LapSweeper),
           # staged laps without any time never written (Lap), programs emptied by this commit (ProgramSweeper)
-          laps_swept: 0, laps_empty_skipped: 0, programs_deleted: 0,
+          laps_swept: 0, laps_empty_skipped: 0, programs_deleted: 0, relay_laps_realigned: 0,
           errors: []
         }
         # Initialize logger
@@ -149,6 +149,7 @@ module Import
         begin
           ActiveRecord::Base.transaction do
             preflight_relay_programs!
+            preflight_relay_bindings!
             prepare_overwrite_deletions!
             prepare_badge_team_changes!
             broadcast_progress('Committing Phase 1', 1, 6)

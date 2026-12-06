@@ -8,6 +8,11 @@ module Import
     # Commits MeetingRelaySwimmer entities to the production DB.
     # Converts from DataImportMeetingRelaySwimmer temporary records.
     #
+    # A leg of an existing relay is updated in place: the row bound by Phase 5 ('meeting_relay_swimmer_id'), else the
+    # one existing row of the relay with the same relay order (a relay bound after the staging, e.g. in Step 5). Two or
+    # more existing rows for one leg are a conflict: refused (raised), never "first wins". When the swimmer of an
+    # updated leg changes, its relay laps follow it (swimmer, team and relay realigned, one logged UPDATE).
+    #
     class MeetingRelaySwimmer
       include LegacyPersistence
 
@@ -30,13 +35,11 @@ module Import
       # -----------------------------------------------------------------------
 
       # Commit a MeetingRelaySwimmer from a data_import record.
-      # @param data_import_mrs [GogglesDb::DataImportMeetingRelaySwimmer] the temp record
-      # @param mrr_id [Integer] the resolved meeting_relay_result_id
-      # @param swimmer_id [Integer] the resolved swimmer_id (passed explicitly)
-      # @param badge_id [Integer] the resolved badge_id (passed explicitly)
+      # @param data_import_mrs [GogglesDb::DataImportMeetingRelaySwimmer] the temp record (its meeting_relay_result_id
+      #   set to the committed relay)
+      # @param team_id [Integer] the team of the parent relay (for the relay laps realigned to an updated leg)
       # Returns the committed row ID or raises an error.
-      def commit(data_import_mrs)
-        mrs_id = data_import_mrs.meeting_relay_swimmer_id
+      def commit(data_import_mrs, team_id: nil)
         mrr_id = data_import_mrs.meeting_relay_result_id
         relay_order = data_import_mrs.relay_order.to_i
         attributes = normalize_attributes(data_import_mrs)
@@ -45,29 +48,15 @@ module Import
         previous_swimmer = find_previous_relay_swimmer(mrr_id, relay_order)
         attributes = compute_missing_timing(attributes, previous_swimmer)
 
-        # If MRS already has a DB ID (matched), update if needed
-        if mrs_id.present? && mrs_id.to_i.positive?
-          existing = mrs_rows_for(mrr_id).find { |row| row.id == mrs_id.to_i } ||
-                     GogglesDb::MeetingRelaySwimmer.find_by(id: mrs_id)
-          if existing
-            changes = changes_for_update(existing, attributes)
-            if changes.any?
-              existing.assign_attributes(changes)
-              existing.save!
-              sql_log << SqlMaker.new(row: existing).log_update(changes)
-              stats[:mrss_updated] += 1
-              logger.log_success(entity_type: 'MRS', entity_id: mrs_id, action: 'updated')
-              Rails.logger.info("[MRS] Updated ID=#{mrs_id}")
-            end
-            mrs_rows_for(mrr_id) << existing unless mrs_rows_for(mrr_id).include?(existing)
-            return mrs_id
-          end
-        end
+        # An existing leg (bound by Phase 5, else the one of the same relay order): updated in place
+        existing = existing_leg(data_import_mrs, mrr_id, relay_order)
+        return update_leg!(existing, attributes, team_id:) if existing
 
         # Create new MRS
         model = GogglesDb::MeetingRelaySwimmer.new(attributes)
         model.save!
         mrs_rows_for(mrr_id) << model
+        created_ids << model.id
         sql_log << SqlMaker.new(row: model).log_insert
         stats[:mrss_created] += 1
         logger.log_success(entity_type: 'MRS', entity_id: model.id, action: 'created')
@@ -96,6 +85,57 @@ module Import
       # -----------------------------------------------------------------------
 
       private
+
+      # Ids of the rows created by this committer (never taken for an existing leg).
+      def created_ids = @created_ids ||= Set.new
+
+      # The existing row of the leg: the bound one ('meeting_relay_swimmer_id'), else the one existing row of the relay
+      # with the same relay order; raises on two or more such rows (a conflict Phase 5 reports as well).
+      def existing_leg(data_import_mrs, mrr_id, relay_order)
+        mrs_id = data_import_mrs.meeting_relay_swimmer_id.to_i
+        return mrs_rows_for(mrr_id).find { |row| row.id == mrs_id } || GogglesDb::MeetingRelaySwimmer.find_by(id: mrs_id) if mrs_id.positive?
+        return nil unless mrr_id.to_i.positive? && relay_order.positive?
+
+        same_leg = mrs_rows_for(mrr_id).select { |row| row.relay_order.to_i == relay_order && created_ids.exclude?(row.id) }
+        return same_leg.first unless same_leg.size > 1
+
+        message = "MRS conflict (#{data_import_mrs.import_key}): relay #{mrr_id} holds #{same_leg.size} swimmers for leg #{relay_order} " \
+                  "(ids #{same_leg.map(&:id).sort.join(', ')}): remove the extra ones first"
+        stats[:errors] << message
+        raise StandardError, message
+      end
+
+      # Updates the existing leg row with the changed attributes; its relay laps follow a new swimmer. Returns its id.
+      def update_leg!(existing, attributes, team_id:)
+        changes = changes_for_update(existing, attributes)
+        if changes.any?
+          existing.assign_attributes(changes)
+          existing.save!
+          sql_log << SqlMaker.new(row: existing).log_update(changes)
+          stats[:mrss_updated] += 1
+          logger.log_success(entity_type: 'MRS', entity_id: existing.id, action: 'updated')
+          Rails.logger.info("[MRS] Updated ID=#{existing.id}")
+        end
+        realign_relay_laps!(existing, team_id:) if changes.key?('swimmer_id')
+        mrs_rows_for(existing.meeting_relay_result_id) << existing unless mrs_rows_for(existing.meeting_relay_result_id).include?(existing)
+        existing.id
+      end
+
+      # The relay laps of +mrs+ follow its (new) swimmer, the parent relay and +team_id+ (same shape as
+      # IndividualOverwrite#bulk_lap_realign_sql): one logged UPDATE, run locally too; none without such laps.
+      def realign_relay_laps!(mrs, team_id:)
+        count = GogglesDb::RelayLap.unscoped.where(meeting_relay_swimmer_id: mrs.id).count
+        return if count.zero?
+
+        connection = GogglesDb::RelayLap.connection
+        changes = { swimmer_id: mrs.swimmer_id, meeting_relay_result_id: mrs.meeting_relay_result_id, team_id: }.compact
+        set_clause = changes.map { |column, value| "#{connection.quote_column_name(column)}=#{connection.quote(value)}" }.join(', ')
+        sql = "UPDATE #{connection.quote_table_name(GogglesDb::RelayLap.table_name)} SET #{set_clause} " \
+              "WHERE #{connection.quote_column_name(:meeting_relay_swimmer_id)}=#{connection.quote(mrs.id)};"
+        sql_log << sql
+        connection.update(sql)
+        stats[:relay_laps_realigned] = stats.fetch(:relay_laps_realigned, 0) + count
+      end
 
       # Resolve stroke_type_id based on relay type and swimmer order
       # @param import_key [String] e.g., "5-M4X50MI-M80-X/team-timing-swimmer1"

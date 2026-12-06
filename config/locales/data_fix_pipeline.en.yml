@@ -61,6 +61,8 @@ en:
         collisions: Results staged by another source
         parity: Staged rows differ from the source
         ambiguous_mir_bindings: Results matching several existing rows of the same swimmer
+        ambiguous_relay_bindings: Relays matching several existing relays of the same team (bind them in Step 5)
+        relay_swimmer_conflicts: Existing relays holding two or more swimmers for one leg
         nothing_staged: No results staged
         result_issues: Programs with issues
         overwrite_selected: Individual-result reconciliation actions configured

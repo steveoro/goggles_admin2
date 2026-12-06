@@ -390,7 +390,8 @@ module DataFix
       version = populate.is_a?(Hash) ? populate['binding_version'].to_i : 0
       return false if version >= Import::Phase5Populator::BINDING_VERSION
 
-      GogglesDb::DataImportMeetingIndividualResult.exists?(phase_file_path: source_path)
+      GogglesDb::DataImportMeetingIndividualResult.exists?(phase_file_path: source_path) ||
+        GogglesDb::DataImportMeetingRelayResult.exists?(phase_file_path: source_path)
     end
 
     # True when the phase holds new (nil-id) entities and the local DB was committed to since it was built.
@@ -630,8 +631,21 @@ module DataFix
         'binding_version' => stats[:binding_version].to_i, 'cross_team_bindings' => stats[:cross_team_bindings].to_i,
         'ambiguous_bindings' => Array(stats[:ambiguous_bindings]).first(50).map { |row| row.to_h.deep_stringify_keys },
         'ambiguous_bindings_count' => stats[:ambiguous_bindings_count].to_i,
+        **relay_binding_summary(stats),
         'ranks_recomputed_count' => stats[:ranks_recomputed_count].to_i, 'ranks_unverified_count' => stats[:ranks_unverified_count].to_i,
         'relay_categories' => stats[:relay_categories].to_h.deep_stringify_keys
+      }
+    end
+
+    # The relay binding stats of the populate (Import::Phase5Steps::RelayBinder / RelayStager): how the relays were
+    # bound, and the first 50 ambiguous groups and leg conflicts (both block the phase 5 verdict).
+    def relay_binding_summary(stats)
+      {
+        'relay_bindings' => stats[:relay_bindings].to_h.stringify_keys, 'relay_results_matched' => stats[:relay_results_matched].to_i,
+        'ambiguous_relay_bindings' => Array(stats[:ambiguous_relay_bindings]).first(50).map { |row| row.to_h.deep_stringify_keys },
+        'ambiguous_relay_bindings_count' => stats[:ambiguous_relay_bindings_count].to_i,
+        'relay_swimmer_conflicts' => Array(stats[:relay_swimmer_conflicts]).first(50).map { |row| row.to_h.deep_stringify_keys },
+        'relay_swimmer_conflicts_count' => stats[:relay_swimmer_conflicts_count].to_i
       }
     end
 

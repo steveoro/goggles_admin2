@@ -9,10 +9,17 @@ module Import
     # its MeetingRelaySwimmers and their RelayLaps, from the data_import_* rows staged for the program, each row
     # hydrated (missing ids resolved, missing affiliations and badges created) and validated (preflight errors) first.
     #
+    # Before the relays of a program are written, their bindings are checked (RelayBindingGuard: an existing relay
+    # bound twice, or an unbound staged relay while the program holds an unbound relay of its team, are refused). A
+    # leg of an existing relay is updated in place (MeetingRelaySwimmer: by its relay order), its relay laps realigned
+    # to its swimmer. After the program, the counter caches of the relays and legs that got new children are
+    # recomputed in the logged SQL (RelayCounters). #preflight_relay_bindings! runs the binding checks of the whole
+    # source before any write (for Main#commit_all).
+    #
     # A mixin, not a collaborator: it shares with Main the child committers, the id resolution helpers (which create
     # affiliations and badges through Main's committers and caches), the validation lookups preloaded for the whole
     # commit and the preflight error path, and the Main specs call these methods on the committer with its state set.
-    # Needs from the including class: +source_path+, +@season_id+, +mrr_committer+, +mrs_committer+,
+    # Needs from the including class: +source_path+, +stats+, +@sql_log+, +@season_id+, +mrr_committer+, +mrs_committer+,
     # +relay_lap_committer+, +resolve_team_id+, +resolve_swimmer_id+, +resolve_badge_id_for_result+,
     # +resolve_team_affiliation_id_for_result+, +team_affiliation_by_id+, +badge_for_validation+ and
     # +raise_phase5_binding_error!+.
@@ -24,10 +31,12 @@ module Import
 
       # Commit relay results (MRR + MRS + RelayLaps) for a given program
       def commit_relay_results_for_program(program_key, program_id)
-        # Retrieve MRRs bound to the program's key
+        # Retrieve MRRs bound to the program's key (import key order: a "#2" relay after its namesake)
         mrrs = GogglesDb::DataImportMeetingRelayResult.where(phase_file_path: source_path, meeting_program_key: program_key)
                                                       .includes(data_import_meeting_relay_swimmers: :data_import_relay_laps)
-                                                      .order(:import_key)
+                                                      .order(:import_key).to_a
+        refuse_relay_binding_problems!(relay_binding_guard.problems_for_program(program_id, mrrs))
+        counters = Import::Committers::RelayCounters.new(sql_log: @sql_log)
         mrrs.each do |data_import_mrr|
           data_import_mrr.meeting_program_id ||= program_id
           hydrate_relay_result_links!(data_import_mrr)
@@ -35,34 +44,68 @@ module Import
 
           # Pass resolved IDs explicitly to committer
           mrr_id = mrr_committer.commit(data_import_mrr, program_id: program_id, season_id: @season_id)
+          commit_relay_swimmers(data_import_mrr, mrr_id, counters)
+        end
+        counters.flush!
+      end
+      # -----------------------------------------------------------------------
 
-          # Commit relay swimmers and their laps
-          data_import_mrr.data_import_meeting_relay_swimmers.each do |data_import_mrs|
-            if data_import_mrs.meeting_relay_result_id.to_i.positive? && data_import_mrs.meeting_relay_result_id.to_i != mrr_id
-              raise_phase5_binding_error!(
-                entity_type: 'MeetingRelaySwimmer',
-                import_key: data_import_mrs.import_key,
-                details: "meeting_relay_result_id=#{data_import_mrs.meeting_relay_result_id} mismatches parent mrr_id=#{mrr_id}"
-              )
-            end
-            data_import_mrs.meeting_relay_result_id = mrr_id
-            hydrate_relay_swimmer_links!(data_import_mrs, parent_mrr: data_import_mrr)
-            validate_relay_swimmer_row!(data_import_mrs, parent_mrr: data_import_mrr)
+      # The binding checks of every relay of the source (RelayBindingGuard#problems), before the commit writes anything
+      # (raises the preflight error of the first problem; Phase 5 verdicts block on the same cases).
+      def preflight_relay_bindings!
+        refuse_relay_binding_problems!(relay_binding_guard.problems)
+      end
+      # -----------------------------------------------------------------------
 
-            # Fail fast if commit fails:
-            mrs_id = mrs_committer.commit(data_import_mrs)
+      def relay_binding_guard
+        @relay_binding_guard ||= Import::Committers::RelayBindingGuard.new(source_path:)
+      end
 
-            data_import_mrs.data_import_relay_laps.each do |data_import_relay_lap|
-              relay_lap_committer.commit(
-                data_import_relay_lap,
-                mrs_id: mrs_id,
-                mrr_id: mrr_id,
-                swimmer_id: data_import_mrs.swimmer_id,
-                team_id: data_import_mrr.team_id,
-                mrs_length: data_import_mrs.length_in_meters
-              )
-            end
+      def refuse_relay_binding_problems!(problems)
+        problem = problems.first
+        return unless problem
+
+        details = problems.size > 1 ? "#{problem[:details]} (and #{problems.size - 1} more)" : problem[:details]
+        raise_phase5_binding_error!(entity_type: 'MeetingRelayResult', import_key: problem[:import_key], details:)
+      end
+      # -----------------------------------------------------------------------
+
+      # Commits the relay swimmers of a committed relay and their laps; the relays and legs getting new children are
+      # touched in +counters+.
+      def commit_relay_swimmers(data_import_mrr, mrr_id, counters)
+        data_import_mrr.data_import_meeting_relay_swimmers.each do |data_import_mrs|
+          if data_import_mrs.meeting_relay_result_id.to_i.positive? && data_import_mrs.meeting_relay_result_id.to_i != mrr_id
+            raise_phase5_binding_error!(
+              entity_type: 'MeetingRelaySwimmer',
+              import_key: data_import_mrs.import_key,
+              details: "meeting_relay_result_id=#{data_import_mrs.meeting_relay_result_id} mismatches parent mrr_id=#{mrr_id}"
+            )
           end
+          data_import_mrs.meeting_relay_result_id = mrr_id
+          hydrate_relay_swimmer_links!(data_import_mrs, parent_mrr: data_import_mrr)
+          validate_relay_swimmer_row!(data_import_mrs, parent_mrr: data_import_mrr)
+
+          # Fail fast if commit fails:
+          created_before = stats[:mrss_created]
+          mrs_id = mrs_committer.commit(data_import_mrs, team_id: data_import_mrr.team_id)
+          counters.touch_relay!(mrr_id) if stats[:mrss_created] > created_before
+          commit_relay_laps(data_import_mrs, mrs_id:, mrr_id:, team_id: data_import_mrr.team_id, counters:)
+        end
+      end
+      # -----------------------------------------------------------------------
+
+      def commit_relay_laps(data_import_mrs, mrs_id:, mrr_id:, team_id:, counters:)
+        data_import_mrs.data_import_relay_laps.each do |data_import_relay_lap|
+          created_before = stats[:relay_laps_created]
+          relay_lap_committer.commit(
+            data_import_relay_lap,
+            mrs_id: mrs_id,
+            mrr_id: mrr_id,
+            swimmer_id: data_import_mrs.swimmer_id,
+            team_id: team_id,
+            mrs_length: data_import_mrs.length_in_meters
+          )
+          counters.touch_leg!(mrs_id) if stats[:relay_laps_created] > created_before
         end
       end
       # -----------------------------------------------------------------------

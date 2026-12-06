@@ -14,6 +14,7 @@ module Import
     #
     # The "step hooks" at the bottom are the step's own methods dispatched through the populator: the populator
     # forwards each one back to the step (Phase5Populator#create_mrr_record -> RelayStager#create_mrr_record, ...).
+    # (The binding of the relays to the existing ones is RelayStager's own: Phase5Steps::RelayBinder.)
     # They exist only so that the populator specs, which stub them on the populator, keep intercepting them.
     #
     # @author Steve A.
@@ -42,6 +43,7 @@ module Import
       def session_order_for_event(...) = @populator.send(:session_order_for_event, ...)
       def build_program_key(...) = @populator.send(:build_program_key, ...)
       def find_meeting_program_id(...) = @populator.send(:find_meeting_program_id, ...)
+      def find_meeting_event_id(...) = @populator.send(:find_meeting_event_id_from_phase4, ...)
       def add_to_programs(...) = @populator.send(:add_to_programs, ...)
 
       # -- Teams, swimmers, badges --------------------------------------------
@@ -60,7 +62,6 @@ module Import
       def broadcast_progress(...) = @populator.send(:broadcast_progress, ...)
 
       # -- Step hooks (see the class comment) ---------------------------------
-      def find_existing_mrr(...) = @populator.send(:find_existing_mrr, ...)
       def find_existing_mrs(...) = @populator.send(:find_existing_mrs, ...)
       def find_existing_relay_lap(...) = @populator.send(:find_existing_relay_lap, ...)
       def create_mrr_record(...) = @populator.send(:create_mrr_record, ...)

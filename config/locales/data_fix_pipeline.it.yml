@@ -61,6 +61,8 @@ it:
         collisions: Risultati già in staging per un'altra sorgente
         parity: Le righe in staging differiscono dalla sorgente
         ambiguous_mir_bindings: Risultati che corrispondono a più righe esistenti dello stesso atleta
+        ambiguous_relay_bindings: Staffette che corrispondono a più staffette esistenti della stessa squadra (abbinarle nello Step 5)
+        relay_swimmer_conflicts: Staffette esistenti con due o più frazionisti per la stessa frazione
         nothing_staged: Nessun risultato in staging
         result_issues: Programmi con problemi
         overwrite_selected: Azioni di riconciliazione dei risultati individuali configurate

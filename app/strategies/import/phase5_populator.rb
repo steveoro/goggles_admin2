@@ -36,8 +36,9 @@ module Import
   # @author Steve A.
   #
   class Phase5Populator # rubocop:disable Metrics/ClassLength
-    # Version of the binding rules ('_meta.populate.binding_version'): see Phase5Steps::IndividualBinder::BINDING_VERSION.
-    BINDING_VERSION = Phase5Steps::IndividualBinder::BINDING_VERSION
+    # Version of the binding rules ('_meta.populate.binding_version'): see Phase5Steps::RelayBinder::BINDING_VERSION (the
+    # individual rules of Phase5Steps::IndividualBinder plus the binding of the relays; a lower version is stale).
+    BINDING_VERSION = Phase5Steps::RelayBinder::BINDING_VERSION
     # Ambiguous bindings kept in the stats (all of them are counted): passed to the binder on every run.
     AMBIGUOUS_BINDINGS_LIMIT = Phase5Steps::IndividualBinder::AMBIGUOUS_BINDINGS_LIMIT
     # Events with computed ranks: see Phase5Steps::RankAssigner::COMPUTED_RANK_SCOPES.
@@ -91,6 +92,11 @@ module Import
     # - binding_version (BINDING_VERSION), cross_team_bindings (rows bound by the second pass, also counted in
     #   mirs_matched), ambiguous_bindings ([{ meeting_program_id:, swimmer_id:, import_keys:, mir_ids: }], first
     #   AMBIGUOUS_BINDINGS_LIMIT) and ambiguous_bindings_count: see #bind_remaining_rows_by_swimmer!;
+    # - the relay bindings (Phase5Steps::RelayBinder): relay_bindings ({ step => count }), relay_results_matched,
+    #   ambiguous_relay_bindings ([{ program_key:, meeting_program_id:, team_id:, team_key:, staged: [{ import_key:,
+    #   timing: }], db: [{ id:, timing:, swimmers: }] }], first RelayBinder::AMBIGUOUS_LIMIT) and
+    #   ambiguous_relay_bindings_count; relay_swimmer_conflicts ([{ meeting_relay_result_id:, relay_order:, mrs_ids: }],
+    #   two or more existing relay swimmers for one leg) and relay_swimmer_conflicts_count (Phase5Steps::RelayStager);
     # - ranks_computed: staged rows ranked by Phase5Steps::RankAssigner#assign! (events marked "ranks": "heat" | "event").
     # Every staged row not valid for ranking (disqualified, out of race, no time) is staged with rank 0; the ranks of
     # the other programs are checked after the binding passes (Phase5Steps::ProgramRanks, run by the Phase 5 recipe).
@@ -232,7 +238,7 @@ module Import
       @individual_binder ||= Phase5Steps::IndividualBinder.new(source_path:, stats: @stats)
     end
 
-    # The relay staging step (its index of the existing relay results lives as long as the populator).
+    # The relay staging step (a new Phase5Steps::RelayBinder for each run: RelayStager#binder).
     def relay_stager
       @relay_stager ||= Phase5Steps::RelayStager.new(context: Phase5Steps::StagingContext.new(self))
     end
@@ -259,6 +265,8 @@ module Import
 
     def reset_binding_stats!
       individual_binder.reset_stats!
+      Phase5Steps::RelayBinder.reset_stats!(@stats) # (binding_version: the version of the whole build, BINDING_VERSION)
+      @stats.merge!(relay_swimmer_conflicts: [], relay_swimmer_conflicts_count: 0)
     end
 
     # The second binding pass: see Phase5Steps::IndividualBinder#bind_remaining_rows_by_swimmer!.
@@ -267,7 +275,6 @@ module Import
     end
 
     # Relay staging steps, forwarded to the RelayStager (its StagingContext dispatches them through these methods).
-    def find_existing_mrr(...) = relay_stager.find_existing_mrr(...)
     def find_existing_mrs(...) = relay_stager.find_existing_mrs(...)
     def find_existing_relay_lap(...) = relay_stager.find_existing_relay_lap(...)
     def create_mrr_record(...) = relay_stager.create_mrr_record(...)

@@ -83,6 +83,10 @@ module DataFix
             "existing MIRs #{Array(row['mir_ids']).join(', ')}"
         end
         blocked!(:ambiguous_mir_bindings, count: populate['ambiguous_bindings_count'].to_i, details:)
+        blocked!(:ambiguous_relay_bindings, count: populate['ambiguous_relay_bindings_count'].to_i,
+                                            details: RelayBindingReport.ambiguous_details(populate))
+        blocked!(:relay_swimmer_conflicts, count: populate['relay_swimmer_conflicts_count'].to_i,
+                                           details: RelayBindingReport.swimmer_conflict_details(populate))
       end
 
       def check_staging # rubocop:disable Metrics/AbcSize

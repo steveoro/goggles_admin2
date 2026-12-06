@@ -68,6 +68,8 @@ RSpec.describe Import::Phase5Steps::RankAssigner do
   end
 
   it 'keeps the binding version reachable from the populator' do
-    expect(Import::Phase5Populator::BINDING_VERSION).to eq(Import::Phase5Steps::IndividualBinder::BINDING_VERSION)
+    # (the version of the whole build: the individual rules plus the relay binding, 0.10.128)
+    expect(Import::Phase5Populator::BINDING_VERSION).to eq(Import::Phase5Steps::RelayBinder::BINDING_VERSION)
+    expect(Import::Phase5Populator::BINDING_VERSION).to be > Import::Phase5Steps::IndividualBinder::BINDING_VERSION
   end
 end

@@ -286,7 +286,7 @@ RSpec.describe DataFix::Pipeline do
       pipeline.build_phase!(5, force: true)
 
       expect(pipeline.reload!.phase_meta(5)['populate']).to include(
-        'binding_version' => 2, 'cross_team_bindings' => 1, 'ambiguous_bindings_count' => 1,
+        'binding_version' => Import::Phase5Populator::BINDING_VERSION, 'cross_team_bindings' => 1, 'ambiguous_bindings_count' => 1,
         'ambiguous_bindings' => [{ 'meeting_program_id' => 7, 'swimmer_id' => 8, 'import_keys' => %w[k1 k2], 'mir_ids' => [9] }]
       )
     end
