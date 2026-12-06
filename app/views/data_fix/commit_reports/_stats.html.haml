@@ -67,6 +67,8 @@
             %strong= count
             = " #{label}"
 
+= render(partial: 'data_fix/commit_reports/relay_stats', locals: { stats: })
+
 - if team_change_rows.present?
   .card.mb-3
     .card-header.text-bg-info

@@ -65,6 +65,38 @@ module DataFix
       Array(overwrite_metadata.dig('snapshot', 'candidates')).count { |candidate| candidate['action'] == 'delete' }
     end
 
+    # The stored relays marked for deletion that the commit deletes (the relay block's Purge switch is on).
+    def relay_overwrite_deletions
+      return 0 unless DataFix::OverwriteMetadata.purge_enabled?(relay_overwrite_metadata)
+
+      relay_candidates.count { |candidate| candidate['action'] == 'delete' }
+    end
+
+    # Every destructive deletion the commit acknowledgement covers: individual results plus stored relays.
+    def purge_deletions_total = overwrite_deletions + relay_overwrite_deletions
+
+    # What the relay reconciliation block does at commit (the same rules as the individual block: a move needs
+    # Correction on, a deletion Purge on): { moves:, deleted:, merged:, kept:, review:, correction_inactive:, delete_inactive: }
+    # (deleted includes the merged ones; inactive = actions set while their switch is off).
+    def relay_overwrite_breakdown
+      correction = DataFix::OverwriteMetadata.correction_enabled?(relay_overwrite_metadata)
+      purge = DataFix::OverwriteMetadata.purge_enabled?(relay_overwrite_metadata)
+      corrects = relay_candidates.count { |candidate| candidate['action'] == 'correct' }
+      deletes = relay_candidates.select { |candidate| candidate['action'] == 'delete' }
+      {
+        moves: correction ? corrects : 0, correction_inactive: correction ? 0 : corrects,
+        deleted: purge ? deletes.size : 0, delete_inactive: purge ? 0 : deletes.size,
+        merged: purge ? deletes.count { |candidate| candidate['merge'] == true && candidate['target_state'] == 'target_bound' } : 0,
+        kept: relay_candidates.count { |candidate| candidate['action'] == 'keep' },
+        review: relay_candidates.count { |candidate| candidate['review_required'] == true || candidate['target_state'] == 'target_conflict' }
+      }
+    end
+
+    # Why the stored relays move to another program ({ reason => count }, non-zero only).
+    def relay_move_reasons
+      DataFix::OverwriteMetadata.move_reasons_in(pipeline.phase_meta(5), key: DataFix::OverwriteMetadata::RELAY_META_KEY)
+    end
+
     def result_outcome_planner
       @result_outcome_planner ||= DataFix::ResultOutcomePlanner.new(
         source_path: pipeline.source_path,
@@ -126,6 +158,7 @@ module DataFix
         'new_teams' => new_teams.first(LIST_LIMIT), 'new_swimmers' => new_swimmers.first(LIST_LIMIT),
         'new_teams_count' => new_teams.size, 'new_swimmers_count' => new_swimmers.size,
         'overwrite_deletions' => overwrite_deletions, 'overwrite_breakdown' => overwrite_breakdown,
+        'relay_overwrite_deletions' => relay_overwrite_deletions, 'relay_overwrite_breakdown' => relay_overwrite_breakdown,
         'result_outcomes' => outcome_counts, 'result_warnings' => result_outcome_planner.warnings,
         'badge_team_changes' => badge_team_changes.first(LIST_LIMIT), 'badge_team_changes_count' => badge_team_changes.size,
         'team_scores' => team_scores.size, 'result_free' => result_free? }
@@ -156,6 +189,14 @@ module DataFix
     def overwrite_metadata
       @overwrite_metadata ||= DataFix::OverwriteMetadata.readable_overwrite(pipeline.phase_meta(5)['individual_result_overwrite']) || {}
     end
+
+    def relay_overwrite_metadata
+      @relay_overwrite_metadata ||= DataFix::OverwriteMetadata.readable_overwrite(
+        pipeline.phase_meta(5)[DataFix::OverwriteMetadata::RELAY_META_KEY], key: DataFix::OverwriteMetadata::RELAY_META_KEY
+      ) || {}
+    end
+
+    def relay_candidates = Array(relay_overwrite_metadata.dig('snapshot', 'candidates'))
 
     def split(key, list, &)
       existing = list.count(&)

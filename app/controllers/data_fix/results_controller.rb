@@ -39,7 +39,9 @@ module DataFix
         phase5_meta = phase5_json['_meta'].is_a?(Hash) ? phase5_json['_meta'] : {}
         overwrite_meta = step5_overwrite_metadata(phase5_meta['individual_result_overwrite'],
                                                   meeting_id: phase1_data['id'] || phase1_data['meeting_id'], import_rows: staging[:mirs])
-        # (the rebuilt block re-ranked the programs: the rows read above may hold the previous ranks)
+        relay_meta = step5_overwrite_metadata(phase5_meta['relay_result_overwrite'], meeting_id: phase1_data['id'] || phase1_data['meeting_id'],
+                                                                                     import_rows: staging[:mrrs], key: DataFix::OverwriteMetadata::RELAY_META_KEY)
+        # (a rebuilt block re-ranked the programs: the rows read above may hold the previous ranks)
         staging = DataFix::StagingRows.load_staging_rows(source_path) if @ranks_refreshed
 
         overwrite_snapshot = overwrite_meta['snapshot'].is_a?(Hash) ? overwrite_meta['snapshot'] : {}
@@ -60,6 +62,7 @@ module DataFix
         @overwrite_candidates_by_program_key = @overwrite_candidates.group_by do |candidate|
           [candidate['session_order'], candidate['event_code'], candidate['category_code'], candidate['gender_code']].join('-')
         end
+        load_relay_overwrite_section(relay_meta)
         # The relays the build could not place (DataFix::RelayBuildReportComponent)
         @relay_build_populate = phase5_meta['populate']
         @phase5_meta = {
@@ -304,10 +307,10 @@ module DataFix
 
       key = mode == 'purge' ? 'purge_enabled' : 'correction_enabled'
       overwrite = pipeline.hold_lease! do
-        DataFix::OverwriteMetadata.refresh_phase5!(pipeline, skip_result_free: false) { |block| block.merge(key => enabled) }
+        DataFix::OverwriteMetadata.refresh_phase5!(pipeline, skip_result_free: false, key: overwrite_key) { |block| block.merge(key => enabled) }
       end
       count = Array(overwrite.dig('snapshot', 'candidates')).size
-      notice = I18n.t("data_import.data_fix.individual_result_#{mode}_#{enabled ? 'enabled' : 'disabled'}", count:)
+      notice = I18n.t("data_import.data_fix.#{relay_overwrite? ? 'relay' : 'individual'}_result_#{mode}_#{enabled ? 'enabled' : 'disabled'}", count:)
       redirect_to(review_results_path(file_path: source_path, phase5_v2: 1), notice: notice)
     rescue DataFix::Pipeline::LeaseBusyError
       redirect_to(review_results_path(file_path: file_path, phase5_v2: 1), alert: I18n.t('data_fix.pipeline.lease_busy'))
@@ -319,7 +322,7 @@ module DataFix
       action = params[:candidate_action].presence
       action ||= ActiveModel::Type::Boolean.new.cast(params[:selected]) ? 'correct' : 'keep'
       snapshot = update_overwrite_snapshot! do |stored|
-        DataFix::IndividualResultOverwriteReconciler.update_action(snapshot: stored, candidate_id: params[:candidate_id], action:)
+        overwrite_reconciler.update_action(snapshot: stored, candidate_id: params[:candidate_id], action:)
       end
       return if performed?
 
@@ -331,8 +334,7 @@ module DataFix
 
     def update_individual_result_merge_candidate
       snapshot = update_overwrite_snapshot! do |stored|
-        DataFix::IndividualResultOverwriteReconciler.update_merge_selection(snapshot: stored, candidate_id: params[:candidate_id],
-                                                                            merge: params[:merge])
+        overwrite_reconciler.update_merge_selection(snapshot: stored, candidate_id: params[:candidate_id], merge: params[:merge])
       end
       return if performed?
 
@@ -347,7 +349,7 @@ module DataFix
     def bulk_update_individual_result_overwrite
       changes = nil
       snapshot = update_overwrite_snapshot! do |stored|
-        updated, changes = DataFix::IndividualResultOverwriteReconciler.apply_bulk_operation(snapshot: stored, operation: params[:operation])
+        updated, changes = overwrite_reconciler.apply_bulk_operation(snapshot: stored, operation: params[:operation])
         updated
       end
       return if performed?
@@ -505,11 +507,33 @@ module DataFix
 
     # Step 5 overwrite block (BaseController#review_overwrite_block); while another build holds the lease nothing is
     # written and the block refreshed in memory is rendered.
-    def step5_overwrite_metadata(raw, meeting_id:, import_rows:)
-      review_overwrite_block(raw) || DataFix::OverwriteMetadata.refresh_overwrite(overwrite: raw, meeting_id:, import_rows:)
+    # (+key+: the relay block of '_meta' with DataFix::OverwriteMetadata::RELAY_META_KEY)
+    def step5_overwrite_metadata(raw, meeting_id:, import_rows:, key: DataFix::OverwriteMetadata::META_KEY)
+      review_overwrite_block(raw, key:) || DataFix::OverwriteMetadata.refresh_overwrite(overwrite: raw, meeting_id:, import_rows:, key:)
     end
 
-    # The JSON overwrite endpoints: under the build lease of the source, reads the stored block (normalized), lets the
+    # The "Stored relays to correct" section of Step 5 (@relay_overwrite_*): the switches, the candidates (stored
+    # relays no imported relay binds) and the counts of the relay block.
+    def load_relay_overwrite_section(relay_meta)
+      snapshot = relay_meta['snapshot'].is_a?(Hash) ? relay_meta['snapshot'] : {}
+      @relay_overwrite_correction_enabled = DataFix::OverwriteMetadata.correction_enabled?(relay_meta)
+      @relay_overwrite_purge_enabled = DataFix::OverwriteMetadata.purge_enabled?(relay_meta)
+      @relay_overwrite_candidates = Array(snapshot['candidates'])
+      @relay_overwrite_counts = DataFix::OverwriteMetadata.overwrite_counts(snapshot)
+      @relay_overwrite_review_candidates = @relay_overwrite_candidates.select do |candidate|
+        candidate['review_required'] == true || candidate['target_state'] == 'target_conflict'
+      end
+    end
+
+    # True when the overwrite endpoints work on the relay block (params[:kind] = 'relay'), else on the individual one.
+    def relay_overwrite? = params[:kind].to_s == 'relay'
+
+    # The block of the Phase 5 '_meta' and the reconciler the overwrite endpoints work on (see #relay_overwrite?).
+    def overwrite_key = relay_overwrite? ? DataFix::OverwriteMetadata::RELAY_META_KEY : DataFix::OverwriteMetadata::META_KEY
+    def overwrite_reconciler = DataFix::OverwriteMetadata.reconciler_for(overwrite_key)
+
+    # The JSON overwrite endpoints (individual results, or relays with kind=relay): under the build lease of the source,
+    # reads the stored block (normalized), lets the
     # block return the updated snapshot and stores only that block (DataFix::OverwriteMetadata.store_overwrite!: the
     # file is re-read right before the write). Returns the snapshot, or renders the JSON error and returns nil
     # (422: no or a malformed block, a refused change; 409: a build holds the lease).
@@ -519,9 +543,9 @@ module DataFix
       lease_pipeline = DataFix::Pipeline.for(@edited_source_path, progress: Import::Progress::Null.new, user_id: current_user&.id,
                                                                   source_resolver:)
       lease_pipeline.hold_lease! do
-        _payload, overwrite = DataFix::OverwriteMetadata.read_overwrite_metadata!(phase5_path)
+        _payload, overwrite = DataFix::OverwriteMetadata.read_overwrite_metadata!(phase5_path, key: overwrite_key)
         snapshot = yield(overwrite['snapshot'])
-        DataFix::OverwriteMetadata.store_overwrite!(phase5_path, overwrite.merge('snapshot' => snapshot))
+        DataFix::OverwriteMetadata.store_overwrite!(phase5_path, overwrite.merge('snapshot' => snapshot), key: overwrite_key)
         snapshot
       end
     rescue DataFix::Pipeline::LeaseBusyError

@@ -21,6 +21,7 @@ module DataFix
     def summary
       if pipeline.phase_exists?(5)
         review_overwrite_block(pipeline.phase_meta(5)['individual_result_overwrite'])
+        review_overwrite_block(pipeline.phase_meta(5)[DataFix::OverwriteMetadata::RELAY_META_KEY], key: DataFix::OverwriteMetadata::RELAY_META_KEY)
         pipeline.reload!
       end
       load_summary
@@ -38,8 +39,9 @@ module DataFix
       # (a malformed block reads as none here: the preflight below refuses it as 'overwrite_snapshot_invalid')
       overwrite_meta = DataFix::OverwriteMetadata.readable_overwrite(DataFix::OverwriteMetadata.stored_overwrite(phase5_path)) || {}
       overwrite_candidates = Array(overwrite_meta.dig('snapshot', 'candidates'))
-      purge_count = overwrite_candidates.count { |candidate| candidate['action'] == 'delete' }
-      if DataFix::OverwriteMetadata.purge_enabled?(overwrite_meta) && purge_count.positive? && params[:purge_ack].to_s != '1'
+      purge_count = DataFix::OverwriteMetadata.purge_enabled?(overwrite_meta) ? overwrite_candidates.count { |candidate| candidate['action'] == 'delete' } : 0
+      purge_count += relay_purge_count(phase5_path)
+      if purge_count.positive? && params[:purge_ack].to_s != '1'
         flash[:alert] = I18n.t('data_import.data_fix.individual_result_purge_confirmation_required', count: purge_count)
         redirect_to(data_fix_commit_summary_path(file_path: source_path)) && return
       end
@@ -159,6 +161,15 @@ module DataFix
     end
 
     private
+
+    # The stored relays the commit deletes: the relay block's 'delete' actions while its Purge switch is on.
+    def relay_purge_count(phase5_path)
+      key = DataFix::OverwriteMetadata::RELAY_META_KEY
+      block = DataFix::OverwriteMetadata.readable_overwrite(DataFix::OverwriteMetadata.stored_overwrite(phase5_path, key:), key:) || {}
+      return 0 unless DataFix::OverwriteMetadata.purge_enabled?(block)
+
+      Array(block.dig('snapshot', 'candidates')).count { |candidate| candidate['action'] == 'delete' }
+    end
 
     def load_summary(preflight: nil)
       @summary = pipeline.summary

@@ -5,6 +5,8 @@ require 'rails_helper'
 RSpec.describe 'data_fix/commit_summary/_overview.html.haml' do
   let(:breakdown) { { reassign: 0, merge: 0, delete: 0, ignored: 0, correction_inactive: 0, delete_inactive: 0 } }
   let(:overwrite_deletions) { 0 }
+  # (the relay block rows: none here, see commits_controller_relay_overwrite_spec)
+  let(:relay_breakdown) { { moves: 0, correction_inactive: 0, deleted: 0, delete_inactive: 0, merged: 0, kept: 0, review: 0 } }
   let(:team_change_counts) { { team_changes: 0, badge_moves: 0, badge_team_change_creates: 0 } }
   let(:badge_team_changes) { [] }
 
@@ -18,7 +20,8 @@ RSpec.describe 'data_fix/commit_summary/_overview.html.haml' do
       meeting: { 'id' => 1, 'name' => 'Overview Spec Meeting', 'header_date' => '2026-11-30', 'matched_by' => 'fin' },
       new_teams: [], new_swimmers: [], result_free?: false, result_outcome_planner: planner, team_scores: [],
       rows: [DataFix::CommitSummary::Row.new(key: :results, existing: 4, new: 1)],
-      overwrite_deletions:, overwrite_breakdown: breakdown, outcome_counts: Hash.new(0).merge(net_mir_delta: -1),
+      overwrite_deletions:, overwrite_breakdown: breakdown, relay_overwrite_breakdown: relay_breakdown, relay_move_reasons: {},
+      outcome_counts: Hash.new(0).merge(net_mir_delta: -1),
       team_change_counts:, badge_team_changes:, pipeline: instance_double(DataFix::Pipeline, phase_meta: phase5_meta)
     )
     render(partial: 'data_fix/commit_summary/overview', locals: { commit_summary: })

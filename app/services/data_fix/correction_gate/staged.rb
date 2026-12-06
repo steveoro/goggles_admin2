@@ -43,10 +43,16 @@ module DataFix
                                           .filter_map { |key, length, *times| { parent_key: key, length: length.to_i } if timed?(times) }
       end
 
-      # The staged relay laps that carry a time and match no existing relay lap (Phase 5 'relay_lap_id').
+      # The staged relay laps that carry a time, match no existing relay lap (Phase 5 'relay_lap_id') and are shorter
+      # than their leg: the commit writes only such sub-laps (Import::Committers::RelayLap skips a lap as long as its
+      # relay swimmer, whose time is already the leg's).
       def relay_laps_added
-        @relay_laps_added ||= GogglesDb::DataImportRelayLap.where(phase_file_path: source_path, relay_lap_id: nil)
-                                                           .pluck(*TIME_COLUMNS).count { |times| timed?(times) }
+        @relay_laps_added ||= begin
+          leg_lengths = GogglesDb::DataImportMeetingRelaySwimmer.where(phase_file_path: source_path).pluck(:import_key, :length_in_meters).to_h
+          GogglesDb::DataImportRelayLap.where(phase_file_path: source_path, relay_lap_id: nil)
+                                       .pluck(:meeting_relay_swimmer_key, :length_in_meters, *TIME_COLUMNS)
+                                       .count { |leg_key, length, *times| timed?(times) && length.to_i < leg_lengths[leg_key].to_i }
+        end
       end
 
       def relay_legs_added

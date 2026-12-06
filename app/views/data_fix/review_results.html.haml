@@ -122,6 +122,11 @@
 
   = render(partial: 'data_fix/overwrite_review_candidates', locals: { candidates: @overwrite_review_candidates || [] })
 
+  - if @relay_overwrite_candidates.present?
+    = render(partial: 'data_fix/relay_overwrite_section',
+             locals: { candidates: @relay_overwrite_candidates, counts: @relay_overwrite_counts, file_path: @file_path,
+                       correction_enabled: @relay_overwrite_correction_enabled, purge_enabled: @relay_overwrite_purge_enabled })
+
   = render(DataFix::RelayBuildReportComponent.new(populate: @relay_build_populate))
 
   = render(partial: 'data_fix/phase_metadata', locals: { phase_number: 5, metadata: @phase5_meta, extra_info: basename })

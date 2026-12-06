@@ -46,6 +46,7 @@
             %td.ps-3= t('data_fix.commit_summary.outcome_delete_inactive')
             %td.text-end= breakdown[:delete_inactive]
             %td.pe-3.text-body-secondary= t('data_fix.commit_summary.purge_off')
+        = render(partial: 'data_fix/commit_summary/relay_overwrite_rows', locals: { commit_summary: })
         = render(partial: 'data_fix/commit_summary/team_change_rows', locals: { counts: commit_summary.team_change_counts })
         - if commit_summary.team_scores.any?
           %tr

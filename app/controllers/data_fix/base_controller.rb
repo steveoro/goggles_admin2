@@ -234,18 +234,21 @@ module DataFix
     # ranks checked again under the same lease (#refresh_program_ranks!: the refreshed actions may move results;
     # @ranks_refreshed tells the caller to reload the staged rows it read before).
     # Returns nil, writing nothing, while another build holds the lease (or when the Phase 5 file can't be rewritten).
-    def review_overwrite_block(raw)
-      readable = DataFix::OverwriteMetadata.readable_overwrite(raw)
-      return readable if DataFix::OverwriteMetadata.current_overwrite?(raw)
-      return readable || DataFix::OverwriteMetadata.default_overwrite if pipeline.result_free?
+    # (+key+: DataFix::OverwriteMetadata::RELAY_META_KEY for the relay block, handled the same way)
+    def review_overwrite_block(raw, key: DataFix::OverwriteMetadata::META_KEY)
+      readable = DataFix::OverwriteMetadata.readable_overwrite(raw, key:)
+      return readable if DataFix::OverwriteMetadata.current_overwrite?(raw, key:)
+      return readable || DataFix::OverwriteMetadata.default_overwrite(key:) if pipeline.result_free?
 
       refreshed = pipeline.hold_lease! do
-        DataFix::OverwriteMetadata.refresh_phase5!(pipeline, keep_current: true).tap do |block|
+        DataFix::OverwriteMetadata.refresh_phase5!(pipeline, keep_current: true, key:).tap do |block|
           @ranks_refreshed = refresh_program_ranks!(pipeline).present? if block
         end
       end
-      flash.now[:warning] = I18n.t('data_import.data_fix.individual_result_overwrite_repaired') if refreshed && raw.present? && readable.nil?
-      refreshed || readable || DataFix::OverwriteMetadata.default_overwrite
+      if refreshed && raw.present? && readable.nil?
+        flash.now[:warning] = I18n.t("data_import.data_fix.#{key == DataFix::OverwriteMetadata::RELAY_META_KEY ? 'relay' : 'individual'}_result_overwrite_repaired")
+      end
+      refreshed || readable || DataFix::OverwriteMetadata.default_overwrite(key:)
     rescue DataFix::Pipeline::LeaseBusyError
       nil
     rescue JSON::ParserError, ArgumentError => e

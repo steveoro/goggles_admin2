@@ -40,6 +40,40 @@ RSpec.describe DataFix::CommitSummary do
     end
   end
 
+  describe 'the relay overwrite block' do
+    let(:candidates) do
+      [{ 'id' => 1, 'action' => 'correct', 'target_state' => 'target_unbound', 'meeting_program_key' => '1-S4X50SL-160-199-F',
+         'merge_target_program_key' => '1-S4X50SL-120-159-F' },
+       { 'id' => 2, 'action' => 'delete', 'merge' => true, 'target_state' => 'target_bound' },
+       { 'id' => 3, 'action' => 'delete', 'merge' => false, 'target_state' => 'target_bound' },
+       { 'id' => 4, 'action' => 'keep', 'target_state' => 'target_conflict', 'review_required' => true }]
+    end
+    let(:block) do
+      { 'correction_enabled' => true, 'purge_enabled' => true,
+        'snapshot' => { 'version' => DataFix::RelayResultOverwriteReconciler::SNAPSHOT_VERSION, 'candidates' => candidates } }
+    end
+    let(:pipeline) do
+      instance_double(DataFix::Pipeline, source_path: '/tmp/commit-summary-spec.json', season: nil, phase_data: {},
+                                         phase_meta: { 'relay_result_overwrite' => block })
+    end
+    let(:summary) { described_class.new(pipeline:, summary: Object.new) }
+
+    it 'counts what the commit does with the switches on, and the deletions the acknowledgement covers', :aggregate_failures do
+      expect(summary.relay_overwrite_breakdown).to eq(moves: 1, correction_inactive: 0, deleted: 2, delete_inactive: 0, merged: 1, kept: 1, review: 1)
+      expect(summary.relay_overwrite_deletions).to eq(2)
+      expect(summary.purge_deletions_total).to eq(2)
+      expect(summary.relay_move_reasons).to eq('category' => 1)
+    end
+
+    it 'reports the actions of a switch that is off as inactive', :aggregate_failures do
+      block.merge!('correction_enabled' => false, 'purge_enabled' => false)
+
+      expect(summary.relay_overwrite_breakdown).to include(moves: 0, correction_inactive: 1, deleted: 0, delete_inactive: 2, merged: 0)
+      expect(summary.relay_overwrite_deletions).to eq(0)
+      expect(summary.relay_move_reasons).to eq({})
+    end
+  end
+
   # 0.10.111: the badge team changes of the import (DataFix::BadgeTeamChange) and the results changing team.
   describe 'team changes' do
     let(:new_team_label) { "Ita 12001 ssd (#{I18n.t('data_import.data_fix.new_team_label')})" }

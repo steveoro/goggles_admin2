@@ -57,4 +57,16 @@ RSpec.describe 'data_fix/commit_reports/_stats.html.haml' do
     expect(rendered).to include(I18n.t('data_import.data_fix.team_scores.skipped'))
     expect(rendered).to match(%r{<strong>2</strong>\s*#{Regexp.escape(I18n.t('data_import.data_fix.team_scores.skipped'))}})
   end
+
+  it 'shows the stored-relay card of a re-import only with relay reconciliation stats, the non-zero ones', :aggregate_failures do
+    render_report(base_stats.merge(mrrs_reassigned: 0, mrrs_deleted: 0, relay_laps_realigned: 0))
+    expect(rendered).not_to include('commit-report-relay-stats')
+
+    render_report(base_stats.merge(mrrs_reassigned: 14, mrrs_deleted: 2, mrrs_merged: 1, mrss_deleted: 8, relay_laps_merged: 0, relay_laps_realigned: 3))
+    card = Nokogiri::HTML.fragment(rendered).at_css('#commit-report-relay-stats')
+    items = card.css('li[data-relay-stat]').to_h { |item| [item['data-relay-stat'], item.text.squish] }
+    expect(card.text).to include(I18n.t('data_import.data_fix.relay_stats.title'))
+    expect(items.keys).to eq(%w[mrrs_reassigned mrrs_merged mrrs_deleted mrss_deleted relay_laps_realigned])
+    expect(items['mrrs_reassigned']).to eq("14 #{I18n.t('data_import.data_fix.relay_stats.mrrs_reassigned')}")
+  end
 end
