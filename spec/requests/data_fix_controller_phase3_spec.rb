@@ -429,6 +429,55 @@ RSpec.describe DataFixController do
         expect(badge_row['badge_id']).to eq(existing_badge.id)
       end
 
+      context 'with a new swimmer printed without a gender (no category yet)' do
+        let(:phase1_file) { source_file.sub('.json', '-phase1.json') }
+
+        before(:each) do
+          PhaseFileManager.new(phase1_file).write!(data: { 'header_date' => '2025-11-08' }, meta: { 'generator' => 'test' })
+          pfm = PhaseFileManager.new(phase3_file)
+          data = pfm.data
+          data['swimmers'][0].merge!('gender_type_code' => nil, 'category_type_id' => nil, 'category_type_code' => nil)
+          data['badges'] = [{ 'swimmer_key' => 'DOE|JOHN|1985', 'team_key' => team.editable_name, 'team_id' => team.id,
+                              'swimmer_id' => nil, 'badge_id' => nil, 'category_type_id' => nil, 'category_type_code' => nil }]
+          pfm.write!(data: data, meta: pfm.meta)
+          allow(Import::CategoryComputer).to receive(:compute_category).and_return([4321, 'M40'])
+        end
+
+        it 'assigns the category to the swimmer and to its badge once the gender is set' do
+          patch update_phase3_swimmer_path,
+                params: { file_path: source_file, swimmer_key: 'DOE|JOHN|1985', swimmer: { gender_type_code: 'M' } }
+
+          data = PhaseFileManager.new(phase3_file).data
+          expect(Import::CategoryComputer).to have_received(:compute_category)
+            .with(hash_including(year_of_birth: 1985, gender_code: 'M', meeting_date: '2025-11-08'))
+          expect(data['swimmers'][0]).to include('gender_type_code' => 'M', 'category_type_id' => 4321, 'category_type_code' => 'M40')
+          expect(data['badges'][0]).to include('category_type_id' => 4321, 'category_type_code' => 'M40')
+          expect(DataFix::ReviewRules.incomplete_new_swimmer?(data['swimmers'][0])).to be(false)
+        end
+
+        it 'leaves the category empty while the gender is still missing' do
+          patch update_phase3_swimmer_path,
+                params: { file_path: source_file, swimmer_key: 'DOE|JOHN|1985', swimmer: { complete_name: 'Doe John' } }
+
+          expect(Import::CategoryComputer).not_to have_received(:compute_category)
+          expect(PhaseFileManager.new(phase3_file).data['swimmers'][0]['category_type_id']).to be_nil
+        end
+      end
+
+      it 'keeps a category already assigned when the year of birth is not edited' do
+        pfm = PhaseFileManager.new(phase3_file)
+        data = pfm.data
+        data['swimmers'][0].merge!('category_type_id' => 99, 'category_type_code' => 'M35')
+        pfm.write!(data: data, meta: pfm.meta)
+        allow(Import::CategoryComputer).to receive(:compute_category).and_return([4321, 'M40'])
+
+        patch update_phase3_swimmer_path,
+              params: { file_path: source_file, swimmer_key: 'DOE|JOHN|1985', swimmer: { complete_name: 'Doe Johnny', year_of_birth: 1985 } }
+
+        expect(Import::CategoryComputer).not_to have_received(:compute_category)
+        expect(PhaseFileManager.new(phase3_file).data['swimmers'][0]).to include('category_type_id' => 99, 'category_type_code' => 'M35')
+      end
+
       it 'clears stale badge_id when swimmer_id is cleared' do
         stale_badge = FactoryBot.create(:badge, season: season, team: team)
 

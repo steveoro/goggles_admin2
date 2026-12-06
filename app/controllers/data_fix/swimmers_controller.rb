@@ -149,12 +149,14 @@ module DataFix
       swimmer['complete_name'] = swimmer_params[:complete_name]&.strip if swimmer_params.key?(:complete_name)
       swimmer['first_name'] = swimmer_params[:first_name]&.strip if swimmer_params.key?(:first_name)
       swimmer['last_name'] = swimmer_params[:last_name]&.strip if swimmer_params.key?(:last_name)
+      old_year_of_birth = swimmer['year_of_birth'].to_i
       swimmer['year_of_birth'] = swimmer_params[:year_of_birth].to_i if swimmer_params.key?(:year_of_birth)
       swimmer['gender_type_code'] = swimmer_params[:gender_type_code]&.strip if swimmer_params.key?(:gender_type_code)
       if swimmer_params.key?(:id)
         swimmer_id_num = swimmer_params[:id].to_i
         swimmer['swimmer_id'] = swimmer_id_num.positive? ? swimmer_id_num : nil
       end
+      category_refreshed = refresh_swimmer_category!(swimmer, year_changed: swimmer['year_of_birth'].to_i != old_year_of_birth)
 
       data['swimmers'] = swimmers
 
@@ -168,6 +170,7 @@ module DataFix
 
         badge['swimmer_id'] = swimmer['swimmer_id']
         badge['swimmer_key'] = canonical_swimmer_key if canonical_swimmer_key.present?
+        badge.merge!(swimmer.slice('category_type_id', 'category_type_code')) if category_refreshed
         resolved_badge_id = nil
         if swimmer['swimmer_id'].to_i.positive? && badge['team_id'].to_i.positive? && season_id.to_i.positive?
           resolved_badge_id = GogglesDb::Badge.find_by(
@@ -449,6 +452,26 @@ module DataFix
       return [] if swimmer.blank? || swimmer['key'].blank?
 
       Array(phase3_data['badges']).select { |badge| DataFix::SwimmerKey.swimmer_key_match?(badge['swimmer_key'], swimmer['key'], swimmer['key']) }
+    end
+
+    # Sets the category of +swimmer+ from its year of birth when it has none (a new swimmer printed without a gender
+    # gets no category from the solver, and stays "incomplete" until it has one) or when the year was just edited.
+    # Returns the category code written, nil when nothing changed (also when it can't be computed).
+    def refresh_swimmer_category!(swimmer, year_changed:)
+      return unless swimmer['category_type_id'].blank? || year_changed
+      return if swimmer['gender_type_code'].blank? || swimmer['year_of_birth'].to_i <= 0
+
+      meeting_date = pipeline.meeting_date
+      return if meeting_date.blank? || pipeline.season.nil?
+
+      category_type_id, category_type_code = Import::CategoryComputer.compute_category(
+        year_of_birth: swimmer['year_of_birth'].to_i, gender_code: swimmer['gender_type_code'],
+        meeting_date:, season: pipeline.season, categories_cache: pipeline.categories_cache
+      )
+      return if category_type_id.blank?
+
+      swimmer['category_type_id'] = category_type_id
+      swimmer['category_type_code'] = category_type_code
     end
 
     # Recomputes the badge team change of +swimmer+'s badge entry (the one of +team_key+; the first one without a
