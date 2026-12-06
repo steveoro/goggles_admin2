@@ -49,6 +49,8 @@ RSpec.describe 'Data health: possible swimmer duplicates' do
       expect(page).to have_no_table(class: 'health-comparison-table')
 
       find("details.health-swimmer-compare[data-finding-id='#{findings.first.id}'] summary").click
+      # (a lazy frame: it loads only once inside the window, and the page above it grows with every new check)
+      scroll_to(find("turbo-frame#health-finding-#{findings.first.id}-comparison"), align: :center)
       within("turbo-frame#health-finding-#{findings.first.id}-comparison") do
         expect(page).to have_css("tr[data-season-id='#{season.id}'][data-relation='same_team'].bg-success-subtle")
         expect(page).to have_text('ZZ Alpha Aquatics')
