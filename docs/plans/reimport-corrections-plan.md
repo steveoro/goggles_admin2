@@ -5,7 +5,7 @@ Follow-up of `docs/plans/done/pdf-geometry-extraction-plan.md` (its phase P12). 
 | Phase | Wave | Status |
 |---|---|---|
 | 0 merge of the PDF branch, branch, this plan | 0 | done |
-| S0 seams (move-only split of the two hot files) | 0 | todo |
+| S0 seams (move-only split of the two hot files) | 0 | done |
 | K1 FICR crawler | 0 | done (0.10.120) |
 | K2 duplicate cleaner | 0 | done (0.10.120) |
 | A ranks | 1 | todo |
@@ -56,7 +56,7 @@ Operator decisions (2026-12-06): the PDF is the source of truth; a re-import mus
 
 ### C. Relays
 1. Staging key: the populator appends `#n` to the second and later relay with the same key (goggles_db untouched); counters count only rows really created. `relay_code` is filled only when a team has two or more relays in an event and the printed names differ (it is shown on the site in place of the team name).
-2. `Import::Phase5::RelayBinder`, per event: within (program, team) bind by unique exact non-zero time, then equal swimmer set, then unique leftover; claimed-row tracking; anything else is `ambiguous_relay_bindings` and blocks the verdict. `BINDING_VERSION` 3.
+2. `Import::Phase5Steps::RelayBinder`, per event: within (program, team) bind by unique exact non-zero time, then equal swimmer set, then unique leftover; claimed-row tracking; anything else is `ambiguous_relay_bindings` and blocks the verdict. `BINDING_VERSION` 3.
 3. `DataFix::RelayResultOverwriteReconciler` across the programs of an event (pair by team with the same three steps): actions correct / keep / delete+merge, stored under `_meta.relay_result_overwrite`. The snapshot / action / validation layer of the individual reconciler is extracted as `DataFix::OverwriteSnapshot` and shared; Step 5 reuses the candidate-row partial and `data_fix_overwrite_controller.js`. Commit: a correction moves the relay to its program (swimmers and relay laps follow by id); a delete goes relay laps → relay swimmers → relay result.
 4. `Import::RelayCategory.resolve` → code, source (printed / computed / undivided), consistent?, age sum. The printed category wins; a mismatch with the swimmers' ages is flagged, never overridden (Calvino prints 5 such relays). Age year stays the meeting year (99 of 100 relays of Coopernuoto and Riccione fit it; re-check on the first January meeting). The computed fallback returns a real category code; the commit-time guess (`committers/main.rb` `compute_relay_category_from_swimmers`, unscoped) is removed and an unresolved category blocks Phase 5.
 5. Relay swimmers: matched by (relay result, relay order) before creating; the swimmer counter is recomputed in the logged SQL (pattern in `merge/badge.rb`).
@@ -76,7 +76,7 @@ Rules as before: agents run targeted specs with a private ops DB, new spec files
 
 | Wave | Phase | Model | Owns | Exit |
 |---|---|---|---|---|
-| 0 | S0 seams: move-only split of `phase5_populator.rb` and `committers/main.rb` into `phase5/{rank_assigner,relay_stager}.rb`, `committers/{individual_overwrite,relay_programs,relay_results,...}.rb`, `overwrite_snapshot.rb` | Opus | the two hot files, the reconciler, `overwrite_metadata.rb` | existing specs green, unedited |
+| 0 | S0 seams: move-only split of `phase5_populator.rb` and `committers/main.rb` into `phase5_steps/{rank_assigner,relay_stager,individual_binder}.rb`, `committers/{individual_overwrite,relay_programs,relay_results,...}.rb`, `overwrite_snapshot.rb` | Opus | the two hot files, the reconciler, `overwrite_metadata.rb` | existing specs green, unedited |
 | 0 | K1 FICR crawler | Sonnet | `ficr-crawler.js` + mocha test | `npm test` |
 | 0 | K2 duplicate cleaner | Sonnet | `duplicate_result_cleaner.rb` + spec | spec |
 | 1 | A ranks | Opus | `recompute/*`, `rank_assigner.rb` | new specs |

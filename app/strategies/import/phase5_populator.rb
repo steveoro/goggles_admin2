@@ -26,21 +26,24 @@ module Import
   #   )
   #   populator.populate!
   #
+  # == Steps (Import::Phase5Steps, one file each):
+  # - IndividualBinder: binding of the staged individual rows to the existing results (exact pass, second pass);
+  # - RelayStager: staging of the relay results, their swimmers and laps (through a StagingContext of this populator);
+  # - RankAssigner: the rank taken from the source and the computed ranks of the marked events.
+  # The populator keeps the orchestration, the phase files, the program/team/swimmer/badge lookups, the individual
+  # results and laps, the record creation (#create_import_record!), the stats and the parity check.
+  #
   # @author Steve A.
   #
   class Phase5Populator # rubocop:disable Metrics/ClassLength
-    # Version of the rules binding the staged individual rows to the existing results ('_meta.populate.binding_version'):
-    # 2 = the exact (swimmer, team) pass plus the second pass by swimmer (#bind_remaining_rows_by_swimmer!).
-    # A Phase 5 staged with an older version is stale (DataFix::Pipeline#stale?: 'staging_rules').
-    BINDING_VERSION = 2
-    # Ambiguous bindings kept in the stats (all of them are counted).
-    AMBIGUOUS_BINDINGS_LIMIT = 50
-    # Events whose printed ranks are not ranks within category + gender (the PDF extraction marks them "ranks":
-    # "heat" (positions in each heat) or "event" (positions across the whole event); their rows carry no 'ranking').
-    # Only these events get computed ranks: every other source keeps its printed ranks.
-    COMPUTED_RANK_SCOPES = %w[heat event].freeze
-    # Timing values of a relay leg whose split is unknown (staged as NULL, not as 0'00.00).
-    UNKNOWN_TIMING = { minutes: nil, seconds: nil, hundredths: nil }.freeze
+    # Version of the binding rules ('_meta.populate.binding_version'): see Phase5Steps::IndividualBinder::BINDING_VERSION.
+    BINDING_VERSION = Phase5Steps::IndividualBinder::BINDING_VERSION
+    # Ambiguous bindings kept in the stats (all of them are counted): passed to the binder on every run.
+    AMBIGUOUS_BINDINGS_LIMIT = Phase5Steps::IndividualBinder::AMBIGUOUS_BINDINGS_LIMIT
+    # Events with computed ranks: see Phase5Steps::RankAssigner::COMPUTED_RANK_SCOPES.
+    COMPUTED_RANK_SCOPES = Phase5Steps::RankAssigner::COMPUTED_RANK_SCOPES
+    # Timing values of a relay leg whose split is unknown: see Phase5Steps::RelayStager::UNKNOWN_TIMING.
+    UNKNOWN_TIMING = Phase5Steps::RelayStager::UNKNOWN_TIMING
 
     attr_reader :source_path, :phase1_path, :phase2_path, :phase3_path, :phase4_path, :phase5_output_path,
                 :source_data, :phase1_data, :phase2_data, :phase3_data, :phase4_data,
@@ -88,7 +91,7 @@ module Import
     # - binding_version (BINDING_VERSION), cross_team_bindings (rows bound by the second pass, also counted in
     #   mirs_matched), ambiguous_bindings ([{ meeting_program_id:, swimmer_id:, import_keys:, mir_ids: }], first
     #   AMBIGUOUS_BINDINGS_LIMIT) and ambiguous_bindings_count: see #bind_remaining_rows_by_swimmer!;
-    # - ranks_computed: staged rows ranked by #assign_computed_ranks! (events marked "ranks": "heat" | "event").
+    # - ranks_computed: staged rows ranked by Phase5Steps::RankAssigner#assign! (events marked "ranks": "heat" | "event").
     def populate!
       @stats[:collisions] = []
       @parity = Hash.new { |hash, key| hash[key] = { 'expected' => 0, 'staged' => 0 } }
@@ -205,44 +208,70 @@ module Import
     # Populate from LT4 format (events array)
     # Note: LT2 files are automatically normalized to LT4 format before this runs
     def populate_lt4_results!
-      @rank_pool = {}
+      @rank_assigner = Phase5Steps::RankAssigner.new(stats: @stats)
       populate_lt4_individual_results!
       bind_remaining_rows_by_swimmer!
       populate_lt4_relay_results!
-      assign_computed_ranks!
+      rank_assigner.assign!
       # NOTE: DSQ results keep rank=0 in DB; display sorting handled in view layer
     end
 
-    def computed_ranks?(event)
-      COMPUTED_RANK_SCOPES.include?(event['ranks'].to_s)
+    # -------------------------------------------------------------------
+    # Steps (Import::Phase5Steps)
+    # -------------------------------------------------------------------
+
+    # The ranks of this build (a new one on every #populate_lt4_results! run).
+    def rank_assigner
+      @rank_assigner ||= Phase5Steps::RankAssigner.new(stats: @stats)
     end
 
-    # Keeps a staged row of a marked event for #assign_computed_ranks! (by table and program key: the program key
-    # holds event, category and gender, as resolved for this build).
+    # The binder of the individual rows (its index of the existing results lives as long as the populator).
+    def individual_binder
+      @individual_binder ||= Phase5Steps::IndividualBinder.new(source_path:, stats: @stats)
+    end
+
+    # The relay staging step (its index of the existing relay results lives as long as the populator).
+    def relay_stager
+      @relay_stager ||= Phase5Steps::RelayStager.new(context: Phase5Steps::StagingContext.new(self))
+    end
+
+    # Keeps a staged row of a marked event for the computed ranks (see Phase5Steps::RankAssigner#pool!).
     def pool_for_ranking!(event, record, result, program_key)
-      return unless record && computed_ranks?(event)
-
-      (@rank_pool[[record.class, program_key]] ||= []) << [record, ActiveModel::Type::Boolean.new.cast(result['out_of_race'])]
+      rank_assigner.pool!(event, record, result, program_key)
     end
 
-    # Ranks the staged rows of each program of a marked event by timing: competition ranking (equal times share a
-    # rank, the next rank skips: 1, 1, 3); a disqualified row, a row without a time and an out-of-race row get 0.
-    # Runs on every Phase 5 build, so a gender or category resolved later (Phase 3 review) re-ranks the programs.
-    # A row shared by two programs (the same import key) is ranked by the last one.
-    def assign_computed_ranks!
-      @rank_pool.each_value do |rows|
-        totals = rows.uniq { |record, _| record.id }.map do |record, out_of_race|
-          total = (record.minutes.to_i * 6000) + (record.seconds.to_i * 100) + record.hundredths.to_i
-          [record, record.disqualified || out_of_race || !total.positive? ? nil : total]
-        end
-        ranked = totals.filter_map(&:last).sort
-        totals.each do |record, total|
-          rank = total ? ranked.bsearch_index { |time| time >= total } + 1 : 0
-          record.update_columns(rank:) unless record.rank == rank # rubocop:disable Rails/SkipsModelValidations
-          @stats[:ranks_computed] += 1 if total
-        end
-      end
+    # Populate relay results from source events array (LT4 format): see Phase5Steps::RelayStager#populate!.
+    def populate_lt4_relay_results!
+      relay_stager.populate!
     end
+
+    # The exact binding pass: see Phase5Steps::IndividualBinder#find_existing_mir.
+    def find_existing_mir(meeting_program_id, swimmer_id, team_id)
+      individual_binder.find_existing_mir(meeting_program_id, swimmer_id, team_id)
+    end
+
+    # (see Phase5Steps::IndividualBinder#existing_mirs_for_program)
+    def existing_mirs_for_program(meeting_program_id)
+      individual_binder.existing_mirs_for_program(meeting_program_id)
+    end
+
+    def reset_binding_stats!
+      individual_binder.reset_stats!
+    end
+
+    # The second binding pass: see Phase5Steps::IndividualBinder#bind_remaining_rows_by_swimmer!.
+    def bind_remaining_rows_by_swimmer!
+      individual_binder.bind_remaining_rows_by_swimmer!(ambiguous_limit: AMBIGUOUS_BINDINGS_LIMIT)
+    end
+
+    # Relay staging steps, forwarded to the RelayStager (its StagingContext dispatches them through these methods).
+    def find_existing_mrr(...) = relay_stager.find_existing_mrr(...)
+    def find_existing_mrs(...) = relay_stager.find_existing_mrs(...)
+    def find_existing_relay_lap(...) = relay_stager.find_existing_relay_lap(...)
+    def create_mrr_record(...) = relay_stager.create_mrr_record(...)
+    def create_relay_swimmers(...) = relay_stager.create_relay_swimmers(...)
+    def create_relay_laps(...) = relay_stager.create_relay_laps(...)
+    # -------------------------------------------------------------------
 
     # Populate MIR + Laps from source events array (LT4 format)
     def populate_lt4_individual_results!
@@ -331,96 +360,6 @@ module Import
             gender: gender,
             meeting_program_id: meeting_program_id,
             relay: false
-          )
-        end
-      end
-    end
-
-    # Populate relay results from source events array (LT4 format)
-    def populate_lt4_relay_results!
-      events = source_data['events'] || []
-      relay_events = events.select { |e| e['relay'] == true }
-      total_relay = relay_events.size
-
-      relay_events.each_with_index do |event, relay_idx|
-        # Broadcast progress every relay event
-        distance = extract_distance(event)
-        stroke = extract_stroke(event)
-        if distance.blank? || stroke.blank?
-          count_unmapped_event!(event)
-          next
-        end
-
-        # Build event_key matching EventSolver's format (for Phase 4 mapping lookup)
-        event_key = build_event_key(event)
-        event_code = event_key # Use same for display and program key
-        # Get session_order from Phase 4 mapping (reflects any edits made in Phase 4 review)
-        session_order = session_order_for_event(event)
-        results = Array(event['results'])
-        results_x_event_tot = results.size
-
-        results.each_with_index do |result, res_idx|
-          # Use data integrator to infer missing gender/category
-          integrated = data_integrator.integrate_relay_result(result: result, event: event)
-
-          # Use integrated values (with fallbacks)
-          gender = integrated[:gender]
-          category = integrated[:category] || result['category'] || result['categoryTypeCode'] || result['category_code']
-          broadcast_progress("Processing MRR for #{event_code} #{category} #{gender} (#{relay_idx + 1}/#{total_relay}, #{res_idx + 1}/#{results_x_event_tot})...",
-                             res_idx + 1, results_x_event_tot)
-          next if category.blank?
-
-          # Generate keys
-          program_key = build_program_key(session_order, event_code, category, gender)
-          @parity[program_key]['expected'] += 1
-          team_key = build_team_key_from_result(result)
-          timing_string = result['timing'] || '0'
-          import_key = GogglesDb::DataImportMeetingRelayResult.build_import_key(program_key, team_key, timing_string)
-
-          # Find entity IDs from phase files
-          team_id = find_team_id(result)
-          team_affiliation_id = find_team_affiliation_id(team_id, team_key: team_key)
-          meeting_program_id = gender.present? ? find_meeting_program_id(session_order, event_code, category, gender) : nil
-          @stats[:programs_matched] += 1 if meeting_program_id
-
-          # Find existing MRR if all IDs present (for potential UPDATE)
-          meeting_relay_result_id = find_existing_mrr(meeting_program_id, team_id) if meeting_program_id && team_id
-
-          # Parse timing
-          timing_hash = parse_timing_string(result['timing'])
-
-          # Create MRR record
-          mrr = create_mrr_record(
-            import_key: import_key,
-            result: result,
-            timing_hash: timing_hash,
-            team_id: team_id,
-            team_affiliation_id: team_affiliation_id,
-            team_key: team_key,
-            meeting_program_id: meeting_program_id,
-            meeting_program_key: program_key,
-            meeting_relay_result_id: meeting_relay_result_id
-          )
-
-          next unless mrr
-
-          @parity[program_key]['staged'] += 1 if @last_record_created
-          @stats[:relay_results_created] += 1
-          pool_for_ranking!(event, mrr, result, program_key)
-
-          # Create relay swimmers and laps
-          relay_swimmers_by_key = create_relay_swimmers(mrr, result, import_key, team_key: team_key)
-          create_relay_laps(mrr, result, import_key, relay_swimmers_by_key: relay_swimmers_by_key)
-
-          # Register program in phase5 output (metadata only)
-          add_to_programs(
-            session_order: session_order,
-            event_key: event_key,
-            event_code: event_code,
-            category: category,
-            gender: gender,
-            meeting_program_id: meeting_program_id,
-            relay: true
           )
         end
       end
@@ -1045,75 +984,6 @@ module Import
         GogglesDb::GenderType.all.index_by { |gender_type| gender_type.code.to_s.upcase }
     end
 
-    # Find existing MeetingIndividualResult for UPDATE operations (the exact pass)
-    # Requires all 3 IDs to be present (meeting_program_id, swimmer_id, team_id): the first (lowest id) MIR of the
-    # same swimmer and team in the program. A row left unbound here (a new team, a team changed by the import) may
-    # still be bound by #bind_remaining_rows_by_swimmer!.
-    def find_existing_mir(meeting_program_id, swimmer_id, team_id)
-      return nil if meeting_program_id.nil? || swimmer_id.nil? || team_id.nil?
-
-      Array(existing_mirs_for_program(meeting_program_id)[swimmer_id]).find { |mir_team_id, _id| mir_team_id == team_id }&.last
-    end
-
-    # Lazily preloads the existing MIRs of a program as
-    # { swimmer_id => [[team_id, mir_id], ...] } (ordered by id): one query per program instead of one
-    # per result. (Data imported by populate! never adds real MIR rows, so the
-    # map stays coherent for the whole run.)
-    def existing_mirs_for_program(meeting_program_id)
-      @existing_mirs_for_program ||= {}
-      @existing_mirs_for_program[meeting_program_id] ||= GogglesDb::MeetingIndividualResult
-                                                         .where(meeting_program_id: meeting_program_id)
-                                                         .order(:id)
-                                                         .pluck(:swimmer_id, :team_id, :id)
-                                                         .each_with_object({}) do |(swimmer_id, team_id, id), index|
-                                                           (index[swimmer_id] ||= []) << [team_id, id]
-                                                         end
-    end
-
-    def reset_binding_stats!
-      @stats.merge!(binding_version: BINDING_VERSION, cross_team_bindings: 0, ambiguous_bindings: [], ambiguous_bindings_count: 0)
-    end
-
-    # Second binding pass, run right after the individual rows are staged (inside the populate transaction).
-    # Within one meeting a swimmer swims for one team, and the import decides which: a staged row left unbound by the
-    # exact pass (its team is new, nil id, or differs from the team of the existing result) is bound to the existing
-    # result of the same swimmer in the same program whatever its team, but only when the pairing is unique: exactly
-    # one unbound row of this source and exactly one existing result not yet claimed by a row of this source.
-    # Any other mix with candidates is recorded as an ambiguous binding (stats) and never bound: the Phase 5 verdict
-    # blocks on it (DataFix::Verdicts::Phase5, 'ambiguous_mir_bindings'). The row keeps its own (import) team.
-    def bind_remaining_rows_by_swimmer!
-      reset_binding_stats!
-      staged = GogglesDb::DataImportMeetingIndividualResult.where(phase_file_path: source_path)
-      claimed = staged.where.not(meeting_individual_result_id: nil).distinct.pluck(:meeting_individual_result_id).to_set
-      unbound = staged.where(meeting_individual_result_id: nil).where.not(swimmer_id: nil).where.not(meeting_program_id: nil)
-                      .order(:id).to_a
-      unbound.group_by(&:meeting_program_id).each do |meeting_program_id, program_rows|
-        existing = existing_mirs_for_program(meeting_program_id)
-        program_rows.group_by(&:swimmer_id).each do |swimmer_id, rows|
-          mir_ids = Array(existing[swimmer_id]).map(&:last).uniq.reject { |mir_id| claimed.include?(mir_id) }
-          next if mir_ids.empty?
-
-          if rows.size == 1 && mir_ids.size == 1
-            bind_row_across_teams!(rows.first, mir_ids.first)
-            claimed << mir_ids.first
-          else
-            record_ambiguous_binding!(meeting_program_id:, swimmer_id:, import_keys: rows.map(&:import_key), mir_ids:)
-          end
-        end
-      end
-    end
-
-    def bind_row_across_teams!(row, mir_id)
-      row.update_columns(meeting_individual_result_id: mir_id) # rubocop:disable Rails/SkipsModelValidations
-      @stats[:mirs_matched] += 1
-      @stats[:cross_team_bindings] += 1
-    end
-
-    def record_ambiguous_binding!(**entry)
-      @stats[:ambiguous_bindings_count] += 1
-      @stats[:ambiguous_bindings] << entry if @stats[:ambiguous_bindings].size < AMBIGUOUS_BINDINGS_LIMIT
-    end
-
     # Returns the DataImport record for import_key: the one already created in
     # this run when the key repeats, otherwise a fresh create! (the tables were
     # just truncated, so the old find_or_create_by! SELECT almost always missed).
@@ -1151,6 +1021,20 @@ module Import
       created[import_key] ||= existing
     end
 
+    # Parity counters of +program_key+ (the relay step counts through these).
+    def count_expected!(program_key)
+      @parity[program_key]['expected'] += 1
+    end
+
+    def count_staged!(program_key)
+      @parity[program_key]['staged'] += 1
+    end
+
+    # True when the last #create_import_record! call created its row.
+    def last_record_created?
+      @last_record_created
+    end
+
     # Source results of an event that can't be mapped (no distance/stroke): counted as expected rows that will
     # never be staged (reported by the parity check).
     def count_unmapped_event!(event)
@@ -1174,9 +1058,7 @@ module Import
       # DEBUG logging
       Rails.logger.info("[Phase5Populator] Creating MIR: import_key=#{import_key}, swimmer_id=#{swimmer_id}, team_id=#{team_id}, program_id=#{meeting_program_id}")
 
-      raw_rank = result['ranking'] || result['rank'] || result['position'] || result['pos']
-      rank_int = raw_rank.to_i
-      rank_non_numeric = raw_rank.present? && raw_rank.to_s !~ /^\d+$/
+      rank_int, rank_non_numeric = Phase5Steps::RankAssigner.source_rank(result)
 
       timing_zero = timing[:minutes].to_i.zero? && timing[:seconds].to_i.zero? && timing[:hundredths].to_i.zero?
 
@@ -1286,28 +1168,6 @@ module Import
       }
     end
 
-    # Compute cumulative timing: sum of timing1 + timing2
-    # Uses Timing wrapper for accurate addition with overflow handling
-    def compute_timing_sum(timing1, timing2)
-      timing1_obj = Timing.new(
-        minutes: timing1[:minutes],
-        seconds: timing1[:seconds],
-        hundredths: timing1[:hundredths]
-      )
-      timing2_obj = Timing.new(
-        minutes: timing2[:minutes],
-        seconds: timing2[:seconds],
-        hundredths: timing2[:hundredths]
-      )
-      sum_timing = timing1_obj + timing2_obj
-
-      {
-        minutes: sum_timing.minutes,
-        seconds: sum_timing.seconds,
-        hundredths: sum_timing.hundredths
-      }
-    end
-
     # Build team key from result (for both individual and relay events)
     # Handles TWO source formats:
     #   - WITH gender prefix: "F|LAST|FIRST|YOB|TeamName" (5 parts, team at index 4)
@@ -1331,222 +1191,6 @@ module Import
       end
 
       (team_name || '').strip
-    end
-
-    # Find existing MeetingRelayResult for UPDATE operations
-    def find_existing_mrr(meeting_program_id, team_id)
-      return nil unless meeting_program_id && team_id
-
-      existing_mrrs_for_program(meeting_program_id)[team_id]
-    end
-
-    # Lazily preloads the existing MRRs of a program as { team_id => mrr_id }:
-    # one query per program instead of one per result.
-    def existing_mrrs_for_program(meeting_program_id)
-      @existing_mrrs_for_program ||= {}
-      @existing_mrrs_for_program[meeting_program_id] ||= GogglesDb::MeetingRelayResult
-                                                         .where(meeting_program_id: meeting_program_id)
-                                                         .order(:id)
-                                                         .pluck(:team_id, :id)
-                                                         .each_with_object({}) do |(team_id, id), index|
-                                                           index[team_id] ||= id
-                                                         end
-    end
-
-    # Find an existing relay swimmer by its stable parent, swimmer, and order identity.
-    def find_existing_mrs(meeting_relay_result_id, swimmer_id, relay_order)
-      return nil unless meeting_relay_result_id.to_i.positive? && swimmer_id.to_i.positive?
-
-      GogglesDb::MeetingRelaySwimmer
-        .where(
-          meeting_relay_result_id: meeting_relay_result_id,
-          swimmer_id: swimmer_id,
-          relay_order: relay_order
-        )
-        .pick(:id)
-    end
-
-    # Find an existing sub-fractional relay lap by its stable parent and distance identity.
-    def find_existing_relay_lap(meeting_relay_swimmer_id, length_in_meters)
-      return nil unless meeting_relay_swimmer_id.to_i.positive? && length_in_meters.to_i.positive?
-
-      GogglesDb::RelayLap
-        .where(
-          meeting_relay_swimmer_id: meeting_relay_swimmer_id,
-          length_in_meters: length_in_meters
-        )
-        .pick(:id)
-    end
-
-    # Create MRR record
-    def create_mrr_record(import_key:, result:, timing_hash:, team_id:, team_affiliation_id:,
-                          team_key:, meeting_program_id:, meeting_program_key:, meeting_relay_result_id:)
-      raw_rank = result['ranking'] || result['rank'] || result['pos']
-      rank_int = raw_rank.to_i
-      rank_non_numeric = raw_rank.present? && raw_rank.to_s !~ /^\d+$/
-
-      timing_zero = timing_hash[:minutes].to_i.zero? && timing_hash[:seconds].to_i.zero? && timing_hash[:hundredths].to_i.zero?
-
-      disqualified_flag = result_disqualified?(result, rank_non_numeric:, timing_zero:)
-
-      # create! directly (table was just truncated); see create_import_record!
-      create_import_record!(GogglesDb::DataImportMeetingRelayResult, import_key) do |mrr|
-        mrr.phase_file_path = source_path
-        # DB foreign keys (may be nil for unmatched entities)
-        mrr.meeting_relay_result_id = meeting_relay_result_id
-        mrr.meeting_program_id = meeting_program_id
-        mrr.team_id = team_id
-        mrr.team_affiliation_id = team_affiliation_id
-        # String keys for referencing entities when IDs are nil
-        mrr.team_key = team_key
-        mrr.meeting_program_key = meeting_program_key
-        # Result data
-        mrr.rank = rank_int
-        mrr.minutes = timing_hash[:minutes]
-        mrr.seconds = timing_hash[:seconds]
-        mrr.hundredths = timing_hash[:hundredths]
-        mrr.disqualified = disqualified_flag
-        mrr.notes = disqualification_notes(result)
-        mrr.out_of_race = ActiveModel::Type::Boolean.new.cast(result['out_of_race']) || false if result.key?('out_of_race')
-        mrr.standard_points = (result['standard_points'] || result['standardPoints'] || 0).to_f
-        mrr.meeting_points = (result['meeting_points'] || result['meetingPoints'] || 0).to_f
-      end
-    rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique => e
-      @stats[:errors] << "MRR error for #{import_key}: #{e.message}"
-      nil
-    end
-
-    # Create relay swimmer records for a given MRR
-    # Uses lap data to extract swimmer info and timing
-    def create_relay_swimmers(mrr, result, mrr_import_key, team_key:)
-      laps = result['laps'] || []
-      existing_mrr_id = mrr.meeting_relay_result_id
-      relay_swimmers_by_key = {}
-
-      laps.each_with_index do |lap, idx|
-        relay_order = idx + 1
-
-        # Find swimmer data from Phase 3 (returns both ID and full key when matched)
-        # Builds a mock result hash for the lap swimmer
-        lap_result = { 'swimmer' => lap['swimmer'] }
-        swimmer_data = find_swimmer_data(lap_result)
-        swimmer_id = swimmer_data[:swimmer_id]
-        swimmer_key = swimmer_data[:swimmer_key] # Full Phase 3 key if matched
-        badge_id = find_badge_id(swimmer_key: swimmer_key, team_key: team_key)
-        existing_mrs_id = find_existing_mrs(existing_mrr_id, swimmer_id, relay_order)
-
-        # Parse lap timing for MRS (each lap is the swimmer's leg timing; nil when the source marks it unknown)
-        delta = unknown_split?(lap) ? UNKNOWN_TIMING : parse_timing_string(lap['delta'])
-
-        # Extract distance from lap
-        distance_str = lap['distance'] || lap['length_in_meters'] || lap['lengthInMeters']
-        length = distance_str.to_s.gsub(/\D/, '').to_i
-
-        rs_import_key = "#{mrr_import_key}-swimmer#{relay_order}"
-
-        # create! directly (table was just truncated); see create_import_record!
-        relay_swimmers_by_key[rs_import_key] = create_import_record!(GogglesDb::DataImportMeetingRelaySwimmer, rs_import_key) do |rs|
-          rs.parent_import_key = mrr_import_key
-          rs.phase_file_path = source_path
-          # DB foreign keys (may be nil for unmatched entities)
-          rs.meeting_relay_result_id = existing_mrr_id
-          rs.meeting_relay_swimmer_id = existing_mrs_id
-          rs.swimmer_id = swimmer_id
-          rs.badge_id = badge_id
-          # String keys for referencing entities when IDs are nil (Full Phase 3 key if matched)
-          rs.swimmer_key = swimmer_key
-          rs.meeting_relay_result_key = mrr_import_key
-          # Leg data
-          rs.relay_order = relay_order
-          rs.length_in_meters = length
-          rs.minutes = delta[:minutes]
-          rs.seconds = delta[:seconds]
-          rs.hundredths = delta[:hundredths]
-        end
-
-        @stats[:relay_swimmers_created] += 1
-      rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique => e
-        @stats[:errors] << "RelaySwimmer error for #{rs_import_key}: #{e.message}"
-      end
-
-      relay_swimmers_by_key
-    end
-
-    # True for a relay leg whose split the source marks as unknown ('delta' => '': the PDF extraction, when the
-    # PDF prints no time for that leg). A leg without the 'delta' key keeps the 'timing' fallback.
-    def unknown_split?(lap)
-      lap['delta'].is_a?(String) && lap['delta'].strip.empty?
-    end
-
-    # [delta, from_start] of a relay leg. Known splits: delta from 'delta' (else 'timing'), from start = previous +
-    # delta. An unknown split: delta nil, from start = the leg's 'timing' (the cumulative time) or nil; after an
-    # unknown cumulative the next from start is its own 'timing' or nil as well.
-    def relay_lap_timings(lap, previous_from_start)
-      cumulative = parse_timing_string(lap['timing']) if lap['timing'].present?
-      return [UNKNOWN_TIMING, cumulative || UNKNOWN_TIMING] if unknown_split?(lap)
-
-      delta = parse_timing_string(lap['delta'] || lap['timing'])
-      return [delta, cumulative || UNKNOWN_TIMING] if previous_from_start[:minutes].nil?
-
-      [delta, compute_timing_sum(previous_from_start, delta)]
-    end
-
-    # Create relay lap records for a given MRR
-    # relay_swimmers_by_key reuses the just-created MRS rows instead of re-querying per leg
-    def create_relay_laps(mrr, result, mrr_import_key, relay_swimmers_by_key: nil)
-      laps = result['laps'] || []
-      previous_from_start = { minutes: 0, seconds: 0, hundredths: 0 }
-
-      laps.each_with_index do |lap, idx|
-        relay_order = idx + 1
-
-        # Parse distance: "50m" → 50
-        distance_str = lap['distance'] || lap['length_in_meters'] || lap['lengthInMeters']
-        length = distance_str.to_s.gsub(/\D/, '').to_i
-        next if length.zero?
-
-        # Parse delta (split time) from source
-        # Real LT4 relay data has only 'delta', not cumulative 'timing'
-        delta, from_start = relay_lap_timings(lap, previous_from_start)
-
-        lap_import_key = "#{mrr_import_key}-lap#{relay_order}"
-        # Reference the relay swimmer for this leg
-        relay_swimmer_import_key = "#{mrr_import_key}-swimmer#{relay_order}"
-
-        relay_swimmer = relay_swimmers_by_key&.[](relay_swimmer_import_key) ||
-                        GogglesDb::DataImportMeetingRelaySwimmer.find_by(
-                          import_key: relay_swimmer_import_key,
-                          phase_file_path: source_path
-                        )
-        existing_relay_lap_id = find_existing_relay_lap(
-          relay_swimmer&.meeting_relay_swimmer_id,
-          length
-        )
-
-        # create! directly (table was just truncated); see create_import_record!
-        create_import_record!(GogglesDb::DataImportRelayLap, lap_import_key) do |record|
-          record.parent_import_key = mrr_import_key
-          record.phase_file_path = source_path
-          # DB foreign keys (may be nil for unmatched entities)
-          record.meeting_relay_result_id = mrr.meeting_relay_result_id
-          record.relay_lap_id = existing_relay_lap_id
-          # String key for referencing parent relay swimmer
-          record.meeting_relay_swimmer_key = relay_swimmer_import_key
-          # Lap data
-          record.length_in_meters = length
-          record.minutes = delta[:minutes]
-          record.seconds = delta[:seconds]
-          record.hundredths = delta[:hundredths]
-          record.minutes_from_start = from_start[:minutes]
-          record.seconds_from_start = from_start[:seconds]
-          record.hundredths_from_start = from_start[:hundredths]
-        end
-
-        @stats[:relay_laps_created] += 1
-        previous_from_start = from_start
-      rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique => e
-        @stats[:errors] << "RelayLap error for #{lap_import_key}: #{e.message}"
-      end
     end
 
     # Find swimmer_id from phase 3 using flexible key matching

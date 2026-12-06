@@ -6,6 +6,10 @@ module DataFix
   # non-destructive correction mode from destructive purge mode and stores a
   # correct/keep/delete action per candidate.
   #
+  # The block is stored under '_meta.individual_result_overwrite' (META_KEY); the readers and writers of the raw
+  # block (#read_overwrite_metadata!, #stored_overwrite, #store_overwrite!) take another +key:+ for the block of
+  # another reconciler.
+  #
   # The block is (re)built from the current discovery by #refresh_overwrite: at the end of every Phase 5 build
   # (Pipeline::Recipes.build_phase5), by the Step 5 toggle and by a Step 5 GET finding no current (valid v4) block.
   # The switches and the operator choices (by source MIR id) survive a refresh. Every write replaces only this block
@@ -26,10 +30,10 @@ module DataFix
       phase5_path
     end
 
-    def read_overwrite_metadata!(phase5_path)
+    def read_overwrite_metadata!(phase5_path, key: META_KEY)
       payload = JSON.parse(File.read(phase5_path))
       meta = payload['_meta']
-      overwrite = meta.is_a?(Hash) ? meta[META_KEY] : nil
+      overwrite = meta.is_a?(Hash) ? meta[key] : nil
       raise ArgumentError, 'Individual-result overwrite metadata not found' unless overwrite.is_a?(Hash)
 
       [payload, normalize_overwrite(overwrite)]
@@ -113,25 +117,25 @@ module DataFix
       store_overwrite!(phase5_path, overwrite)
     end
 
-    # Replaces only '_meta.individual_result_overwrite' of the Phase 5 file, re-read right before the atomic write:
-    # the programs, the build stamp and the edit markers written meanwhile (a build, another request) are kept.
-    # Callers hold the build lease of the source. Returns +overwrite+.
-    def store_overwrite!(phase5_path, overwrite)
+    # Replaces only '_meta.individual_result_overwrite' (or '_meta.<key>') of the Phase 5 file, re-read right before
+    # the atomic write: the programs, the build stamp and the edit markers written meanwhile (a build, another request)
+    # are kept. Callers hold the build lease of the source. Returns +overwrite+.
+    def store_overwrite!(phase5_path, overwrite, key: META_KEY)
       payload = JSON.parse(File.read(phase5_path))
       raise ArgumentError, 'Phase 5 file is not a JSON object' unless payload.is_a?(Hash)
 
-      payload['_meta'] = (payload['_meta'].is_a?(Hash) ? payload['_meta'] : {}).merge(META_KEY => overwrite)
+      payload['_meta'] = (payload['_meta'].is_a?(Hash) ? payload['_meta'] : {}).merge(key => overwrite)
       write_phase5_payload!(phase5_path, payload)
       overwrite
     end
 
     # The raw block stored in a Phase 5 file (nil when missing or unreadable).
-    def stored_overwrite(phase5_path)
+    def stored_overwrite(phase5_path, key: META_KEY)
       return nil unless File.exist?(phase5_path)
 
       payload = JSON.parse(File.read(phase5_path))
       meta = payload.is_a?(Hash) ? payload['_meta'] : nil
-      meta.is_a?(Hash) ? meta[META_KEY] : nil
+      meta.is_a?(Hash) ? meta[key] : nil
     rescue JSON::ParserError
       nil
     end
