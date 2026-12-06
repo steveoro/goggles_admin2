@@ -81,11 +81,13 @@ export default class extends Controller {
     const importKey = btn.dataset.importKey
     const existingId = btn.dataset.existingId
     const resultType = btn.dataset.resultType || 'individual'
-    const mode = btn.dataset.mode || 'overwrite'
+    const mode = btn.dataset.mode || 'overwrite' // (echoed back by the server, no longer changes what is copied)
 
-    const modeLabel = mode === 'keep_timing'
-      ? 'Fix with IMPORT timing (UPDATE existing row ID: ' + existingId + ' on commit)?'
-      : 'Fix with EXISTING DB values (ID: ' + existingId + ', no change on commit)?'
+    // (the mode no longer changes what is copied: only the ids of the stored row, never rank, flags or points)
+    const modeLabel = resultType === 'relay'
+      ? 'Link this staged relay to the stored relay ID: ' + existingId + '? Only the relay id is copied from the stored row.'
+      : 'Link this staged result to the stored result ID: ' + existingId + '? Only the ids (program, swimmer, team, badge and result) ' +
+        'are copied from the stored row; rank, flags and points are not.'
 
     if (!confirm(modeLabel)) return
 
@@ -109,17 +111,19 @@ export default class extends Controller {
     .then(function(response) {
       return response.json()
     })
-    .then(function() {
+    .then(function(data) {
+      // (a refusal answers { error: ... }: the stored row was not linked)
+      if (data && data.error) throw new Error(data.error)
       const row = btn.closest('tr') || btn.closest('div')
       if (row) {
         row.innerHTML =
           '<td colspan="6"><div class="text-success"><i class="fa fa-check-circle"></i> ' +
-          'Fixed (ID: ' + existingId + ', mode: ' + mode + '). Refreshing...</div></td>'
+          'Linked to the stored row (ID: ' + existingId + '). Refreshing...</div></td>'
       }
       setTimeout(function() { window.location.reload() }, 800)
     })
-    .catch(function(xhr) {
-      const msg = 'Failed to fix'
+    .catch(function(error) {
+      const msg = (error && error.message && error.message !== 'Failed to fetch') ? error.message : 'Failed to fix'
       btn.disabled = false
       btn.innerHTML = '<i class="fa fa-wrench"></i> Fix with this'
       alert('Error: ' + msg)
@@ -176,7 +180,7 @@ export default class extends Controller {
                 '(same event &amp; team, different timing):</strong></div>'
       }
 
-      // Import row: "Fix with this" = keep_timing mode (UPDATE existing with import timing)
+      // Import row: "Fix with this" links the staged row to the stored one (ids only)
       if (!multiplePartials && !data.auto_fixed && !data.merge_target) {
         html += '<table class="table table-sm table-bordered mb-1"><tbody>'
         html += '<tr class="table-info"><td><strong>Import row</strong> (this timing)</td>'
@@ -186,7 +190,7 @@ export default class extends Controller {
                 'data-existing-id="' + data.partial_matches[0].id + '" ' +
                 'data-result-type="' + resultType + '" data-mode="keep_timing">' +
                 '<i class="fa fa-wrench"></i> Fix with this</button>'
-        html += ' <small class="text-body-secondary ms-1">→ UPDATE existing row with import timing</small>'
+        html += ' <small class="text-body-secondary ms-1">→ link to the stored row (ids only)</small>'
         html += '</td></tr></tbody></table>'
       }
 
@@ -292,7 +296,7 @@ export default class extends Controller {
   }
 
   // --- Private: render a table of match rows with optional "Fix with this" buttons ---
-  // buttonMode: 'overwrite' | 'keep_timing' | 'disabled' | null (no button)
+  // buttonMode: 'overwrite' | 'keep_timing' (both link the stored row, ids only) | 'disabled' | null (no button)
 
   _renderMatchTable(matches, importKey, resultType, buttonMode, filePath) {
     let html = '<table class="table table-sm table-bordered mb-2">' +
@@ -314,12 +318,8 @@ export default class extends Controller {
                   '<i class="fa fa-ban"></i> Manual fix required</button>'
         } else {
           const mode = buttonMode // 'overwrite' or 'keep_timing'
-          const label = mode === 'overwrite'
-            ? '<i class="fa fa-wrench"></i> Fix with this'
-            : '<i class="fa fa-wrench"></i> Fix (keep timing)'
-          const hint = mode === 'overwrite'
-            ? '→ Keep existing DB values (no change on commit)'
-            : '→ UPDATE existing row with import timing'
+          const label = '<i class="fa fa-wrench"></i> Fix with this'
+          const hint = '→ Link to the stored row (ids only; rank, flags and points are not copied)'
           html += '<button class="btn btn-sm btn-outline-success fix-with-this-btn" ' +
                   'data-import-key="' + importKey + '" data-file-path="' + encodeURIComponent(filePath || '') + '" data-existing-id="' + m.id + '" ' +
                   'data-result-type="' + resultType + '" data-mode="' + mode + '">' +

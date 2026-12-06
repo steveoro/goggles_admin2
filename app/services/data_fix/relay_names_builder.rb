@@ -12,76 +12,81 @@ module DataFix
 
     # Build relay swimmer name lookup from source data
     # Returns: {mrr_import_key => {relay_order => {name: ..., key: ...}}}
+    #
+    # The staged keys are "<session>-<event code>-<category>-<gender>/<team>-<time>" (LT4: event code with the S / M
+    # relay prefix, "#2", "#3"... appended to the second and later relays of a team with the same time and program),
+    # LT2 keys have no prefix. A source relay is matched to the staged keys by event, team and time (never by
+    # category or gender, which the build may have resolved differently from the source); the relays with the same
+    # event, team and time take the matching keys in source order. Display only.
     def build_from_source(source_path, relay_import_keys)
       return {} unless File.exist?(source_path)
       return {} if relay_import_keys.blank?
 
       source_data = @source_resolver.parsed_source_json(source_path)
       result = {}
+      claimed = Set.new
 
-      # Parse sections for relay results
-      sections = source_data['sections'] || []
-      sections.each do |section|
-        rows = section['rows'] || []
-        rows.each do |row|
-          next unless row['relay']
+      source_relay_rows(source_data).each do |event_code, row|
+        key = staged_key_for(relay_import_keys, claimed, event_code, row)
+        next unless key
 
-          # Build import key for this row (matches Phase5Populator logic)
-          session_order = section['session_order'] || 1
-          distance = section['event_length'] || section['distance']
-          stroke = section['event_stroke'] || section['stroke']
-          next if distance.blank? || stroke.blank?
-
-          event_code = "#{distance}#{stroke}"
-          category = section['fin_sigla_categoria']
-          gender = section['fin_sesso'] || 'X'
-          team_key = row['team']
-          timing_string = row['timing'] || '0'
-
-          program_key = "#{session_order}-#{event_code}-#{category}-#{gender}"
-          # Use same format as GogglesDb::DataImportMeetingRelayResult.build_import_key
-          mrr_import_key = "#{program_key}/#{team_key}-#{timing_string}"
-
-          # Only process if this import_key is in our relay results
-          next unless relay_import_keys.include?(mrr_import_key)
-
-          # Extract swimmer names from laps
-          laps = row['laps'] || []
-          result[mrr_import_key] = {}
-
-          laps.each_with_index do |lap, idx|
-            relay_order = idx + 1
-            swimmer_key_raw = lap['swimmer'] || ''
-            swimmer_parts = swimmer_key_raw.split('|')
-
-            # Parse composite key to extract name and build Phase 3 key
-            if swimmer_parts.size >= 5
-              last_name = swimmer_parts[1]
-              first_name = swimmer_parts[2]
-              year = swimmer_parts[3]
-            elsif swimmer_parts.size >= 4
-              last_name = swimmer_parts[0]
-              first_name = swimmer_parts[1]
-              year = swimmer_parts[2]
-            else
-              next
-            end
-
-            swimmer_key = "#{last_name}|#{first_name}|#{year}"
-            swimmer_name = "#{first_name} #{last_name}".strip
-
-            result[mrr_import_key][relay_order] = {
-              'name' => swimmer_name,
-              'key' => swimmer_key
-            }
-          end
-        end
+        claimed << key
+        result[key] = leg_names(row)
       end
 
       result
     rescue StandardError => e
       Rails.logger.error("[DataFix::RelayNamesBuilder] Error building relay swimmer names: #{e.message}")
       {}
+    end
+
+    private
+
+    # [[normalized event code, relay row], ...] of the LT2 sections and the LT4 events, in source order.
+    def source_relay_rows(source_data)
+      rows = []
+      Array(source_data['sections']).each do |section|
+        code = event_code_of(section['event_length'] || section['distance'], section['event_stroke'] || section['stroke'])
+        Array(section['rows']).each { |row| rows << [code, row] if row.is_a?(Hash) && row['relay'] && code }
+      end
+      Array(source_data['events']).each do |event|
+        next unless event.is_a?(Hash) && event['relay'] == true
+
+        code = event_code_of(event['distance'] || event['distanceInMeters'] || event['eventLength'],
+                             event['stroke'] || event['style'] || event['eventStroke'])
+        Array(event['results']).each { |row| rows << [code, row] if row.is_a?(Hash) && code }
+      end
+      rows
+    end
+
+    def event_code_of(distance, stroke)
+      return nil if distance.blank? || stroke.blank?
+
+      "#{distance}#{stroke}".upcase.gsub(/[^A-Z0-9]/, '')
+    end
+
+    # The first not yet claimed staged key (base key before its "#n" suffix) of the same event, team and time.
+    def staged_key_for(relay_import_keys, claimed, event_code, row)
+      team = (row['team'] || row['team_name'] || row['teamName']).to_s.strip
+      tail = "/#{team}-#{row['timing'] || '0'}"
+      event_pattern = /\A\d+-[SM]?#{Regexp.escape(event_code)}-/
+      relay_import_keys.select { |key| claimed.exclude?(key) && key.match?(event_pattern) && key.sub(/#\d+\z/, '').end_with?(tail) }
+                       .min_by { |key| key[/#(\d+)\z/, 1].to_i }
+    end
+
+    # {relay_order => {'name', 'key'}} of the legs of a source relay row.
+    def leg_names(row)
+      Array(row['laps']).each_with_index.with_object({}) do |(lap, idx), names|
+        parts = (lap['swimmer'] || '').split('|')
+        if parts.size >= 5
+          last_name, first_name, year = parts[1..3]
+        elsif parts.size >= 4
+          last_name, first_name, year = parts[0..2]
+        else
+          next
+        end
+        names[idx + 1] = { 'name' => "#{first_name} #{last_name}".strip, 'key' => "#{last_name}|#{first_name}|#{year}" }
+      end
     end
   end
 end

@@ -60,6 +60,8 @@ module DataFix
         @overwrite_candidates_by_program_key = @overwrite_candidates.group_by do |candidate|
           [candidate['session_order'], candidate['event_code'], candidate['category_code'], candidate['gender_code']].join('-')
         end
+        # The relays the build could not place (DataFix::RelayBuildReportComponent)
+        @relay_build_populate = phase5_meta['populate']
         @phase5_meta = {
           'name' => phase5_json['name'],
           'source_file' => phase5_json['source_file'],
@@ -444,6 +446,10 @@ module DataFix
 
       data_import_row = scoped_import_row(relay ? GogglesDb::DataImportMeetingRelayResult : GogglesDb::DataImportMeetingIndividualResult, import_key)
       @edited_source_path = data_import_row&.phase_file_path
+      # (no set_source_path here: the source is the one of the staged row, which the lease guard could not know yet)
+      @source_path = @edited_source_path if @edited_source_path.present?
+      return render(json: { error: I18n.t('pipeline_automation.review.edit_refused') }, status: :conflict) if source_leased?
+
       refusal = duplicate_binding_refusal(data_import_row, relay:)
       return render(json: { error: refusal }, status: :unprocessable_content) if refusal
 

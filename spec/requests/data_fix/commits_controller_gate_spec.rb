@@ -107,7 +107,7 @@ RSpec.describe DataFix::CommitsController, :data_fix_commit do
 
     it 'queues the commit with the confirmation, stored on the report' do
       expect { post commit_phase6_path(file_path: source_file), params: { gate_ack: '1' } }.to change(Ops::CommitReport, :count).by(1)
-      expect(last_report.preflight['correction_gate']).to include('status' => 'fail', 'acknowledged' => true)
+      expect(last_report.preflight['correction_gate']).to include('status' => 'fail', 'acknowledged' => true, 'failed_checks' => ['individual_targets'])
       expect(enqueued_jobs.pluck(:job)).to eq([DataFixCommitJob])
     end
   end

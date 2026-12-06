@@ -1,0 +1,86 @@
+.card.mb-3.border-warning#relay-build-report
+  .card-header.bg-warning-subtle
+    %i.fa-solid.fa-triangle-exclamation.me-2{ 'aria-hidden': 'true' }
+    %strong= t('data_fix.wizard.results.relay_build.title')
+  .card-body.py-2
+    - if unresolved.any?
+      %section.mb-3#relay-build-unresolved
+        %h3.h6= t('data_fix.wizard.results.relay_build.unresolved_title', count: unresolved_count)
+        %p.small.text-body-secondary.mb-1= t('data_fix.wizard.results.relay_build.unresolved_help')
+        .table-responsive
+          %table.table.table-sm.mb-0
+            %thead
+              %tr
+                %th= t('data_fix.wizard.results.relay_build.program')
+                %th= t('data_fix.wizard.results.relay_build.team')
+                %th= t('data_fix.wizard.results.relay_build.timing')
+                %th= t('data_fix.wizard.results.relay_build.why')
+            %tbody
+              - unresolved.each do |row|
+                %tr
+                  %td= row['program_key']
+                  %td= [row['team'], row['relay_name']].compact_blank.join(' ')
+                  %td= row['timing']
+                  %td
+                    = reason_label(row)
+                    - if row['printed'].present? || row['computed'].present?
+                      %small.text-body-secondary= facts(row)
+    - if inconsistent.any?
+      %section.mb-3#relay-build-inconsistent
+        %h3.h6= t('data_fix.wizard.results.relay_build.inconsistent_title', count: inconsistent_count)
+        %p.small.text-body-secondary.mb-1= t('data_fix.wizard.results.relay_build.inconsistent_help')
+        .table-responsive
+          %table.table.table-sm.mb-0
+            %thead
+              %tr
+                %th= t('data_fix.wizard.results.relay_build.program')
+                %th= t('data_fix.wizard.results.relay_build.team')
+                %th= t('data_fix.wizard.results.relay_build.timing')
+                %th= t('data_fix.wizard.results.relay_build.printed')
+                %th= t('data_fix.wizard.results.relay_build.age_sum')
+                %th= t('data_fix.wizard.results.relay_build.computed')
+            %tbody
+              - inconsistent.each do |row|
+                %tr
+                  %td= row['program_key']
+                  %td= [row['team'], row['relay_name']].compact_blank.join(' ')
+                  %td= row['timing']
+                  %td= row['printed']
+                  %td= row['age_sum']
+                  %td= row['computed']
+    - if ambiguous.any?
+      %section.mb-3#relay-build-ambiguous
+        %h3.h6= t('data_fix.wizard.results.relay_build.ambiguous_title', count: ambiguous_count)
+        %p.small.text-body-secondary.mb-1= t('data_fix.wizard.results.relay_build.ambiguous_help')
+        .table-responsive
+          %table.table.table-sm.mb-0
+            %thead
+              %tr
+                %th= t('data_fix.wizard.results.relay_build.program')
+                %th= t('data_fix.wizard.results.relay_build.team')
+                %th= t('data_fix.wizard.results.relay_build.staged')
+                %th= t('data_fix.wizard.results.relay_build.stored')
+            %tbody
+              - ambiguous.each do |row|
+                %tr
+                  %td= row['program_key']
+                  %td= row['team_key']
+                  %td= safe_join(Array(row['staged']).map { |relay| staged_relay(relay) }, tag.br)
+                  %td= safe_join(Array(row['db']).map { |relay| stored_relay(relay) }, tag.br)
+    - if conflicts.any?
+      %section.mb-1#relay-build-conflicts
+        %h3.h6= t('data_fix.wizard.results.relay_build.conflicts_title', count: conflicts_count)
+        %p.small.text-body-secondary.mb-1= t('data_fix.wizard.results.relay_build.conflicts_help')
+        .table-responsive
+          %table.table.table-sm.mb-0
+            %thead
+              %tr
+                %th= t('data_fix.wizard.results.relay_build.relay')
+                %th= t('data_fix.wizard.results.relay_build.leg')
+                %th= t('data_fix.wizard.results.relay_build.stored_swimmers')
+            %tbody
+              - conflicts.each do |row|
+                %tr
+                  %td ##{row['meeting_relay_result_id']}
+                  %td= row['relay_order']
+                  %td= Array(row['mrs_ids']).map { |id| "##{id}" }.join(', ')

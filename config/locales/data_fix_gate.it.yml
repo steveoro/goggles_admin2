@@ -125,6 +125,14 @@ it:
         new_swimmer_unstaged: Nuovo atleta senza righe caricate
         new_badge: Nuova tessera con una riga abbinata
         new_badge_unstaged: Nuova tessera senza righe caricate
+    report:
+      line: 'Controllo di correzione al commit:'
+      pass: Superato
+      fail_acknowledged: Non superato, commit eseguito dopo la conferma dell'operatore
+      fail_unacknowledged: Non superato
+      not_applicable: Non applicabile
+      failed_checks: 'controlli non superati: %{list}'
+      computed_at: calcolato %{time}
     rehearsal:
       title: Prova del commit
       intro: >-

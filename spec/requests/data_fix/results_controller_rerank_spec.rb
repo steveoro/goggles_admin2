@@ -87,6 +87,21 @@ RSpec.describe DataFix::ResultsController do
     end
   end
 
+  describe 'GET review_results with relays the build could not place' do
+    it 'shows the relay build report card from _meta.populate, and none without it', :aggregate_failures do
+      store_current_block!
+      stage_stale_ranks!
+      get review_results_path(file_path: source_path, phase5_v2: 1, filter_issues: 0)
+      expect(response.parsed_body.at_css('#relay-build-report')).to be_nil
+
+      payload = JSON.parse(File.read(phase5_path))
+      payload['_meta']['populate'] = { 'relay_swimmer_conflicts' => [{ 'meeting_relay_result_id' => 77, 'relay_order' => 2, 'mrs_ids' => [5, 6] }] }
+      File.write(phase5_path, JSON.generate(payload))
+      get review_results_path(file_path: source_path, phase5_v2: 1, filter_issues: 0)
+      expect(response.parsed_body.at_css('#relay-build-conflicts').text).to include('#77', '#5, #6')
+    end
+  end
+
   describe 'the overwrite actions' do
     it 'POST toggle_individual_result_overwrite ranks again, the edit marker kept', :aggregate_failures do
       rows = stage_stale_ranks!
@@ -200,6 +215,17 @@ RSpec.describe DataFix::ResultsController do
 
       expect(response).to have_http_status(:unprocessable_content)
       expect(response.parsed_body['error']).to eq(I18n.t('data_import.data_fix.duplicate_wrong_program_rejected'))
+      expect(rows['FAST'].reload.meeting_individual_result_id).to be_nil
+    end
+
+    it 'is refused while a prepare job holds the lease of the source, binding nothing' do
+      rows = stage_stale_ranks!(meeting_program_id: program.id)
+      Ops::PipelineSource.for_path!(source_path).acquire_lease!('job:abc', ttl: 10.minutes)
+
+      patch data_fix_confirm_result_duplicate_path(import_key: "#{program_key}/FAST", existing_id: existing.id, file_path: source_path)
+
+      expect(response).to have_http_status(:conflict)
+      expect(response.parsed_body['error']).to eq(I18n.t('pipeline_automation.review.edit_refused'))
       expect(rows['FAST'].reload.meeting_individual_result_id).to be_nil
     end
 

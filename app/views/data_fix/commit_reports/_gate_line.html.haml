@@ -1,0 +1,22 @@
+-#
+  One line with the correction gate outcome recorded by the commit click (Ops::CommitReport#preflight['correction_gate']:
+  status, computed_at, acknowledged, failed_checks; the last one only for reports made after it was added).
+  Nothing for a report without it (older reports, rehearsals). Locals: report.
+:ruby
+  gate = report.preflight.to_h['correction_gate']
+  if gate.is_a?(Hash) && gate['status'].present?
+    status = gate['status'].to_s
+    state_key = status
+    state_key = gate['acknowledged'] ? 'fail_acknowledged' : 'fail_unacknowledged' if status == 'fail'
+    css = { 'pass' => 'text-success-emphasis', 'fail' => 'text-danger-emphasis' }.fetch(status, 'text-body-secondary')
+    names = Array(gate['failed_checks']).map { |key| t("data_fix_gate.gate.checks.#{key}", default: key.to_s) }
+    computed_at = Time.zone.parse(gate['computed_at'].to_s) if gate['computed_at'].present?
+  end
+- if state_key
+  %p.small.mb-2#commit-report-gate
+    %strong= t('data_fix_gate.report.line')
+    %span{ class: css }= t("data_fix_gate.report.#{state_key}", default: status)
+    - if names.any?
+      %span (#{t('data_fix_gate.report.failed_checks', list: names.join(' · '))})
+    - if computed_at
+      %span.text-body-secondary= t('data_fix_gate.report.computed_at', time: l(computed_at, format: :short))

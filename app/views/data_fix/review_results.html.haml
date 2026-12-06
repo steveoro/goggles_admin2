@@ -122,6 +122,8 @@
 
   = render(partial: 'data_fix/overwrite_review_candidates', locals: { candidates: @overwrite_review_candidates || [] })
 
+  = render(DataFix::RelayBuildReportComponent.new(populate: @relay_build_populate))
+
   = render(partial: 'data_fix/phase_metadata', locals: { phase_number: 5, metadata: @phase5_meta, extra_info: basename })
 
   - if @populate_stats

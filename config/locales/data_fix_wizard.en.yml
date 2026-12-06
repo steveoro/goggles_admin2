@@ -73,6 +73,34 @@ en:
         session: 'Session %{order}'
         session_order: 'Order: %{order}'
       results:
+        relay_build:
+          title: Relays the build could not place
+          program: Program
+          team: Team
+          timing: Time
+          why: Why
+          printed: Printed category
+          age_sum: Age sum
+          computed: Computed category
+          staged: Staged relays
+          stored: Stored relays
+          relay: Stored relay
+          leg: Leg
+          stored_swimmers: Stored swimmers on this leg
+          swimmers:
+            one: '%{count} swimmer'
+            other: '%{count} swimmers'
+          reason_category: category unknown
+          reason_gender: gender unknown
+          facts: '(printed %{printed}, age sum %{age_sum}, computed %{computed})'
+          unresolved_title: '%{count} relay(s) left out of the staging'
+          unresolved_help: Not staged, so not committed. Use the result PDF, or set the category or the members' gender in the source or in Step 3, then rebuild Step 5.
+          inconsistent_title: '%{count} relay(s) whose printed category does not fit the members'' ages'
+          inconsistent_help: They are staged with the printed category. Check the members' years of birth in Step 3 and the category printed in the source.
+          ambiguous_title: '%{count} group(s) of relays matching several stored relays'
+          ambiguous_help: Never bound, the commit refuses them. Purge the extra stored relays of that program (or fix their times), then rebuild Step 5.
+          conflicts_title: '%{count} stored relay leg(s) with two swimmers'
+          conflicts_help: The stored relay is inconsistent. Remove the wrong relay swimmer row, or re-import the meeting, then rebuild Step 5.
         populate_hint: No results loaded from the phase 5 JSON yet.
         issues_found: '%{count} program(s) with issues detected'
         issues_help: (missing program gender, unresolved required links excluding NEW meeting programs, or swimmer/team/badge/affiliation inconsistencies)

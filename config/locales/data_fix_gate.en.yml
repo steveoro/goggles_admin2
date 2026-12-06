@@ -125,6 +125,14 @@ en:
         new_swimmer_unstaged: New swimmer without staged rows
         new_badge: New badge with a paired row
         new_badge_unstaged: New badge without staged rows
+    report:
+      line: 'Correction gate at the commit:'
+      pass: Pass
+      fail_acknowledged: Fail, committed after the operator's confirmation
+      fail_unacknowledged: Fail
+      not_applicable: Not applicable
+      failed_checks: 'failed checks: %{list}'
+      computed_at: computed %{time}
     rehearsal:
       title: Commit rehearsal
       intro: >-

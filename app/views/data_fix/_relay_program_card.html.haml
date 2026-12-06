@@ -96,7 +96,9 @@
       - sorted_results.each_with_index do |mrr, idx|
         :ruby
           team = teams_by_id[mrr.team_id]
-          team_data = teams_by_key[mrr.import_key.split('/')[1]] if teams_by_key && team.nil?
+          # (staged team key; without it, the import key "<program>/<team>-<time>[#n]" minus its time and "#n")
+          team_key = mrr.team_key.presence || mrr.import_key.to_s.split('/', 2)[1].to_s.sub(/#\d+\z/, '').sub(/-[^-]*\z/, '')
+          team_data = teams_by_key[team_key] if teams_by_key && team.nil?
           is_matched = team.present?
           # Existing result = already has a matched DB ID (will not be inserted on commit)
           is_existing_result = mrr.meeting_relay_result_id.to_i.positive?

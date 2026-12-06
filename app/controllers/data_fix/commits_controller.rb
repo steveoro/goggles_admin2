@@ -14,7 +14,8 @@ module DataFix
     skip_before_action :set_source_path, only: :retry_archive
 
     # GET data_fix/commit_summary?file_path=: how the meeting was matched, existing / new counts per entity, the new
-    # teams and swimmers, a fresh preflight, the guards and one Commit button (same POST as the Step 5 button).
+    # teams and swimmers, a fresh preflight, the guards, the correction gate card (lazy frame, #gate), the optional
+    # commit rehearsal and one Commit button (same POST as the Step 5 button).
     # Like Step 5, it first builds a missing (or repairs a malformed / pre-v4) individual-result overwrite block
     # (BaseController#review_overwrite_block), so that the summary and the commit see the corrections.
     def summary
@@ -78,7 +79,8 @@ module DataFix
       end
 
       # (Ops.safely retries once on a busy SQLite DB)
-      gate_record = gate.to_h.slice('status', 'computed_at').merge('acknowledged' => gate_ack)
+      # (the failed check keys are kept for the commit report line)
+      gate_record = gate.to_h.slice('status', 'computed_at').merge('acknowledged' => gate_ack, 'failed_checks' => gate.failed_checks.pluck('key'))
       report = Ops.safely { create_report!(source_path:, file_path:, preflight:, acknowledged:, create_anyway:, gate: gate_record) }
       unless report
         flash[:error] = I18n.t('data_fix.commit.not_queued', error: 'ops DB busy')
