@@ -38,6 +38,19 @@ RSpec.describe 'data_fix/commit_reports/_stats.html.haml' do
     expect(rendered).to match(%r{<strong>5</strong>\s*Laps realigned to the new team})
   end
 
+  it 'shows the clean-up card of a re-import only with swept laps, skipped empty laps or deleted programs (0.10.124)', :aggregate_failures do
+    render_report(base_stats.merge(laps_swept: 0, laps_empty_skipped: 0, programs_deleted: 0))
+    expect(rendered).not_to include('commit-report-cleanup')
+
+    render_report(base_stats.merge(laps_swept: 4, laps_empty_skipped: 0, programs_deleted: 2))
+    card = Nokogiri::HTML.fragment(rendered).at_css('#commit-report-cleanup')
+    items = card.css('li[data-cleanup-stat]').index_by { |item| item['data-cleanup-stat'] }
+    expect(card.text).to include(I18n.t('data_fix.commit_report.cleanup'))
+    expect(items.keys).to eq(%w[laps_swept programs_deleted])
+    expect(items['laps_swept'].text.squish).to eq("4 #{I18n.t('data_fix.commit_report.cleanup_stats.laps_swept')}")
+    expect(items['programs_deleted'].text.squish).to eq("2 #{I18n.t('data_fix.commit_report.cleanup_stats.programs_deleted')}")
+  end
+
   it 'reports the skipped team scores in the auto-fix summary' do
     render_report(base_stats.merge(team_scores_skipped: 2))
 

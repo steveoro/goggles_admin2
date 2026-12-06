@@ -47,6 +47,62 @@ RSpec.describe DataFix::Verdicts::Phase5 do
     expect(verdict.issues.pluck('code')).to include('parity')
   end
 
+  describe 'the relay categories of the build (_meta.populate.relay_categories, 0.10.124)' do
+    let(:report) do
+      { 'printed' => 10, 'computed' => 2, 'undivided' => 0, 'unresolved' => 1, 'inconsistent' => 2, 'gender_unresolved' => 1, 'not_staged' => 2,
+        'inconsistent_relays' => [
+          { 'program_key' => '1-S4X50SL-120-159-F', 'team' => 'NUOTO ALFA', 'relay_name' => 'ALFA A', 'timing' => "2'01.50", 'printed' => 'M120',
+            'age_sum' => 171, 'computed' => '160-199' }
+        ],
+        'unresolved_relays' => [
+          { 'program_key' => '1-S4X50SL-?-M', 'team' => 'NUOTO BETA', 'relay_name' => 'BETA B', 'timing' => "1'59.00", 'printed' => nil,
+            'age_sum' => nil, 'computed' => nil, 'reason' => 'category' },
+          { 'program_key' => '1-S4X50SL-160-199-?', 'team' => 'NUOTO GAMMA', 'relay_name' => nil, 'timing' => "2'10.00", 'printed' => '160-199',
+            'age_sum' => 170, 'computed' => '160-199', 'reason' => 'gender' }
+        ] }
+    end
+
+    def relay_verdict(relay_report)
+      write_phase5(meta: { 'populate' => { 'relay_categories' => relay_report } })
+      stage_row!
+      described_class.new(pipeline.reload!).call
+    end
+
+    def issue(verdict, code) = verdict.issues.find { |row| row['code'] == code }
+
+    it 'blocks the relays left out of the staging, saying why and listing them; reviews the inconsistent printed bands', :aggregate_failures do
+      verdict = relay_verdict(report)
+
+      expect(verdict).to be_blocked
+      unresolved = issue(verdict, 'relay_category_unresolved')
+      expect(unresolved).to include('level' => 'blocked', 'count' => 2)
+      expect(unresolved['message']).to start_with('2 relay(s) not staged (category unknown: 1, gender unknown: 1)')
+      expect(unresolved['details']).to eq(["1-S4X50SL-?-M NUOTO BETA BETA B 1'59.00 (category unknown)",
+                                           "1-S4X50SL-160-199-? NUOTO GAMMA 2'10.00 (gender unknown): printed 160-199, age sum 170, computed 160-199"])
+      expect(issue(verdict, 'relay_category_inconsistent')).to include(
+        'level' => 'review', 'count' => 2, 'details' => ["1-S4X50SL-120-159-F NUOTO ALFA ALFA A 2'01.50: printed M120, age sum 171, computed 160-199"]
+      )
+    end
+
+    it 'reviews an inconsistent printed band of a crawled source too (no PDF needed)' do
+      expect(relay_verdict(report.merge('not_staged' => 0, 'unresolved_relays' => [])).issues.pluck('code', 'level'))
+        .to eq([%w[relay_category_inconsistent review]])
+    end
+
+    it 'says nothing when every relay is staged and consistent' do
+      expect(relay_verdict(report.merge('not_staged' => 0, 'inconsistent' => 0))).to be_clean
+    end
+
+    it 'lists the relays left out once: the preflight error saying the same is not repeated, and no parity gap is involved', :aggregate_failures do
+      not_staged = Import::CommitPreflight::Result.new(errors: [{ code: 'relays_not_staged', message: '2 relay(s) left out', count: 2 }], warnings: [])
+      allow(Import::CommitPreflight).to receive(:new).and_return(instance_double(Import::CommitPreflight, call: not_staged))
+
+      verdict = relay_verdict(report.merge('inconsistent' => 0))
+
+      expect(verdict.issues.pluck('code', 'level')).to eq([%w[relay_category_unresolved blocked]])
+    end
+  end
+
   it 'is blocked by staged rows matching several existing results of the same swimmer (ambiguous bindings)' do
     bindings = [{ 'meeting_program_id' => 7, 'swimmer_id' => 8, 'import_keys' => %w[k1], 'mir_ids' => [9, 10] },
                 { 'meeting_program_id' => 7, 'swimmer_id' => 11, 'import_keys' => %w[k2 k3], 'mir_ids' => [12] }]
@@ -85,6 +141,54 @@ RSpec.describe DataFix::Verdicts::Phase5 do
     expect(verdict).to be_review
     expect(verdict.issues.pluck('code')).to contain_exactly('overwrite_selected', 'partial_duplicates')
     expect(verdict.counts).to include('overwrite_deletions' => 1, 'auto_verified' => 2)
+  end
+
+  describe 'overwrite actions counted by what acts with the current modes (0.10.124)' do
+    def candidates(corrections:, deletions:)
+      Array.new(corrections) { |index| { 'id' => 100 + index, 'action' => 'correct', 'target_state' => 'target_unbound' } } +
+        Array.new(deletions) { |index| { 'id' => 200 + index, 'action' => 'delete', 'target_state' => 'target_bound' } } +
+        [{ 'id' => 300, 'action' => 'keep', 'target_state' => 'target_missing' }]
+    end
+
+    def verdict_for(correction:, purge:, corrections: 2, deletions: 3)
+      write_phase5(meta: { 'individual_result_overwrite' => {
+                     'correction_enabled' => correction, 'purge_enabled' => purge,
+                     'snapshot' => { 'version' => DataFix::IndividualResultOverwriteReconciler::SNAPSHOT_VERSION,
+                                     'candidates' => candidates(corrections:, deletions:) }
+                   } })
+      stage_row!
+      described_class.new(pipeline.reload!).call
+    end
+
+    def issue(verdict, code) = verdict.issues.find { |row| row['code'] == code }
+
+    it 'reviews the corrections and lists the deletions left inert by purge off as an info line', :aggregate_failures do
+      verdict = verdict_for(correction: true, purge: false)
+      expect(issue(verdict, 'overwrite_selected')).to include('level' => 'review', 'count' => 2)
+      expect(issue(verdict, 'overwrite_deletions_inactive')).to include('level' => 'info', 'count' => 3)
+      expect(verdict.counts).to include('overwrite_deletions' => 0)
+    end
+
+    it 'is clean when the only actions are deletions (default duplicates) inert with purge off' do
+      verdict = verdict_for(correction: true, purge: false, corrections: 0)
+      expect(verdict).to be_clean
+      expect(verdict.issues.pluck('code', 'level')).to eq([%w[overwrite_deletions_inactive info]])
+    end
+
+    it 'reviews the corrections and the deletions with purge on (nothing inert)', :aggregate_failures do
+      verdict = verdict_for(correction: true, purge: true)
+      expect(issue(verdict, 'overwrite_selected')).to include('level' => 'review', 'count' => 5)
+      expect(issue(verdict, 'overwrite_deletions_inactive')).to be_nil
+      expect(verdict.counts).to include('overwrite_deletions' => 3)
+    end
+
+    it 'keeps the corrections marked while correction is off a review item (the source rows would duplicate the old ones)', :aggregate_failures do
+      verdict = verdict_for(correction: false, purge: false)
+      expect(verdict).to be_review
+      expect(issue(verdict, 'overwrite_selected')).to be_nil
+      expect(issue(verdict, 'overwrite_correction_inactive')).to include('level' => 'review', 'count' => 2)
+      expect(issue(verdict, 'overwrite_deletions_inactive')).to include('level' => 'info', 'count' => 3)
+    end
   end
 
   it 'reads a malformed overwrite block as no selection (the commit preflight blocks it), without failing the verdict' do
@@ -145,6 +249,16 @@ RSpec.describe DataFix::Verdicts::Phase5 do
       verdict = verdict_with({})
       expect(verdict).to be_review
       expect(verdict.issues.pluck('code', 'level')).to eq([%w[ranks_stale review]])
+    end
+
+    it 'lists the stale ranks once: as the blocking preflight error when the preflight reported them (0.10.124)', :aggregate_failures do
+      allow(Import::Phase5Steps::ProgramRanks).to receive(:stale?).and_return(true)
+      stale = Import::CommitPreflight::Result.new(errors: [{ code: 'ranks_stale', message: 'rebuild Step 5', count: 1 }], warnings: [])
+      allow(Import::CommitPreflight).to receive(:new).and_return(instance_double(Import::CommitPreflight, call: stale))
+      verdict = verdict_with({})
+      expect(verdict).to be_blocked
+      expect(verdict.issues.pluck('code', 'level')).to eq([%w[preflight_ranks_stale blocked]])
+      expect(Import::Phase5Steps::ProgramRanks).not_to have_received(:stale?)
     end
 
     it 'never fails the verdict when the stale check raises' do

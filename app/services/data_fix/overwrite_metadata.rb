@@ -2,7 +2,7 @@
 
 module DataFix
   # OverwriteMetadata: normalization/access layer for the Phase 5
-  # 'individual_result_overwrite' metadata block. Snapshot v4 separates
+  # 'individual_result_overwrite' metadata block. Since snapshot v4 the block separates
   # non-destructive correction mode from destructive purge mode and stores a
   # correct/keep/delete action per candidate; v5 (0.10.121) changed the default actions
   # (DataFix::IndividualResultOverwriteReconciler).
@@ -12,7 +12,9 @@ module DataFix
   # another reconciler.
   #
   # The block is (re)built from the current discovery by #refresh_overwrite: at the end of every Phase 5 build
-  # (Pipeline::Recipes.build_phase5), by the Step 5 toggle and by a Step 5 GET finding no current (valid v4) block.
+  # (Pipeline::Recipes.build_phase5), by the Step 5 toggle and by a Step 5 or commit summary GET finding no current
+  # block (valid, of the current snapshot version). After every change of the block the Step 5 controller checks the
+  # ranks again (Import::Phase5Steps::ProgramRanks: an action may move a result in or out of a program).
   # The switches and the operator choices (by source MIR id) survive a refresh. Every write replaces only this block
   # of the file re-read right before it (#store_overwrite!), under the build lease of the source.
   #
@@ -23,6 +25,8 @@ module DataFix
     module_function
 
     META_KEY = 'individual_result_overwrite'
+    # The reasons a correction moves an existing result to another program (#move_reason_counts).
+    MOVE_REASONS = %w[category gender session outcome].freeze
 
     def overwrite_phase5_path_for(file_path)
       raise ArgumentError, 'Missing file path' if file_path.blank?
@@ -246,6 +250,41 @@ module DataFix
       File.rename(temporary_path, phase5_path)
     ensure
       FileUtils.rm_f(temporary_path) if temporary_path
+    end
+
+    # Why the commit moves existing results (MOVE_REASONS => count): the 'correct' actions of +overwrite+ (a normalized
+    # block) when correction mode is on, each counted under every reason it has (a result can change category and
+    # session at once). 'category', 'gender', 'session': the program of the existing result differs from the one of
+    # its target row in that part; 'outcome': exactly one of them is disqualified or without a time (the
+    # 'outcome_change' review reason of DataFix::OverwriteReviewClassifier). All zero without correction mode.
+    def move_reason_counts(overwrite)
+      counts = MOVE_REASONS.index_with(0)
+      return counts unless correction_enabled?(overwrite)
+
+      Array(overwrite.dig('snapshot', 'candidates')).each do |candidate|
+        next unless candidate['action'] == 'correct'
+
+        move_reasons_of(candidate).each { |reason| counts[reason] += 1 }
+      end
+      counts
+    end
+
+    # The non-zero #move_reason_counts of the block stored in +phase5_meta+ (the '_meta' of a Phase 5 file); {} without
+    # a readable block (the commit summary lists them under its corrections row).
+    def move_reasons_in(phase5_meta)
+      stored = phase5_meta.is_a?(Hash) ? phase5_meta[META_KEY] : nil
+      move_reason_counts(readable_overwrite(stored)).select { |_reason, count| count.positive? }
+    end
+
+    # The MOVE_REASONS of one candidate (see #move_reason_counts).
+    def move_reasons_of(candidate)
+      target = candidate['merge_target_program_key'].to_s.split('-', 4)
+      own = candidate['meeting_program_key'].to_s.split('-', 4)
+      reasons = { 'session' => 0, 'category' => 2, 'gender' => 3 }.filter_map do |reason, index|
+        reason if target[index].present? && own[index].present? && target[index] != own[index]
+      end
+      reasons << 'outcome' if Array(candidate['review_reasons']).include?('outcome_change')
+      MOVE_REASONS & reasons
     end
 
     def overwrite_counts(snapshot)

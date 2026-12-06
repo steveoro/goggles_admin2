@@ -298,7 +298,14 @@
                 %span.badge{ class: status_class, data: { data_fix_overwrite_status: status_key } }= t(status_label_key)
                 - if review_required
                   %span.badge.text-bg-warning.ms-1= t('data_import.data_fix.individual_result_review_badge')
+                -# (why the pairing needs a look: gender, session, outcome change, category jump..., DataFix::OverwriteReviewClassifier)
+                - Array(candidate['review_reasons']).each do |reason|
+                  %span.badge.text-bg-light.text-warning-emphasis.border.border-warning-subtle.ms-1{ data: { review_reason: reason } }
+                    = t("data_import.data_fix.overwrite_review_reasons.#{reason}", default: reason.to_s.humanize)
                 %small.d-block= t('data_import.data_fix.individual_result_overwrite_reason')
+                - if candidate['provable_duplicate'] == true
+                  %small.d-block.fw-semibold{ data: { provable_duplicate: true } }
+                    = t('data_import.data_fix.individual_result_provable_duplicate', mir_id: candidate['target_mir_id'])
                 - if merge_ambiguous
                   %small.d-block.text-warning= t('data_import.data_fix.individual_result_overwrite_merge_ambiguous')
                 - elsif merge_available && action != 'keep'

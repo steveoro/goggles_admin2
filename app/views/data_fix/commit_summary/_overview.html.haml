@@ -5,6 +5,9 @@
   meeting = commit_summary.meeting
   lists = [[:new_teams, commit_summary.new_teams], [:new_swimmers, commit_summary.new_swimmers]]
   limit = DataFix::CommitSummary::LIST_LIMIT
+  breakdown = commit_summary.overwrite_breakdown
+  # (why the corrections in place move results to another program: listed under their row)
+  move_reasons = breakdown[:reassign].positive? ? DataFix::OverwriteMetadata.move_reasons_in(commit_summary.pipeline&.phase_meta(5)) : {}
 .row.g-3
   .col-lg-6
     .card.h-100
@@ -44,7 +47,6 @@
                 %td.text-end= row.existing
                 %td.text-end.pe-3= row.new
             -# (individual-result reconciliation: one row per non-zero candidate outcome; the inactive ones are the actions set while their mode is off)
-            - breakdown = commit_summary.overwrite_breakdown
             - if commit_summary.overwrite_deletions.positive?
               %tr.table-warning{ data: { overwrite_row: 'deletions' } }
                 %td.ps-3= t('data_fix.commit_summary.overwrite_deletions')
@@ -55,6 +57,11 @@
                 %td.ps-3= t('data_fix.commit_summary.outcome_reassignments')
                 %td.text-end= breakdown[:reassign]
                 %td.pe-3.text-body-secondary= t('data_fix.commit_summary.no_net_change')
+            - move_reasons.each do |reason, count|
+              %tr{ data: { overwrite_row: "move_#{reason}" } }
+                %td.ps-4.small.text-body-secondary= t("data_fix.commit_summary.move_reasons.#{reason}")
+                %td.text-end.small= count
+                %td.pe-3
             - if (breakdown[:delete] + breakdown[:merge]).positive?
               %tr.table-warning{ data: { overwrite_row: 'plain_deletions' } }
                 %td.ps-3= t('data_fix.commit_summary.outcome_plain_deletions')

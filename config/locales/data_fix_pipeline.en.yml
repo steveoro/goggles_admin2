@@ -64,7 +64,11 @@ en:
         nothing_staged: No results staged
         result_issues: Programs with issues
         overwrite_selected: Individual-result reconciliation actions configured
+        overwrite_correction_inactive: 'Corrections marked while Correction is off: the source rows are created next to the old results'
+        overwrite_deletions_inactive: 'Results marked for deletion (duplicates by default): turn Purge on to remove them'
         partial_duplicates: Possible duplicates (different timing)
+        relay_category_unresolved: "Relays left out of Step 5, category or gender unknown: use the result PDF, or set the category / the members' gender in the source or in Step 3, then rebuild Step 5"
+        relay_category_inconsistent: "Relays printed under a category their members' ages do not fit (the printed category is kept): check them"
         ranks_recomputed: Ranks recomputed from the times (the printed ranks did not match)
         ranks_unverified: 'Ranks not checked: the DB program holds valid results the source lacks (printed ranks kept)'
         ranks_stale: 'Ranks out of date with the current bindings or reconciliation actions: rebuild Step 5'
@@ -73,9 +77,12 @@ en:
         preflight_existing_swimmer_name: New swimmers already in the DB
         preflight_program_event_missing: Programs without an event
         preflight_category_unresolved: Unknown categories
-        preflight_relay_category_unresolved: Relay categories to compute
+        preflight_relay_category_unresolved: 'Relay programs without a relay category of the season: the commit refuses them (rebuild Step 5)'
+        preflight_relays_not_staged: "Relays left out of Step 5, category or gender unknown: use the result PDF, or set the category / the members' gender in the source or in Step 3, then rebuild Step 5"
         preflight_gender_unresolved: Unknown genders
         preflight_overwrite_snapshot_invalid: Overwrite selection out of date
+        preflight_overwrite_snapshot_outdated: 'Reconciliation actions saved by an older version: open Step 5 or the commit summary to rebuild them'
+        preflight_overwrite_deletions_referenced: 'Results to delete still referenced by season scores or records: keep or correct them'
         preflight_overwrite_timing_corrections: In-place corrections with a different timing (stale laps replaced)
         preflight_overwrite_review_required: Reconciliation rows to review
         preflight_overwrite_purge_inactive: Deletions marked while Purge is off (not applied)
@@ -83,6 +90,7 @@ en:
         preflight_badge_team_choice_stale: 'Saved badge choices no longer valid: open Step 3'
         preflight_badge_team_changes_unconfirmed: Badge team changes not confirmed (the default applies)
         preflight_staging_outdated: 'Results staged with older rules: rebuild Step 5'
+        preflight_ranks_stale: 'Ranks out of date with the current bindings or reconciliation actions: rebuild Step 5'
         preflight_preflight_failed: Preflight failed
     ranks:
       recomputed: Ranks recomputed from the times
@@ -117,7 +125,12 @@ en:
       results: Results to create
       results_update: Results to update
       relay_results: Relay results
-      outcome_reassignments: Category corrections in place
+      outcome_reassignments: Results corrected in place (moved to their program)
+      move_reasons:
+        category: '…of which with another category'
+        gender: '…of which with another gender'
+        session: '…of which in another session'
+        outcome: '…of which disqualified or without a time on one side only'
       outcome_plain_deletions: Destructive deletions / merge removals
       no_net_change: no net count change
       net_mir_delta: net MIR change %{count}
@@ -219,3 +232,8 @@ en:
       reports: Commit reports
       not_found: Commit report not found.
       legacy_checks: Post-commit integrity checks
+      cleanup: Clean-up
+      cleanup_stats:
+        laps_swept: zero-time laps of corrected results removed (absent from the source)
+        laps_empty_skipped: zero-time laps of the source not created
+        programs_deleted: programs left empty by the commit deleted

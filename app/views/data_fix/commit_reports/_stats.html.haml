@@ -21,6 +21,9 @@
     'Results moved with their badge (absent from the source)' => stats[:mirs_team_swept].to_i,
     'Laps realigned to the new team' => stats[:laps_team_realigned].to_i
   }.select { |_label, count| count.positive? }
+  # (0.10.123: the sweeps of a re-import, Import::Committers::LapSweeper / ProgramSweeper, and the zero-time laps
+  # of the source never created, Import::Committers::Lap)
+  cleanup_rows = %i[laps_swept laps_empty_skipped programs_deleted].index_with { |key| stats[key].to_i }.select { |_key, count| count.positive? }
 .card.mb-3
   .card-header
     %strong= t('data_fix.commit_report.stats')
@@ -74,3 +77,14 @@
           %li
             %strong= count
             = " #{label}"
+
+- if cleanup_rows.present?
+  .card.mb-3#commit-report-cleanup
+    .card-header.text-bg-info
+      %strong= t('data_fix.commit_report.cleanup')
+    .card-body
+      %ul.mb-0
+        - cleanup_rows.each do |key, count|
+          %li{ data: { cleanup_stat: key } }
+            %strong= count
+            = " #{t("data_fix.commit_report.cleanup_stats.#{key}")}"

@@ -75,6 +75,7 @@ it:
       outcome_team_change_badge: "CAMBIO SQUADRA"
       new_team_label: "nuova squadra"
       duplicate_wrong_program_rejected: "Questo risultato esistente appartiene a una categoria/programma diversa. Usa la riconciliazione di sovrascrittura invece della correzione manuale dei duplicati."
+      relay_duplicate_wrong_program_rejected: "Questa staffetta esistente appartiene a una categoria/programma diversa: abbinarla farebbe fallire il commit. Le staffette registrate sotto un'altra categoria non si possono ancora correggere qui: lasciare la staffetta importata non abbinata."
       merge_target_no_autofix: "Questa riga importata è gestita dalla riconciliazione per il risultato esistente MIR %{mir_id}. L'auto-fix manuale è disabilitato; la Fase 6 correggerà o unirà secondo l'esito revisionato."
       merge_target_no_manual_fix: "Questa riga importata è gestita dalla riconciliazione per il risultato esistente MIR %{mir_id} e non può essere corretta manualmente."
       outcome_label_reassign: "Corregge il MIR %{mir_id} in place; %{lap_effect}"

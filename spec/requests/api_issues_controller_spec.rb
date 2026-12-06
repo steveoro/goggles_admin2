@@ -134,6 +134,65 @@ RSpec.describe APIIssuesController do
   #-- -------------------------------------------------------------------------
   #++
 
+  # (0.10.124: the rank of the created result follows the one rank rule, Recompute::CompetitionRanking)
+  describe 'POST api_issues/fix/:id (type 1b: missing result)' do
+    include AdminSignInHelpers
+
+    let(:badge) { GogglesDb::Badge.joins(:category_type).where(category_types: { relay: false }).last }
+    let(:program) { FactoryBot.create(:meeting_program_individual) }
+    let(:issue_id) { 12_345 }
+    let(:req) do
+      { 'parent_meeting_id' => '1', 'parent_meeting_class' => 'Meeting', 'event_type_id' => program.meeting_event.event_type_id.to_s,
+        'minutes' => '0', 'seconds' => '31', 'hundredths' => '00', 'swimmer_id' => badge.swimmer_id.to_s,
+        'swimmer_year_of_birth' => (Time.zone.today.year - badge.category_type.age_begin).to_s, 'gender_type_id' => '1' }
+    end
+    let(:posted_payloads) { [] }
+
+    def add_result!(seconds, **attributes)
+      FactoryBot.create(:meeting_individual_result, meeting_program: program, minutes: 0, seconds:, hundredths: 0, disqualified: false,
+                                                    out_of_race: false, **attributes)
+    end
+
+    before(:each) do
+      admin_user = prepare_admin_user
+      sign_in_admin(admin_user)
+      parent_meeting = { 'id' => 1, 'season_id' => badge.season_id,
+                         'meeting_events' => [{ 'id' => program.meeting_event_id, 'event_type_id' => program.meeting_event.event_type_id,
+                                                'pool_type' => { 'id' => 1 } }] }
+      allow(APIProxy).to receive(:call) do |method:, url:, **options|
+        posted_payloads << options[:payload] if method == :post && url == 'meeting_individual_result'
+        case [method, url]
+        in [:get, "issue/#{issue_id}"] then DummyResponse.new(body: { 'req' => req.to_json, 'code' => '1b', 'user_id' => 1 }.to_json)
+        in [:get, 'meeting/1'] then DummyResponse.new(body: parent_meeting.to_json)
+        in [:get, 'meeting_programs'] then DummyResponse.new(body: [{ 'id' => program.id }].to_json)
+        in [:post, 'meeting_individual_result'] then DummyResponse.new(body: { msg: 'OK', new: { id: 1 } }.to_json)
+        else DummyResponse.new(body: 'true')
+        end
+      end
+    end
+
+    def fix! = post(api_issue_fix_path(issue_id), params: { issue: { id: issue_id } })
+
+    it 'gives a time equal to a ranked one the same rank (competition ranking: 1, 2, 2, 4)' do
+      add_result!(30)
+      add_result!(31)
+      add_result!(32)
+      fix!
+      expect(flash[:error]).to be_nil
+      expect(posted_payloads.sole).to include(rank: 2, meeting_program_id: program.id, badge_id: badge.id)
+    end
+
+    it 'ranks the slowest time after every valid result, disqualified and timeless results not counted' do
+      add_result!(30)
+      add_result!(29, disqualified: true)
+      add_result!(0)
+      fix!
+      expect(posted_payloads.sole).to include(rank: 2)
+    end
+  end
+  #-- -------------------------------------------------------------------------
+  #++
+
   describe 'DELETE api_issues (destroy)' do
     let(:fixture_row) { FactoryBot.create(:issue) }
 

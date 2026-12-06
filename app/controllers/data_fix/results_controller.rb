@@ -3,6 +3,18 @@
 module DataFix
   # ResultsController: Phase 5 (results) review, per-row overwrite metadata and result verification endpoints.
   class ResultsController < BaseController
+    # Actions that change which DB rows the staged rows carry (an overwrite mode or action, a binding): after a
+    # successful one the rank step of Phase 5 runs again (#rerank_programs!), so the staged ranks stay the ones the
+    # commit must write. (A review GET re-ranks when it rebuilt the overwrite block: BaseController#review_overwrite_block.)
+    RERANK_ACTIONS = %i[toggle_individual_result_overwrite update_individual_result_overwrite_candidate
+                        update_individual_result_merge_candidate bulk_update_individual_result_overwrite
+                        verify_result verify_all_results confirm_result_duplicate].freeze
+    # The ids a confirmed duplicate takes from the existing relay result (#confirm_result_duplicate; an individual
+    # result: DataFix::ResultVerifier::AUTO_FIX_COLUMNS).
+    RELAY_BOUND_IDS = %i[meeting_program_id team_id team_affiliation_id].freeze
+
+    after_action :rerank_programs!, only: RERANK_ACTIONS
+
     def review_results
       source_path = @source_path
       phase_path = pipeline.phase_path(5)
@@ -27,6 +39,8 @@ module DataFix
         phase5_meta = phase5_json['_meta'].is_a?(Hash) ? phase5_json['_meta'] : {}
         overwrite_meta = step5_overwrite_metadata(phase5_meta['individual_result_overwrite'],
                                                   meeting_id: phase1_data['id'] || phase1_data['meeting_id'], import_rows: staging[:mirs])
+        # (the rebuilt block re-ranked the programs: the rows read above may hold the previous ranks)
+        staging = DataFix::StagingRows.load_staging_rows(source_path) if @ranks_refreshed
 
         overwrite_snapshot = overwrite_meta['snapshot'].is_a?(Hash) ? overwrite_meta['snapshot'] : {}
         @overwrite_correction_enabled = DataFix::OverwriteMetadata.correction_enabled?(overwrite_meta)
@@ -268,7 +282,7 @@ module DataFix
     # Toggle correction or purge mode for Phase 5 individual-result reconciliation. Either way the block is refreshed
     # from the current discovery (switches and operator choices kept, see DataFix::OverwriteMetadata.refresh_phase5!),
     # so the stored block always holds a valid snapshot, and only that block of the file is written, under the build
-    # lease (a build taking it first: alert, nothing written).
+    # lease (a build taking it first: alert, nothing written); then the ranks are checked again (RERANK_ACTIONS).
     def toggle_individual_result_overwrite
       file_path = @file_path
       source_path = @source_path
@@ -382,6 +396,8 @@ module DataFix
           # Auto-fix: if exactly 1 perfect match found, apply it immediately (DataFix::ResultVerifier)
           result = DataFix::ResultVerifier.new(source_path:, season_id:, checker:)
                                           .verify_row(data_import_row, merge_target: false)
+          # (a new binding: the ranks of its source are checked again, #rerank_programs!)
+          @edited_source_path = source_path if result[:auto_fixed]
         end
       end
 
@@ -407,116 +423,79 @@ module DataFix
       redirect_to(back, notice: I18n.t('data_fix.verify_all.done', checked:, fixed:, partial:, none: [checked - fixed - partial, 0].max))
     end
 
-    # Fix a result duplicate: set the existing DB row's ID on the DataImport* record.
-    #
-    # Supports two modes via params[:mode]:
-    #   - "overwrite" (default): overwrite ALL fields from existing DB row → zero-diff on commit.
-    #   - "keep_timing": set existing ID + copy association IDs (meeting_program_id, swimmer_id,
-    #     team_id, badge_id) from the existing row, but KEEP the import row's timing/rank/points.
-    #     Phase 6 will then UPDATE the existing row with the import's timing.
+    # Binds a staged result to the existing DB row the operator recognized as the same result ("Fix with this" of the
+    # Step 5 verification panel). The staged row takes the ids of the existing row only (those of the auto-verify,
+    # DataFix::ResultVerifier, or RELAY_BOUND_IDS): rank, timing, flags and points stay the source's, so the commit updates
+    # the existing row with them (the source is the truth, the ranks are Phase 5's, see #rerank_programs!).
+    # The existing row must belong to the staged row's own program (its program id, or its program key when it has
+    # none): an individual result of another program is the overwrite reconciler's, a relay of another program is
+    # refused (binding it would make the commit fail on the program mismatch; relays filed under the wrong category
+    # have no reconciler yet). params[:mode] ('overwrite' | 'keep_timing', still sent by the verification panel) is
+    # echoed back and no longer changes what is copied.
     def confirm_result_duplicate
       import_key = params[:import_key]
       existing_id = params[:existing_id].to_i
-      result_type = params[:result_type] || 'individual'
-      mode = params[:mode] || 'overwrite' # 'overwrite' or 'keep_timing'
-
+      relay = params[:result_type] == 'relay'
+      mode = params[:mode] || 'overwrite'
       unless existing_id.positive? && import_key.present?
         render json: { error: 'Missing required params' }, status: :unprocessable_content
         return
       end
 
-      edited_model = result_type == 'relay' ? GogglesDb::DataImportMeetingRelayResult : GogglesDb::DataImportMeetingIndividualResult
-      @edited_source_path = scoped_import_row(edited_model, import_key)&.phase_file_path
-      if result_type != 'relay'
-        data_import_row = scoped_import_row(GogglesDb::DataImportMeetingIndividualResult, import_key)
-        merge_source = DataFix::OverwriteMetadata.merge_target_for(data_import_row)
-        if merge_source
-          render json: { error: I18n.t('data_import.data_fix.merge_target_no_manual_fix', mir_id: merge_source['id']) },
-                 status: :unprocessable_content
-          return
-        end
+      data_import_row = scoped_import_row(relay ? GogglesDb::DataImportMeetingRelayResult : GogglesDb::DataImportMeetingIndividualResult, import_key)
+      @edited_source_path = data_import_row&.phase_file_path
+      refusal = duplicate_binding_refusal(data_import_row, relay:)
+      return render(json: { error: refusal }, status: :unprocessable_content) if refusal
+
+      existing = (relay ? GogglesDb::MeetingRelayResult : GogglesDb::MeetingIndividualResult).find_by(id: existing_id)
+      return render(json: { error: 'Record not found' }, status: :not_found) unless data_import_row && existing
+
+      if wrong_program?(data_import_row, existing)
+        key = relay ? 'relay_duplicate_wrong_program_rejected' : 'duplicate_wrong_program_rejected'
+        return render(json: { error: I18n.t("data_import.data_fix.#{key}") }, status: :unprocessable_content)
       end
 
-      if result_type == 'relay'
-        data_import_row = scoped_import_row(GogglesDb::DataImportMeetingRelayResult, import_key)
-        existing = GogglesDb::MeetingRelayResult.find_by(id: existing_id)
-        unless data_import_row && existing
-          render json: { error: 'Record not found' }, status: :not_found
-          return
-        end
-
-        if mode == 'keep_timing'
-          data_import_row.update!(
-            meeting_relay_result_id: existing.id,
-            meeting_program_id: existing.meeting_program_id,
-            team_id: existing.team_id,
-            team_affiliation_id: existing.team_affiliation_id
-          )
-        else
-          data_import_row.update!(
-            meeting_relay_result_id: existing.id,
-            meeting_program_id: existing.meeting_program_id,
-            team_id: existing.team_id,
-            team_affiliation_id: existing.team_affiliation_id,
-            rank: existing.rank,
-            minutes: existing.minutes,
-            seconds: existing.seconds,
-            hundredths: existing.hundredths,
-            disqualified: existing.disqualified
-          )
-        end
-      else
-        data_import_row = scoped_import_row(GogglesDb::DataImportMeetingIndividualResult, import_key)
-        existing = GogglesDb::MeetingIndividualResult.find_by(id: existing_id)
-        unless data_import_row && existing
-          render json: { error: 'Record not found' }, status: :not_found
-          return
-        end
-
-        wrong_program = if data_import_row.meeting_program_id.to_i.positive?
-                          existing.meeting_program_id.to_i != data_import_row.meeting_program_id.to_i
-                        else
-                          data_import_row.meeting_program_key.present? &&
-                            meeting_program_key_for_model(existing.meeting_program) != data_import_row.meeting_program_key.to_s
-                        end
-        if wrong_program
-          render json: { error: I18n.t('data_import.data_fix.duplicate_wrong_program_rejected') }, status: :unprocessable_content
-          return
-        end
-
-        if mode == 'keep_timing'
-          data_import_row.update!(
-            meeting_individual_result_id: existing.id,
-            meeting_program_id: existing.meeting_program_id,
-            swimmer_id: existing.swimmer_id,
-            team_id: existing.team_id,
-            badge_id: existing.badge_id
-          )
-        else
-          data_import_row.update!(
-            meeting_individual_result_id: existing.id,
-            meeting_program_id: existing.meeting_program_id,
-            swimmer_id: existing.swimmer_id,
-            team_id: existing.team_id,
-            badge_id: existing.badge_id,
-            rank: existing.rank,
-            minutes: existing.minutes,
-            seconds: existing.seconds,
-            hundredths: existing.hundredths,
-            disqualified: existing.disqualified,
-            standard_points: existing.standard_points,
-            meeting_points: existing.meeting_points,
-            goggle_cup_points: existing.goggle_cup_points
-          )
-        end
-      end
-
+      bound_ids = relay ? RELAY_BOUND_IDS : DataFix::ResultVerifier::AUTO_FIX_COLUMNS
+      data_import_row.update!(bound_ids.index_with { |column| existing.public_send(column) }
+                                       .merge((relay ? :meeting_relay_result_id : :meeting_individual_result_id) => existing.id))
       render json: { success: true, import_key: import_key, existing_id: existing_id, mode: mode }
     rescue ActiveRecord::RecordInvalid => e
       render json: { error: e.message }, status: :unprocessable_content
     end
 
     private
+
+    # (after_action of RERANK_ACTIONS) The rank step of Phase 5 on the source the action changed, once it succeeded
+    # (BaseController#edit_succeeded?): @edited_source_path for the endpoints taking the row or the Phase 5 file
+    # (set by #verify_result only when it bound a row), else the source of the request.
+    def rerank_programs!
+      source_path = @edited_source_path.presence || @source_path
+      return if source_path.blank? || !edit_succeeded?
+
+      lease_pipeline = if source_path == @source_path
+                         pipeline
+                       else
+                         DataFix::Pipeline.for(source_path, progress: Import::Progress::Null.new, user_id: current_user&.id, source_resolver:)
+                       end
+      refresh_program_ranks!(lease_pipeline)
+    end
+
+    # The refusal message of a duplicate confirmation on the staged +data_import_row+ before any lookup (nil when
+    # allowed): an individual row that an active overwrite candidate merges into belongs to the reconciliation.
+    def duplicate_binding_refusal(data_import_row, relay:)
+      return nil if relay
+
+      merge_source = DataFix::OverwriteMetadata.merge_target_for(data_import_row)
+      merge_source ? I18n.t('data_import.data_fix.merge_target_no_manual_fix', mir_id: merge_source['id']) : nil
+    end
+
+    # True when the existing result is not in the program of the staged +row+: by program id, or by program key for a
+    # row without one.
+    def wrong_program?(row, existing)
+      return existing.meeting_program_id.to_i != row.meeting_program_id.to_i if row.meeting_program_id.to_i.positive?
+
+      row.meeting_program_key.present? && meeting_program_key_for_model(existing.meeting_program) != row.meeting_program_key.to_s
+    end
 
     # Step 5 overwrite block (BaseController#review_overwrite_block); while another build holds the lease nothing is
     # written and the block refreshed in memory is rendered.

@@ -172,8 +172,8 @@ RSpec.describe DataFix::Pipeline do
   end
 
   describe 'VERDICT_VERSION' do
-    it 'is 2 (the Phase 3 badge team changes and the Phase 5 ambiguous bindings)' do
-      expect(described_class::VERDICT_VERSION).to eq(2)
+    it 'is 3 (the Phase 5 ranks, the overwrite actions counted by mode and the new preflight errors)' do
+      expect(described_class::VERDICT_VERSION).to eq(3)
     end
 
     # (SeasonBoard::PipelineIndex judges the stored verdicts of a source nobody opens by it)
@@ -289,6 +289,30 @@ RSpec.describe DataFix::Pipeline do
         'binding_version' => 2, 'cross_team_bindings' => 1, 'ambiguous_bindings_count' => 1,
         'ambiguous_bindings' => [{ 'meeting_program_id' => 7, 'swimmer_id' => 8, 'import_keys' => %w[k1 k2], 'mir_ids' => [9] }]
       )
+    end
+
+    it 'keeps the relay category tally of the populate in _meta.populate (read by the verdict and the preflight)' do
+      relay = { 'program_key' => '1-S4X50SL-?-M', 'team' => 'NUOTO BETA', 'relay_name' => nil, 'timing' => "1'59.00", 'printed' => nil,
+                'age_sum' => nil, 'computed' => nil, 'reason' => 'category' }
+      tally = { printed: 3, computed: 1, undivided: 0, unresolved: 1, inconsistent: 0, gender_unresolved: 0, not_staged: 1,
+                inconsistent_relays: [], unresolved_relays: [relay.symbolize_keys] }
+
+      summary = pipeline.send(:populate_summary, { relay_categories: tally })
+
+      expect(summary['relay_categories']).to include('not_staged' => 1, 'unresolved' => 1, 'printed' => 3, 'unresolved_relays' => [relay])
+      expect(pipeline.send(:populate_summary, {})['relay_categories']).to eq({})
+    end
+
+    it 'keeps the two counts of the rank step in _meta.populate (the lists stay in _meta.ranks)' do
+      allow(reconciler).to receive(:new).and_return(instance_double(reconciler, discover: []))
+      allow(Import::Phase5Steps::ProgramRanks).to receive(:refresh!)
+        .and_return(ranks_recomputed: [{ 'program_key' => 'p' }], ranks_recomputed_count: 2, ranks_unverified: [], ranks_unverified_count: 1)
+
+      pipeline.build_phase!(5, force: true)
+
+      populate = pipeline.reload!.phase_meta(5)['populate']
+      expect(populate).to include('ranks_recomputed_count' => 2, 'ranks_unverified_count' => 1)
+      expect(populate.keys).not_to include('ranks_recomputed', 'ranks_unverified')
     end
 
     it 'refreshes the block at every rebuild: switches and operator choices kept, new candidates added, gone ones dropped' do
@@ -443,6 +467,71 @@ RSpec.describe DataFix::Pipeline do
       allow(DataFix::Verdicts::Phase2).to receive(:new).and_call_original
       described_class.for(pipeline.source_path, progress: Import::Progress::Null.new).summary
       expect(DataFix::Verdicts::Phase2).not_to have_received(:new)
+    end
+  end
+
+  describe '#refresh_new_entities!: the fields of a re-resolved new swimmer (0.10.124)' do
+    let(:solver) { instance_double(Import::Solvers::SwimmerSolver, prepare_context!: nil) }
+    let(:cut_key) { '|ROSSIQZ|MARIA|1980|ZZ Team' }
+    let(:guessed_key) { '|VERDIQZ|ANNA|1982|ZZ Team' }
+    let(:flagged_key) { 'M|BIANCHIQZ|LUCA|1975|ZZ Team' }
+    let(:fresh_by_key) do
+      {
+        # (bound through the meeting roster: DB name and gender adopted, name cut by the source)
+        cut_key => { 'key' => "F#{cut_key}", 'swimmer_id' => 700_001, 'complete_name' => 'ROSSIQZ MARIA GRAZIA', 'last_name' => 'ROSSIQZ',
+                     'first_name' => 'MARIA GRAZIA', 'match_kind' => 'meeting_roster', 'roster_net' => 'meeting', 'name_cut_in_source' => true,
+                     'source_name' => 'ROSSIQZ MARIA', 'match_percentage' => 100.0, 'fuzzy_matches' => [{ 'id' => 700_001 }],
+                     'gender_guessed' => false, 'similar_on_team' => false, 'gender_type_code' => 'F', 'category_type_id' => 501,
+                     'category_type_code' => 'M45' },
+        # (a high-confidence fuzzy match giving the gender)
+        guessed_key => { 'key' => "F#{guessed_key}", 'swimmer_id' => 700_002, 'complete_name' => 'VERDIQZ ANNA', 'last_name' => 'VERDIQZ',
+                         'first_name' => 'ANNA', 'gender_guessed' => true, 'similar_on_team' => false, 'match_percentage' => 89.9,
+                         'fuzzy_matches' => [{ 'id' => 700_002 }], 'gender_type_code' => 'F', 'category_type_id' => 501, 'category_type_code' => 'M40' },
+        # (a stored gender: never replaced; the flags of the earlier resolution dropped)
+        flagged_key => { 'key' => flagged_key, 'swimmer_id' => nil, 'complete_name' => 'BIANCHIQZ LUCA', 'gender_guessed' => false,
+                         'similar_on_team' => false, 'match_percentage' => 40.0, 'fuzzy_matches' => [], 'gender_type_code' => 'F',
+                         'category_type_id' => 999, 'category_type_code' => 'X99' }
+      }
+    end
+
+    def stored_swimmers
+      pipeline.reload!.phase_data(3)['swimmers'].index_by { |row| row['key'] }
+    end
+
+    before(:each) do
+      swimmers = [
+        { 'key' => cut_key, 'last_name' => 'ROSSIQZ', 'first_name' => 'MARIA', 'complete_name' => 'ROSSIQZ MARIA', 'year_of_birth' => 1980,
+          'gender_type_code' => nil, 'swimmer_id' => nil, 'category_type_id' => nil },
+        { 'key' => guessed_key, 'last_name' => 'VERDIQZ', 'first_name' => 'ANNA', 'complete_name' => 'VERDIQZ ANNA', 'year_of_birth' => 1982,
+          'gender_type_code' => '', 'swimmer_id' => nil },
+        { 'key' => flagged_key, 'last_name' => 'BIANCHIQZ', 'first_name' => 'LUCA', 'complete_name' => 'BIANCHIQZ LUCA', 'year_of_birth' => 1975,
+          'gender_type_code' => 'M', 'category_type_id' => 11, 'category_type_code' => 'M50', 'swimmer_id' => nil,
+          'roster_conflict' => 'several', 'roster_net' => 'team', 'team_cross_ref' => { 'has_similar' => true }, 'similar_on_team' => true,
+          'auto_assigned_from_secondary_match' => true }
+      ]
+      write_phase(3, pipeline.phase_data(3).merge('swimmers' => swimmers, 'badges' => []))
+      allow(Import::Solvers::SwimmerSolver).to receive(:new).and_return(solver)
+      allow(solver).to receive(:re_resolve_entry) { |entry| fresh_by_key[entry['key']] }
+    end
+
+    it 'keeps the roster binding flags and adopts the gender and category for an entry stored without a gender', :aggregate_failures do
+      expect(pipeline.refresh_new_entities![:swimmers]).to eq(2)
+
+      swimmer = stored_swimmers.fetch(cut_key) # (the key stays the stored one: badges and staged rows refer to it)
+      expect(swimmer).to include('swimmer_id' => 700_001, 'complete_name' => 'ROSSIQZ MARIA GRAZIA', 'match_kind' => 'meeting_roster',
+                                 'roster_net' => 'meeting', 'name_cut_in_source' => true, 'source_name' => 'ROSSIQZ MARIA',
+                                 'gender_type_code' => 'F', 'category_type_id' => 501, 'category_type_code' => 'M45')
+      expect(stored_swimmers.fetch(guessed_key)).to include('swimmer_id' => 700_002, 'gender_guessed' => true, 'gender_type_code' => 'F',
+                                                            'category_type_id' => 501, 'category_type_code' => 'M40')
+    end
+
+    it 'never replaces a stored gender and drops the flags the new resolution no longer returns', :aggregate_failures do
+      pipeline.refresh_new_entities!
+
+      swimmer = stored_swimmers.fetch(flagged_key)
+      expect(swimmer).to include('gender_type_code' => 'M', 'category_type_id' => 11, 'category_type_code' => 'M50', 'similar_on_team' => false,
+                                 'gender_guessed' => false)
+      expect(swimmer.keys).not_to include('roster_conflict', 'roster_net', 'team_cross_ref', 'auto_assigned_from_secondary_match')
     end
   end
 

@@ -226,23 +226,45 @@ module DataFix
     end
 
     # The individual-result overwrite block of a review page (Step 5, commit summary), from its stored value +raw+:
-    # a current one (v4 snapshot) as stored, never written; for a result-free source the stored or default block,
-    # never written. Otherwise (missing, malformed or pre-v4: e.g. a Phase 5 built before 0.10.109) the block refreshed
-    # from the current discovery under the build lease and written alone (DataFix::OverwriteMetadata.refresh_phase5!:
-    # the file is re-read and only that block replaced; a malformed one keeps its switches and the page says so).
+    # a current one (snapshot of the current version, DataFix::OverwriteMetadata.current_overwrite?) as stored, never
+    # written; for a result-free source the stored or default block, never written. Otherwise (missing, malformed or
+    # older: e.g. a Phase 5 built before 0.10.109, or a v4 snapshot of 0.10.109-0.10.120) the block refreshed from the
+    # current discovery under the build lease and written alone (DataFix::OverwriteMetadata.refresh_phase5!: the file
+    # is re-read and only that block replaced; a malformed one keeps its switches and the page says so), then the
+    # ranks checked again under the same lease (#refresh_program_ranks!: the refreshed actions may move results;
+    # @ranks_refreshed tells the caller to reload the staged rows it read before).
     # Returns nil, writing nothing, while another build holds the lease (or when the Phase 5 file can't be rewritten).
     def review_overwrite_block(raw)
       readable = DataFix::OverwriteMetadata.readable_overwrite(raw)
       return readable if DataFix::OverwriteMetadata.current_overwrite?(raw)
       return readable || DataFix::OverwriteMetadata.default_overwrite if pipeline.result_free?
 
-      refreshed = pipeline.hold_lease! { DataFix::OverwriteMetadata.refresh_phase5!(pipeline, keep_current: true) }
+      refreshed = pipeline.hold_lease! do
+        DataFix::OverwriteMetadata.refresh_phase5!(pipeline, keep_current: true).tap do |block|
+          @ranks_refreshed = refresh_program_ranks!(pipeline).present? if block
+        end
+      end
       flash.now[:warning] = I18n.t('data_import.data_fix.individual_result_overwrite_repaired') if refreshed && raw.present? && readable.nil?
       refreshed || readable || DataFix::OverwriteMetadata.default_overwrite
     rescue DataFix::Pipeline::LeaseBusyError
       nil
     rescue JSON::ParserError, ArgumentError => e
       Rails.logger.warn("[DataFix] overwrite block not refreshed for #{@source_path}: #{e.class}: #{e.message}")
+      nil
+    end
+
+    # Runs the rank step of Phase 5 again (Import::Phase5Steps::ProgramRanks.refresh!: idempotent, writes only the
+    # staged ranks and '_meta.ranks') on the source of +lease_pipeline+, under its build lease (re-entrant inside a
+    # held one), after a change of the DB rows the staged rows carry: an overwrite mode or action, a binding. Never
+    # fails the action that called it: while another build holds the lease (that build ranks the programs itself), or
+    # on an error, nothing is written and the Phase 5 verdict and the commit preflight report 'ranks_stale'.
+    # Broadcasts nothing (a review GET calls it too). Returns the rank stats, or nil when it did not run.
+    def refresh_program_ranks!(lease_pipeline = pipeline)
+      lease_pipeline.hold_lease! { Import::Phase5Steps::ProgramRanks.refresh!(lease_pipeline) }
+    rescue DataFix::Pipeline::LeaseBusyError
+      nil
+    rescue StandardError => e
+      Rails.logger.warn("[DataFix] ranks not refreshed for #{lease_pipeline.source_path}: #{e.class}: #{e.message}")
       nil
     end
 

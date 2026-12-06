@@ -75,6 +75,7 @@ en:
       outcome_team_change_badge: "TEAM CHANGE"
       new_team_label: "new team"
       duplicate_wrong_program_rejected: "This existing result belongs to a different category/program. Use overwrite reconciliation instead of manual duplicate fixing."
+      relay_duplicate_wrong_program_rejected: "This existing relay belongs to a different category/program: binding it would make the commit fail. Relays filed under another category cannot be corrected here yet: leave the staged relay unbound."
       merge_target_no_autofix: "This imported row is owned by reconciliation for existing result MIR %{mir_id}. Manual auto-fix is disabled; Phase 6 will correct or merge according to the reviewed outcome."
       merge_target_no_manual_fix: "This imported row is owned by reconciliation for existing result MIR %{mir_id} and cannot be fixed manually."
       outcome_label_reassign: "Corrects MIR %{mir_id} in place; %{lap_effect}"

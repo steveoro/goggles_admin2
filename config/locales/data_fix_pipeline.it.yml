@@ -64,7 +64,11 @@ it:
         nothing_staged: Nessun risultato in staging
         result_issues: Programmi con problemi
         overwrite_selected: Azioni di riconciliazione dei risultati individuali configurate
+        overwrite_correction_inactive: 'Correzioni marcate con Correzione disattivata: le righe della sorgente vengono create accanto ai vecchi risultati'
+        overwrite_deletions_inactive: 'Risultati marcati da eliminare (i duplicati, per default): attivare Purge per eliminarli'
         partial_duplicates: Possibili duplicati (tempo diverso)
+        relay_category_unresolved: "Staffette escluse dallo Step 5, categoria o sesso sconosciuti: usare il PDF dei risultati, oppure indicare la categoria / il sesso dei frazionisti nella sorgente o nello Step 3, poi ricostruire lo Step 5"
+        relay_category_inconsistent: "Staffette stampate in una categoria non compatibile con l'età dei frazionisti (resta quella stampata): controllarle"
         ranks_recomputed: Posizioni ricalcolate dai tempi (le posizioni stampate non corrispondevano)
         ranks_unverified: 'Posizioni non verificate: il programma nel DB ha risultati validi assenti dalla sorgente (mantenute quelle stampate)'
         ranks_stale: 'Posizioni non aggiornate rispetto agli abbinamenti o alle azioni di riconciliazione: ricostruire lo Step 5'
@@ -73,9 +77,12 @@ it:
         preflight_existing_swimmer_name: Atleti nuovi già presenti nel DB
         preflight_program_event_missing: Programmi senza evento
         preflight_category_unresolved: Categorie sconosciute
-        preflight_relay_category_unresolved: Categorie staffetta da calcolare
+        preflight_relay_category_unresolved: 'Programmi staffetta senza una categoria staffetta della stagione: il commit li rifiuta (ricostruire lo Step 5)'
+        preflight_relays_not_staged: "Staffette escluse dallo Step 5, categoria o sesso sconosciuti: usare il PDF dei risultati, oppure indicare la categoria / il sesso dei frazionisti nella sorgente o nello Step 3, poi ricostruire lo Step 5"
         preflight_gender_unresolved: Sesso sconosciuto
         preflight_overwrite_snapshot_invalid: Selezione di sovrascrittura non aggiornata
+        preflight_overwrite_snapshot_outdated: 'Azioni di riconciliazione salvate da una versione precedente: aprire lo Step 5 o il riepilogo commit per ricostruirle'
+        preflight_overwrite_deletions_referenced: 'Risultati da eliminare ancora usati da punteggi stagionali o record: mantenerli o correggerli'
         preflight_overwrite_timing_corrections: Correzioni in place con tempo diverso (lap obsoleti sostituiti)
         preflight_overwrite_review_required: Righe di riconciliazione da revisionare
         preflight_overwrite_purge_inactive: Eliminazioni marcate con Purge disattivata (non applicate)
@@ -83,6 +90,7 @@ it:
         preflight_badge_team_choice_stale: 'Scelte sui cartellini non più valide: riaprire lo Step 3'
         preflight_badge_team_changes_unconfirmed: Cambi di squadra dei cartellini non confermati (si applica la scelta predefinita)
         preflight_staging_outdated: 'Risultati preparati con regole precedenti: ricostruire lo Step 5'
+        preflight_ranks_stale: 'Posizioni non aggiornate rispetto agli abbinamenti o alle azioni di riconciliazione: ricostruire lo Step 5'
         preflight_preflight_failed: Preflight fallito
     ranks:
       recomputed: Posizioni ricalcolate dai tempi
@@ -117,7 +125,12 @@ it:
       results: Risultati da creare
       results_update: Risultati da aggiornare
       relay_results: Risultati staffetta
-      outcome_reassignments: Correzioni di categoria in place
+      outcome_reassignments: Risultati corretti in place (spostati nel loro programma)
+      move_reasons:
+        category: '…di cui con un''altra categoria'
+        gender: '…di cui con un altro sesso'
+        session: '…di cui in un''altra sessione'
+        outcome: '…di cui squalificati o senza tempo da una parte sola'
       outcome_plain_deletions: Eliminazioni distruttive / rimozioni per merge
       no_net_change: nessuna variazione netta
       net_mir_delta: variazione MIR netta %{count}
@@ -219,3 +232,8 @@ it:
       reports: Report dei commit
       not_found: Report del commit non trovato.
       legacy_checks: Controlli di integrità post-commit
+      cleanup: Pulizia
+      cleanup_stats:
+        laps_swept: vasche a tempo zero dei risultati corretti eliminate (assenti nella sorgente)
+        laps_empty_skipped: vasche a tempo zero della sorgente non create
+        programs_deleted: programmi rimasti vuoti dopo il commit eliminati

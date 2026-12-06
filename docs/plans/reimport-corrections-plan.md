@@ -11,7 +11,7 @@ Follow-up of `docs/plans/done/pdf-geometry-extraction-plan.md` (its phase P12). 
 | A ranks | 1 | done (0.10.121) |
 | B individual results (B1-B5) | 1 | done (0.10.123) |
 | B6 cut names | 1 | done (0.10.122) |
-| Wiring 1 | 1w | todo |
+| Wiring 1 | 1w | done (0.10.125) |
 | E gate + rehearsal | 2 | todo |
 | C1-C2, C5 relay staging and binding | 2 | todo |
 | C4 relay category | 2 | done (0.10.124) |
@@ -138,3 +138,5 @@ Collected from the phase reports; the docs phase (wave 4) turns them into doc te
 - `docs/season_board.md` ~L239 (`ranks.recompute`): state the rule (ties shared, 0 for rows not valid for ranking). Duplicate cleaner: relay rules of 0.10.120.
 - `crawler/README.md` is already updated (0.10.120).
 - Operator follow-ups found on the way: swimmer duplicate pairs 2200 / 41350 (BORDONALI BERNARDO) and 51526 / 51349 (CHIARANDINI MASSIMO); Sporting 20144 has three programs whose stored ranks contradict the times (298594, 298566, 298476).
+- Wiring 1 (0.10.125): `docs/data_fix/PHASES.md` ~L561 (review panel also names gender, session, outcome and team changes; candidate rows show reason badges and the provable-duplicate line; the verdict counts only the actions that act with the current switches: `overwrite_deletions_inactive` info, `overwrite_correction_inactive` review) and ~L130 (Verify all re-checks the ranks). `docs/data_fix/TECHNICAL.md` ~L178: preflight errors `overwrite_snapshot_outdated`, `overwrite_deletions_referenced`, `ranks_stale`, `relay_category_unresolved`, `relays_not_staged`; ~L176: every block change, Verify, Verify all and "Fix with this" re-run the rank step under the lease; ~L127: `refresh_new_entities!` keeps the roster flags. `_meta.populate.relay_categories` (counters `printed`, `computed`, `undivided`, `unresolved`, `inconsistent`, `gender_unresolved`, `not_staged` + lists) and the verdict codes `relay_category_unresolved` (blocked) / `relay_category_inconsistent` (review). `docs/operator_guide.md`: "Fix with this" only binds ids; relays left out block Step 5 and the commit.
+- Open items found by Wiring 1: `confirm_result_duplicate` is not refused while a prepare job holds the lease (it skips `set_source_path`); `app/javascript/controllers/verify_result_controller.js` L87-88 and L179 still describe the old copy modes; unresolved relays are not listed on the Step 5 page itself (only stepper badge, stored verdict details, commit summary).
