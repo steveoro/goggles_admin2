@@ -82,7 +82,8 @@ RSpec.describe PdfResults::Tokens do
   describe '.status' do
     {
       'SQ' => 'DSQ', 'SQU' => 'DSQ', 'DSQ' => 'DSQ', 'DSQ-' => 'DSQ', 'Squalificato' => 'DSQ', 'Squalificata' => 'DSQ',
-      'NP' => 'DNS', 'N.P.' => 'DNS', 'Non Partito' => 'DNS', 'ASS' => 'DNS', 'Assente' => 'DNS', 'DNS' => 'DNS',
+      'NP' => 'DNS', 'N.P.' => 'DNS', 'Non Partito' => 'DNS', 'Non part' => 'DNS', 'Non part.' => 'DNS', 'ASS' => 'DNS', 'Assente' => 'DNS',
+      'DNS' => 'DNS',
       'RT' => 'DNF', 'RIT' => 'DNF', 'Ritirato' => 'DNF', 'Retired' => 'DNF',
       'nc' => 'NC', 'NC' => 'NC', 'FG' => 'NC', 'Fuori Gara' => 'NC', 'Non Classificati' => 'NC', 'NT' => 'NC'
     }.each do |input, expected|

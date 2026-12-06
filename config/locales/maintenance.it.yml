@@ -174,6 +174,12 @@ it:
       entry_time_type: "Tipo di tempo d'iscrizione"
       references: "Righe che usano il badge"
       goggle_cups: "GoggleCup che iscrivono il nuotatore"
+      individual_no_shows: "Assenti individuali da sbloccare"
+      relay_no_shows: "Staffette assenti da sbloccare"
+      ranks_reset: "Di cui con una posizione (portata a 0)"
+      by_note: "Assenti da sbloccare per nota"
+      by_meeting: "Assenti da sbloccare per meeting"
+      left_flagged: "Lasciati squalificati (nota di assenza con codice di squalifica, ritirati, altre note, senza nota)"
       "yes": "sì"
       "no": "no"
     form:
@@ -435,6 +441,17 @@ it:
           deferred: "%{count} tesserini toccano un tesserino o un nuovo programma già in questo passo: restano per la prossima esecuzione."
           failed: "%{count} tesserini non si sono potuti pianificare (vedi gli errori): restano intatti."
           possible: "Fusioni possibili incluse: controlla ogni coppia, sono ipotesi su nomi di squadra simili."
+      results_no_show_unflag:
+        title: "Togli la squalifica agli assenti salvati"
+        description: "Riparazione una tantum dei vecchi import, che salvavano un assente come squalificato. In una stagione (o in un meeting), i risultati individuali e staffetta squalificati, senza tempo e con una nota che dice che l'atleta non è partito (NP, Assente, ASS, Non partito, DNS, ...) perdono la squalifica e hanno posizione 0; la nota resta. Restano squalificati: una nota di assenza su un risultato con un codice di squalifica (elencati), i ritirati (Ritirato, RIT), ogni altra nota e una nota vuota. Ogni UPDATE elenca i suoi id e ripete l'intera condizione: si può rieseguire senza danni."
+        fix_label: "Togli la squalifica agli assenti"
+        label_season: "Togli la squalifica agli assenti salvati della stagione %{id}"
+        label_meeting: "Togli la squalifica agli assenti salvati del meeting %{id}"
+        errors:
+          no_target: "Indica una stagione o un meeting."
+          other_season: "Il meeting %{id} non è nella stagione %{season_id}."
+        warnings:
+          has_code: "%{count} risultati dicono assente ma hanno un codice di squalifica: restano squalificati (vedi 'Lasciati squalificati'); controllali a mano."
       team_check:
         title: "Verifica una fusione di squadre"
         description: "Il resoconto di fattibilità di check:team (l'anteprima di 'Fondi squadre')."

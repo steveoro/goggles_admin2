@@ -32,7 +32,7 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
 
     it 'reads the first swimmer: stacked name and team, category from NAZ, heat from the section' do
       expect(guardascione.to_h.except(:words, :laps, :flags, :swimmers)).to eq(
-        page: 1, rank: '1', status: nil, dsq_reason: nil, name: 'GUARDASCIONE Vincenzo', relay_name: nil, year: '2005',
+        page: 1, rank: '1', status: nil, status_text: nil, dsq_reason: nil, name: 'GUARDASCIONE Vincenzo', relay_name: nil, year: '2005',
         gender: 'M', nation: nil, category: '20M', team: 'C.S.Portici asd', timing: "4'43.38", score: nil, lane: '3',
         heat: '1', heat_rank: nil, badge_code: nil
       )

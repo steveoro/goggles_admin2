@@ -220,6 +220,30 @@ RSpec.describe Import::CommitPreflight do
     end
   end
 
+  describe 'PDF-extracted sources' do
+    def write_source_meta!(meta)
+      source = JSON.parse(File.read(pipeline.source_path))
+      File.write(pipeline.source_path, JSON.generate(source.merge('_meta' => meta)))
+      pipeline.reload!
+    end
+
+    before(:each) { write_later_phases(programs: [program]) }
+
+    it 'refuses a PDF extraction written before the outcome markers (extract the PDF again)' do
+      write_source_meta!('source' => 'pdf_profile', 'profile' => 'fin')
+      error = described_class.new(pipeline:).call.errors.find { |row| row[:code] == 'pdf_extraction_outdated' }
+      expect(error).to include(phase: 5)
+      expect(error[:message]).to include("current v#{PdfResults::Lt4Writer::WRITER_VERSION}")
+    end
+
+    it 'accepts a PDF extraction of the current writer, and any source that is not a PDF extraction' do
+      write_source_meta!('source' => 'pdf_profile', 'writer_version' => PdfResults::Lt4Writer::WRITER_VERSION)
+      expect(codes(described_class.new(pipeline:).call.errors)).not_to include('pdf_extraction_outdated')
+      write_source_meta!('source' => 'crawler')
+      expect(codes(described_class.new(pipeline:).call.errors)).not_to include('pdf_extraction_outdated')
+    end
+  end
+
   # (0.10.124: a snapshot older than the current version is refused as outdated before its plan is built, as
   # Import::Committers::Main refuses it)
   it 'reports an outdated overwrite selection (saved by an older version)' do

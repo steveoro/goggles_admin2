@@ -174,6 +174,12 @@ en:
       entry_time_type: "Entry time type"
       references: "Rows using the badge"
       goggle_cups: "GoggleCups enlisting the swimmer"
+      individual_no_shows: "Individual no-shows to unflag"
+      relay_no_shows: "Relay no-shows to unflag"
+      ranks_reset: "Of which with a rank (set to 0)"
+      by_note: "No-shows to unflag per note"
+      by_meeting: "No-shows to unflag per meeting"
+      left_flagged: "Left flagged (no-show note with a disqualification code, retired, other notes, no note)"
       "yes": "yes"
       "no": "no"
     form:
@@ -435,6 +441,17 @@ en:
           deferred: "%{count} badges touch a badge or a new meeting program already in this step: they are left for the next run."
           failed: "%{count} badges could not be planned (see the failures fact): they are left untouched."
           possible: "Possible merges included: check every pair, they are guesses on similar team names."
+      results_no_show_unflag:
+        title: "Unflag stored no-shows"
+        description: "One-off repair of the older imports, which stored a no-show as disqualified. In a season (or one meeting), the individual and relay results flagged disqualified, without a time and whose note says the swimmer did not start (NP, Assente, ASS, Non partito, DNS, ...) get disqualified off and rank 0; the note stays. Left flagged: a no-show note on a result with a disqualification code (listed), retired (Ritirato, RIT), any other note and an empty note. Each UPDATE names its ids and repeats the whole condition: safe to replay."
+        fix_label: "Unflag the no-shows"
+        label_season: "Unflag the stored no-shows of season %{id}"
+        label_meeting: "Unflag the stored no-shows of meeting %{id}"
+        errors:
+          no_target: "Give a season or a meeting."
+          other_season: "Meeting %{id} is not in season %{season_id}."
+        warnings:
+          has_code: "%{count} results say no-show but carry a disqualification code: they stay flagged (see 'Left flagged'); check them by hand."
       team_check:
         title: "Check a team merge"
         description: "The team merge feasibility report of check:team (the preview of 'Merge teams')."

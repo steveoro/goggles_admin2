@@ -23,12 +23,16 @@ module PdfResults
   # 'layoutType' (4), the header (Lt4Writer::Header), 'seasonId', 'swimmers' (Lt4Writer::Swimmers), 'teams'
   # ({ name => { 'name' } }), 'events' (Lt4Writer::Events), 'teamRankings' (rows { 'pos', 'team', 'overall_score' }
   # read by Import::TeamScoreExtractor; always present, so that no other source is read for the ranking) and '_meta'
-  # ({ 'source' => 'pdf_profile', 'profile', 'profile_version', 'pdf_sha256', 'generated_at', 'warnings' }; never
+  # ({ 'source' => 'pdf_profile', 'writer_version', 'profile', 'profile_version', 'pdf_sha256', 'generated_at', 'warnings' }; never
   # 'meeting_only'). Dictionaries are sorted by key, events and results follow the document: the same document always
   # gives the same output (but for 'generated_at').
   #
   class Lt4Writer
     SOURCE = 'pdf_profile'
+    # Version of the written shape, stored as '_meta.writer_version'. 2: every row carries the printed outcome marker
+    # ('status'), which Import::ResultOutcome needs to tell a no-show from a retired swimmer. A file written by an
+    # older version is refused by Import::CommitPreflight ('pdf_extraction_outdated'): extract the PDF again.
+    WRITER_VERSION = 2
 
     def self.call(document, season_id:, link: {}, pdf_sha256: nil, categories: nil, fallback_date: nil) # rubocop:disable Metrics/ParameterLists
       new(document, season_id:, link:, pdf_sha256:, categories:, fallback_date:).call
@@ -77,7 +81,7 @@ module PdfResults
     # without parsing a large file)
     def meta(warnings)
       {
-        'warnings' => warnings.to_a, 'source' => SOURCE, 'profile' => @document.profile_id,
+        'warnings' => warnings.to_a, 'source' => SOURCE, 'writer_version' => WRITER_VERSION, 'profile' => @document.profile_id,
         'profile_version' => @document.profile_version, 'pdf_sha256' => @pdf_sha256, 'generated_at' => Time.now.utc.iso8601
       }.compact
     end

@@ -102,6 +102,7 @@ en:
         preflight_badge_team_choice_stale: 'Saved badge choices no longer valid: open Step 3'
         preflight_badge_team_changes_unconfirmed: Badge team changes not confirmed (the default applies)
         preflight_staging_outdated: 'Results staged with older rules: rebuild Step 5'
+        preflight_pdf_extraction_outdated: 'Result PDF extracted by an older version (no outcome markers): extract the PDF again'
         preflight_ranks_stale: 'Ranks out of date with the current bindings or reconciliation actions: rebuild Step 5'
         preflight_preflight_failed: Preflight failed
     ranks:

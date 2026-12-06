@@ -8,7 +8,7 @@ module PdfResults
     # One LT4 relay result row from a Records::Result, in the crawler's shape:
     #
     #   { 'relay' => true, 'ranking', 'team', 'timing', 'category', 'heat', 'heat_position', 'lane', 'nation',
-    #     'disqualified', 'disqualification_notes', 'out_of_race', 'relay_name', 'gender', 'standard_points',
+    #     'disqualified', 'disqualification_notes', 'status', 'out_of_race', 'relay_name', 'gender', 'standard_points',
     #     'laps' => [{ 'distance', 'timing', 'delta', 'swimmer' }, ...] }
     #
     # Phase 5 creates the relay swimmers and the relay laps only from 'laps[].swimmer', so every printed relay member

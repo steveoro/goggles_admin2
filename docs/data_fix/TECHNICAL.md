@@ -188,9 +188,11 @@ pipeline.refresh_new_entities!           # re-resolves only the nil-id teams / s
   "toggle flagged deletions" leave the correction rows and the conflicted targets unchanged.
 - **Phase 5 steps** (`Import::Phase5Steps::*`, split out of `phase5_populator.rb`, which keeps the orchestration and
   `BINDING_VERSION`): `IndividualBinder` (individual bindings, version 2), `RelayStager` and `RelayBinder` (relays,
-  `BINDING_VERSION` 4), `RankAssigner` (rank 0 for rows not valid for ranking, ranks of `heat` / `event` events),
+  `BINDING_VERSION` 5), `RankAssigner` (rank 0 for rows not valid for ranking, ranks of `heat` / `event` events),
   `ProgramRanks` with `RankPlan`, `RankGuard` and `RankNotes` (the rank check after the bindings and its
-  `_meta.ranks` block), `StagingContext` (what the steps need from the populator). The commit side is split the same
+  `_meta.ranks` block), `StagingContext` (what the steps need from the populator). The outcome of a staged row
+  (disqualified flag, code, note, out of race) is `Import::ResultOutcome`'s, for individual results and relays: a
+  row is disqualified only when the source states it, a no-show keeps its printed marker as the note. The commit side is split the same
   way (`Import::Committers::`): `Main` (orchestration), `IndividualOverwrite`, `RelayOverwrite`, `RelayPrograms`,
   `RelayResults`, `RelayCounters`, `RelayBindingGuard`, `LapSweeper`, `ProgramSweeper`, `ResultReferences`,
   `RelayResultReferences`, `ResultUpdateRules`, `SourceKind`; the snapshot / action / validation layer shared by the

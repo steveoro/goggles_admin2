@@ -25,7 +25,7 @@ module Import
       COMPUTED_RANK_SCOPES = %w[heat event].freeze
 
       # The rank printed by the source for a staged row: [rank (Integer, 0 when missing), non_numeric (true when the
-      # printed rank is not a number, e.g. "SQ": the row is then staged as disqualified)].
+      # printed rank is not a number, e.g. "SQ" or "NP": what it means for the row is Import::ResultOutcome's)].
       # Individual and relay results read the same keys: 'ranking', 'rank', 'position', 'pos'.
       def self.source_rank(result)
         raw_rank = result['ranking'] || result['rank'] || result['position'] || result['pos']
@@ -33,7 +33,7 @@ module Import
       end
 
       # The rank a row is staged with: 0 for a row not valid for ranking (disqualified, out of race or without a
-      # time: a timeless row is staged as disqualified, see Phase5Populator#result_disqualified?), else +printed+.
+      # time: a no-show is not disqualified, Import::ResultOutcome, but has no time), else +printed+.
       def self.staged_rank(printed, disqualified:, out_of_race:, timing_zero: false)
         return 0 if disqualified || timing_zero || ActiveModel::Type::Boolean.new.cast(out_of_race)
 

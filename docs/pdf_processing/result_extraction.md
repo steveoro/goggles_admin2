@@ -223,10 +223,11 @@ The file is native layoutType 4: the same keys as a crawled LT4 (`meetingName`, 
 
 | Key | Where | Meaning |
 |---|---|---|
-| `_meta` | root | `source: 'pdf_profile'`, `profile`, `profile_version`, `pdf_sha256`, `generated_at`, `warnings` (the flags in words) |
+| `_meta` | root | `source: 'pdf_profile'`, `writer_version` (2 since the rows carry `status`; the commit refuses a file written by an older writer, `pdf_extraction_outdated`: extract the PDF again), `profile`, `profile_version`, `pdf_sha256`, `generated_at`, `warnings` (the flags in words) |
 | `teamRankings` | root | rows `{pos, team, overall_score}`; always present, possibly empty |
 | `ranks` | event | `'heat'` or `'event'` when the printed ranks are not ranks within category and gender; absent otherwise |
 | `disqualification_notes` | result | the printed DSQ reason |
+| `status` | result | the printed outcome marker, as printed ("NP", "Ass.", "RT", "Squal."; the canonical code, e.g. `NC`, for a status given by a section heading). Data-Fix reads it with `Import::ResultOutcome`: a retired row is stored as disqualified, a no-show or not-classified row is not, its marker kept as the note. A file extracted before this key existed has no marker: extract it again before preparing it |
 | `out_of_race` | result | `true` for a swim printed out of competition (status NC with a time, or an `fc` marker) |
 | `source_badge` | result | the FIN athlete code some systems print (DBMEETING); kept, Data-Fix reads none |
 | swimmer key `\|LAST\|FIRST\|YEAR\|TEAM` | `swimmers` | no gender printed: a leading `\|` and four fields |
@@ -272,7 +273,7 @@ bin/rails pdf_results:compare_db pdf="crawler/data/pdfs/262/<file>.pdf" meeting_
 
 ### "PDF against DB"
 
-`rake pdf_results:compare_db` compares what a result PDF prints with the results committed in the local DB for one meeting, and writes nothing (the DB is read with writes prevented; a PDF is extracted into a temporary folder, never into `results.new`). It compares category, gender, rank (skipped where the PDF prints heat or whole-event positions), final time, DSQ flag and printed reason, out of race, points, team, laps, relay swimmers and leg times, and lists the rows found on one side only. Rows pair within an event by swimmer (birth year and name, also when FICR cut the name), relays by team, and what is left by a final time unique on both sides (flagged).
+`rake pdf_results:compare_db` compares what a result PDF prints with the results committed in the local DB for one meeting, and writes nothing (the DB is read with writes prevented; a PDF is extracted into a temporary folder, never into `results.new`). It compares category, gender, rank (skipped where the PDF prints heat or whole-event positions), final time, DSQ flag and note (the PDF side as Data-Fix stores it: a no-show is not disqualified and keeps its marker as the note, so a no-show stored as disqualified by an older import is a difference the re-import corrects), out of race, points, team, laps, relay swimmers and leg times, and lists the rows found on one side only. Rows pair within an event by swimmer (birth year and name, also when FICR cut the name), relays by team, and what is left by a final time unique on both sides (flagged).
 
 The JSON report (`out=`) also lists its `pairs`: one entry per paired row with the DB id it is paired with (result id, or relay id), how it was paired (name, time, relay team) and the fields that differ. It is the last key of the report and is what the correction gate reads.
 

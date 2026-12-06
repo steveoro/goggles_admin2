@@ -73,6 +73,8 @@ it:
       outcome_update: "AGGIORNA MIR %{mir_id}"
       outcome_team_change: "%{from} → %{to}"
       outcome_team_change_badge: "CAMBIO SQUADRA"
+      no_show_marker_title: "Non squalificato: l'esito stampato dalla fonte (NP = non partito), salvato come nota"
+      dsq_notes_title: "Squalificato: %{notes}"
       new_team_label: "nuova squadra"
       duplicate_wrong_program_rejected: "Questo risultato esistente appartiene a una categoria/programma diversa. Usa la riconciliazione di sovrascrittura invece della correzione manuale dei duplicati."
       relay_duplicate_wrong_program_rejected: "Questa staffetta esistente appartiene a una categoria/programma diversa: abbinarla farebbe fallire il commit. Le staffette registrate sotto un'altra categoria non si possono ancora correggere qui: lasciare la staffetta importata non abbinata."

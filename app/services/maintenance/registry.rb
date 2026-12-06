@@ -6,8 +6,8 @@ module Maintenance
   #
   # Catalogue of the maintenance operations (Maintenance::Operation subclasses), in display order: the eight of phase
   # 11 (with 'badge.delete' right after 'badge.merge': the Fix buttons of a duplicate badge read Merge badges, Delete
-  # badge, Merge teams), then the nine of phase 13; then the read-only inspectors of phase 13 (Maintenance::Inspector,
-  # dry run only).
+  # badge, Merge teams), then the nine of phase 13, then the one-off repairs ('results.no_show_unflag'); then the
+  # read-only inspectors of phase 13 (Maintenance::Inspector, dry run only).
   #
   # == Usage
   #   Maintenance::Registry.fetch('badge.merge')             # => Maintenance::Operations::BadgeMerge
@@ -33,6 +33,7 @@ module Maintenance
       Maintenance::Operations::CategoriesClone
       Maintenance::Operations::StandardTimingsImport
       Maintenance::Operations::SeasonBadgeFix
+      Maintenance::Operations::ResultsNoShowUnflag
     ].freeze
 
     # Read-only checks (the former 'check:*' reports), listed apart.

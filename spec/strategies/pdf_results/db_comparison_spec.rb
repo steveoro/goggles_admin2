@@ -83,11 +83,13 @@ RSpec.describe PdfResults::DbComparison do
     expect(diffs(report, :rank).sole).to include(pdf: nil, db: 2)
   end
 
-  it 'pairs an NP row without a time by name and year, and explains the DSQ flag of the DB' do
-    lt4_row(lt4, :neri)['disqualified'] = false
+  it 'pairs an NP row without a time by name and year; the DSQ flag of the DB is a difference the re-import corrects' do
+    lt4_row(lt4, :neri).merge!('disqualified' => false, 'status' => 'NP')
     report = compare
     expect(report.summary[:individual][:only_pdf]).to eq(0)
-    expect(diffs(report, :disqualified).sole).to include(pdf: false, db: true, mir_id: mir_id(:neri), hint: described_class::Checks::NO_TIME_DSQ)
+    diff = diffs(report, :disqualified).sole
+    expect(diff).to include(pdf: false, db: true, mir_id: mir_id(:neri), kind: 'difference')
+    expect(diff[:hint]).to be_nil
     expect(diffs(report, :timing)).to be_empty
   end
 

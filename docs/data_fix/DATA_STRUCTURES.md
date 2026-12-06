@@ -317,10 +317,11 @@ A native LT4 file written by `PdfResults::Extraction` (`results.new/<season>/<pd
 
 | Key | Where | What Data-Fix does with it |
 |---|---|---|
-| `_meta.source` (`'pdf_profile'`), `profile`, `profile_version`, `pdf_sha256`, `generated_at`, `warnings` | root | Information only (the warnings are the extraction's flags in words, at most 200). `source` marks the file as the extraction's own: a forced re-extraction replaces only such a file, after backing it up as `<base>-lt4.orig[-N].json`. |
+| `_meta.source` (`'pdf_profile'`), `writer_version`, `profile`, `profile_version`, `pdf_sha256`, `generated_at`, `warnings` | root | Information only (the warnings are the extraction's flags in words, at most 200). `source` marks the file as the extraction's own: a forced re-extraction replaces only such a file, after backing it up as `<base>-lt4.orig[-N].json`. |
 | `teamRankings` | root | Phase 2 copies it to `data.team_scores` (see above). |
 | `ranks: 'heat' \| 'event'` | event | The printed ranks are positions in the heat or across the whole event, so the results of the event carry no `ranking`. Phase 5 ranks the staged rows of each program (category + gender) by time on every build: equal times share a rank; disqualified, no-time and out-of-race rows get rank 0. Without the key (category ranks, any other source) the printed ranks are kept only when they match the times (see `_meta.ranks` below). |
 | `disqualification_notes` | result | The printed DSQ reason. Phase 5 stages it in `notes` (at most 500 characters), the committers copy it to `disqualification_notes` (255) of the result. For individual and relay results. |
+| `status` | result | The printed outcome marker, as printed ("NP", "Ass.", "RT", "Squal.", "NC"). Phase 5 reads it with `Import::ResultOutcome`: a retired or disqualified row is flagged `disqualified`, a no-show or not-classified row is not and keeps the marker as its note. A PDF extracted before this key existed carries no marker: re-extract it before preparing it again. |
 | `out_of_race` | result | `true` for a swim printed out of competition. Phase 5 stages it as `out_of_race` when the key is present. |
 | `source_badge` | individual result | The FIN athlete code some systems print (DBMEETING). Kept in the file only: Data-Fix reads no athlete code. |
 | swimmer key `\|LAST\|FIRST\|YEAR\|TEAM` | `swimmers` | The PDF prints no gender (mixed events, some layouts) and the writer never guesses it: the key starts with `\|` and has four fields. Step 3 resolves the gender (DB match, or the operator's choice); the choice reaches the staged results and their programs. An unresolved one blocks Phase 3 (`new_swimmer_incomplete`) and Phase 5 (`preflight_gender_unresolved`). |
@@ -417,7 +418,8 @@ Phase 5 populates temporary tables for review. These tables are defined in `gogg
 - `import_key`: Unique identifier for O(1) lookups
 - `meeting_program_id`: Links to specific event+category+gender combination
 - `swimmer_id` + `badge_id`: Fully resolved swimmer identity
-- `disqualified`: Status flags (RT, SQ, NP)
+- `disqualified`: only when the source states a disqualification (SQ, RT); a no-show (NP, Assente) is not flagged
+- `notes`: the note copied to `disqualification_notes`: the printed DSQ reason, or the printed marker of a no-show ("NP")
 
 #### `data_import_laps`
 
@@ -661,11 +663,13 @@ Completed:       crawler/data/results.done/<season_id>/<filename>.json
 | Code | Meaning | Flag |
 |------|---------|------|
 | Rank 1-999 | Normal placement | `out_of_race: false` |
-| "SQ" | Disqualified | `disqualified: true`, rank 0 |
-| "RT" | Retired | `out_of_race: true`, rank 0 |
-| "NP" | Did Not Participate | `out_of_race: true`, rank 0 |
+| "SQ", "Squalificato", "DSQ" | Disqualified | `disqualified: true`, rank 0; the printed reason (if any) is the note |
+| "RT", "RIT", "Ritirato" | Retired (did not finish) | `disqualified: true`, rank 0, the marker is the note |
+| "NP", "Non partito" (also cut short: "Non part"), "ASS", "Assente", "DNS" | Did not start | `disqualified: false`, no time, rank 0, the marker is the note |
+| "NC", "Non classificato", "FG", "NT" | Not classified | `disqualified: false`, rank 0, the marker is the note (with a time: `out_of_race: true`) |
+| any other non-numeric rank | Unknown | `disqualified: true`, rank 0 (as before) |
 
-Rank 0 also holds for any row without a time; see PHASES.md, *Ranks*.
+A result is flagged `disqualified` only when the source states a disqualification (`Import::ResultOutcome`): an explicit `disqualified: true`, a `disqualification_code`, a `disqualification_notes` text, or one of the markers above read as disqualified. The markers are read from the PDF extraction's `status`, the rank, a timing that holds no time and `heat_position`; the most severe wins. A row without a time and without any marker is not disqualified and has no note. Rank 0 holds for any row without a time; see PHASES.md, *Ranks*.
 
 ### Gender Codes
 

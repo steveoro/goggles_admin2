@@ -102,6 +102,7 @@ it:
         preflight_badge_team_choice_stale: 'Scelte sui cartellini non più valide: riaprire lo Step 3'
         preflight_badge_team_changes_unconfirmed: Cambi di squadra dei cartellini non confermati (si applica la scelta predefinita)
         preflight_staging_outdated: 'Risultati preparati con regole precedenti: ricostruire lo Step 5'
+        preflight_pdf_extraction_outdated: 'PDF dei risultati estratto con una versione precedente (senza i marcatori di esito): estrarre di nuovo il PDF'
         preflight_ranks_stale: 'Posizioni non aggiornate rispetto agli abbinamenti o alle azioni di riconciliazione: ricostruire lo Step 5'
         preflight_preflight_failed: Preflight fallito
     ranks:

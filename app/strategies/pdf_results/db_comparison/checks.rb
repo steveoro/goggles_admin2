@@ -12,8 +12,11 @@ module PdfResults
     # - gender: the PDF row's gender against the DB program's gender (not compared when the PDF prints none);
     # - rank: not compared in an event marked "ranks": "heat" | "event" (the PDF printed no category ranks there);
     #   else the PDF ranking against the DB rank, a missing rank counting as 0 on both sides;
-    # - timing, disqualified, out_of_race: always compared (no time = nil);
-    # - dsq_notes: only when the PDF prints a DSQ label, as a 'note' when the DB has none or another one;
+    # - timing, disqualified, out_of_race: always compared (no time = nil; the PDF side as Data-Fix stores it: a
+    #   no-show is not disqualified, so a no-show stored as disqualified by an older import is a difference the
+    #   re-import corrects);
+    # - dsq_notes: only when the PDF row has a note (a DSQ label, or the marker of a no-show such as "NP"), as a 'note'
+    #   when the DB has none or another one;
     # - standard_points: only when both sides have some (0.01 tolerance);
     # - team: TeamMap#verdict; an unverified team is a 'note';
     # - laps / relay members and legs: ItemChecks.
@@ -21,7 +24,6 @@ module PdfResults
     # Known conventions get a +:hint+ (they stay differences: the PDF is the source of truth).
     #
     class Checks
-      NO_TIME_DSQ = 'no time in the PDF (NP): Data-Fix stores a result without a time as disqualified'
       UNRANKED = 'the PDF prints no rank for this row (%<why>s); the DB ranks it'
       TEAM_UNVERIFIED = 'team named otherwise in the DB and no other swimmer of this PDF team to confirm it'
 
@@ -96,7 +98,7 @@ module PdfResults
 
       def outcome(pdf, db, context)
         @tally.compare(:timing, context, pdf: format_time(pdf[:time]), db: format_time(db[:time]))
-        @tally.compare(:disqualified, context, pdf: pdf[:dsq], db: db[:dsq], hint: (NO_TIME_DSQ if !pdf[:dsq] && pdf[:time].nil? && db[:dsq]))
+        @tally.compare(:disqualified, context, pdf: pdf[:dsq], db: db[:dsq])
         @tally.compare(:out_of_race, context, pdf: pdf[:out_of_race], db: db[:out_of_race])
         notes(pdf, db, context)
         points(pdf, db, context)

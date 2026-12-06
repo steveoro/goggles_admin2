@@ -9,8 +9,9 @@ module Import
     # Converts from DataImportMeetingRelayResult temporary records.
     #
     # Updates of an existing row follow ResultUpdateRules (the disqualification follows the source, back to false
-    # included; 'out_of_race' is cleared only for a PDF source; a zero reaction time never replaces the stored one);
-    # the points are written only when positive (a source without them never zeroes the stored ones).
+    # included, and so does the note of a row that is not disqualified; 'out_of_race' is cleared only for a PDF
+    # source; a zero reaction time never replaces the stored one); the points are written only when positive (a
+    # source without them never zeroes the stored ones).
     #
     class MeetingRelayResult
       include LegacyPersistence

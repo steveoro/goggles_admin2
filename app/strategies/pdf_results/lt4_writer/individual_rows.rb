@@ -8,7 +8,7 @@ module PdfResults
     # One LT4 individual result row from a Records::Result, in the crawler's shape:
     #
     #   { 'ranking', 'swimmer' (key), 'gender', 'team', 'timing', 'category', 'heat', 'heat_position', 'lane', 'nation',
-    #     'disqualified', 'disqualification_notes', 'out_of_race', 'standard_points', 'source_badge', 'laps' }
+    #     'disqualified', 'disqualification_notes', 'status', 'out_of_race', 'standard_points', 'source_badge', 'laps' }
     #
     # (keys without a value left out). Gender: printed for the row, its category or its event, else lent by the same
     # swimmer elsewhere in the document, else none. Category: the printed code of the season, else computed from the

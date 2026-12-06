@@ -133,6 +133,19 @@ RSpec.describe PdfResults::Lt4Writer, type: :strategy do
       expect(rows.fifth).to include('out_of_race' => true, 'timing' => "1'20.00", 'disqualified' => false)
     end
 
+    it "writes the printed outcome marker as 'status' (Data-Fix keeps a no-show's marker as its note)", :aggregate_failures do
+      expect(rows.third).to include('status' => 'Squal.')
+      expect(rows.fourth).to include('status' => 'Ass.')
+      expect(rows.first).not_to include('status')
+      # (the reader gives the canonical status and the token as printed; a section's status prints no token)
+      read = individual('ZZNP Ugo', '1980', status: 'DNS', status_text: 'NP', category: 'M45')
+      section = individual('ZZNC Ugo', '1981', status: 'NC', category: 'M45')
+      written = first_results(write(pdf_document(events: [pdf_event('100 m Stile Libero Maschi', [read, section])], meeting:)))
+      expect(written.map { |row| row.slice('disqualified', 'status') }).to eq(
+        [{ 'disqualified' => false, 'status' => 'NP' }, { 'disqualified' => false, 'status' => 'NC' }]
+      )
+    end
+
     it 'does not mark a not-classified row without a time as out of race' do
       absent = individual('ZZABSENT Ugo', '1980', status: 'NC', category: 'M45')
       row = first_results(write(pdf_document(events: [pdf_event('100 m Stile Libero Maschi', [absent])], meeting:))).first

@@ -73,6 +73,8 @@ en:
       outcome_update: "UPDATE MIR %{mir_id}"
       outcome_team_change: "%{from} → %{to}"
       outcome_team_change_badge: "TEAM CHANGE"
+      no_show_marker_title: "Not disqualified: the outcome printed by the source (NP = did not start), stored as the note"
+      dsq_notes_title: "Disqualified: %{notes}"
       new_team_label: "new team"
       duplicate_wrong_program_rejected: "This existing result belongs to a different category/program. Use overwrite reconciliation instead of manual duplicate fixing."
       relay_duplicate_wrong_program_rejected: "This existing relay belongs to a different category/program: binding it would make the commit fail. Relays filed under another category cannot be corrected here yet: leave the staged relay unbound."

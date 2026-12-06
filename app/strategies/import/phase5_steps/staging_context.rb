@@ -55,8 +55,6 @@ module Import
 
       # -- Result values and staging rows -------------------------------------
       def parse_timing_string(...) = @populator.send(:parse_timing_string, ...)
-      def result_disqualified?(...) = @populator.send(:result_disqualified?, ...)
-      def disqualification_notes(...) = @populator.send(:disqualification_notes, ...)
       def create_import_record!(...) = @populator.send(:create_import_record!, ...)
       def pool_for_ranking!(...) = @populator.send(:pool_for_ranking!, ...)
       def broadcast_progress(...) = @populator.send(:broadcast_progress, ...)

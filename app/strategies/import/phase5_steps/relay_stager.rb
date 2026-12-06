@@ -99,11 +99,12 @@ module Import
       end
 
       # Create MRR record
-      def create_mrr_record(import_key:, result:, timing_hash:, team_id:, team_affiliation_id:, # rubocop:disable Metrics/ParameterLists,Metrics/AbcSize,Metrics/CyclomaticComplexity,Metrics/PerceivedComplexity
+      def create_mrr_record(import_key:, result:, timing_hash:, team_id:, team_affiliation_id:, # rubocop:disable Metrics/ParameterLists,Metrics/AbcSize
                             team_key:, meeting_program_id:, meeting_program_key:, meeting_relay_result_id:)
-        rank_int, rank_non_numeric = RankAssigner.source_rank(result)
+        rank_int, = RankAssigner.source_rank(result)
         timing_zero = timing_hash.values_at(:minutes, :seconds, :hundredths).all? { |value| value.to_i.zero? }
-        disqualified_flag = context.result_disqualified?(result, rank_non_numeric:, timing_zero:)
+        # (the individual results' rule: disqualified only when the source states it)
+        outcome = ResultOutcome.new(result, timed: !timing_zero)
 
         # create! directly (table was just truncated); see Phase5Populator#create_import_record!
         context.create_import_record!(GogglesDb::DataImportMeetingRelayResult, import_key) do |mrr|
@@ -117,13 +118,14 @@ module Import
           mrr.team_key = team_key
           mrr.meeting_program_key = meeting_program_key
           # Result data (rank 0 for a row not valid for ranking, whatever the source prints)
-          mrr.rank = RankAssigner.staged_rank(rank_int, disqualified: disqualified_flag, out_of_race: result['out_of_race'], timing_zero:)
+          mrr.rank = RankAssigner.staged_rank(rank_int, disqualified: outcome.disqualified?, out_of_race: outcome.out_of_race?, timing_zero:)
           mrr.minutes = timing_hash[:minutes]
           mrr.seconds = timing_hash[:seconds]
           mrr.hundredths = timing_hash[:hundredths]
-          mrr.disqualified = disqualified_flag
-          mrr.notes = context.disqualification_notes(result)
-          mrr.out_of_race = ActiveModel::Type::Boolean.new.cast(result['out_of_race']) || false if result.key?('out_of_race')
+          mrr.disqualified = outcome.disqualified?
+          mrr.disqualification_code_type_id = outcome.code
+          mrr.notes = outcome.notes
+          mrr.out_of_race = outcome.out_of_race?
           mrr.standard_points = (result['standard_points'] || result['standardPoints'] || 0).to_f
           mrr.meeting_points = (result['meeting_points'] || result['meetingPoints'] || 0).to_f
         end

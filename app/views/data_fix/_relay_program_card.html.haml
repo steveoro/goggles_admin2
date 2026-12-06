@@ -21,7 +21,8 @@
   event_code = parts[1]
   category = parts[2]
   gender = parts[3]
-  # Ranked rows first (by rank), then the other rows with rank 0 (out of race, no time), then the DSQ (natural order)
+  # Ranked rows first (by rank), then the other rows with rank 0 (out of race, no time: a no-show is not disqualified),
+  # then the DSQ (natural order)
   rank_group = ->(row) { if row.disqualified? then 2 elsif row.rank.to_i.positive? then 0 else 1 end }
   sorted_results = relay_results.each_with_index.sort_by { |row, idx| [rank_group.call(row), row.rank.to_i, idx] }.map(&:first)
   program_id = relay_results.first&.meeting_program_id
@@ -105,6 +106,9 @@
           relay_swimmers = relay_swimmers_by_parent_key[mrr.import_key] || []
           relay_laps = relay_laps_by_parent_key[mrr.import_key] || []
           has_laps = relay_laps.any?
+          # (a relay without a time: a no-show is staged not disqualified, its printed marker as the note)
+          timeless = mrr.minutes.to_i.zero? && mrr.seconds.to_i.zero? && mrr.hundredths.to_i.zero?
+          no_show_marker = mrr.notes.presence unless mrr.disqualified?
           result_id = "relay-result-#{card_index}-#{idx}"
           bg_color = is_matched ? 'bg-body-tertiary' : 'bg-warning-subtle'
           
@@ -124,7 +128,7 @@
           .p-3{ id: "#{result_id}-mrr", class: is_existing_result ? '' : 'bg-light-yellow' }
             .d-flex.justify-content-between.align-items-start
               .d-flex.align-items-center
-                - if mrr.disqualified?
+                - if mrr.disqualified? || timeless
                   %span.me-3.text-body-secondary{ style: 'font-size: 1.2em;' } -
                 - else
                   %strong.me-3{ style: 'font-size: 1.2em;' }
@@ -160,8 +164,14 @@
                     %small.text-body-secondary= team.city.name
 
               .text-end
+                - if no_show_marker
+                  %span.badge.text-bg-secondary.ms-2{ style: 'font-size: 1.2em;', title: t('data_import.data_fix.no_show_marker_title') }= no_show_marker
                 - if mrr.disqualified?
-                  %span.badge.text-bg-danger.ms-2{ style: 'font-size: 1.2em;' } DSQ
+                  %span.badge.text-bg-danger.ms-2{ style: 'font-size: 1.2em;',
+                                                   title: (t('data_import.data_fix.dsq_notes_title', notes: mrr.notes) if mrr.notes.present?) } DSQ
+                - elsif timeless
+                  - unless no_show_marker
+                    %span.text-body-secondary —
                 - else
                   %h5.mb-0
                     = mrr.to_timing.to_s

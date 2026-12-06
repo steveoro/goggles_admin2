@@ -11,7 +11,8 @@ module PdfResults
     # Common keys: +:side+ (:pdf), +:uid+, +:relay+, +:event+ (the event code: '100SL', '4X50SL'; the gender is no part
     # of it), +:ranks+ (the event's "ranks" marker: 'heat' | 'event' | nil), +:gender+ ('F' | 'M' | 'X' for relays |
     # nil), +:team+, +:category+ (code or nil), +:time+ (hundredths or nil), +:rank+ (Integer or nil), +:dsq+,
-    # +:notes+ (the printed DSQ label), +:out_of_race+, +:points+ (standard points or nil).
+    # +:notes+ (the printed DSQ label, or the printed marker of a no-show), +:out_of_race+ (the last three as Data-Fix
+    # stores them: Import::ResultOutcome), +:points+ (standard points or nil).
     #
     # Individual results add +:name+ ("LAST FIRST" as printed), +:year+, +:swimmer_key+ (the LT4 swimmer key of the
     # row) and +:laps+ ({ metres => cumulative hundredths }); relays add +:relay_name+ and +:legs+ ([{ order:, name:,
@@ -45,12 +46,15 @@ module PdfResults
         end
       end
 
+      # (+:dsq+, +:notes+ and +:out_of_race+ as Data-Fix stores them, Import::ResultOutcome: the report compares the DB
+      # with what a re-import writes, so a no-show stored as disqualified by an older import is a difference.)
       def common(result, code, ranks)
+        time = timing(result['timing'])
+        outcome = Import::ResultOutcome.new(result, timed: !time.nil?)
         {
           side: :pdf, uid: "pdf-#{@individuals.size + @relays.size}", event: code, ranks:, team: text(result['team']),
-          category: text(result['category'])&.upcase, time: timing(result['timing']), rank: rank(result['ranking']),
-          dsq: result['disqualified'] == true, notes: text(result['disqualification_notes']),
-          out_of_race: result['out_of_race'] == true, points: points(result['standard_points'])
+          category: text(result['category'])&.upcase, time:, rank: rank(result['ranking']),
+          dsq: outcome.disqualified?, notes: text(outcome.notes), out_of_race: outcome.out_of_race?, points: points(result['standard_points'])
         }
       end
 

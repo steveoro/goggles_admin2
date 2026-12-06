@@ -30,6 +30,8 @@ module Import
   #   applies);
   # - individual results staged by older Phase 5 binding rules ('_meta.populate.binding_version' lower than
   #   Import::Phase5Populator::BINDING_VERSION): an error (rebuild phase 5);
+  # - a PDF-extracted source written before the outcome markers ('_meta.writer_version' lower than
+  #   PdfResults::Lt4Writer::WRITER_VERSION): an error (extract the PDF again);
   # - staged ranks out of date (Import::Phase5Steps::ProgramRanks.stale?): an error (rebuild phase 5).
   #
   # Runs in the Phase 5 verdict, on the commit summary page and again at commit job start.
@@ -66,7 +68,7 @@ module Import
         check_relays_not_staged
         check_overwrite
         check_relay_overwrite
-        check_staging_version
+        check_versions
         check_ranks
         check_team_scores
       end
@@ -355,6 +357,12 @@ module Import
       error!(:ranks_stale, 'ranks out of date with the current bindings or reconciliation actions: rebuild Step 5', phase: 5)
     end
 
+    # The rules the staged rows and the source file were written with.
+    def check_versions
+      check_staging_version
+      check_pdf_extraction
+    end
+
     def check_staging_version
       return unless pipeline.staging_rules_stale?(5)
 
@@ -362,6 +370,19 @@ module Import
       version = populate.is_a?(Hash) ? populate['binding_version'].to_i : 0
       error!(:staging_outdated, "individual results staged with binding rules v#{version}, current v#{Import::Phase5Populator::BINDING_VERSION}: " \
                                 'rebuild phase 5', phase: 5)
+    end
+
+    # A result PDF extracted before the writer stored the printed outcome markers ('status' of each row): without them
+    # a retired swimmer cannot be told from a no-show, and Import::ResultOutcome would store both as not disqualified.
+    def check_pdf_extraction
+      meta = pipeline.source_json['_meta']
+      return unless meta.is_a?(Hash) && meta['source'] == PdfResults::Lt4Writer::SOURCE
+
+      version = meta['writer_version'].to_i
+      return if version >= PdfResults::Lt4Writer::WRITER_VERSION
+
+      error!(:pdf_extraction_outdated, "result PDF extracted by writer v#{version}, current v#{PdfResults::Lt4Writer::WRITER_VERSION}: " \
+                                       'extract the PDF again', phase: 5)
     end
 
     def check_team_scores

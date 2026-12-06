@@ -38,6 +38,16 @@ module PdfResults
         found || (text(result.dsq_reason) ? 'DSQ' : nil)
       end
 
+      # The outcome marker of +result+ as printed ("NP", "Ass.", "RT"), cleaned: the reader's +status_text+, else the
+      # text #status read its outcome from (the status cell, the rank or the timing band: for a section's status, its
+      # canonical code); +nil+ without a status, or for a DSQ known only from its reason.
+      def status_text(result)
+        return unless status(result)
+
+        timing = result.timing unless Tokens.timing?(result.timing)
+        text(result.status_text) || text([result.status, result.rank, timing].find { |value| Tokens.status(value) })
+      end
+
       # Integer from a printed small number ("3", "03"), +nil+ otherwise.
       def integer(value)
         str = value.to_s.strip

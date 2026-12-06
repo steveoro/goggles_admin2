@@ -66,8 +66,9 @@ module DataFix
       end
 
       # The FIELDS the commit changes on +db_row+ with +staged+ (the update rules of
-      # Import::Committers::ResultUpdateRules for a PDF source: DSQ details cleared on a valid row, points only when
-      # positive).
+      # Import::Committers::ResultUpdateRules for a PDF source: the notes of a row that is not disqualified follow the
+      # staged note, a disqualified row keeps its stored note when none is staged, points only when positive). A flag
+      # change ('disqualified': a no-show stored as disqualified by an older import) is a change, never a problem.
       def changed_fields(staged, db_row, plan)
         list = PLAIN_FIELDS.filter_map { |key, field| field if staged[key] != db_row[key] }
         list << 'dsq_notes' if notes_change?(staged, db_row)
@@ -78,7 +79,7 @@ module DataFix
       end
 
       def notes_change?(staged, db_row)
-        return db_row[:notes].present? unless staged[:dsq]
+        return staged[:notes] != db_row[:notes] unless staged[:dsq]
 
         staged[:notes].present? && staged[:notes] != db_row[:notes]
       end

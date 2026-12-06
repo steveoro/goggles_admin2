@@ -58,6 +58,12 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       )
     end
 
+    it 'keeps the printed status token of an NP row (the marker Data-Fix keeps as the note) and of an SQ row, none for a ranked row' do
+      expect(tsv_result(document, 'PARABOSCHI MARIA-GIU').status_text).to eq('NP')
+      expect(tsv_result(document, 'MATTIOLI FRANCO').status_text).to eq('SQ')
+      expect(tsv_result(document, 'BAIGUERA MARTA ISIDE').status_text).to be_nil
+    end
+
     it 'goes on with the category of the "» segue" heading on the next page' do
       expect(row_of(tsv_result(document,
                                'FACCHINI ORNELLA'))).to include(rank: '2', category: 'M55 Master Femmine 55 - 59', team: 'SPORTING LODI SSD', timing: '8:37.69')

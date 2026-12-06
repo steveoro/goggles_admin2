@@ -39,7 +39,7 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(mencherini.to_h.except(:words, :laps, :flags, :swimmers)).to eq(
         page: 1, rank: '1', status: nil, dsq_reason: nil, name: 'MENCHERINI BEATRICE', relay_name: nil, year: '2007', gender: 'F',
         nation: nil, category: 'M 20', team: 'H. SPORT SSD - FIRENZE', timing: '10.22.01', score: '839,57', lane: nil, heat: nil,
-        heat_rank: nil, badge_code: '749003'
+        heat_rank: nil, badge_code: '749003', status_text: nil
       )
       laps = tsv_laps(mencherini)
       expect(laps.size).to eq(15)

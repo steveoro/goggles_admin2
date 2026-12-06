@@ -100,6 +100,8 @@ module Import
     # - ranks_computed: staged rows ranked by Phase5Steps::RankAssigner#assign! (events marked "ranks": "heat" | "event").
     # Every staged row not valid for ranking (disqualified, out of race, no time) is staged with rank 0; the ranks of
     # the other programs are checked after the binding passes (Phase5Steps::ProgramRanks, run by the Phase 5 recipe).
+    # The outcome of each row (disqualified flag, code, note, out of race) is Import::ResultOutcome's: a row is
+    # disqualified only when the source states it, a no-show keeps its printed marker ("NP", "Assente") as the note.
     def populate!
       @stats[:collisions] = []
       @parity = Hash.new { |hash, key| hash[key] = { 'expected' => 0, 'staged' => 0 } }
@@ -420,16 +422,6 @@ module Import
     # Example: "1-100SL-M45-M"
     def build_program_key(session_order, event_code, category, gender)
       "#{session_order}-#{event_code}-#{category}-#{gender}"
-    end
-
-    def result_disqualified?(result, rank_non_numeric:, timing_zero:)
-      ActiveModel::Type::Boolean.new.cast(result['disqualified']) || rank_non_numeric || timing_zero
-    end
-
-    # The printed DSQ label ('disqualification_notes', e.g. "Partenza anticipata": the PDF extraction writes it) for
-    # the staging 'notes' column, which the committers copy to 'disqualification_notes'; nil when the source has none.
-    def disqualification_notes(result)
-      result['disqualification_notes'].to_s.squish.presence&.truncate(500)
     end
 
     # Parse timing string to hash.
@@ -1067,11 +1059,12 @@ module Import
       # DEBUG logging
       Rails.logger.info("[Phase5Populator] Creating MIR: import_key=#{import_key}, swimmer_id=#{swimmer_id}, team_id=#{team_id}, program_id=#{meeting_program_id}")
 
-      rank_int, rank_non_numeric = Phase5Steps::RankAssigner.source_rank(result)
+      rank_int, = Phase5Steps::RankAssigner.source_rank(result)
 
       timing_zero = timing[:minutes].to_i.zero? && timing[:seconds].to_i.zero? && timing[:hundredths].to_i.zero?
 
-      disqualified_flag = result_disqualified?(result, rank_non_numeric:, timing_zero:)
+      # (disqualified only when the source states it; a no-show keeps its printed marker as the note)
+      outcome = ResultOutcome.new(result, timed: !timing_zero)
 
       # create! directly (table was just truncated); create_import_record!
       # keeps find_or_create semantics for duplicate keys without a per-row SELECT
@@ -1088,15 +1081,15 @@ module Import
         record.team_key = team_key
         record.meeting_program_key = meeting_program_key
         # Result data (rank 0 for a row not valid for ranking, whatever the source prints)
-        record.rank = Phase5Steps::RankAssigner.staged_rank(rank_int, disqualified: disqualified_flag, out_of_race: result['out_of_race'],
+        record.rank = Phase5Steps::RankAssigner.staged_rank(rank_int, disqualified: outcome.disqualified?, out_of_race: outcome.out_of_race?,
                                                                       timing_zero:)
         record.minutes = timing[:minutes]
         record.seconds = timing[:seconds]
         record.hundredths = timing[:hundredths]
-        record.disqualified = disqualified_flag
-        record.disqualification_code_type_id = result['disqualification_code']
-        record.notes = disqualification_notes(result)
-        record.out_of_race = ActiveModel::Type::Boolean.new.cast(result['out_of_race']) || false if result.key?('out_of_race')
+        record.disqualified = outcome.disqualified?
+        record.disqualification_code_type_id = outcome.code
+        record.notes = outcome.notes
+        record.out_of_race = outcome.out_of_race?
         record.standard_points = result['standard_points'].to_f
         record.meeting_points = result['meeting_points'].to_f
         record.reaction_time = result['reaction_time'].to_f

@@ -26,7 +26,8 @@
   event_code = parts[1]
   category = parts[2]
   gender = parts[3]
-  # Ranked rows first (by rank), then the other rows with rank 0 (out of race, no time), then the DSQ (natural order)
+  # Ranked rows first (by rank), then the other rows with rank 0 (out of race, no time: a no-show is not disqualified),
+  # then the DSQ (natural order)
   rank_group = ->(row) { if row.disqualified? then 2 elsif row.rank.to_i.positive? then 0 else 1 end }
   sorted_results = results.each_with_index.sort_by { |row, idx| [rank_group.call(row), row.rank.to_i, idx] }.map(&:first)
   program_id = results.first&.meeting_program_id || deletion_candidates.first&.fetch('meeting_program_id', nil)
@@ -133,6 +134,9 @@
               outcome = outcome_planner&.outcome_for(mir.import_key)
               # (an existing result moving to the row's team: bound across teams, or reassigned across teams)
               team_change = outcome&.dig('team_change')
+              # (a row without a time: a no-show is staged not disqualified, its printed marker as the note)
+              timeless = mir.minutes.to_i.zero? && mir.seconds.to_i.zero? && mir.hundredths.to_i.zero?
+              no_show_marker = mir.notes.presence unless mir.disqualified?
             %tr{ id: "#{result_id}-row", class: is_existing_result ? '' : 'bg-light-yellow' }
               %td.text-center
                 - if has_laps
@@ -143,7 +147,7 @@
                     %i.fa.fa-chevron-right{ 'aria-hidden': 'true' }
                     %span.visually-hidden Laps
               %td.text-center
-                - if mir.disqualified?
+                - if mir.disqualified? || timeless
                   %span.text-body-secondary -
                 - else
                   = mir.rank
@@ -170,13 +174,15 @@
                   %span.badge.text-bg-warning.ms-1{ title: team_change_text }= t('data_import.data_fix.outcome_team_change_badge')
                   %small.d-block.text-body-secondary= team_change_text
               %td.text-end
-                - if mir.disqualified?
+                - if mir.disqualified? || timeless
                   %span.text-body-secondary —
                 - else
                   %strong= mir.to_timing.to_s
               %td.text-center
+                - if no_show_marker
+                  %span.badge.text-bg-secondary.me-1{ title: t('data_import.data_fix.no_show_marker_title') }= no_show_marker
                 - if mir.disqualified?
-                  %span.badge.text-bg-danger DSQ
+                  %span.badge.text-bg-danger{ title: (t('data_import.data_fix.dsq_notes_title', notes: mir.notes) if mir.notes.present?) } DSQ
                 - elsif outcome&.dig('outcome') == 'reassign'
                   %span.badge.text-bg-info{ title: outcome['label'] }= t('data_import.data_fix.outcome_reassign', mir_id: outcome['source_mir_id'])
                   %small.d-block.text-body-secondary= "#{outcome['old_program_key']} → #{outcome['program_key']}"

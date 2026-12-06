@@ -45,7 +45,8 @@ module PdfResults
   # == Fields compared (Checks, ItemChecks)
   # identity, category (program's CategoryType code; not compared without a PDF category), gender, rank (not
   # compared in an LT4 event marked "ranks": "heat" | "event"), timing, disqualified, dsq_notes ('note' kind, only
-  # when the PDF prints a label), out_of_race, standard_points (when both sides have some), team (TeamMap), laps
+  # when the PDF row has a note: a DSQ label or a no-show marker), out_of_race (the PDF outcome as Data-Fix stores it,
+  # Import::ResultOutcome), standard_points (when both sides have some), team (TeamMap), laps
   # (cumulative time per distance), relay_swimmers (who swam each leg), relay_legs (leg times). The LT4 does not
   # tell a printed category from one the writer computed from the year: both are compared.
   #

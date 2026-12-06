@@ -41,12 +41,12 @@ module PdfResults
     # Canonical outcome codes and the strings seen in the PDFs (compared upcased, without dots, spaces
     # or trailing dashes):
     #   DSQ - disqualified:  SQ, SQU, SQUAL, DSQ, DQ, Squalificato/a/i/e, Disqualified
-    #   DNS - did not start: NP, Non Partito/a/i/e, ASS, Assente/i, Absent, DNS
+    #   DNS - did not start: NP, Non Partito/a/i/e (also cut short: "Non part."), ASS, Assente/i, Absent, DNS
     #   DNF - did not finish (retired): RT, RIT, Ritirato/a/i/e, Retired, DNF
     #   NC  - not classified / out of competition: NC, Non Classificato/a/i/e, FG, Fuori Gara, NT
     STATUS_MAP = {
       /\A(?:SQ|SQU|SQUAL|DSQ|DQ|SQUALIFICAT[OAIE]|DISQUALIFIED)\z/ => 'DSQ',
-      /\A(?:NP|NONPARTIT[OAIE]|ASS|ASSENT[EI]|ABSENT|DNS)\z/ => 'DNS',
+      /\A(?:NP|NONPART(?:IT[OAIE])?|ASS|ASSENT[EI]|ABSENT|DNS)\z/ => 'DNS',
       /\A(?:RT|RIT|RITIRAT[OAIE]|RETIRED|DNF)\z/ => 'DNF',
       /\A(?:NC|NONCLASSIFICAT[OAIE]|FG|FUORIGARA|NT)\z/ => 'NC'
     }.freeze

@@ -9,8 +9,8 @@ module Import
     # Converts from DataImportMeetingIndividualResult temporary records.
     #
     # Updates of an existing row follow ResultUpdateRules (the disqualification follows the source, back to false
-    # included; 'out_of_race' is cleared only for a PDF source; a zero reaction time or zero points never replace the
-    # stored ones).
+    # included, and so does the note of a row that is not disqualified; 'out_of_race' is cleared only for a PDF
+    # source; a zero reaction time or zero points never replace the stored ones).
     #
     class MeetingIndividualResult
       include LegacyPersistence

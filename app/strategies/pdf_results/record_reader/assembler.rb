@@ -10,6 +10,8 @@ module PdfResults
     # - Status (canonical, Tokens.status): a status token where the time (or the rank) should be, else the status the
     #   heading of an unranked section stands for ("NON CLASSIFICATI" => NC); a not-classified result with a DSQ reason
     #   is disqualified (DBMEETING 'nc' + "Falsa partenza"). A rank that is not a rank ('-', 'fc') is nil.
+    #   +status_text+ keeps the token as printed ("NP", "Ass.", "RT"; nil for a section's status): the LT4 writer
+    #   writes it, Data-Fix keeps it as the note of a no-show (Import::ResultOutcome).
     # - NAZ (+nation_or_category+): a 3-letter code is the nation; anything else the category as printed ("20M"), whose
     #   letter gives the gender (individual results; a relay prints an age sum there).
     # - Category: the row's, else the section's (+defaults.category: from_row_or_section+). Gender
@@ -42,7 +44,7 @@ module PdfResults
 
       def result(page:, laps:, swimmers:, words:, spills:)
         Records::Result.new(
-          page:, rank:, status:, dsq_reason: @sheet[:dsq_reason], name: (@sheet[:name] unless @relay), relay_name:,
+          page:, rank:, status:, status_text:, dsq_reason: @sheet[:dsq_reason], name: (@sheet[:name] unless @relay), relay_name:,
           year: @sheet[:year], gender:, nation:, category:, team: @sheet[:team], timing:, score: @sheet[:score],
           lane: @sheet[:lane], heat: @sheet[:heat] || @context.heat, heat_rank: @sheet[:heat_rank], badge_code: @sheet[:badge_code],
           laps: laps.laps, swimmers: @relay ? swimmers : [], words:, flags: flags(laps.flags, spills, page)
@@ -58,6 +60,12 @@ module PdfResults
       def status
         found = status_of(:timing) || status_of(:rank) || @context.unranked
         found == 'NC' && @sheet[:dsq_reason] ? 'DSQ' : found
+      end
+
+      # The printed token #status was read from (the timing or the rank cell), nil for a section's status.
+      def status_text
+        field = %i[timing rank].find { |name| status_of(name) }
+        @sheet[field] if field
       end
 
       def rank

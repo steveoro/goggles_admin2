@@ -31,7 +31,10 @@ module PdfResults
       # invented; a status other than DSQ leaves 'disqualified' false, as the crawlers do).
       #
       # - 'disqualification_notes': the printed DSQ reason (the column name of meeting_individual_results /
-      #   meeting_relay_results; not staged by Phase 5 yet);
+      #   meeting_relay_results; staged by Phase 5 as the note);
+      # - 'status': the printed outcome marker, as printed ("NP", "Ass.", "RT", "Squal."): Phase 5 reads it with
+      #   Import::ResultOutcome (a retired swimmer is stored as disqualified, a no-show is not, and its marker is kept
+      #   as the note);
       # - 'out_of_race': true for a swim printed as out of competition: status NC / fuori gara with a time, or the
       #   reader's :out_of_race flag for an "FC" marker next to a ranked row. A not-classified row without a time is
       #   a swimmer who did not swim (the FIN "NON CLASSIFICATI" lists): no flag.
@@ -43,7 +46,7 @@ module PdfResults
           'heat' => Values.heat(result.heat), 'heat_position' => Tokens.rank(result.heat_rank),
           'lane' => Values.integer(result.lane), 'nation' => Values.text(result.nation),
           'disqualified' => status == 'DSQ',
-          'disqualification_notes' => (Values.text(result.dsq_reason) if status == 'DSQ'),
+          'disqualification_notes' => (Values.text(result.dsq_reason) if status == 'DSQ'), 'status' => Values.status_text(result),
           'out_of_race' => (true if (status == 'NC' && timing.present?) || out_of_race_flag?(result)),
           'standard_points' => Tokens.score(result.score)
         }

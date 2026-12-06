@@ -112,18 +112,6 @@ RSpec.describe Import::Phase5Populator, type: :strategy do
     end
   end
 
-  describe '#result_disqualified?' do
-    it 'does not mark an explicitly false source flag as disqualified' do
-      expect(subject.send(:result_disqualified?, { 'disqualified' => false }, rank_non_numeric: false, timing_zero: false)).to be(false)
-    end
-
-    it 'keeps explicit true and invalid timing/rank flags' do
-      expect(subject.send(:result_disqualified?, { 'disqualified' => true }, rank_non_numeric: false, timing_zero: false)).to be(true)
-      expect(subject.send(:result_disqualified?, { 'disqualified' => false }, rank_non_numeric: true, timing_zero: false)).to be(true)
-      expect(subject.send(:result_disqualified?, { 'disqualified' => false }, rank_non_numeric: false, timing_zero: true)).to be(true)
-    end
-  end
-
   describe '#compute_timing_delta' do
     it 'computes delta between two timings' do
       current = { minutes: 1, seconds: 18, hundredths: 56 }
@@ -411,9 +399,10 @@ RSpec.describe Import::Phase5Populator, type: :strategy do
     end
 
     it 'states the binding rules version in the stats' do
-      # (3 since the relay binding of Import::Phase5Steps::RelayBinder, 0.10.128; 4 since the relay overwrite block)
-      expect(described_class::BINDING_VERSION).to eq(4)
-      expect(subject.stats).to include(binding_version: 4, cross_team_bindings: 0, ambiguous_bindings: [], ambiguous_bindings_count: 0,
+      # (3 since the relay binding of Import::Phase5Steps::RelayBinder, 0.10.128; 4 since the relay overwrite block;
+      # 5 since the outcome rule of Import::ResultOutcome: a no-show is no longer staged as disqualified)
+      expect(described_class::BINDING_VERSION).to eq(5)
+      expect(subject.stats).to include(binding_version: 5, cross_team_bindings: 0, ambiguous_bindings: [], ambiguous_bindings_count: 0,
                                        ambiguous_relay_bindings: [], ambiguous_relay_bindings_count: 0)
     end
 
