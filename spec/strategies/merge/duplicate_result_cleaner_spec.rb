@@ -369,9 +369,9 @@ RSpec.describe Merge::DuplicateResultCleaner do
         expect(cleaner.duplicates_report[relay_meeting.id][:mrrs_no_swimmers].size).to eq(1)
       end
 
-      it 'writes a NOT deleted comment in the SQL log' do
+      it 'writes no section in the SQL log for a meeting with nothing to delete' do
         cleaner.prepare
-        expect(cleaner.sql_log.join("\n")).to include('NOT deleted (same team and time, no swimmers', "MRRs #{lower.id}, #{higher.id}")
+        expect(cleaner.sql_log.join("\n")).not_to include("Meeting #{relay_meeting.id}")
       end
     end
 
@@ -394,9 +394,9 @@ RSpec.describe Merge::DuplicateResultCleaner do
         expect { cleaner.display_report }.to output(/Same team and time, different swimmers.*: 1 groups/).to_stdout
       end
 
-      it 'lists the group in the SQL log as a comment' do
+      it 'writes no section in the SQL log for a meeting with nothing to delete' do
         cleaner.prepare
-        expect(cleaner.sql_log.join("\n")).to include("MRRs #{first_relay.id}, #{second_relay.id}")
+        expect(cleaner.sql_log.join("\n")).not_to include("Meeting #{relay_meeting.id}")
       end
     end
 

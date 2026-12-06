@@ -304,8 +304,8 @@ module Merge
       dup_relay_laps = find_duplicate_relay_laps(mtg.id)
       relays = RelayDuplicates.new(mtg.id)
 
-      return if dup_mirs.empty? && dup_laps.empty? && dup_mrss.empty? &&
-                dup_relay_laps.empty? && relays.empty? && relays.ambiguous.empty? && relays.undecided.empty? && relays.skipped.empty?
+      # Nothing to delete: no section (the relay groups that are only reported stay in the report)
+      return if dup_mirs.empty? && dup_laps.empty? && dup_mrss.empty? && dup_relay_laps.empty? && relays.empty?
 
       @sql_log << "-- Meeting #{mtg.id}: #{mtg.description}"
       @sql_log << ''
