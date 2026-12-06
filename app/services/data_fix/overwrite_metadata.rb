@@ -4,7 +4,8 @@ module DataFix
   # OverwriteMetadata: normalization/access layer for the Phase 5
   # 'individual_result_overwrite' metadata block. Snapshot v4 separates
   # non-destructive correction mode from destructive purge mode and stores a
-  # correct/keep/delete action per candidate.
+  # correct/keep/delete action per candidate; v5 (0.10.121) changed the default actions
+  # (DataFix::IndividualResultOverwriteReconciler).
   #
   # The block is stored under '_meta.individual_result_overwrite' (META_KEY); the readers and writers of the raw
   # block (#read_overwrite_metadata!, #stored_overwrite, #store_overwrite!) take another +key:+ for the block of
@@ -14,6 +15,10 @@ module DataFix
   # (Pipeline::Recipes.build_phase5), by the Step 5 toggle and by a Step 5 GET finding no current (valid v4) block.
   # The switches and the operator choices (by source MIR id) survive a refresh. Every write replaces only this block
   # of the file re-read right before it (#store_overwrite!), under the build lease of the source.
+  #
+  # A block holding a snapshot older than the current version is not current (#current_overwrite?): the review GETs
+  # and every build rebuild it, telling an operator choice from a stored default by the default of the stored version
+  # (#carry_choice), and the commit refuses it (#outdated_snapshot_error), so an old default is never read as a choice.
   module OverwriteMetadata
     module_function
 
@@ -30,11 +35,17 @@ module DataFix
       phase5_path
     end
 
+    # The payload and the normalized block of +key+; raises ArgumentError without a block and, for the individual
+    # block, on a snapshot older than the current version (#outdated_snapshot_error: an action changed on it would
+    # store its old defaults as current ones; a review GET rebuilds it first).
     def read_overwrite_metadata!(phase5_path, key: META_KEY)
       payload = JSON.parse(File.read(phase5_path))
       meta = payload['_meta']
       overwrite = meta.is_a?(Hash) ? meta[key] : nil
       raise ArgumentError, 'Individual-result overwrite metadata not found' unless overwrite.is_a?(Hash)
+
+      outdated = key == META_KEY ? outdated_snapshot_error(overwrite) : nil
+      raise ArgumentError, outdated if outdated
 
       [payload, normalize_overwrite(overwrite)]
     end
@@ -79,7 +90,7 @@ module DataFix
         'snapshot' => DataFix::IndividualResultOverwriteReconciler.snapshot([]) }
     end
 
-    # True for a readable block holding a v4 snapshot (no refresh needed by a review GET).
+    # True for a readable block holding a snapshot of the current version (no refresh needed by a review GET).
     def current_overwrite?(overwrite)
       overwrite.is_a?(Hash) && overwrite['snapshot'].is_a?(Hash) &&
         overwrite['snapshot']['version'].to_i == DataFix::IndividualResultOverwriteReconciler::SNAPSHOT_VERSION &&
@@ -93,10 +104,28 @@ module DataFix
     def refresh_overwrite(overwrite:, meeting_id:, import_rows:)
       candidates = DataFix::IndividualResultOverwriteReconciler.new(meeting_id:, import_rows:).discover
       choices = stored_choices(overwrite)
+      version = stored_snapshot_version(overwrite)
       snapshot = DataFix::IndividualResultOverwriteReconciler.snapshot(
-        candidates.map { |candidate| carry_choice(candidate, choices[candidate['id'].to_i]) }
+        candidates.map { |candidate| carry_choice(candidate, choices[candidate['id'].to_i], version:) }
       )
       stored_switches(overwrite).merge('snapshot' => snapshot)
+    end
+
+    # The version the stored snapshot of +overwrite+ was written with (nil without one).
+    def stored_snapshot_version(overwrite)
+      DataFix::IndividualResultOverwriteReconciler.overwrite_snapshot.stored_version(overwrite.is_a?(Hash) ? overwrite['snapshot'] : nil)
+    end
+
+    # The error message refusing the commit of a raw stored block whose snapshot is older than the current version
+    # (its default actions are not the current ones: Step 5 or the commit summary rebuild it), nil otherwise (no
+    # block, no snapshot, a current one; a malformed one is left to the snapshot checks).
+    def outdated_snapshot_error(overwrite)
+      version = stored_snapshot_version(overwrite)
+      current = DataFix::IndividualResultOverwriteReconciler::SNAPSHOT_VERSION
+      return nil if version.nil? || version >= current
+
+      "Outdated individual-result overwrite snapshot (v#{version}, current v#{current}): " \
+        'open Step 5 or the commit summary to rebuild it'
     end
 
     # Refreshes the block of the Phase 5 file of +pipeline+ (staged rows and Phase 1 meeting read now) and stores it;
@@ -158,12 +187,14 @@ module DataFix
     end
 
     # The current candidate with the stored action when that was an operator choice (an action differing from the
-    # default of its stored row) still valid for it. The merge flag of a carried deletion survives only while the
-    # merge target is unchanged (else its default).
-    def carry_choice(current, stored)
+    # default of its stored row, by the rules of the stored snapshot +version+: an older snapshot's default is not a
+    # choice) still valid for it. The merge flag of a carried deletion survives only while the merge target is
+    # unchanged (else its default).
+    def carry_choice(current, stored, version: DataFix::IndividualResultOverwriteReconciler::SNAPSHOT_VERSION)
       reconciler = DataFix::IndividualResultOverwriteReconciler
       action = stored && stored['action'].to_s
-      return current unless reconciler::ACTIONS.include?(action) && action != reconciler.default_action_for(stored)
+      return current unless reconciler::ACTIONS.include?(action)
+      return carry_default_merge(current, stored) if action == reconciler.default_action_for_version(stored, version)
 
       begin
         reconciler.validate_action_for_candidate!(current, action)
@@ -174,6 +205,15 @@ module DataFix
       merge = reconciler.default_merge?(chosen)
       merge &&= stored['merge'] == true if stored['merge_target_import_key'] == current['merge_target_import_key']
       chosen.merge('merge' => merge)
+    end
+
+    # A stored default deletion (a provable duplicate) keeps an operator's merge choice while the merge target is
+    # unchanged; any other stored default leaves the current candidate as is.
+    def carry_default_merge(current, stored)
+      return current unless current['action'] == 'delete' && stored['action'] == 'delete' &&
+                            stored['merge_target_import_key'] == current['merge_target_import_key']
+
+      current.merge('merge' => current['merge'] == true && stored['merge'] == true)
     end
 
     # Returns the overwrite candidate (with 'id' as source MIR id) that has this

@@ -14,7 +14,7 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
         swimmer_id: swimmer_id, team_id: team_id, team_key: 'SAN MARINO MASTER', meeting_program_id: 100,
         meeting_program_key: import_program_key, meeting_individual_result_id: nil,
         import_key: 'import-target', to_timing: imported_timing,
-        minutes: 0, seconds: 36, hundredths: 5, phase_file_path: '/tmp/source.json'
+        minutes: 0, seconds: 36, hundredths: 5, disqualified: false, phase_file_path: '/tmp/source.json'
       )
     ]
   end
@@ -79,11 +79,13 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
       expect(result['reconciliation_kind']).to eq('absent')
     end
 
-    it 'does not pair a row from another gender' do
+    it 'pairs a row from another gender as a gender change, corrected in place by default' do
       allow(import_rows.first).to receive(:meeting_program_key).and_return('1-50SL-M60-F')
       result = described_class.new(meeting_id: 19_854, import_rows:).discover.first
 
-      expect(result['merge_target_import_key']).to be_nil
+      expect(result).to include('merge_target_import_key' => 'import-target', 'merge_target_program_key' => '1-50SL-M60-F',
+                                'target_state' => 'target_unbound', 'action' => 'correct', 'review_required' => true)
+      expect(result['review_reasons']).to include('gender_change')
     end
 
     it 'classifies a unique timing-change pair as a reassignment with lap replacement' do
@@ -100,7 +102,7 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
         swimmer_id: swimmer_id, team_id: team_id, team_key: 'SAN MARINO MASTER', meeting_program_id: 101,
         meeting_program_key: '1-50SL-M65-M', meeting_individual_result_id: nil,
         import_key: 'import-target-2', to_timing: imported_timing,
-        minutes: 0, seconds: 36, hundredths: 5, phase_file_path: '/tmp/source.json'
+        minutes: 0, seconds: 36, hundredths: 5, disqualified: false, phase_file_path: '/tmp/source.json'
       )
       result = described_class.new(meeting_id: 19_854, import_rows: import_rows + [second]).discover.first
 
@@ -108,14 +110,20 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
       expect(result['reconciliation_kind']).to eq('ambiguous')
     end
 
-    it 'deselects zero timing candidates by default' do
+    it 'corrects a zero timing candidate with an unbound target by default, listed as an outcome change' do
       allow(candidate).to receive_messages(seconds: 0, hundredths: 0)
-      expect(described_class.new(meeting_id: 19_854, import_rows:).discover.first['action']).to eq('keep')
+      result = described_class.new(meeting_id: 19_854, import_rows:).discover.first
+
+      expect(result['action']).to eq('correct')
+      expect(result['review_reasons']).to include('outcome_change')
     end
 
-    it 'deselects disqualified candidates by default' do
+    it 'corrects a disqualified candidate with an unbound target by default, listed as an outcome change' do
       allow(candidate).to receive_messages(disqualified: true)
-      expect(described_class.new(meeting_id: 19_854, import_rows:).discover.first['action']).to eq('keep')
+      result = described_class.new(meeting_id: 19_854, import_rows:).discover.first
+
+      expect(result['action']).to eq('correct')
+      expect(result['review_reasons']).to include('outcome_change')
     end
 
     it 'does not select an existing result whose program is imported' do
@@ -398,7 +406,7 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
       updated = described_class.update_selection(snapshot:, candidate_id: 900, selected: false)
       reselected = described_class.update_selection(snapshot: updated, candidate_id: 900, selected: true)
 
-      expect(reselected['version']).to eq(4)
+      expect(reselected['version']).to eq(described_class::SNAPSHOT_VERSION)
       expect(reselected['candidates'].first['merge']).to be(false)
     end
   end
@@ -577,7 +585,7 @@ RSpec.describe DataFix::IndividualResultOverwriteReconciler do
         swimmer_id: swimmer_id, team_id: team_id, team_key: 'SAN MARINO MASTER', meeting_program_id: 101,
         meeting_program_key: '1-50SL-M65-M', meeting_individual_result_id: nil,
         import_key: 'import-target-2', to_timing: imported_timing,
-        minutes: 0, seconds: 36, hundredths: 5, phase_file_path: '/tmp/source.json'
+        minutes: 0, seconds: 36, hundredths: 5, disqualified: false, phase_file_path: '/tmp/source.json'
       )
       rows = import_rows + [second]
       snapshot = described_class.snapshot(described_class.new(meeting_id: 19_854, import_rows: rows).discover)

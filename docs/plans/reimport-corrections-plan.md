@@ -9,7 +9,7 @@ Follow-up of `docs/plans/done/pdf-geometry-extraction-plan.md` (its phase P12). 
 | K1 FICR crawler | 0 | done (0.10.120) |
 | K2 duplicate cleaner | 0 | done (0.10.120) |
 | A ranks | 1 | done (0.10.121) |
-| B individual results (B1-B5) | 1 | todo |
+| B individual results (B1-B5) | 1 | done (0.10.123) |
 | B6 cut names | 1 | done (0.10.122) |
 | Wiring 1 | 1w | todo |
 | E gate + rehearsal | 2 | todo |

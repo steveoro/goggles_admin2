@@ -91,7 +91,7 @@ RSpec.describe DataFix::OverwriteSnapshot do
     it 'keeps the metadata key, the snapshot versions and the message labels', :aggregate_failures do
       expect(reconciler_layer.metadata_key).to eq(DataFix::OverwriteMetadata::META_KEY)
       expect(reconciler_layer.version).to eq(DataFix::IndividualResultOverwriteReconciler::SNAPSHOT_VERSION)
-      expect(reconciler_layer.supported_versions).to eq([2, 3, 4])
+      expect(reconciler_layer.supported_versions).to eq([2, 3, 4, 5])
       expect { DataFix::IndividualResultOverwriteReconciler.update_action(snapshot: { 'version' => 4, 'candidates' => [] }, candidate_id: 5, action: 'keep') }
         .to raise_error(ArgumentError, 'Unknown individual-result overwrite candidate 5')
     end

@@ -5,8 +5,25 @@ require 'set'
 module DataFix
   # Finds individual results present in the DB for a represented swimmer but absent
   # from the imported meeting result set, then classifies how each row can be
-  # reconciled. Snapshot v4 stores an explicit operator action for every row:
+  # reconciled. The snapshot stores an explicit operator action for every row:
   # correct in place, keep, or delete (the latter active only in purge mode).
+  #
+  # == Identity (0.10.121)
+  # An existing result and a staged row are the same participation when they share the swimmer and the event code,
+  # plus the session order when the event is held in two or more sessions (in the DB meeting or in the source: every
+  # Data-Fix event is a final, so the session is the only thing telling a heat from a final). The category, the gender
+  # and the team are never part of it: a result filed under the wrong category or gender is moved to the program of
+  # the staged row (the swimmer's own gender is not touched). A pair across genders or sessions is listed for review
+  # ('gender_change', 'session_change', DataFix::OverwriteReviewClassifier).
+  #
+  # == Default actions (snapshot v5)
+  # - target_unbound (the staged row is bound to nothing): 'correct', disqualified and no-time rows included (when the
+  #   source carries the row, keeping it would create a second one); 'outcome_change' asks for a look when only one
+  #   side is disqualified or without a time;
+  # - target_bound, provable duplicate (the staged row is bound to the swimmer's single result of its program and has
+  #   the candidate's exact time): 'delete' with merge, inert unless purge mode is on and the commit acknowledged;
+  # - anything else (target_missing: rows the source does not carry; target_bound otherwise; target_conflict): 'keep'.
+  # A stored snapshot older than v5 is rebuilt (DataFix::OverwriteMetadata), never committed as is.
   #
   # Within one meeting a swimmer swims for one team and the import decides which: the
   # discovery, the target search and the correct-program results work per swimmer, whatever
@@ -21,13 +38,14 @@ module DataFix
   # action; the snapshot / action / validation / commit-plan layer is a DataFix::OverwriteSnapshot configured by
   # .overwrite_snapshot (its class methods below forward to it).
   class IndividualResultOverwriteReconciler
-    SNAPSHOT_VERSION = 4
-    SUPPORTED_SNAPSHOT_VERSIONS = [2, 3, 4].freeze
+    SNAPSHOT_VERSION = 5
+    SUPPORTED_SNAPSHOT_VERSIONS = [2, 3, 4, 5].freeze
     ACTIONS = DataFix::OverwriteSnapshot::ACTIONS
     EMPTY_SET = Set.new.freeze
     # (each one compared only when the stored row carries it)
     REVIEW_FINGERPRINT_KEYS = %w[
       merge_target_timing_exact target_state review_required category_step_delta timing_delta_hundredths team_change
+      provable_duplicate
     ].freeze
     # The keys a stored candidate must share with the current one, else the snapshot is stale.
     SCOPE_KEYS = %w[id meeting_program_id swimmer_id team_id minutes seconds hundredths].freeze
@@ -109,12 +127,29 @@ module DataFix
       }
     end
 
+    # The default action of a candidate (snapshot v5, see the class comment).
     def self.default_action_for(candidate)
+      case candidate['target_state']
+      when 'target_unbound' then 'correct'
+      when 'target_bound' then candidate['provable_duplicate'] == true ? 'delete' : 'keep'
+      else 'keep'
+      end
+    end
+
+    # The default action a snapshot older than v5 gave the candidate: a disqualified, annotated or zero-time row was
+    # kept even with an unbound target, every bound target was kept. Used to tell a stored operator choice from a
+    # stored default when such a snapshot is rebuilt (DataFix::OverwriteMetadata.carry_choice).
+    def self.legacy_default_action_for(candidate)
       return 'keep' unless candidate['target_state'] == 'target_unbound'
       return 'keep' if disqualified?(candidate) || candidate['disqualification_notes'].to_s.strip.present?
       return 'keep' if zero_timing?(candidate)
 
       'correct'
+    end
+
+    # The default action of a candidate stored in a snapshot of +version+.
+    def self.default_action_for_version(candidate, version)
+      version.to_i >= SNAPSHOT_VERSION ? default_action_for(candidate) : legacy_default_action_for(candidate)
     end
 
     def self.default_selected?(candidate)
@@ -163,18 +198,45 @@ module DataFix
       @import_rows_by_identity ||= import_rows.group_by { |row| identity_key_for(row) }
     end
 
-    # Swimmer, session order, event code and gender (the category and the team may differ).
     def identity_key_for(row)
       identity_for(row.swimmer_id, row.meeting_program_key)
     end
 
+    # Swimmer and event code, plus the session order when the event repeats (the category, the gender and the team
+    # may differ: see the class comment).
     def identity_for(swimmer_id, meeting_program_key)
-      parts = program_key_parts(meeting_program_key)
-      [swimmer_id.to_i, parts[0].to_i, parts[1].to_s, parts[3].to_s]
+      session_order, event_code = program_key_parts(meeting_program_key)
+      identity = [swimmer_id.to_i, event_code.to_s]
+      event_repeats?(event_code.to_s) ? identity << session_order.to_i : identity
     end
 
     def program_key_parts(key)
       key.to_s.split('-', 4)
+    end
+
+    # True when +event_code+ is held in two or more sessions of the meeting, in the DB or in the source.
+    def event_repeats?(event_code)
+      db_sessions_by_event_code[event_code].to_a.size > 1 || staged_sessions_by_event_code[event_code].to_a.size > 1
+    end
+
+    # { event code => Set of session orders } of the meeting events in the DB.
+    def db_sessions_by_event_code
+      @db_sessions_by_event_code ||= index_sessions(
+        GogglesDb::MeetingEvent.joins(:meeting_session, :event_type).where(meeting_sessions: { meeting_id: })
+                               .distinct.pluck('event_types.code', 'meeting_sessions.session_order')
+      )
+    end
+
+    # { event code => Set of session orders } of the staged program keys.
+    def staged_sessions_by_event_code
+      @staged_sessions_by_event_code ||= index_sessions(import_rows.map { |row| program_key_parts(row.meeting_program_key).first(2).reverse })
+    end
+
+    # { event code => Set of session orders } of the [event code, session order] pairs.
+    def index_sessions(pairs)
+      pairs.each_with_object({}) do |(event_code, session_order), index|
+        (index[event_code.to_s] ||= Set.new) << session_order.to_i
+      end
     end
 
     def phase_file_path
@@ -198,7 +260,8 @@ module DataFix
 
       candidate.merge!(review_classifier.call(candidate))
       candidate['action'] = self.class.default_action_for(candidate)
-      candidate['merge'] = false
+      # (true only for a default deletion: a provable duplicate merges its laps into the bound result)
+      candidate['merge'] = self.class.default_merge?(candidate)
       candidate
     end
 
@@ -209,7 +272,7 @@ module DataFix
       candidate_hundredths = candidate_timing(candidate)
       timing_exact = target_hundredths == candidate_hundredths
 
-      {
+      fields = {
         'merge_available' => true,
         'merge_ambiguous' => false,
         'merge_target_import_key' => target.import_key,
@@ -230,6 +293,19 @@ module DataFix
         'timing_delta_hundredths' => (target_hundredths - candidate_hundredths).abs,
         'reconciliation_kind' => timing_exact ? 'category_correction_exact' : 'category_correction_timing_change'
       }
+      fields.merge(target_result_fields(target, target_hundredths),
+                   'provable_duplicate' => provable_duplicate?(target, correct_results, timing_exact))
+    end
+
+    # The outcome of the staged target row (DataFix::OverwriteReviewClassifier: 'outcome_change').
+    def target_result_fields(target, target_hundredths)
+      { 'merge_target_disqualified' => target.disqualified == true, 'merge_target_timeless' => target_hundredths.zero? }
+    end
+
+    # A provable duplicate: the staged row is bound to the swimmer's single result of its program, and the candidate
+    # has the same swimmer, event (the identity) and exact time.
+    def provable_duplicate?(target, correct_results, timing_exact)
+      timing_exact && correct_results.size == 1 && target.meeting_individual_result_id.to_i == correct_results.first.id.to_i
     end
 
     def no_merge_target_fields(ambiguous)
@@ -246,6 +322,7 @@ module DataFix
         'merge_target_timing' => nil,
         'merge_target_timing_exact' => false,
         'merge_target_lap_count' => 0,
+        'provable_duplicate' => false,
         'merge_target_state' => ambiguous ? 'target_conflict' : 'target_missing',
         'target_state' => ambiguous ? 'target_conflict' : 'target_missing',
         'target_mir_id' => nil,
@@ -322,7 +399,7 @@ module DataFix
       [event.meeting_session&.session_order, event.event_type&.code, program.category_type&.code, program.gender_type&.code].compact.join('-')
     end
 
-    # Staged rows of the same swimmer, session, event and gender in another program (any team).
+    # Staged rows of the same identity in another program (any team, category or gender).
     def find_reconciliation_targets(candidate)
       identity = identity_for(candidate['swimmer_id'], candidate['meeting_program_key'])
       matches = (import_rows_by_identity[identity] || []).select do |row|

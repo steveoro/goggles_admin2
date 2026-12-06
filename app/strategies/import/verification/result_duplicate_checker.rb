@@ -7,11 +7,14 @@ module Import
     #
     # For individual results (MIR):
     #   Queries all existing results for the same swimmer in the same meeting,
-    #   then classifies them into 4 tiers:
-    #     - perfect_matches:  same event + same timing + same team (auto-fixable)
-    #     - partial_matches:  same event + same team + different timing
+    #   then classifies them into tiers:
+    #     - perfect_matches:  same meeting program + same timing + same team (auto-fixable)
+    #     - partial_matches:  same meeting program + same team + different timing
+    #     - category_corrections / category_timing_corrections: same event + same team, another program (category,
+    #       gender or session: the overwrite reconciler pairs them), same / different timing
     #     - team_mismatches:  same event + different team
     #     - other_events:     different event in the same meeting (informational)
+    #   Without a program id the program is read from the staged program key (session order, event, category, gender).
     #
     # For relay results (MRR):
     #   Looks up by meeting_program_id + team_id.
@@ -41,9 +44,7 @@ module Import
         # Resolve the import row's event/category from its DB program when present.
         # When the corrected program does not exist yet, derive the same intent
         # from the stable program key so verification still works.
-        meeting_program = GogglesDb::MeetingProgram
-                          .includes(meeting_event: [:event_type, :meeting_session])
-                          .find_by(id: meeting_program_id)
+        meeting_program = GogglesDb::MeetingProgram.includes(meeting_event: %i[event_type meeting_session]).find_by(id: meeting_program_id)
         key_parts = meeting_program_key.to_s.split('-', 4)
         import_event_type_id = meeting_program&.meeting_event&.event_type_id
         import_category_type_id = meeting_program&.category_type_id
@@ -59,7 +60,7 @@ module Import
         all_mirs = GogglesDb::MeetingIndividualResult
                    .joins(meeting_program: { meeting_event: :meeting_session })
                    .where(swimmer_id: swimmer_id, 'meeting_sessions.meeting_id': effective_meeting_id)
-                   .includes(:team, :badge, meeting_program: [{ meeting_event: :event_type }, :category_type])
+                   .includes(:team, :badge, meeting_program: [{ meeting_event: %i[event_type meeting_session] }, :category_type, :gender_type])
 
         # Classify each existing result into a tier
         all_mirs.each do |mir|
@@ -67,15 +68,18 @@ module Import
           mir_event_type_id = mir.meeting_program&.meeting_event&.event_type_id
           mir_category_type_id = mir.meeting_program&.category_type_id
           same_event_type = mir_event_type_id == import_event_type_id
-          same_category = mir_category_type_id == import_category_type_id
+          # (the program carries the category, the gender and the session: a same-category row of the other gender
+          # or of another session is not the same program)
+          same_program = meeting_program ? mir.meeting_program_id == meeting_program.id : program_key_of(mir.meeting_program) == meeting_program_key.to_s
           same_team = team_id.to_i.positive? && mir.team_id == team_id.to_i
           timing_match = import_timing.to_hundredths == existing_timing.to_hundredths
 
           row = build_mir_hash(mir, existing_timing, import_timing, team_id)
           row['event'] = mir.meeting_program&.meeting_event&.event_type&.label || 'N/A' # rubocop:disable Style/SafeNavigationChainLength
           row['category'] = mir.meeting_program&.category_type&.code || 'N/A'
+          row['same_category'] = mir_category_type_id == import_category_type_id
 
-          if same_event_type && same_team && same_category
+          if same_event_type && same_team && same_program
             timing_match ? result[:perfect_matches] << row : result[:partial_matches] << row
           elsif same_event_type && same_team
             timing_match ? result[:category_corrections] << row : result[:category_timing_corrections] << row
@@ -105,6 +109,12 @@ module Import
       end
 
       private
+
+      # "<session order>-<event code>-<category>-<gender>" of +program+ (the key of a staged row without a program id).
+      def program_key_of(program)
+        event = program&.meeting_event
+        [event&.meeting_session&.session_order, event&.event_type&.code, program&.category_type&.code, program&.gender_type&.code].join('-')
+      end
 
       # Build a standardized hash for an existing MIR.
       def build_mir_hash(mir, existing_timing, import_timing, import_team_id)

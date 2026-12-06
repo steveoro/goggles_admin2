@@ -8,10 +8,11 @@ module DataFix
   # delete) and a merge flag; the per-row and bulk updates of those choices; the checks of a stored snapshot against
   # the current discovery (scope, merge target, review fingerprint: a drifted active row fails closed); the commit plan.
   #
-  # Snapshot format (v4): { 'version' => 4, 'candidates' => [{ 'id', 'action', 'merge', 'target_state',
-  # 'merge_target_*', 'review_reasons', 'review_required', ... }] }. Older versions are normalized on read (#normalize):
-  # a snapshot without a version is a v2 one; a v2 row has no target state (guessed, flagged 'target_state_inferred');
-  # a pre-v4 row has a 'selected' flag instead of an action.
+  # Snapshot format (v4, v5): { 'version' => 5, 'candidates' => [{ 'id', 'action', 'merge', 'target_state',
+  # 'merge_target_*', 'review_reasons', 'review_required', ... }] } (v5 changed the default actions of the individual
+  # reconciler, not the shape). Older versions are normalized on read (#normalize): a snapshot without a version is a
+  # v2 one; a v2 row has no target state (guessed, flagged 'target_state_inferred'); a pre-v4 row has a 'selected'
+  # flag instead of an action. #stored_version tells the version a snapshot was written with.
   #
   # The reconciler configures the layer: its metadata key, snapshot versions, the labels of its error messages, the
   # scope keys (a stored row must match the current one on them), the review fingerprint keys, its default action and
@@ -183,6 +184,13 @@ module DataFix
       @default_action.call(candidate)
     end
 
+    # The version +snapshot+ was written with (a snapshot without a version is a v2 one; nil for a non-Hash).
+    def stored_version(snapshot)
+      return nil unless snapshot.is_a?(Hash)
+
+      (snapshot['version'].presence || 2).to_i
+    end
+
     def default_merge?(candidate)
       candidate['action'] == 'delete' && candidate['target_state'] == 'target_bound' && candidate['merge_target_import_key'].present?
     end
@@ -313,9 +321,12 @@ module DataFix
       candidate['merge'] = action == 'delete' ? default_merge?(candidate) : false
     end
 
+    # Back to the default action, but never to a deletion: the bulk operations resetting a row clear deletion marks
+    # (a row whose default is a deletion, e.g. a provable duplicate, is kept instead).
     def reset_action!(candidate)
-      candidate['action'] = default_action_for(candidate)
-      candidate['merge'] = candidate['action'] == 'delete' ? default_merge?(candidate) : false
+      action = default_action_for(candidate)
+      candidate['action'] = action == 'delete' ? 'keep' : action
+      candidate['merge'] = false
     end
 
     # Rows a bulk marking operation may turn into deletions.

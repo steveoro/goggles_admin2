@@ -7,6 +7,14 @@ module DataFix
   # timing review uses a strict two-second threshold. A correction moving the
   # result to another team ('team_change') is listed for review too (its default
   # action stays the one of its target state: a safe unique correction is corrected).
+  #
+  # Since 0.10.121 also listed for review (default action unchanged):
+  # - 'gender_change': the program of the staged row has another gender than the existing result's;
+  # - 'session_change': the staged row is in another session than the existing result (an event held once);
+  # - 'outcome_change': exactly one side is disqualified or without a time (a valid row now disqualified, or the
+  #   reverse).
+  # Each one is told only when both sides are known (a candidate without a target, or stored before the field
+  # existed, gets none).
   class OverwriteReviewClassifier
     CATEGORY_JUMP_MINIMUM_STEPS = 2
     TIMING_REVIEW_THRESHOLD_HUNDREDTHS = 200
@@ -18,6 +26,7 @@ module DataFix
     def call(candidate)
       reasons = structural_reasons(candidate)
       reasons << 'team_change' if candidate['team_change'] == true
+      reasons.concat(participation_reasons(candidate))
       category_delta = category_step_delta(candidate)
       timing_delta = candidate['timing_delta_hundredths'].to_i
 
@@ -54,6 +63,31 @@ module DataFix
       reasons << 'inconsistent_target_binding' if candidate['target_prebound'] == true
       reasons << 'inconsistent_target_binding' if candidate['target_state'] == 'target_conflict' && reasons.empty?
       reasons
+    end
+
+    # 'gender_change', 'session_change', 'outcome_change' (see the class comment).
+    def participation_reasons(candidate)
+      reasons = []
+      reasons << 'gender_change' if target_part_differs?(candidate, 'gender_code', 3)
+      reasons << 'session_change' if target_part_differs?(candidate, 'session_order', 0)
+      reasons << 'outcome_change' if outcome_change?(candidate)
+      reasons
+    end
+
+    # True when the part +index+ of the target program key and the candidate's +key+ are both present and differ.
+    def target_part_differs?(candidate, key, index)
+      target_part = candidate['merge_target_program_key'].to_s.split('-', 4)[index].to_s
+      own_part = candidate[key].to_s
+      target_part.present? && own_part.present? && target_part != own_part
+    end
+
+    def outcome_change?(candidate)
+      return false unless candidate['merge_target_import_key'].present? && candidate.key?('merge_target_timeless')
+
+      target_invalid = candidate['merge_target_disqualified'] == true || candidate['merge_target_timeless'] == true
+      own_invalid = ActiveModel::Type::Boolean.new.cast(candidate['disqualified']) == true ||
+                    %w[minutes seconds hundredths].all? { |key| candidate[key].to_i.zero? }
+      target_invalid != own_invalid
     end
 
     def category_step_delta(candidate)

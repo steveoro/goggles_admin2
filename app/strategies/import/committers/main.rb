@@ -23,6 +23,9 @@ module Import
     # == Parts (one file each):
     # - IndividualOverwrite (collaborator): the overwrite plan of the existing individual results (deletions, merges,
     #   corrections in place) and the team realignments (laps of a result whose team changed, results of a moved badge);
+    # - LapSweeper, ProgramSweeper (collaborators): the zero-time laps of the results this commit updates (correction
+    #   mode) and the programs this commit empties;
+    # - ResultReferences: the references refusing the deletion of a result (season scores, records);
     # - RelayPrograms (collaborator): the category and gender of a relay program;
     # - RelayResults (mixin): the commit of the relay results of a program, with their swimmers and laps.
     #
@@ -74,6 +77,9 @@ module Import
           # new team of their result (bound and moved results; corrected ones count in laps_reassigned)
           badges_team_moved: 0, badge_team_change_creates: 0,
           mirs_team_changed: 0, mirs_team_swept: 0, laps_team_realigned: 0,
+          # Re-import corrections (0.10.121): zero-time laps of updated results absent from the source (LapSweeper),
+          # staged laps without any time never written (Lap), programs emptied by this commit (ProgramSweeper)
+          laps_swept: 0, laps_empty_skipped: 0, programs_deleted: 0,
           errors: []
         }
         # Initialize logger
@@ -96,6 +102,11 @@ module Import
         @overwrite_merge_targets = {}
         @overwrite_reassign_targets = {}
         @overwrite_reassign_by_import_key = {}
+        # Correction mode of the overwrite block (LapSweeper), the laps to sweep ({ mir_id => timed staged lap
+        # lengths } of the existing results updated by this commit) and the programs losing a result (ProgramSweeper)
+        @correction_enabled = false
+        @lap_sweep_targets = {}
+        @programs_losing_results = []
         # Badge team change plan ("swimmer_key|team_key" => detection) populated by prepare_badge_team_changes!, and
         # the badges moved by Phase 3 ([{ 'key', 'badge_id', 'from_team_id' }], swept by sweep_moved_badge_results!)
         @badge_team_changes = {}
@@ -156,6 +167,8 @@ module Import
             broadcast_progress('Merging overwrite candidates', 5, 6)
             merge_overwrite_candidates! # Move laps from wrong source MIRs to imported targets
             sweep_moved_badge_results! # Results of this meeting left on the old team of a moved badge
+            sweep_zero_time_laps! # Zero-time laps of the updated results the source does not list (correction mode)
+            sweep_emptied_programs! # Programs left empty by the corrections, deletions and merges
             commit_team_scores # Overall team ranking from Phase 2 (no-op without 'team_scores')
             mark_results_acquired! # Flag the meeting as having results (no-op for result-free commits)
 
@@ -527,11 +540,15 @@ module Import
       # -----------------------------------------------------------------------
 
       # Validate and delete stale individual results selected during Phase 5.
+      # Fails closed (before any write) on a snapshot older than the current version (DataFix::OverwriteMetadata
+      # .outdated_snapshot_error: its defaults are not the current ones) and on results to delete that something still
+      # references (ResultReferences); logs the replay guard of the deletions and records the programs losing a result.
       def prepare_overwrite_deletions!
         raw_overwrite = phase5_data&.dig('_meta', 'individual_result_overwrite')
         overwrite = raw_overwrite.is_a?(Hash) ? DataFix::OverwriteMetadata.normalize_overwrite(raw_overwrite) : nil
         correction_enabled = DataFix::OverwriteMetadata.correction_enabled?(overwrite)
         purge_enabled = DataFix::OverwriteMetadata.purge_enabled?(overwrite)
+        @correction_enabled = correction_enabled
         unless overwrite.is_a?(Hash) && (correction_enabled || purge_enabled)
           @overwrite_deletion_ids = []
           @overwrite_merge_targets = {}
@@ -539,6 +556,9 @@ module Import
           @overwrite_reassign_by_import_key = {}
           return
         end
+
+        outdated = DataFix::OverwriteMetadata.outdated_snapshot_error(raw_overwrite)
+        raise StandardError, outdated if outdated
 
         import_rows = GogglesDb::DataImportMeetingIndividualResult.where(phase_file_path: source_path).to_a
         meeting_id = phase1_data&.dig('data', 'id') || phase1_data&.dig('data', 'meeting_id')
@@ -555,6 +575,21 @@ module Import
         @overwrite_reassign_by_import_key = @overwrite_reassign_targets.to_h do |source_id, target|
           [target['import_key'], target.merge('source_mir_id' => source_id)]
         end
+        prepare_overwrite_side_effects!
+      end
+
+      # The checks and records of the overwrite plan before any write: the results to delete (deletions and merge
+      # sources) must be unreferenced (else the commit fails here, naming the references) and their deletion is preceded
+      # by the replay guard in the SQL log; the programs of the results moved or deleted are kept for ProgramSweeper.
+      def prepare_overwrite_side_effects!
+        deleted_ids = (@overwrite_deletion_ids + @overwrite_merge_targets.keys).map(&:to_i).uniq
+        references = Import::Committers::ResultReferences.error_message(deleted_ids)
+        raise StandardError, "Overwrite deletions refused: #{references}" if references
+
+        guard_sql = Import::Committers::ResultReferences.guard_sql(deleted_ids)
+        @sql_log.push('-- Overwrite deletions: replay guard (stops when a season score or a record references a deleted result)', guard_sql) if guard_sql
+        moved_ids = deleted_ids + @overwrite_reassign_targets.keys.map(&:to_i)
+        @programs_losing_results = moved_ids.empty? ? [] : GogglesDb::MeetingIndividualResult.unscoped.where(id: moved_ids).distinct.pluck(:meeting_program_id)
       end
 
       # Badge team changes (DataFix::BadgeTeamChange) of the phase3 badge entries, detected on the DB inside the
@@ -621,6 +656,28 @@ module Import
 
       def reconcile_reassigned_laps!(mir_id, reassignment, imported_laps)
         individual_overwrite.reconcile_reassigned_laps!(mir_id, reassignment, imported_laps)
+      end
+
+      # Records the timed staged lap lengths of an existing result updated by this commit (bound or corrected in
+      # place), for LapSweeper (correction mode only).
+      def track_lap_sweep!(mir_id, imported_laps)
+        return unless @correction_enabled
+
+        @lap_sweep_targets[mir_id.to_i] = Import::Committers::LapSweeper.timed_lengths(imported_laps)
+      end
+
+      # Zero-time laps of the updated results absent from the source: see LapSweeper (correction mode only).
+      def sweep_zero_time_laps!
+        return unless @correction_enabled && @lap_sweep_targets.any?
+
+        Import::Committers::LapSweeper.new(sql_log: @sql_log, stats: @stats, logger: @logger).sweep!(@lap_sweep_targets)
+      end
+
+      # Programs emptied by the corrections, deletions and merges of this commit: see ProgramSweeper.
+      def sweep_emptied_programs!
+        return if @programs_losing_results.empty?
+
+        Import::Committers::ProgramSweeper.new(sql_log: @sql_log, stats: @stats, logger: @logger).sweep!(@programs_losing_results)
       end
 
       # -----------------------------------------------------------------------
@@ -769,6 +826,7 @@ module Import
 
           # Pass resolved IDs explicitly to committer. For a reassignment this is
           # the pre-existing wrong-program MIR, so the committer updates it in place.
+          updating_existing = data_import_mir.meeting_individual_result_id.to_i.positive?
           mir_id = mir_committer.commit(data_import_mir, season_id: @season_id)
           data_import_mir.meeting_individual_result_id = mir_id
           @mir_id_by_import_key[data_import_mir.import_key] = mir_id
@@ -780,6 +838,7 @@ module Import
             lap_committer.commit(data_import_lap, data_import_mir:)
           end
           reconcile_reassigned_laps!(mir_id, reassignment, imported_laps) if reassignment
+          track_lap_sweep!(mir_id, imported_laps) if updating_existing
           track_result_team_change!(mir_id, previous_team_by_mir[mir_id], data_import_mir, reassigned: reassignment.present?)
         end
       end
@@ -1181,8 +1240,16 @@ module Import
         @mir_committer ||= Import::Committers::MeetingIndividualResult.new(
           stats: @stats,
           logger: @logger,
-          sql_log: @sql_log
+          sql_log: @sql_log,
+          pdf_source: pdf_source?
         )
+      end
+
+      # True when the source file is a PDF extraction (Import::Committers::SourceKind): only then the result
+      # committers may clear a stored 'out_of_race' flag.
+      def pdf_source?
+        @pdf_source = Import::Committers::SourceKind.pdf_profile?(source_path) unless defined?(@pdf_source)
+        @pdf_source
       end
       # -----------------------------------------------------------------------
 
@@ -1199,7 +1266,8 @@ module Import
         @mrr_committer ||= Import::Committers::MeetingRelayResult.new(
           stats: @stats,
           logger: @logger,
-          sql_log: @sql_log
+          sql_log: @sql_log,
+          pdf_source: pdf_source?
         )
       end
       # -----------------------------------------------------------------------

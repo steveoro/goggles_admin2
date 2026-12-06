@@ -5,7 +5,8 @@ module Import
     # Legacy-compatible persistence helpers used by phased committers.
     #
     # Mirrors the retired legacy committer's difference_with_db semantics:
-    # - never overwrite DB values with blank/nil payload values on updates
+    # - never overwrite DB values with blank/nil payload values on updates (unless the column is listed as
+    #   +clearable+ by the caller, see #changes_for_update)
     # - update only changed columns
     # - special-case Calendar by keeping updated_at in the diff set
     module LegacyPersistence
@@ -17,16 +18,21 @@ module Import
 
       # Returns attributes that have changed, excluding lock_version, created_at, and updated_at.
       # For Calendar, updated_at is kept in the diff set.
-      def changes_for_update(db_row, new_attributes)
+      #
+      # A blank value (nil, false, '', 'null'...) is skipped, so a stored value is never replaced by a missing one,
+      # unless its column is in +clearable+ (column names): such a blank value is applied when it differs from the
+      # stored one (e.g. 'disqualified' back to false, a DSQ note cleared). Default: no clearable column.
+      def changes_for_update(db_row, new_attributes, clearable: [])
         excluded_columns = if db_row.is_a?(GogglesDb::Calendar)
                              %w[id lock_version created_at]
                            else
                              %w[id lock_version created_at updated_at]
                            end
+        clearable_columns = Array(clearable).map(&:to_s)
 
         new_attributes.stringify_keys.reject do |column, value|
           normalized_value = normalize_literal_value(value)
-          normalized_value.blank? || excluded_columns.include?(column) ||
+          (normalized_value.blank? && clearable_columns.exclude?(column)) || excluded_columns.include?(column) ||
             cast_for_compare(db_row, column, normalized_value) == safe_read_attribute(db_row, column)
         end
       end

@@ -8,16 +8,28 @@ module Import
     # Commits MeetingRelayResult entities to the production DB.
     # Converts from DataImportMeetingRelayResult temporary records.
     #
+    # Updates of an existing row follow ResultUpdateRules (the disqualification follows the source, back to false
+    # included; 'out_of_race' is cleared only for a PDF source; a zero reaction time never replaces the stored one);
+    # the points are written only when positive (a source without them never zeroes the stored ones).
+    #
     class MeetingRelayResult
       include LegacyPersistence
+      include ResultUpdateRules
 
       attr_reader :stats, :logger, :sql_log
 
-      def initialize(stats:, logger:, sql_log:)
+      # == Params:
+      # - stats, logger, sql_log: the shared objects of Import::Committers::Main
+      # - pdf_source: true when the source file is a PDF extraction ('_meta.source' == 'pdf_profile', see
+      #   Import::Committers::SourceKind): only then a stored 'out_of_race' flag can be cleared
+      def initialize(stats:, logger:, sql_log:, pdf_source: false)
         @stats = stats
         @logger = logger
         @sql_log = sql_log
+        @pdf_source = pdf_source == true
       end
+
+      def pdf_source? = @pdf_source
       # -----------------------------------------------------------------------
 
       # Commit a MeetingRelayResult from a data_import record.
@@ -42,7 +54,7 @@ module Import
         if mrr_id.present? && mrr_id.to_i.positive?
           existing = GogglesDb::MeetingRelayResult.find_by(id: mrr_id)
           if existing
-            changes = changes_for_update(existing, attributes)
+            changes = changes_for_update(existing, attributes, clearable: clearable_columns(attributes))
             if changes.any?
               existing.assign_attributes(changes)
               existing.save!
@@ -117,20 +129,9 @@ module Import
           'minutes' => integer_or_nil(data_import_mrr.minutes),
           'seconds' => integer_or_nil(data_import_mrr.seconds),
           'hundredths' => integer_or_nil(data_import_mrr.hundredths),
-          'standard_points' => decimal_or_nil(data_import_mrr.standard_points),
-          'meeting_points' => decimal_or_nil(data_import_mrr.meeting_points),
-          'out_of_race' => data_import_mrr.out_of_race || false,
-          'disqualified' => data_import_mrr.disqualified || false,
-          'disqualification_code_type_id' => data_import_mrr.disqualification_code_type_id,
-          'disqualification_notes' => disqualification_notes(data_import_mrr),
-          'reaction_time' => decimal_or_nil(data_import_mrr.reaction_time)
-        }.compact
-      end
-
-      # The printed DSQ label staged in 'notes' by Phase 5 (only sources that give one, such as the PDF extraction),
-      # cut to the 255 characters of the destination column; nil (left out) otherwise.
-      def disqualification_notes(row)
-        row.notes.to_s.squish.presence&.truncate(255)
+          'standard_points' => positive_decimal_or_nil(data_import_mrr.standard_points),
+          'meeting_points' => positive_decimal_or_nil(data_import_mrr.meeting_points)
+        }.compact.merge(outcome_attributes(data_import_mrr))
       end
       # -----------------------------------------------------------------------
 
@@ -144,6 +145,13 @@ module Import
         return nil if value.blank?
 
         value.to_d
+      end
+
+      def positive_decimal_or_nil(value)
+        decimal = decimal_or_nil(value)
+        return nil unless decimal&.positive?
+
+        decimal
       end
 
       def attributes_changed?(model, new_attributes)
