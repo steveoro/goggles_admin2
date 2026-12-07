@@ -111,6 +111,14 @@ it:
       recomputed_row: '%{name}: %{printed} → %{computed}'
       unverified: Mantenute le posizioni stampate
       unverified_hint: 'Le posizioni stampate non corrispondono ai tempi, ma %{count} risultati validi di questo programma nel DB non sono nella sorgente: impossibile verificarle.'
+    pdf_reextract:
+      title: 'PDF dei risultati estratto con una versione precedente.'
+      text: 'Il commit rifiuta questa sorgente: estrai di nuovo %{name}. La nuova sorgente sostituisce questa (il vecchio file resta come backup) e gli step vengono ricostruiti da essa: preparala, o riapri gli step.'
+      missing: 'Il commit rifiuta questa sorgente: estrai di nuovo il suo PDF. %{name} non è in pdfs/%{season_id} dei dati di Sources: mettilo lì, poi estrailo dalla scheda PDF di Sources.'
+      button: Estrai di nuovo il PDF
+      confirm: 'Estrarre di nuovo %{name}? La sorgente Data-Fix viene sostituita; il file precedente resta come backup (.orig) e i file di fase diventano obsoleti e vengono ricostruiti dalla nuova sorgente (uno step modificato a mano chiede prima di scartare le modifiche).'
+      pdf_page: Pagina del PDF
+      pdfs_tab: PDF di Sources
     pipeline:
       phase5_auto_rebuilt: Fase 5 ricostruita automaticamente (uno step precedente è cambiato).
       lease_busy: 'Questa sorgente è in costruzione da parte di un''altra richiesta o di un job: riprova tra poco.'

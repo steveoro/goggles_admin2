@@ -7,6 +7,8 @@
   rank_notes = Import::Phase5Steps::RankNotes.load(@source_path || @file_path)
   # Program rows in rank order, the rows with rank 0 (not valid for ranking) last
   rank_order = ->(row) { [row.rank.to_i.positive? ? 0 : 1, row.rank.to_i] }
+  # A source extracted by an older version of the PDF extraction: the commit refuses it, its PDF must be extracted again
+  pdf_outdated = pipeline_summary&.[](5)&.issue?('preflight_pdf_extraction_outdated')
   overwrite_data = { controller: 'collapse-all data-fix-overwrite',
                      collapse_all_selector_value: '[id^="program-panel-"], [id^="relay-program-panel-"]',
                      collapse_all_collapse_label_value: t('data_fix.wizard.buttons.collapse_all'),
@@ -53,6 +55,7 @@
           = I18n.t('data_import.data_fix.btn_start_sql_batch')
 
   = render(data_fix_stepper(5))
+  = render(DataFix::PdfReextractComponent.new(source_path: @source_path, id: 'data-fix-step5-pdf-reextract')) if pdf_outdated
   = render(DataFix::IssueNavComponent.new(nav: @issue_nav)) do |nav|
     - nav.with_toggle do
       - unless @result_free || @total_programs_count.to_i.zero?

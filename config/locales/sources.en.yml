@@ -89,6 +89,7 @@ en:
         extracted: "Extracted with the %{profile} profile: %{name} written."
         open_data_fix: "Open in Data-Fix"
         again: "Extract again"
+        outdated: "The Data-Fix source %{name} was written by an older version of the extraction (without the printed outcome markers): the commit refuses it. Extract the PDF again: the source is replaced, the previous file is kept as a backup (.orig)."
         again_confirm: "Extract this PDF again? The Data-Fix source is replaced; the previous file is kept as a backup (.orig) and its phase files become stale."
         coverage: "Words read"
         worst_page: "Worst page"

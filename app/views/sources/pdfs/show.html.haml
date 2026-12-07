@@ -19,12 +19,19 @@
       .card#sources-pdf-extract-card
         .card-header.fw-semibold= t('sources.pdfs.extract.form_title')
         .card-body
+          - if @outdated_lt4
+            .alert.alert-warning.small#sources-pdf-extract-outdated{ role: 'alert' }
+              %i.fa-solid.fa-triangle-exclamation{ 'aria-hidden' => 'true' }
+              = t('sources.pdfs.extract.outdated', name: @outdated_lt4.basename)
           %p.small.text-body-secondary= t('sources.pdfs.extract.intro')
-          = form_with(url: sources_pdf_extract_path, method: :post, id: 'frm-sources-pdf-extract') do
+          -# (an outdated source: the one button extracts again, forced, with the confirmation of "Extract again")
+          = form_with(url: sources_pdf_extract_path, method: :post, id: 'frm-sources-pdf-extract',
+                      data: (@outdated_lt4 ? { turbo_confirm: t('sources.pdfs.extract.again_confirm') } : {})) do
             = hidden_field_tag(:path, relative)
-            = button_tag(type: 'submit', class: 'btn btn-primary', id: 'btn-sources-pdf-extract', disabled: busy) do
-              %i.fa-solid.fa-wand-magic-sparkles{ 'aria-hidden' => 'true' }
-              = t('sources.pdfs.extract.submit')
+            = hidden_field_tag(:force, '1') if @outdated_lt4
+            = button_tag(type: 'submit', class: @outdated_lt4 ? 'btn btn-warning' : 'btn btn-primary', id: 'btn-sources-pdf-extract', disabled: busy) do
+              %i.fa-solid{ class: @outdated_lt4 ? 'fa-rotate' : 'fa-wand-magic-sparkles', 'aria-hidden' => 'true' }
+              = t(@outdated_lt4 ? 'sources.pdfs.extract.again' : 'sources.pdfs.extract.submit')
           %p.small.text-body-secondary.mt-2.mb-0= t('sources.pdfs.extract.queue_note')
     .col-lg-7
       = turbo_frame_tag('sources-pdf-extract', src: extract_src, target: '_top', data: { live_frames_target: 'frame' }) do

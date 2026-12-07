@@ -111,6 +111,14 @@ en:
       recomputed_row: '%{name}: %{printed} → %{computed}'
       unverified: Printed ranks kept
       unverified_hint: 'The printed ranks do not match the times, but %{count} valid result(s) of this program in the DB are not in the source: the ranks could not be checked.'
+    pdf_reextract:
+      title: 'Result PDF extracted by an older version.'
+      text: 'The commit refuses this source: extract %{name} again. The new source replaces this one (the old file is kept as a backup) and the steps are rebuilt from it: Prepare it, or open the steps again.'
+      missing: 'The commit refuses this source: extract its PDF again. %{name} is not in pdfs/%{season_id} of the Sources data: put it there, then extract it from the Sources PDFs tab.'
+      button: Extract the PDF again
+      confirm: 'Extract %{name} again? The Data-Fix source is replaced; the previous file is kept as a backup (.orig) and the phase files become stale and are rebuilt from the new source (a step edited by hand asks first to discard its edits).'
+      pdf_page: PDF page
+      pdfs_tab: Sources PDFs
     pipeline:
       phase5_auto_rebuilt: Phase 5 rebuilt automatically (an earlier step changed).
       lease_busy: 'This source is being built by another request or job: retry in a moment.'

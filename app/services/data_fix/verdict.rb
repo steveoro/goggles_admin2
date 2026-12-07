@@ -63,6 +63,9 @@ module DataFix
     end
 
     def blocking_issues = issues.select { |issue| issue['level'] == 'blocked' }
+
+    # True when an issue of +code+ (e.g. 'preflight_pdf_extraction_outdated') is reported.
+    def issue?(code) = issues.any? { |issue| issue['code'] == code.to_s }
     def review_issues = issues.select { |issue| issue['level'] == 'review' }
 
     def new_teams = Array(new_entities['teams'])

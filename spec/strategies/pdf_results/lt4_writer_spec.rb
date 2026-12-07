@@ -21,6 +21,18 @@ RSpec.describe PdfResults::Lt4Writer, type: :strategy do
     lt4['events'].first['results']
   end
 
+  describe '.outdated?' do
+    it 'is true only for an output of this writer older than WRITER_VERSION' do
+      current = described_class::WRITER_VERSION
+      expect(described_class.outdated?('source' => 'pdf_profile')).to be(true)
+      expect(described_class.outdated?('source' => 'pdf_profile', 'writer_version' => current - 1)).to be(true)
+      expect(described_class.outdated?('source' => 'pdf_profile', 'writer_version' => current)).to be(false)
+      expect(described_class.outdated?('source' => 'crawler')).to be(false)
+      expect(described_class.outdated?(nil)).to be(false)
+      expect(described_class.outdated?('pdf_profile')).to be(false)
+    end
+  end
+
   describe 'root' do
     subject(:lt4) { write(root_document, pdf_sha256: 'abc123') }
 

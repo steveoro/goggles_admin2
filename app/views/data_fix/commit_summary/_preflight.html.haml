@@ -1,6 +1,7 @@
 -#
   Commit summary: the fresh Import::CommitPreflight (errors block the commit; an exact-name hit can be refreshed or
-  overridden with "Create anyway"). Locals: preflight, needs_create_anyway, file_path.
+  overridden with "Create anyway"; a source extracted by an older version of the PDF extraction gets the button that
+  extracts its PDF again, DataFix::PdfReextractComponent). Locals: preflight, needs_create_anyway, file_path, source_path.
 .card.mt-3#commit-summary-preflight
   .card-header.d-flex.align-items-center
     %strong= t('data_fix.commit_summary.preflight')
@@ -25,3 +26,4 @@
               (#{row[:count]})
             - if row[:message].present?
               %span.text-body-secondary — #{row[:message]}
+            = render(DataFix::PdfReextractComponent.new(source_path:, id: 'commit-summary-pdf-reextract')) if row[:code].to_s == 'pdf_extraction_outdated'

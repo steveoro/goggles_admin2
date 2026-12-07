@@ -17,9 +17,12 @@ module Sources
     end
 
     # GET /sources/pdfs/show?path=<pdf>
+    # @outdated_lt4: the Data-Fix source of the PDF when an older version of the extraction wrote it (the Extract card
+    # then says so and extracts again, forced).
     def show
       @pdf_path = pdf_path!
       read_states
+      @outdated_lt4 = outdated_lt4
       @page1 = first_txt_page(@pdf_path.sub_ext('.txt'))
       @format_families = PdfResults::ScanRunner.format_families
     end
@@ -82,6 +85,17 @@ module Sources
       raise Sources::FileGuard::Refused.new(:outside, params[:path]) unless PdfResults::ScanRunner.scannable?(path, root: file_guard.root)
 
       path
+    end
+
+    # The existing output of the PDF (Pathname) when PdfResults::Lt4Writer.outdated? says so; nil otherwise.
+    def outdated_lt4
+      lt4 = PdfResults::ExtractionPaths.lt4_path_for(@pdf_path)
+      return unless lt4&.file?
+
+      data = JSON.parse(File.read(lt4))
+      lt4 if data.is_a?(Hash) && PdfResults::Lt4Writer.outdated?(data['_meta'])
+    rescue JSON::ParserError, SystemCallError
+      nil
     end
 
     def scan_options

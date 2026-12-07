@@ -34,6 +34,10 @@ module PdfResults
     # older version is refused by Import::CommitPreflight ('pdf_extraction_outdated'): extract the PDF again.
     WRITER_VERSION = 2
 
+    # True when +meta+ (the '_meta' of a source) is the one of an output of this writer older than WRITER_VERSION:
+    # the PDF must be extracted again (Import::CommitPreflight, the Sources PDF page, DataFix::PdfReextractComponent).
+    def self.outdated?(meta) = meta.is_a?(Hash) && meta['source'] == SOURCE && meta['writer_version'].to_i < WRITER_VERSION
+
     def self.call(document, season_id:, link: {}, pdf_sha256: nil, categories: nil, fallback_date: nil) # rubocop:disable Metrics/ParameterLists
       new(document, season_id:, link:, pdf_sha256:, categories:, fallback_date:).call
     end

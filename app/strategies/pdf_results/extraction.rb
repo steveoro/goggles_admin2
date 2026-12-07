@@ -118,17 +118,12 @@ module PdfResults
     end
 
     # 'pdfs/<season>/<file>.pdf' => season id (Integer), nil when the parent folder is not a season.
-    def season_of(pdf)
-      folder = pdf.dirname
-      return unless folder.dirname.basename.to_s == PDF_FOLDER && folder.basename.to_s.match?(/\A\d+\z/)
+    def season_of(pdf) = ExtractionPaths.season_folder(pdf, PDF_FOLDER)&.to_i
 
-      folder.basename.to_s.to_i
-    end
-
-    # '<base>.pdf' => '<output folder>/<base>-lt4.json'
+    # '<base>.pdf' => '<output folder>/<base>-lt4.json' (PdfResults::ExtractionPaths)
     def output_path(pdf, season_id)
       folder = @output_dir.present? ? Pathname.new(@output_dir).expand_path : guard.root.join(OUTPUT_FOLDER, season_id.to_s)
-      folder.join("#{pdf.basename('.*')}-lt4.json")
+      folder.join("#{pdf.basename('.*')}#{ExtractionPaths::LT4_SUFFIX}")
     end
 
     # nil when the output can be written, else the reason (see the class notes).

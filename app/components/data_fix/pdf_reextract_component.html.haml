@@ -1,0 +1,21 @@
+.alert.alert-warning.d-flex.flex-wrap.align-items-center.gap-2.my-2{ id:, role: 'alert', data: { pdf_reextract: relative ? 'available' : 'missing' } }
+  %i.fa-solid.fa-file-pdf{ 'aria-hidden': 'true' }
+  %span.flex-grow-1
+    %strong= t('data_fix.pdf_reextract.title')
+    - if relative
+      = t('data_fix.pdf_reextract.text', name: pdf_name)
+    - else
+      = t('data_fix.pdf_reextract.missing', name: pdf_name, season_id:)
+  - if relative
+    = button_to(helpers.sources_pdf_extract_path, method: :post, params: { path: relative, force: '1' }, form_class: 'd-inline',
+                                                  class: 'btn btn-sm btn-warning', id: "btn-#{id}",
+                                                  data: { turbo_confirm: t('data_fix.pdf_reextract.confirm', name: pdf_name) }) do
+      %i.fa-solid.fa-rotate{ 'aria-hidden': 'true' }
+      = t('data_fix.pdf_reextract.button')
+    = link_to(helpers.sources_pdf_path(path: relative), class: 'btn btn-sm btn-outline-secondary', id: "link-#{id}-pdf") do
+      %i.fa-solid.fa-file-pdf{ 'aria-hidden': 'true' }
+      = t('data_fix.pdf_reextract.pdf_page')
+  - else
+    = link_to(helpers.sources_pdfs_path(season_id:), class: 'btn btn-sm btn-outline-secondary', id: "link-#{id}-pdfs") do
+      %i.fa-solid.fa-folder-open{ 'aria-hidden': 'true' }
+      = t('data_fix.pdf_reextract.pdfs_tab')

@@ -89,6 +89,7 @@ it:
         extracted: "Estratto con il profilo %{profile}: scritto %{name}."
         open_data_fix: "Apri in Data-Fix"
         again: "Estrai di nuovo"
+        outdated: "La sorgente Data-Fix %{name} è stata scritta da una versione precedente dell'estrazione (senza i marcatori di esito stampati): il commit la rifiuta. Estrai di nuovo il PDF: la sorgente viene sostituita, il file precedente è conservato come copia (.orig)."
         again_confirm: "Estrarre di nuovo questo PDF? La sorgente Data-Fix viene sostituita; il file precedente è conservato come copia (.orig) e i suoi file di fase diventano obsoleti."
         coverage: "Parole lette"
         worst_page: "Pagina peggiore"

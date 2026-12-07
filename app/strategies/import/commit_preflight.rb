@@ -376,13 +376,10 @@ module Import
     # a retired swimmer cannot be told from a no-show, and Import::ResultOutcome would store both as not disqualified.
     def check_pdf_extraction
       meta = pipeline.source_json['_meta']
-      return unless meta.is_a?(Hash) && meta['source'] == PdfResults::Lt4Writer::SOURCE
+      return unless PdfResults::Lt4Writer.outdated?(meta)
 
-      version = meta['writer_version'].to_i
-      return if version >= PdfResults::Lt4Writer::WRITER_VERSION
-
-      error!(:pdf_extraction_outdated, "result PDF extracted by writer v#{version}, current v#{PdfResults::Lt4Writer::WRITER_VERSION}: " \
-                                       'extract the PDF again', phase: 5)
+      error!(:pdf_extraction_outdated, "result PDF extracted by writer v#{meta['writer_version'].to_i}, " \
+                                       "current v#{PdfResults::Lt4Writer::WRITER_VERSION}: extract the PDF again", phase: 5)
     end
 
     def check_team_scores

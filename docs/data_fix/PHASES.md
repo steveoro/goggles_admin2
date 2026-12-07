@@ -620,7 +620,7 @@ One rule for every source, for the Phase 5 staging, for `Recompute::Ranks` (`ran
 - All operations in single transaction (rollback on error)
 - Refuses the commit before any write when the preflight finds errors (`Import::CommitPreflight`): among them
   `overwrite_snapshot_outdated` / `_invalid`, `overwrite_deletions_referenced`, their `relay_overwrite_*` twins,
-  `ranks_stale`, `relay_category_unresolved`, `relays_not_staged`, `staging_outdated`, `pdf_extraction_outdated` (a PDF extraction written before the outcome markers, `_meta.writer_version` below `PdfResults::Lt4Writer::WRITER_VERSION`: extract the PDF again)
+  `ranks_stale`, `relay_category_unresolved`, `relays_not_staged`, `staging_outdated`, `pdf_extraction_outdated` (a PDF extraction written before the outcome markers, `_meta.writer_version` below `PdfResults::Lt4Writer::WRITER_VERSION`: extract the PDF again; Step 5 and the commit summary show the **Extract the PDF again** button, `DataFix::PdfReextractComponent`)
 - Moves source files to `results.done/` folder; bumps `data_fix.db_generation` (matches of the other prepared
   sources become stale: "Refresh matches")
 

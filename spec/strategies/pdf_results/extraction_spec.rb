@@ -128,6 +128,33 @@ RSpec.describe PdfResults::Extraction, type: :strategy do
     end
   end
 
+  describe 'PdfResults::ExtractionPaths (the naming convention of the output)' do
+    let(:paths) { PdfResults::ExtractionPaths }
+
+    it 'maps a PDF of pdfs/<season> to its output and back' do
+      lt4 = paths.lt4_path_for(pdf_path)
+      expect(lt4.to_s).to eq(out_path)
+      expect(paths.pdf_path_for(lt4).to_s).to eq(pdf_path)
+      expect(paths.pdf_path_for(out_path).to_s).to eq(pdf_path)
+    end
+
+    it 'gives the path of a PDF still missing, and the .PDF spelling when only that one exists' do
+      missing = File.join(data_root, 'results.new/242/2025-01-01-Nothing-res-lt4.json')
+      expect(paths.pdf_path_for(missing).to_s).to eq(File.join(data_root, 'pdfs/242/2025-01-01-Nothing-res.pdf'))
+      upper = write_pdf('2025-01-02-Upper-res.PDF')
+      expect(paths.pdf_path_for(File.join(data_root, 'results.new/242/2025-01-02-Upper-res-lt4.json')).to_s).to eq(upper)
+    end
+
+    it 'gives nil for a path outside the convention' do
+      expect(paths.lt4_path_for(File.join(data_root, 'misc/x.pdf'))).to be_nil
+      expect(paths.lt4_path_for(File.join(data_root, 'pdfs/abc/x.pdf'))).to be_nil
+      expect(paths.pdf_path_for(File.join(data_root, 'results.new/242/x.json'))).to be_nil
+      expect(paths.pdf_path_for(File.join(data_root, 'results.new/242/-lt4.json'))).to be_nil
+      expect(paths.pdf_path_for(File.join(data_root, 'results.done/242/x-lt4.json'))).to be_nil
+      expect(paths.pdf_path_for(File.join(data_root, 'results.new/misc/x-lt4.json'))).to be_nil
+    end
+  end
+
   describe 'refusals (never raises)' do
     it 'fails for a PDF outside the data root, a missing one and one outside pdfs/<season>/' do
       outside = Tempfile.create(['zz-outside', '.pdf'])

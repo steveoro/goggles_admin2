@@ -27,7 +27,8 @@
       = link_to(t('data_fix.commit.refused_guard_link'), db_sync_path, class: 'btn btn-sm btn-outline-danger') if respond_to?(:db_sync_path)
 
   = render(partial: 'data_fix/commit_summary/overview', locals: { commit_summary: @commit_summary })
-  = render(partial: 'data_fix/commit_summary/preflight', locals: { preflight: @preflight, needs_create_anyway:, file_path: @file_path })
+  - preflight_locals = { preflight: @preflight, needs_create_anyway:, file_path: @file_path, source_path: @source_path }
+  = render(partial: 'data_fix/commit_summary/preflight', locals: preflight_locals)
 
   -# (plan phase E) correction gate: computed lazily (GET data_fix/commit_gate, cached by its inputs)
   %turbo-frame#commit-summary-gate{ src: data_fix_commit_gate_path(file_path: @file_path), loading: 'lazy' }

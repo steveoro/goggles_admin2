@@ -223,7 +223,7 @@ The file is native layoutType 4: the same keys as a crawled LT4 (`meetingName`, 
 
 | Key | Where | Meaning |
 |---|---|---|
-| `_meta` | root | `source: 'pdf_profile'`, `writer_version` (2 since the rows carry `status`; the commit refuses a file written by an older writer, `pdf_extraction_outdated`: extract the PDF again), `profile`, `profile_version`, `pdf_sha256`, `generated_at`, `warnings` (the flags in words) |
+| `_meta` | root | `source: 'pdf_profile'`, `writer_version` (2 since the rows carry `status`; the commit refuses a file written by an older writer, `pdf_extraction_outdated`: extract the PDF again, from **Extract the PDF again** on Step 5 or the commit summary (`DataFix::PdfReextractComponent`) or from the PDF page, which flags the outdated source and forces its **Extract again**; `PdfResults::ExtractionPaths` maps a PDF to its source and back), `profile`, `profile_version`, `pdf_sha256`, `generated_at`, `warnings` (the flags in words) |
 | `teamRankings` | root | rows `{pos, team, overall_score}`; always present, possibly empty |
 | `ranks` | event | `'heat'` or `'event'` when the printed ranks are not ranks within category and gender; absent otherwise |
 | `disqualification_notes` | result | the printed DSQ reason |

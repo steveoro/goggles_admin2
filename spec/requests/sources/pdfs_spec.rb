@@ -125,6 +125,31 @@ RSpec.describe 'Sources PDFs' do
       expect(html.at_css('#sources-pdf-legacy #frm-sources-pdf-scan')).to be_present
     end
 
+    it 'says when an older version of the extraction wrote the Data-Fix source, and its one button then extracts again (forced)' do
+      lt4.write(JSON.generate('_meta' => { 'source' => 'pdf_profile', 'writer_version' => PdfResults::Lt4Writer::WRITER_VERSION - 1 }))
+      get(sources_pdf_path(path: relative))
+      expect(html.at_css('#sources-pdf-extract-outdated').text).to include(lt4.basename.to_s)
+      form = html.at_css('#frm-sources-pdf-extract')
+      expect(form.at_css('input[name="force"]')['value']).to eq('1')
+      expect(form['data-turbo-confirm']).to eq(I18n.t('sources.pdfs.extract.again_confirm'))
+      expect(form.at_css('#btn-sources-pdf-extract').text).to include(I18n.t('sources.pdfs.extract.again'))
+      expect { post(sources_pdf_extract_path, params: { path: relative, force: '1' }) }
+        .to have_enqueued_job(PdfExtractJob).with(pdf_path: pdf.to_s, force: true)
+    end
+
+    it 'keeps the plain Extract button for a current source, a crawled one and an unreadable one' do
+      [{ 'source' => 'pdf_profile', 'writer_version' => PdfResults::Lt4Writer::WRITER_VERSION }, { 'source' => 'crawler' }].each do |meta|
+        lt4.write(JSON.generate('_meta' => meta))
+        get(sources_pdf_path(path: relative))
+        expect(html.at_css('#sources-pdf-extract-outdated')).to be_nil
+        expect(html.at_css('#frm-sources-pdf-extract input[name="force"]')).to be_nil
+      end
+      lt4.write('{ not json')
+      get(sources_pdf_path(path: relative))
+      expect(response).to have_http_status(:success)
+      expect(html.at_css('#sources-pdf-extract-outdated')).to be_nil
+    end
+
     it 'renders the report card of an ok extraction (counts, flags, Open in Data-Fix, Extract again)' do
       finish(:ok, lt4_path: lt4.to_s, profile_id: 'fin', report:)
       get(sources_pdf_path(path: relative))

@@ -60,6 +60,25 @@ RSpec.describe DataFix::CommitsController, :data_fix_commit do
       expect(page.css('ul.nav-tabs .nav-link').size).to eq(5)
     end
 
+    it 'offers to extract the PDF again on the line of a source extracted by an older version' do
+      allow_commit_guards
+      allow(SeasonBoard::DiskIndex).to receive(:default_data_dir).and_return(Pathname.new(temp_dir).realpath)
+      FileUtils.mkdir_p(File.join(temp_dir, 'pdfs', '262'))
+      File.write(File.join(temp_dir, 'pdfs', '262', 'summary_meeting.pdf'), '%PDF')
+      # (the error of a result source: a structure-only one skips the version checks)
+      outdated = { code: 'pdf_extraction_outdated', message: 'result PDF extracted by writer v0', count: 1, phase: 5 }
+      allow(Import::CommitPreflight).to receive(:new).and_return(
+        instance_double(Import::CommitPreflight, call: Import::CommitPreflight::Result.new(errors: [outdated], warnings: []))
+      )
+      get data_fix_commit_summary_path(file_path: source_file)
+
+      line = response.parsed_body.at_css('#commit-summary-preflight li[data-preflight-error="pdf_extraction_outdated"]')
+      expect(line.at_css('#commit-summary-pdf-reextract')).to be_present
+      form = line.at_css("form[action='#{sources_pdf_extract_path}']")
+      expect(form.at_css('input[name="path"]')['value']).to eq('pdfs/262/summary_meeting.pdf')
+      expect(form.at_css('input[name="force"]')['value']).to eq('1')
+    end
+
     it 'disables the Commit button with the setup notice when the ops DB is not available' do
       allow_commit_guards
       allow(Ops::Database).to receive(:state).and_return(:missing)
