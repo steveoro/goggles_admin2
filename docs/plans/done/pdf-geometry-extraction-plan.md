@@ -17,7 +17,7 @@
 | P8 `dbmeeting`, `niagara` profiles | 4 | done (0.10.115) |
 | P10 LLM-drafted profiles + review page | 5 | done (0.10.117) |
 | P11 docs, skill, automation switch, legacy decision | 5 | done (0.10.119) |
-| P12 corrections from the PDFs (after the plan; operator decision 2026-12-06) | 6 | step 1 (report) done (0.10.118); continued in `docs/plans/reimport-corrections-plan.md` |
+| P12 corrections from the PDFs (after the plan; operator decision 2026-12-06) | 6 | step 1 (report) done (0.10.118); continued in `docs/plans/done/reimport-corrections-plan.md` |
 
 ## Context
 
