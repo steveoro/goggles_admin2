@@ -120,6 +120,49 @@ RSpec.describe DataFix::Pipeline do
       expect(pipeline.stale?(1)).to be_empty
     end
 
+    # A Step 3 save carries the swimmer's ids, key and badge into the staged rows (DataFix::SwimmerCascade), then
+    # restamps the 'p3' input of Phase 5. A gender or a category decides the program of the swimmer's results instead:
+    # only a rebuild of Phase 5 moves them, so that change must leave Phase 5 stale ('p3_programs').
+    context 'with a Step 3 swimmer save followed by the swimmer cascade restamp' do
+      let(:programs_reason) do
+        { 'upstream' => 3, 'what' => 'swimmer genders and categories', 'key' => 'p3_programs' }
+      end
+
+      def save_swimmer!(**changes)
+        data = PhaseFileManager.new(pipeline.phase_path(3)).data
+        data['swimmers'].first.merge!(changes.stringify_keys)
+        write_phase(3, data)
+        pipeline.restamp!(5, keys: ['p3'])
+        pipeline.reload!
+      end
+
+      it 'marks Phase 5 stale when the swimmer gets a gender' do
+        save_swimmer!(gender_type_code: 'F')
+        expect(pipeline.stale?(5)).to eq([programs_reason])
+        expect(pipeline.verdict(5, refresh: true)).to be_stale
+      end
+
+      it 'marks Phase 5 stale when the swimmer gets another category' do
+        save_swimmer!(category_type_id: 1235, category_type_code: 'M50')
+        expect(pipeline.stale?(5)).to eq([programs_reason])
+      end
+
+      it 'keeps Phase 5 fresh when only the ids changed' do
+        save_swimmer!(swimmer_id: 800_999)
+        expect(pipeline.stale?(5)).to be_empty
+      end
+
+      it 'does not judge a Phase 5 built before the input existed' do
+        payload = JSON.parse(File.read(pipeline.phase_path(5)))
+        payload['_meta']['built']['inputs'].delete('p3_programs')
+        File.write(pipeline.phase_path(5), JSON.generate(payload))
+        pipeline.reload!
+
+        save_swimmer!(gender_type_code: 'F')
+        expect(pipeline.stale?(5)).to be_empty
+      end
+    end
+
     context 'with individual results staged by older binding rules (staging_rules)' do
       let(:staging_reason) { { 'upstream' => 5, 'what' => 'staging_rules', 'key' => 'populator' } }
 

@@ -462,6 +462,31 @@ RSpec.describe DataFixController do
           expect(Import::CategoryComputer).not_to have_received(:compute_category)
           expect(PhaseFileManager.new(phase3_file).data['swimmers'][0]['category_type_id']).to be_nil
         end
+
+        # The save restamps a built Step 5 after the swimmer cascade, which carries ids, keys and badges only: the gender
+        # and the category decide the program of the swimmer's results, so Step 5 is left stale, to be rebuilt.
+        context 'with Step 5 already built' do
+          let(:pipeline) { DataFix::Pipeline.for(source_file, progress: Import::Progress::Null.new) }
+
+          before(:each) do
+            PhaseFileManager.new(source_file.sub('.json', '-phase5.json')).write_payload!('name' => 'phase5', 'programs' => [])
+            pipeline.send(:stamp_built!, 5)
+          end
+
+          it 'leaves Step 5 stale once the gender is set (the results change program)' do
+            patch update_phase3_swimmer_path,
+                  params: { file_path: source_file, swimmer_key: 'DOE|JOHN|1985', swimmer: { gender_type_code: 'M' } }
+
+            expect(pipeline.reload!.stale?(5)).to contain_exactly(include('key' => 'p3_programs', 'upstream' => 3))
+          end
+
+          it 'keeps Step 5 fresh when the save changes neither the gender nor the category' do
+            patch update_phase3_swimmer_path,
+                  params: { file_path: source_file, swimmer_key: 'DOE|JOHN|1985', swimmer: { complete_name: 'Doe John' } }
+
+            expect(pipeline.reload!.stale?(5)).to be_empty
+          end
+        end
       end
 
       it 'keeps a category already assigned when the year of birth is not edited' do

@@ -155,8 +155,12 @@ pipeline.refresh_new_entities!           # re-resolves only the nil-id teams / s
   `BaseController#mark_phase_edited!` (after_action) maps every mutating action to its phase
   (`BaseController::EDIT_ACTIONS`) and runs only after a successful response.
 - **Inputs / staleness** (`Pipeline::Digests`): per-upstream SHA256 projections, so unrelated edits do not cascade
-  (P3: P1 header date + season, P2 team ids/affiliations; P4: P1 meeting + session ids; P5: P1-P4 ids and events;
-  all: source sha256 + season). New entities become stale (`db`) after a local commit bumps
+  (P3: P1 header date + season, P2 team ids/affiliations; P4: P1 meeting + session ids; P5: P1-P4 ids and events,
+  plus `p3_programs`, the gender and category of every Step 3 swimmer; all: source sha256 + season). The Step 3 save
+  restamps only `p3` after `DataFix::SwimmerCascade` has carried the swimmer ids, key and badge into the staged rows:
+  a gender or category set after the build changes the program of the swimmer's results, so `p3_programs` leaves
+  Phase 5 stale and Step 5 rebuilds it when opened (a Phase 5 stamped before 0.20.5 has no `p3_programs` and is not
+  judged on it). New entities become stale (`db`) after a local commit bumps
   `Ops::Setting['data_fix.db_generation']`.
 - **Review GETs** write no user-facing phase data. The only GET writes are idempotent `_meta` syncs made once per file
   (`settle!`: retry flag, adopted stamp), the harmonizer's new conflict hints (re-stamped), and the reconciliation

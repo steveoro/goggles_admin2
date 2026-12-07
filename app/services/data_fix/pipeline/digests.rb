@@ -19,7 +19,13 @@ module DataFix
     # | 1, 2  | source sha256; season id                                                                       |
     # | 3     | + P1 header_date, season_id; P2 teams key => team_id, affiliations team_key => affiliation id  |
     # | 4     | + P1 id, meeting_session [session_order, id]                                                   |
-    # | 5     | + P1 id, header_date, sessions; P2 key => team_id; P3 swimmers / badges ids; P4 events          |
+    # | 5     | + P1 id, header_date, sessions; P2 key => team_id; P3 swimmers / badges ids; P3 swimmer gender  |
+    # |       |   and category (p3_programs); P4 events                                                         |
+    #
+    # 'p3_programs' is kept apart from 'p3' because a Step 3 save restamps 'p3' after its cascade has carried the
+    # swimmer ids, key and badge into the staged rows (DataFix::SwimmerCascade), while a gender or a category decides
+    # the program of the swimmer's results (Phase5::DataIntegrator), which only a rebuild of Phase 5 changes. A Phase 5
+    # stamped before this input existed is not judged on it (stored nil).
     #
     module Digests
       module_function
@@ -31,6 +37,7 @@ module DataFix
         'p1' => { upstream: 1, what: 'meeting and sessions' },
         'p2' => { upstream: 2, what: 'team ids' },
         'p3' => { upstream: 3, what: 'swimmer and badge ids' },
+        'p3_programs' => { upstream: 3, what: 'swimmer genders and categories' },
         'p4' => { upstream: 4, what: 'events' }
       }.freeze
 
@@ -39,7 +46,7 @@ module DataFix
         2 => %w[source season],
         3 => %w[source season p1 p2],
         4 => %w[source season p1],
-        5 => %w[source season p1 p2 p3 p4]
+        5 => %w[source season p1 p2 p3 p3_programs p4]
       }.freeze
 
       # SHA256 of the canonical JSON (sorted keys, recursively) of +value+.
@@ -99,6 +106,12 @@ module DataFix
         swimmers = Array(data['swimmers']).to_h { |row| [row['key'].to_s, [row['swimmer_id'], row['category_type_id']]] }
         badges = Array(data['badges']).map { |row| [row['swimmer_key'], row['team_key'], row['badge_id']] }
         digest('swimmers' => swimmers, 'badges' => badges)
+      end
+
+      # Swimmer key => [gender, category code]: what places the swimmer's results in a program of Phase 5.
+      def project_p3_programs(_phase, pipeline)
+        swimmers = Array(pipeline.phase_data(3)['swimmers'])
+        digest(swimmers.to_h { |row| [row['key'].to_s, [row['gender_type_code'].presence, row['category_type_code'].presence]] })
       end
 
       def project_p4(_phase, pipeline)

@@ -112,7 +112,9 @@ handler, no inline script, no `window.DataFix` global (the card controllers `mee
   (`phase=N`), one click for an unedited phase; an edited one asks first and passes `force=1` (the action refuses an
   edited phase without it). Step 4 shows it when the Step 1 sessions changed; Step 5 keeps its automatic rebuild
   (unedited, no fixes; the reconciliation choices survive the rebuild), so its banner appears only when it holds edits
-  or is result-free.
+  or is result-free. A swimmer's gender or category saved in Step 3 after Step 5 was built makes Step 5 stale
+  ("Step 3 (swimmer genders and categories)"): the gender decides the program of the swimmer's results, which only a
+  rebuild changes (the Step 3 save carries ids, keys and badges to the staged rows, nothing else).
 - **Needs you only.** Steps 2 and 3 open on the "Needs you" filter (`filter_state=review`) when no filter is
   remembered; an explicit "Unfiltered" (`filter_state=none`) wins and is remembered in the per-file cookie. Steps 1
   and 4 have a "Needs you only" switch (`issues_only=1|0`), on by default when a card needs the operator (Step 1

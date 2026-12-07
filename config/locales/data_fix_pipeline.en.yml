@@ -25,6 +25,7 @@ en:
         meeting_and_sessions: Step 1 (meeting and sessions)
         team_ids: Step 2 (team ids)
         swimmer_and_badge_ids: Step 3 (swimmer and badge ids)
+        swimmer_genders_and_categories: Step 3 (swimmer genders and categories)
         events: Step 4 (events)
         db_changed: the local DB (new commits since the matches were computed)
         staging_rules: the result staging rules

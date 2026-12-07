@@ -25,6 +25,7 @@ it:
         meeting_and_sessions: lo Step 1 (meeting e sessioni)
         team_ids: lo Step 2 (ID squadre)
         swimmer_and_badge_ids: lo Step 3 (ID atleti e tessere)
+        swimmer_genders_and_categories: lo Step 3 (sesso e categoria degli atleti)
         events: lo Step 4 (eventi)
         db_changed: il DB locale (nuovi commit da quando sono stati calcolati gli abbinamenti)
         staging_rules: le regole di preparazione dei risultati
