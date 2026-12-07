@@ -153,17 +153,24 @@ function updateStatus(detail = '', terseState = 'OK, running', progress = 0, tot
     progress: progress,
     total: total
   }
-  const fullPathname = `${process.cwd()}/${statusFilename}`
-  writeJSONFile(fullPathname, status)
+  writeJSONFile(statusPathname(), status)
   return terseState
+}
+
+/**
+ * @returns {String} the pathname of the JSON status file: CRAWLER_STATUS_PATH when set (the test suite points it
+ *          to a temp file, so a test run never touches the status the admin app reads), else the one in the
+ *          current working directory.
+ */
+function statusPathname() {
+  return process.env.CRAWLER_STATUS_PATH || `${process.cwd()}/${statusFilename}`
 }
 
 /**
  * @returns {Object} the current status object read from the JSON status file.
  */
 function readStatus() {
-  const fullPathname = `${process.cwd()}/${statusFilename}`
-  return readJSONFile(fullPathname)
+  return readJSONFile(statusPathname())
 }
 //-----------------------------------------------------------------------------
 
