@@ -53,6 +53,17 @@ RSpec.describe Import::ResultOutcome do
       end
       expect(outcome({ 'status' => 'Rit.', 'disqualified' => false })).to have_attributes(disqualified?: true, notes: 'Rit.')
     end
+
+    it 'gets the "did not finish" disqualification code (GK), unless the source gives a code or the row is a relay', :aggregate_failures do
+      gk_id = GogglesDb::DisqualificationCodeType.where(code: 'GK', relay: false).pick(:id)
+      expect(gk_id).to be_present
+      expect(outcome({ 'ranking' => 'RIT', 'timing' => '' }).code).to eq(gk_id.to_s)
+      expect(outcome({ 'ranking' => 'RIT', 'timing' => '', 'disqualification_code' => 'GA' }).code).to eq('GA')
+      expect(described_class.new({ 'ranking' => 'RIT', 'timing' => '' }, timed: false, relay: true).code).to be_nil
+      # (a stated disqualification, a no-show and a valid row get no such code)
+      expect(outcome({ 'ranking' => 'SQ', 'timing' => 'SQ' }).code).to be_nil
+      expect(outcome({ 'ranking' => 'NP', 'timing' => '' }).code).to be_nil
+    end
   end
 
   describe 'a swimmer that did not start' do

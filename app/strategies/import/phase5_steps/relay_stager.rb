@@ -104,7 +104,7 @@ module Import
         rank_int, = RankAssigner.source_rank(result)
         timing_zero = timing_hash.values_at(:minutes, :seconds, :hundredths).all? { |value| value.to_i.zero? }
         # (the individual results' rule: disqualified only when the source states it)
-        outcome = ResultOutcome.new(result, timed: !timing_zero)
+        outcome = ResultOutcome.new(result, timed: !timing_zero, relay: true)
 
         # create! directly (table was just truncated); see Phase5Populator#create_import_record!
         context.create_import_record!(GogglesDb::DataImportMeetingRelayResult, import_key) do |mrr|

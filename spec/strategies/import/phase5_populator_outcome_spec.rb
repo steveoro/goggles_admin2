@@ -41,8 +41,10 @@ RSpec.describe Import::Phase5Populator, type: :strategy do
       expect(outcome_of(stage_mir({ 'status' => 'NC', 'disqualified' => false }))).to eq([false, 0, 'NC', false])
     end
 
-    it 'stages a retired swimmer as disqualified, its marker as the note' do
-      expect(outcome_of(stage_mir({ 'ranking' => 'RT', 'timing' => '' }))).to eq([true, 0, 'RT', false])
+    it 'stages a retired swimmer as disqualified, its marker as the note, with the "did not finish" code', :aggregate_failures do
+      row = stage_mir({ 'ranking' => 'RT', 'timing' => '' })
+      expect(outcome_of(row)).to eq([true, 0, 'RT', false])
+      expect(row.disqualification_code_type_id).to eq(GogglesDb::DisqualificationCodeType.find_by(code: 'GK').id.to_s)
     end
 
     it 'stages a stated disqualification as before: flag, code and printed reason', :aggregate_failures do
@@ -73,7 +75,9 @@ RSpec.describe Import::Phase5Populator, type: :strategy do
     it 'follows the same rule', :aggregate_failures do
       expect(outcome_of(stage_mrr({ 'ranking' => 'NP', 'timing' => 'NP' }))).to eq([false, 0, 'NP', false])
       expect(outcome_of(stage_mrr({ 'relay' => true, 'status' => 'Assente', 'disqualified' => false }))).to eq([false, 0, 'Assente', false])
-      expect(outcome_of(stage_mrr({ 'ranking' => 'RIT', 'timing' => 'RIT' }))).to eq([true, 0, 'RIT', false])
+      retired = stage_mrr({ 'ranking' => 'RIT', 'timing' => 'RIT' })
+      expect(outcome_of(retired)).to eq([true, 0, 'RIT', false])
+      expect(retired.disqualification_code_type_id).to be_nil
       expect(outcome_of(stage_mrr({ 'relay' => true, 'disqualified' => true, 'disqualification_notes' => '1° Cambio anticipato' }))).to eq(
         [true, 0, '1° Cambio anticipato', false]
       )

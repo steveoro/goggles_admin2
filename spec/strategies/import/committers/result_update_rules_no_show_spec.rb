@@ -68,9 +68,10 @@ RSpec.describe Import::Committers::ResultUpdateRules do
                                                  disqualification_notes: 'Falsa partenza')
     end
 
-    it 'keeps a retired swimmer disqualified, writing the marker as the note' do
+    it 'keeps a retired swimmer disqualified, writing the marker as the note and the "did not finish" code' do
       committer.commit(staged_from_source({ 'ranking' => 'RT', 'timing' => '' }), season_id:)
-      expect(existing.reload).to have_attributes(disqualified: true, disqualification_notes: 'RT')
+      expect(existing.reload).to have_attributes(disqualified: true, disqualification_notes: 'RT',
+                                                 disqualification_code_type_id: GogglesDb::DisqualificationCodeType.find_by(code: 'GK').id)
     end
 
     it 'clears the code of a no-show stored with one, and the note of a row the source makes valid', :aggregate_failures do

@@ -401,8 +401,8 @@ RSpec.describe Import::Phase5Populator, type: :strategy do
     it 'states the binding rules version in the stats' do
       # (3 since the relay binding of Import::Phase5Steps::RelayBinder, 0.10.128; 4 since the relay overwrite block;
       # 5 since the outcome rule of Import::ResultOutcome: a no-show is no longer staged as disqualified)
-      expect(described_class::BINDING_VERSION).to eq(5)
-      expect(subject.stats).to include(binding_version: 5, cross_team_bindings: 0, ambiguous_bindings: [], ambiguous_bindings_count: 0,
+      expect(described_class::BINDING_VERSION).to eq(6)
+      expect(subject.stats).to include(binding_version: 6, cross_team_bindings: 0, ambiguous_bindings: [], ambiguous_bindings_count: 0,
                                        ambiguous_relay_bindings: [], ambiguous_relay_bindings_count: 0)
     end
 

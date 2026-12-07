@@ -46,8 +46,9 @@ module Import
       # Phase 5 built before it has none, so it is rebuilt before a commit (its relays would be created beside the
       # stored ones of another program); 5 = the same, plus the outcome rule of Import::ResultOutcome (a no-show is no
       # longer staged as disqualified, its printed marker is staged as the note): a Phase 5 built before it holds the
-      # old flags, so it is rebuilt.
-      BINDING_VERSION = 5
+      # old flags, so it is rebuilt; 6 = the same, a retired individual result also staged with the "did not finish"
+      # disqualification code.
+      BINDING_VERSION = 6
       # Ambiguous groups kept in the stats (all of them are counted).
       AMBIGUOUS_LIMIT = 50
       STEPS = %w[time tied_time swimmers leftover].freeze

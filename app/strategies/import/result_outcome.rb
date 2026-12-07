@@ -26,6 +26,11 @@ module Import
   # time, and 'heat_position' (Microplus prints the marker in the rank, the timing and the heat position). When they
   # disagree the most severe one wins: DSQ, then DNF, then DNS / NC, then an unknown rank.
   #
+  # == Code
+  # The source's 'disqualification_code' of a disqualified row when it gives one. A retired individual result ('DNF')
+  # without one gets the federation's "did not finish" code (DNF_CODE, 'GK' "Non ha terminato la gara"), staged as its
+  # id; the code table has no such entry for relays, which keep only the note.
+  #
   # == Note
   # The source's text ('disqualification_notes', e.g. "Partenza anticipata") when it has one; else the printed marker
   # ("NP", "Assente", "RT") of a row that is not a plain disqualification (DNF, DNS, NC); else nil. A disqualified row
@@ -47,6 +52,8 @@ module Import
     # The outcomes of a swimmer that did not swim (a time carried anyway makes the row out of race).
     NOT_SWUM = %w[DNS NC].freeze
     RANK_KEYS = %w[ranking rank position pos].freeze
+    # Code of GogglesDb::DisqualificationCodeType for a result that did not finish (individual results only).
+    DNF_CODE = 'GK'
     # Size of the 'notes' column of the staging tables.
     NOTES_LIMIT = 500
 
@@ -54,10 +61,12 @@ module Import
 
     # == Params
     # - result: the source row (String keys);
-    # - timed: true when the row carries a time above zero (as the caller parsed it).
-    def initialize(result, timed:)
+    # - timed: true when the row carries a time above zero (as the caller parsed it);
+    # - relay: true for a relay result (no "did not finish" code).
+    def initialize(result, timed:, relay: false)
       @result = result.is_a?(Hash) ? result : {}
       @timed = timed == true
+      @relay = relay == true
       @status, @marker = classify
     end
 
@@ -71,9 +80,16 @@ module Import
       ActiveModel::Type::Boolean.new.cast(@result['out_of_race']) == true || (@timed && NOT_SWUM.include?(status) && !disqualified?)
     end
 
-    # The disqualification code of a disqualified row (nil otherwise).
+    # The id (as staged: a String) of the "did not finish" disqualification code; nil when the table lacks it.
+    def self.dnf_code_id
+      @dnf_code_id ||= GogglesDb::DisqualificationCodeType.where(code: DNF_CODE, relay: false).pick(:id)&.to_s
+    end
+
+    # The disqualification code of a disqualified row (see the class comment); nil otherwise.
     def code
-      @result['disqualification_code'].presence if disqualified?
+      return unless disqualified?
+
+      @result['disqualification_code'].presence || (self.class.dnf_code_id if status == 'DNF' && !@relay)
     end
 
     # The note to store (see the class comment), at most NOTES_LIMIT characters; nil when none.

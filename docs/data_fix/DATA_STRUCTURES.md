@@ -664,7 +664,7 @@ Completed:       crawler/data/results.done/<season_id>/<filename>.json
 |------|---------|------|
 | Rank 1-999 | Normal placement | `out_of_race: false` |
 | "SQ", "Squalificato", "DSQ" | Disqualified | `disqualified: true`, rank 0; the printed reason (if any) is the note |
-| "RT", "RIT", "Ritirato" | Retired (did not finish) | `disqualified: true`, rank 0, the marker is the note |
+| "RT", "RIT", "Ritirato" | Retired (did not finish) | `disqualified: true`, rank 0, the marker is the note; an individual result also gets the disqualification code GK ("Non ha terminato la gara") |
 | "NP", "Non partito" (also cut short: "Non part"), "ASS", "Assente", "DNS" | Did not start | `disqualified: false`, no time, rank 0, the marker is the note |
 | "NC", "Non classificato", "FG", "NT" | Not classified | `disqualified: false`, rank 0, the marker is the note (with a time: `out_of_race: true`) |
 | any other non-numeric rank | Unknown | `disqualified: true`, rank 0 (as before) |
