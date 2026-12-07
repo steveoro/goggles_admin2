@@ -330,7 +330,7 @@ it:
         empty_programs:
           title: "Programmi del meeting vuoti"
           finding: "Meeting %{id} %{description}: %{count} programmi senza risultati né iscrizioni"
-          howto: "Questi programmi non hanno risultati individuali, risultati di staffetta né iscrizioni: di solito è ciò che resta dopo che i risultati sono stati spostati in un'altra categoria o sesso. Sono innocui ma ingombrano la pagina del meeting. Non c'è ancora un pulsante di correzione: la reimportazione del meeting pulisce i programmi che tocca."
+          howto: "Questi programmi non hanno risultati individuali, risultati di staffetta né iscrizioni: di solito è ciò che resta dopo che i risultati sono stati spostati in un'altra categoria o sesso. Sono innocui ma ingombrano la pagina del meeting. Correzione: 'Elimina i programmi vuoti', su una segnalazione per il suo meeting o in cima a questa pagina per tutta la stagione (restano un programma a cui puntano ancora dei passaggi, uno usato da un'importazione Data-Fix in corso e quelli di un meeting senza risultati). Anche la reimportazione del meeting elimina i programmi che svuota."
         ranks:
           title: "Posizioni non coerenti con i tempi"
           finding: "Meeting %{id} %{description}: %{invalid} risultati squalificati o senza tempo valido con una posizione, %{wrong} risultati con posizione errata"

@@ -180,6 +180,10 @@ en:
       by_note: "No-shows to unflag per note"
       by_meeting: "No-shows to unflag per meeting"
       left_flagged: "Left flagged (no-show note with a disqualification code, retired, other notes, no note)"
+      empty_programs: "Empty programs to delete"
+      programs_by_meeting: "Empty programs to delete per meeting"
+      programs_kept: "Empty programs kept (laps still point to them, a Data-Fix import in progress uses them, meeting without results)"
+      programs_kept_list: "Empty programs kept, per reason"
       "yes": "yes"
       "no": "no"
     form:
@@ -452,6 +456,17 @@ en:
           other_season: "Meeting %{id} is not in season %{season_id}."
         warnings:
           has_code: "%{count} results say no-show but carry a disqualification code: they stay flagged (see 'Left flagged'); check them by hand."
+      programs_sweep:
+        title: "Delete empty programs"
+        description: "Deletes the meeting programs that hold no individual result, relay result or entry, in a season or in one meeting: what is left after results were moved to another category or gender, or deleted, by commits made before the Data-Fix commit removed the programs it empties. Kept: a program that laps still point to (listed, check it by hand), a program a Data-Fix import in progress uses, and every program of a meeting without results. Each DELETE repeats the 'nothing points to it' condition: safe to replay."
+        fix_label: "Delete the empty programs"
+        label_season: "Delete the empty programs of season %{id}"
+        label_meeting: "Delete the empty programs of meeting %{id}"
+        errors:
+          no_target: "Give a season or a meeting."
+          other_season: "Meeting %{id} is not in season %{season_id}."
+        warnings:
+          laps: "%{count} empty programs still have laps whose result is in another program: they are kept (see 'Empty programs kept, per reason'); check them by hand."
       team_check:
         title: "Check a team merge"
         description: "The team merge feasibility report of check:team (the preview of 'Merge teams')."

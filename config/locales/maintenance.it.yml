@@ -180,6 +180,10 @@ it:
       by_note: "Assenti da sbloccare per nota"
       by_meeting: "Assenti da sbloccare per meeting"
       left_flagged: "Lasciati squalificati (nota di assenza con codice di squalifica, ritirati, altre note, senza nota)"
+      empty_programs: "Programmi vuoti da eliminare"
+      programs_by_meeting: "Programmi vuoti da eliminare per meeting"
+      programs_kept: "Programmi vuoti tenuti (vi puntano ancora dei passaggi, li usa un'importazione Data-Fix in corso, meeting senza risultati)"
+      programs_kept_list: "Programmi vuoti tenuti, per motivo"
       "yes": "sì"
       "no": "no"
     form:
@@ -452,6 +456,17 @@ it:
           other_season: "Il meeting %{id} non è nella stagione %{season_id}."
         warnings:
           has_code: "%{count} risultati dicono assente ma hanno un codice di squalifica: restano squalificati (vedi 'Lasciati squalificati'); controllali a mano."
+      programs_sweep:
+        title: "Elimina i programmi vuoti"
+        description: "Elimina i programmi del meeting senza risultati individuali, risultati di staffetta né iscrizioni, in una stagione o in un solo meeting: ciò che resta dopo che dei risultati sono stati spostati in un'altra categoria o sesso, o eliminati, da commit fatti prima che il commit di Data-Fix eliminasse i programmi che svuota. Restano: un programma a cui puntano ancora dei passaggi (elencato, da controllare a mano), un programma usato da un'importazione Data-Fix in corso e tutti i programmi di un meeting senza risultati. Ogni DELETE ripete la condizione «nessuno lo usa»: si può rieseguire senza danni."
+        fix_label: "Elimina i programmi vuoti"
+        label_season: "Elimina i programmi vuoti della stagione %{id}"
+        label_meeting: "Elimina i programmi vuoti del meeting %{id}"
+        errors:
+          no_target: "Indica una stagione o un meeting."
+          other_season: "Il meeting %{id} non è nella stagione %{season_id}."
+        warnings:
+          laps: "%{count} programmi vuoti hanno ancora dei passaggi il cui risultato è in un altro programma: restano (vedi 'Programmi vuoti tenuti, per motivo'); controllali a mano."
       team_check:
         title: "Verifica una fusione di squadre"
         description: "Il resoconto di fattibilità di check:team (l'anteprima di 'Fondi squadre')."

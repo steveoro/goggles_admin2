@@ -6,12 +6,12 @@ RSpec.describe Maintenance::Registry do
   let(:locales) { %i[en it] }
   let(:texts) { %w[title description fix_label] }
 
-  it 'lists the phase 11 (plus badge.delete), phase 13 and one-off repair operations with unique keys, known Outbox kinds and texts in en and it' do
+  it 'lists the phase 11 (plus badge.delete), phase 13, one-off repair and clean-up operations with unique keys, known Outbox kinds and texts in en and it' do
     expect(described_class.keys).to eq(%w[meeting.set_cancelled badge.merge badge.delete results.null_swimmers_fix results.dedupe
                                           ranks.recompute season_board.backfill swimmer.merge team.merge
                                           meeting.merge meeting.team_fix badge.team_fix badge.swimmer_fix meeting.purge
                                           coded_names.normalize categories.clone standard_timings.import season.badge_fix
-                                          results.no_show_unflag])
+                                          results.no_show_unflag programs.sweep])
     expect(described_class.keys).to eq(described_class.keys.uniq)
     described_class.all.each do |klass| # rubocop:disable Rails/FindEach -- an Array of classes
       expect(Outbox::Kinds.valid?(klass.outbox_kind)).to be(true), klass.key

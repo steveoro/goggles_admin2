@@ -34,6 +34,7 @@ module Maintenance
       Maintenance::Operations::StandardTimingsImport
       Maintenance::Operations::SeasonBadgeFix
       Maintenance::Operations::ResultsNoShowUnflag
+      Maintenance::Operations::ProgramsSweep
     ].freeze
 
     # Read-only checks (the former 'check:*' reports), listed apart.

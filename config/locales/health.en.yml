@@ -330,7 +330,7 @@ en:
         empty_programs:
           title: "Empty meeting programs"
           finding: "Meeting %{id} %{description}: %{count} programs without results or entries"
-          howto: "These meeting programs hold no individual results, no relay results and no entries: usually what is left after results were moved to another category or gender. They are harmless but clutter the meeting page. There is no Fix button yet: a re-import of the meeting sweeps the programs it touched."
+          howto: "These meeting programs hold no individual results, no relay results and no entries: usually what is left after results were moved to another category or gender. They are harmless but clutter the meeting page. Fix: 'Delete the empty programs', on a finding for its meeting or at the top of this page for the whole season (a program that laps still point to, one a Data-Fix import in progress uses and those of a meeting without results are kept). A re-import of the meeting also removes the programs it empties."
         ranks:
           title: "Ranks out of step with the times"
           finding: "Meeting %{id} %{description}: %{invalid} results without a valid time or disqualified that have a rank, %{wrong} results with a wrong rank"

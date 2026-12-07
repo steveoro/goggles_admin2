@@ -14,11 +14,13 @@ module Maintenance
     # The dry run lists the counts per meeting and per note, and the rows left flagged per reason (a no-show note on a
     # row with a disqualification code, retired, other notes, no note); a no-show note with a code is also a warning.
     #
-    # Params: season_id and/or meeting_id (at least one; with both, the meeting must belong to the season). Checkbox
-    # confirmation. No health check offers it (no Fix button): it is opened from /operations. Suggests 'ranks.recompute'
-    # on the same scope when a row had a rank (never chained). The console lists the counts per meeting.
+    # Params: season_id and/or meeting_id (Maintenance::SeasonOrMeetingScope). Checkbox confirmation. No health check
+    # offers it (no Fix button): it is opened from /operations. Suggests 'ranks.recompute' on the same scope when a row
+    # had a rank (never chained). The console lists the counts per meeting.
     #
     class ResultsNoShowUnflag < Maintenance::Operation
+      include Maintenance::SeasonOrMeetingScope
+
       self.key = 'results.no_show_unflag'
       self.confirmation = :confirm
       self.outbox_kind = 'fix'
@@ -27,30 +29,10 @@ module Maintenance
 
       MAX_LISTED = 200
 
-      param :season_id, :integer, lookup: :season
-      param :meeting_id, :integer, lookup: :meeting
-
-      validate :one_target
-
       # The Fix::StoredNoShows of the last plan.
       attr_reader :scan
 
-      def self.params_from_finding(finding)
-        { 'season_id' => finding.season_id, 'meeting_id' => payload_of(finding)['meeting_id'] }.compact
-      end
-
-      def file_base = meeting_id.present? ? "fix_no_shows-meeting_#{meeting_id}" : "fix_no_shows-season_#{season_param}"
-
-      # (the season param, else the meeting's season)
-      def season_id = season_param.presence || meeting&.season_id
-
-      def subject = meeting_id.present? ? ['meeting', meeting_id] : ['season', season_param]
-
-      def label
-        return I18n.t('maintenance.operations.results_no_show_unflag.label_meeting', id: meeting_id) if meeting_id.present?
-
-        I18n.t('maintenance.operations.results_no_show_unflag.label_season', id: season_param)
-      end
+      def file_base = "fix_no_shows-#{scope_suffix}"
 
       # 'ranks.recompute' on the same scope when a row to unflag had a rank (never chained).
       def follow_ups(plan)
@@ -66,39 +48,13 @@ module Maintenance
         error = lookup_error
         return blank_plan(errors: [error]) if error
 
-        @scan = Fix::StoredNoShows.new(meetings: meeting ? [meeting] : GogglesDb::Meeting.unscoped.where(season_id: season.id)).call
+        @scan = Fix::StoredNoShows.new(meetings: scope_meetings).call
         print_report
         blank_plan(subjects: [{ 'type' => subject.first, 'id' => subject.second }], summary: summary_facts, warnings: warning_texts,
                    sql_lines: wrap(scan.statements))
       end
 
       private
-
-      def season_param = attributes['season_id']
-
-      def one_target
-        errors.add(:base, I18n.t('maintenance.operations.results_no_show_unflag.errors.no_target')) if meeting_id.blank? && season_param.blank?
-      end
-
-      def season
-        return @season if defined?(@season)
-
-        @season = (id = season_param.presence || meeting&.season_id) && GogglesDb::Season.find_by(id:)
-      end
-
-      def meeting
-        return @meeting if defined?(@meeting)
-
-        @meeting = meeting_id.present? ? GogglesDb::Meeting.unscoped.find_by(id: meeting_id) : nil
-      end
-
-      def lookup_error
-        return I18n.t('maintenance.errors.not_found', what: 'Meeting', id: meeting_id) if meeting_id.present? && meeting.nil?
-        return I18n.t('maintenance.errors.not_found', what: 'Season', id: season_param) if season.nil?
-        return if meeting.nil? || meeting.season_id == season.id
-
-        I18n.t('maintenance.operations.results_no_show_unflag.errors.other_season', id: meeting.id, season_id: season.id)
-      end
 
       # { 'individual' => n, 'relay' => m } of +rows+ (both keys always present).
       def per_table(rows) = Fix::StoredNoShows::TABLES.keys.index_with { |table| rows.count { |row| row.table == table } }
@@ -118,11 +74,6 @@ module Maintenance
           'ranks_reset' => scan.to_unflag.count { |row| row.rank.to_i != 0 }, 'by_note' => per_note(scan.to_unflag),
           'by_meeting' => by_meeting_facts, 'left_flagged' => left_flagged_facts
         )
-      end
-
-      def scope_facts
-        facts = { 'season_id' => season.id, 'season' => season.description }
-        meeting ? facts.merge('meeting_id' => meeting.id, 'meeting' => scan.meeting_text(meeting.id)) : facts
       end
 
       # The counts per meeting (capped).
