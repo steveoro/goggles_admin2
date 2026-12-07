@@ -65,6 +65,18 @@ RSpec.describe Fix::EmptyPrograms do
     end
   end
 
+  describe '.season_ids' do
+    it 'lists the seasons holding an empty program, never a season whose programs all hold something' do
+      clean_season = FactoryBot.create(:season)
+      health_add_mir(FactoryBot.create(:meeting, season: clean_season))
+      health_individual_program(meeting)
+      ids = described_class.season_ids
+      expect(ids).to include(meeting.season_id)
+      expect(ids).not_to include(clean_season.id)
+      expect(ids).to eq(ids.sort)
+    end
+  end
+
   describe '#statements' do
     it 'writes per meeting a comment line and the guarded DELETE of the commit sweeper for each program' do
       first = health_individual_program(meeting)

@@ -26,9 +26,10 @@ module Maintenance
   # - .fix_buttons(finding) => the Fix buttons of the operation on a finding it is offered on (.offer_for?): an Array
   #   of { 'label' => String, 'params' => Hash with String keys }, the params added to the form link (each overlaid
   #   on .params_from_finding). Default: one button, .fix_label, no extra params ('badge.delete': one per badge);
+  # - .form_defaults => Hash, the params prefilled on a form opened from /operations (no finding, no link params);
   # - #build_plan => Maintenance::Plan (called inside Maintenance::OutputCapture: strategies may print);
   # - #file_base => script name without the 'NNNN-' prefix (e.g. "merge_badges-12-34"); may use the state of the
-  #   last #plan; #season_id, #subject, #typed_token, #confirmation_for(plan), #follow_ups(plan), #label.
+  #   last #plan; #season_id, #health_season_ids, #subject, #typed_token, #confirmation_for(plan), #follow_ups(plan), #label.
   # - (phase 13) #outbox_folder / #held_reason: where the Executor registers the script (default 'misc', not held);
   #   #after_local_apply(plan): text appended to the run console after a successful local apply (e.g. the post-merge
   #   verification of 'meeting.merge'); #report_progress(done, total, label): progress of a long plan (stored on the
@@ -119,6 +120,10 @@ module Maintenance
         raise NotImplementedError, "#{name}.params_from_finding"
       end
 
+      # The params prefilled on a form opened without a finding nor link params (from /operations): a Hash with String
+      # keys, e.g. computed from the current data. Default: none.
+      def form_defaults = {}
+
       # True when a Fix button for this operation belongs on the finding (unresolved, one of the checks it fixes).
       def offer_for?(finding)
         fixes.include?(finding.check_key.to_s) && !finding.resolved?
@@ -192,6 +197,10 @@ module Maintenance
 
     # Season of the subject (nil when unknown or cross-season).
     def season_id = nil
+
+    # The seasons whose health group is checked again after an apply, and whose Data-Fix reviews in progress the dry
+    # run lists (an operation spanning several seasons lists them all; default: #season_id).
+    def health_season_ids = [season_id].compact
 
     # [subject_type, subject_id] stored on the run (nil when none).
     def subject = nil

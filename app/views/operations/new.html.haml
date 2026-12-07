@@ -19,6 +19,8 @@
           .alert.alert-info.small#operation-form-finding{ role: 'status' }
             = t('maintenance.form.from_finding')
             = link_to(@finding.display_title, health_finding_path(@finding), class: 'alert-link')
+        - elsif @prefilled
+          .alert.alert-info.small#operation-form-prefilled{ role: 'status' }= t('maintenance.form.prefilled')
         - if @operation.errors.any?
           .alert.alert-danger#operation-form-errors{ role: 'alert' }
             %p.mb-1= t('maintenance.form.errors_title')

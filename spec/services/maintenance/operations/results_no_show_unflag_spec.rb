@@ -171,7 +171,7 @@ RSpec.describe Maintenance::Operations::ResultsNoShowUnflag do
       expect(Maintenance::Registry.fetch('results.no_show_unflag')).to eq(described_class)
       expect(described_class).to have_attributes(confirmation: :confirm, outbox_kind: 'fix', health_group: 'results', fixes: [],
                                                  bumps_db_generation: false)
-      expect(described_class.form_fields.map(&:name)).to eq(%i[season_id meeting_id])
+      expect(described_class.form_fields.map(&:name)).to eq(%i[season_id meeting_id season_list])
     end
   end
 end

@@ -37,11 +37,14 @@ class OperationsController < ApplicationController
   # - finding_id: an Ops::HealthFinding fixed by the operation (prefills the params, origin 'health');
   # - the operation params (prefill), origin ('commit_report' for the commit report links). With a finding, the
   #   non-blank ones replace the finding's values (e.g. the badge_id of a per-badge 'badge.delete' Fix button).
+  # Without a finding nor params (opened from /operations) the form gets the operation's .form_defaults (@prefilled).
   def new
     @finding = find_finding
     link_params = @operation_class.permitted(params)
     @operation = if @finding
                    @operation_class.from_finding(@finding, link_params)
+                 elsif link_params.compact_blank.empty? && (@prefilled = @operation_class.form_defaults.presence)
+                   @operation_class.new(**@prefilled.symbolize_keys.slice(*@operation_class.param_names))
                  else
                    @operation_class.new(**link_params)
                  end

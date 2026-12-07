@@ -104,6 +104,52 @@ RSpec.describe Maintenance::Operations::ProgramsSweep do
       expect(described_class.new(season_id: other_season.id, meeting_id: meeting.id).plan.errors)
         .to eq([I18n.t('maintenance.operations.programs_sweep.errors.other_season', id: meeting.id, season_id: other_season.id)])
     end
+
+    context 'with a season list' do
+      let(:other_season) { FactoryBot.create(:season) }
+      let(:other_meeting) { FactoryBot.create(:meeting, season: other_season) }
+      let(:ids) { [meeting.season_id, other_season.id].sort }
+
+      before(:each) do
+        health_add_mir(other_meeting)
+        health_individual_program(meeting)
+        health_individual_program(other_meeting)
+        health_individual_program(other_meeting)
+      end
+
+      it 'sweeps every season listed, in one script, with the counts per season' do
+        operation = described_class.new(season_list: "#{ids.last}, #{ids.first}")
+        plan = operation.plan
+        expect(plan).not_to be_blocked
+        expect(plan.summary).to include('season_ids' => ids.join(', '), 'meetings' => 2, 'empty_programs' => 3,
+                                        'programs_by_season' => { meeting.season_id.to_s => 1, other_season.id.to_s => 2 })
+        expect(plan.subjects).to eq(ids.map { |id| { 'type' => 'season', 'id' => id } })
+        expect(plan.season_id).to be_nil
+        expect(plan.sql_lines.first).to start_with("-- Data health, delete empty programs: season_id=#{ids.join(',')}, meeting_id=-; 3 programs")
+        expect(operation.captured_output).to start_with("Seasons #{ids.join(', ')}: 3 empty programs to delete")
+        expect(operation).to have_attributes(season_id: nil, health_season_ids: ids, subject: nil,
+                                             file_base: "purge_empty_programs-seasons_#{ids.join('_')}",
+                                             label: I18n.t('maintenance.operations.programs_sweep.label_seasons', ids: ids.join(', ')))
+      end
+
+      it 'adds the season id to the list, and reads commas, semicolons and spaces' do
+        operation = described_class.new(season_id: meeting.season_id, season_list: " #{other_season.id};#{meeting.season_id} ")
+        expect(operation.plan.summary).to include('season_ids' => ids.join(', '), 'empty_programs' => 3)
+        one = described_class.new(season_id: meeting.season_id, season_list: meeting.season_id.to_s)
+        expect(one).to have_attributes(season_id: meeting.season_id, subject: ['season', meeting.season_id])
+        expect(one.plan.summary).to include('season_id' => meeting.season_id, 'empty_programs' => 1)
+      end
+
+      it 'refuses a malformed list, a list with a meeting and a season it does not find' do
+        expect(described_class.new(season_list: '262, x').plan.errors).to eq([I18n.t('maintenance.errors.season_list')])
+        expect(described_class.new(season_list: other_season.id.to_s, meeting_id: meeting.id).plan.errors)
+          .to eq([I18n.t('maintenance.errors.season_list_with_meeting')])
+        expect(described_class.new(season_list: "#{other_season.id} -1 999999999").plan.errors)
+          .to eq([I18n.t('maintenance.errors.season_list')])
+        expect(described_class.new(season_list: "#{other_season.id} 999999999").plan.errors)
+          .to eq([I18n.t('maintenance.errors.not_found', what: 'Season', id: '999999999')])
+      end
+    end
   end
 
   describe 'run attributes' do
@@ -123,8 +169,15 @@ RSpec.describe Maintenance::Operations::ProgramsSweep do
       expect(Maintenance::Registry.fetch('programs.sweep')).to eq(described_class)
       expect(described_class).to have_attributes(confirmation: :confirm, outbox_kind: 'purge', health_group: 'results',
                                                  fixes: %w[results.empty_programs], bumps_db_generation: true, season_wide?: true)
-      expect(described_class.form_fields.map(&:name)).to eq(%i[season_id meeting_id])
+      expect(described_class.form_fields.map(&:name)).to eq(%i[season_id meeting_id season_list])
       expect(Maintenance::Registry.for_check('results.empty_programs')).to eq([described_class])
+    end
+
+    it 'prefills the form opened from /operations with the seasons holding empty programs' do
+      allow(Fix::EmptyPrograms).to receive(:season_ids).and_return([172, 262])
+      expect(described_class.form_defaults).to eq('season_list' => '172, 262')
+      allow(Fix::EmptyPrograms).to receive(:season_ids).and_return([])
+      expect(described_class.form_defaults).to eq({})
     end
 
     it 'is prefilled from an empty programs finding with its season and meeting' do

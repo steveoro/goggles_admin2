@@ -79,6 +79,7 @@ en:
       meeting_id: "Meeting ID"
       calendar_id: "Calendar ID"
       season_id: "Season ID"
+      season_list: "More seasons (IDs separated by commas or spaces)"
       source_id: "Source ID"
       dest_id: "Destination ID"
       keep_dest_columns: "Keep all the destination columns"
@@ -155,6 +156,7 @@ en:
       report: "Null swimmer scan"
       unfixable: "Unfixable rows (never touched)"
       season_id: "Season"
+      season_ids: "Seasons"
       meetings: "Meetings"
       updates: "Rank updates"
       updates_by_meeting: "Rank updates per meeting"
@@ -181,6 +183,7 @@ en:
       by_meeting: "No-shows to unflag per meeting"
       left_flagged: "Left flagged (no-show note with a disqualification code, retired, other notes, no note)"
       empty_programs: "Empty programs to delete"
+      programs_by_season: "Empty programs to delete per season"
       programs_by_meeting: "Empty programs to delete per meeting"
       programs_kept: "Empty programs kept (laps still point to them, a Data-Fix import in progress uses them, meeting without results)"
       programs_kept_list: "Empty programs kept, per reason"
@@ -193,6 +196,7 @@ en:
       back: "Back"
       options: "Options"
       errors_title: "Check the parameters:"
+      prefilled: "Prefilled from the current data: the seasons that need this now. Edit the list if needed; the dry run shows what each season holds."
     run:
       applied_partially: "Partly applied: blocks 1-%{applied} of %{total} ran on the local DB and were registered in the Outbox as %{file}; the next block failed and nothing after it ran. Fix the cause, then start a new dry run: it plans what is left."
       applied_unregistered: "Applied on the local DB, but its script could NOT be registered in the Outbox: the change will not reach production by itself. The SQL that ran is kept at %{path}: copy it into crawler/data/results.new/%{folder}/ with a free NNNN- prefix, then Outbox, Rescan disk registers it (if it comes in held 'not applied locally', release it with 'Push without local apply'). Never run it again locally."
@@ -277,6 +281,8 @@ en:
       unknown_operation: "Unknown operation."
       invalid_flag: "must be on or off (1, true or empty)"
       not_found: "%{what} %{id} not found."
+      season_list: "List the other seasons by ID, separated by commas or spaces."
+      season_list_with_meeting: "A meeting belongs to one season: leave the season list empty when you give a meeting."
       same_ids: "must differ from the source"
     refusals:
       cancelled: "cancelled by the operator"
@@ -450,6 +456,7 @@ en:
         description: "One-off repair of the older imports, which stored a no-show as disqualified. In a season (or one meeting), the individual and relay results flagged disqualified, without a time and whose note says the swimmer did not start (NP, Assente, ASS, Non partito, DNS, ...) get disqualified off and rank 0; the note stays. Left flagged: a no-show note on a result with a disqualification code (listed), retired (Ritirato, RIT), any other note and an empty note. Each UPDATE names its ids and repeats the whole condition: safe to replay."
         fix_label: "Unflag the no-shows"
         label_season: "Unflag the stored no-shows of season %{id}"
+        label_seasons: "Unflag the stored no-shows of seasons %{ids}"
         label_meeting: "Unflag the stored no-shows of meeting %{id}"
         errors:
           no_target: "Give a season or a meeting."
@@ -461,6 +468,7 @@ en:
         description: "Deletes the meeting programs that hold no individual result, relay result or entry, in a season or in one meeting: what is left after results were moved to another category or gender, or deleted, by commits made before the Data-Fix commit removed the programs it empties. Kept: a program that laps still point to (listed, check it by hand), a program a Data-Fix import in progress uses, and every program of a meeting without results. Each DELETE repeats the 'nothing points to it' condition: safe to replay."
         fix_label: "Delete the empty programs"
         label_season: "Delete the empty programs of season %{id}"
+        label_seasons: "Delete the empty programs of seasons %{ids}"
         label_meeting: "Delete the empty programs of meeting %{id}"
         errors:
           no_target: "Give a season or a meeting."

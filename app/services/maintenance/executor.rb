@@ -157,7 +157,7 @@ module Maintenance
         'confirmation' => operation.confirmation_for(plan).to_s, 'typed_token' => operation.typed_token,
         'empty' => plan.empty?, 'statements' => plan.write_statements_count, 'health_group' => plan.health_group,
         'subjects' => plan.subjects, 'file_base' => (plan.blocked? ? nil : safe_file_base),
-        'reviews_in_progress' => reviews_in_progress(plan.season_id), 'follow_ups' => operation.follow_ups(plan)
+        'reviews_in_progress' => reviews_in_progress(health_season_ids(plan)), 'follow_ups' => operation.follow_ups(plan)
       ).compact
     end
 
@@ -326,10 +326,14 @@ module Maintenance
       nil
     end
 
+    # Queues the health group of every season of the plan; returns the last run queued (the run page follows it: the
+    # maintenance queue runs them in order), nil when none.
     def enqueue_health_run(plan)
-      return if plan.season_id.blank? || plan.health_group.blank?
+      return if plan.health_group.blank?
 
-      Health::SeasonRunJob.enqueue(season_id: plan.season_id, group: plan.health_group, trigger: 'after_operation')
+      health_season_ids(plan).filter_map do |season_id|
+        Health::SeasonRunJob.enqueue(season_id:, group: plan.health_group, trigger: 'after_operation')
+      end.last
     rescue StandardError => e
       Rails.logger.error("[Maintenance::Executor] health re-run not queued: #{e.class}: #{e.message}")
       nil
@@ -422,12 +426,23 @@ module Maintenance
       @script_text ? @script_text.call(plan) : plan.sql_text
     end
 
-    # The Data-Fix sources of the season under review (they may reference rows the apply changes).
-    def reviews_in_progress(season_id)
-      return [] if season_id.blank?
+    # The seasons the plan touches (Operation#health_season_ids, else the plan's season).
+    def health_season_ids(plan)
+      (safe_health_season_ids.presence || [plan.season_id]).compact.uniq
+    end
+
+    def safe_health_season_ids
+      Array(operation&.health_season_ids)
+    rescue StandardError
+      []
+    end
+
+    # The Data-Fix sources of the seasons under review (they may reference rows the apply changes).
+    def reviews_in_progress(season_ids)
+      return [] if season_ids.blank?
 
       Ops.safely([]) do
-        Ops::PipelineSource.where(season_id:, stage: REVIEW_STAGES).order(:base).limit(MAX_REVIEWS_LISTED)
+        Ops::PipelineSource.where(season_id: season_ids, stage: REVIEW_STAGES).order(:base).limit(MAX_REVIEWS_LISTED)
                            .map { |source| { 'base' => source.base, 'stage' => source.stage, 'source_path' => source.source_path } }
       end
     end

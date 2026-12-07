@@ -24,6 +24,7 @@ module Fix
   # a DB where a reference appeared meanwhile leaves that program alone. No transaction wrapper (the caller adds it).
   #
   # == Usage
+  #   Fix::EmptyPrograms.season_ids  # => [122, 132, ...] (the seasons holding empty programs)
   #   scan = Fix::EmptyPrograms.new(meetings: season.meetings).call
   #   scan.to_delete   # => Array of Fix::EmptyPrograms::Row
   #   scan.kept        # => { 'laps' => [Row, ...], 'staged' => [...], 'no_results' => [...] }
@@ -32,6 +33,26 @@ module Fix
   class EmptyPrograms
     # Why an empty program is kept, in the order they are checked.
     KEEP_REASONS = %w[laps staged no_results].freeze
+
+    # The SQL condition of an empty program (alias mp).
+    EMPTY_CONDITION = <<~SQL.squish.freeze
+      NOT EXISTS (SELECT 1 FROM meeting_individual_results r WHERE r.meeting_program_id = mp.id)
+      AND NOT EXISTS (SELECT 1 FROM meeting_relay_results r WHERE r.meeting_program_id = mp.id)
+      AND NOT EXISTS (SELECT 1 FROM meeting_entries e WHERE e.meeting_program_id = mp.id)
+    SQL
+
+    # The ids of the seasons holding empty programs, ascending (one query over every program; the programs kept by
+    # #call are not told apart).
+    def self.season_ids
+      GogglesDb::MeetingProgram.connection.select_values(<<~SQL.squish).map(&:to_i)
+        SELECT DISTINCT m.season_id FROM meeting_programs mp
+        INNER JOIN meeting_events me ON me.id = mp.meeting_event_id
+        INNER JOIN meeting_sessions ms ON ms.id = me.meeting_session_id
+        INNER JOIN meetings m ON m.id = ms.meeting_id
+        WHERE #{EMPTY_CONDITION}
+        ORDER BY m.season_id
+      SQL
+    end
 
     # An empty program: id, meeting id, session order and the codes of its event, category and gender.
     Row = Data.define(:id, :meeting_id, :session_order, :event, :category, :gender) do
@@ -89,10 +110,7 @@ module Fix
         LEFT JOIN event_types et ON et.id = me.event_type_id
         LEFT JOIN category_types ct ON ct.id = mp.category_type_id
         LEFT JOIN gender_types gt ON gt.id = mp.gender_type_id
-        WHERE ms.meeting_id IN (?)
-          AND NOT EXISTS (SELECT 1 FROM meeting_individual_results r WHERE r.meeting_program_id = mp.id)
-          AND NOT EXISTS (SELECT 1 FROM meeting_relay_results r WHERE r.meeting_program_id = mp.id)
-          AND NOT EXISTS (SELECT 1 FROM meeting_entries e WHERE e.meeting_program_id = mp.id)
+        WHERE ms.meeting_id IN (?) AND #{EMPTY_CONDITION}
         ORDER BY ms.meeting_id, mp.id
       SQL
     end

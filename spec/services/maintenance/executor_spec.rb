@@ -146,6 +146,16 @@ RSpec.describe Maintenance::Executor do
       expect(Dir.glob(tmp_dir.join('*').to_s)).to be_empty
     end
 
+    it 're-runs the health group of every season the operation spans, and lists the reviews in progress of all of them' do
+      fake_class.class_eval { def health_season_ids = [242, 243] }
+      Ops::PipelineSource.create!(season_id: 243, base: 'spec-meeting-other-season', stage: 'ready_to_commit')
+      preview, apply = previewed_apply
+      expect(preview.reload.summary_hash['reviews_in_progress'].pluck('base')).to include('spec-meeting-other-season')
+      expect { execute(apply) }.to have_enqueued_job(Health::SeasonRunJob).exactly(2).times
+      expect(Ops::HealthRun.pending.pluck(:season_id, :group_key)).to contain_exactly([242, 'results'], [243, 'results'])
+      expect(apply.reload.health_run).to have_attributes(season_id: 243) # (the last one queued: the run page follows it)
+    end
+
     it 'refuses when the data changed since the dry run (digest_changed): nothing run, nothing registered' do
       _preview, apply = previewed_apply
       sql_lines << 'DELETE FROM laps WHERE id=9;'

@@ -14,7 +14,7 @@ module Maintenance
     # The dry run lists the counts per meeting and per note, and the rows left flagged per reason (a no-show note on a
     # row with a disqualification code, retired, other notes, no note); a no-show note with a code is also a warning.
     #
-    # Params: season_id and/or meeting_id (Maintenance::SeasonOrMeetingScope). Checkbox confirmation. No health check
+    # Params: season_id, meeting_id and season_list (Maintenance::SeasonOrMeetingScope). Checkbox confirmation. No health check
     # offers it (no Fix button): it is opened from /operations. Suggests 'ranks.recompute' on the same scope when a row
     # had a rank (never chained). The console lists the counts per meeting.
     #
@@ -50,7 +50,7 @@ module Maintenance
 
         @scan = Fix::StoredNoShows.new(meetings: scope_meetings).call
         print_report
-        blank_plan(subjects: [{ 'type' => subject.first, 'id' => subject.second }], summary: summary_facts, warnings: warning_texts,
+        blank_plan(subjects: scope_subjects, summary: summary_facts, warnings: warning_texts,
                    sql_lines: wrap(scan.statements))
       end
 
@@ -103,7 +103,7 @@ module Maintenance
 
       # The console: one line per meeting with rows to unflag, then the rows left flagged per reason.
       def print_report
-        $stdout.puts("Season #{season.id} #{season.description.to_s.squish}: #{scan.to_unflag.size} no-shows to unflag")
+        $stdout.puts("#{scope_title}: #{scan.to_unflag.size} no-shows to unflag")
         by_meeting.each { |id, list| $stdout.puts("- Meeting #{id} '#{scan.meeting_text(id)}': #{counts_text(list)}") }
         scan.left_flagged.each { |reason, list| $stdout.puts("Left flagged (#{reason}): #{counts_text(list)}") if list.any? }
       end
@@ -113,7 +113,7 @@ module Maintenance
         return [] if statements.empty?
 
         [
-          "-- Data health, unflag no-shows: season_id=#{season.id}, meeting_id=#{meeting&.id || '-'}; #{counts_text(scan.to_unflag)} results\r\n",
+          "-- Data health, unflag no-shows: #{scope_sql_text}; #{counts_text(scan.to_unflag)} results\r\n",
           'SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";', 'SET AUTOCOMMIT = 0;', 'START TRANSACTION;', "--\r\n",
           *statements, "\r\n--\r\n", 'COMMIT;'
         ]

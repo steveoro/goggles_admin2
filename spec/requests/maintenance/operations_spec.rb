@@ -77,6 +77,20 @@ RSpec.describe 'Maintenance operations pages' do
       expect(form.at_css('input[name="finding_id"]')).to be_nil
     end
 
+    it "prefills a form opened from the list with the operation's form defaults, never over a finding or link params" do
+      allow(Fix::EmptyPrograms).to receive(:season_ids).and_return([172, 262])
+      get(new_operation_path(key: 'programs.sweep'))
+      expect(response).to have_http_status(:success)
+      expect(page_body.at_css('#frm-operation input[name="operation[season_list]"]')['value']).to eq('172, 262')
+      expect(page_body.at_css('#operation-form-prefilled')).to be_present
+
+      get(new_operation_path(key: 'programs.sweep', season_id: 192))
+      form = page_body.at_css('#frm-operation')
+      expect(form.at_css('input[name="operation[season_id]"]')['value']).to eq('192')
+      expect(form.at_css('input[name="operation[season_list]"]')['value']).to be_blank
+      expect(page_body.at_css('#operation-form-prefilled')).to be_nil
+    end
+
     it 'redirects an unknown operation to the list' do
       get(new_operation_path(key: 'nothing.here'))
       expect(response).to redirect_to(operations_path)

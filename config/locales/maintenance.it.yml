@@ -79,6 +79,7 @@ it:
       meeting_id: "ID meeting"
       calendar_id: "ID calendario"
       season_id: "ID stagione"
+      season_list: "Altre stagioni (ID separati da virgole o spazi)"
       source_id: "ID sorgente"
       dest_id: "ID destinazione"
       keep_dest_columns: "Mantieni tutte le colonne della destinazione"
@@ -155,6 +156,7 @@ it:
       report: "Scansione nuotatori nulli"
       unfixable: "Righe non correggibili (mai toccate)"
       season_id: "Stagione"
+      season_ids: "Stagioni"
       meetings: "Meeting"
       updates: "Aggiornamenti di posizione"
       updates_by_meeting: "Aggiornamenti di posizione per meeting"
@@ -181,6 +183,7 @@ it:
       by_meeting: "Assenti da sbloccare per meeting"
       left_flagged: "Lasciati squalificati (nota di assenza con codice di squalifica, ritirati, altre note, senza nota)"
       empty_programs: "Programmi vuoti da eliminare"
+      programs_by_season: "Programmi vuoti da eliminare per stagione"
       programs_by_meeting: "Programmi vuoti da eliminare per meeting"
       programs_kept: "Programmi vuoti tenuti (vi puntano ancora dei passaggi, li usa un'importazione Data-Fix in corso, meeting senza risultati)"
       programs_kept_list: "Programmi vuoti tenuti, per motivo"
@@ -193,6 +196,7 @@ it:
       back: "Indietro"
       options: "Opzioni"
       errors_title: "Controlla i parametri:"
+      prefilled: "Precompilato dai dati attuali: le stagioni che ne hanno bisogno ora. Modifica l'elenco se serve; la prova a vuoto mostra cosa contiene ogni stagione."
     run:
       applied_partially: "Applicata in parte: i blocchi 1-%{applied} di %{total} sono stati eseguiti sul DB locale e registrati nell'Outbox come %{file}; il blocco successivo è fallito e nulla dopo di esso è stato eseguito. Correggi la causa, poi avvia una nuova prova a vuoto: pianifica ciò che resta."
       applied_unregistered: "Applicata sul DB locale, ma il suo script NON è stato registrato nell'Outbox: la modifica non arriverà da sola in produzione. L'SQL eseguito è conservato in %{path}: copialo in crawler/data/results.new/%{folder}/ con un prefisso NNNN- libero, poi Outbox, Rileggi il disco lo registra (se entra trattenuto 'non applicato in locale', rilascialo con 'Invia senza applicare in locale'). Non eseguirlo mai di nuovo in locale."
@@ -277,6 +281,8 @@ it:
       unknown_operation: "Operazione sconosciuta."
       invalid_flag: "deve essere attivo o spento (1, true o vuoto)"
       not_found: "%{what} %{id} non trovato."
+      season_list: "Elenca le altre stagioni per ID, separati da virgole o spazi."
+      season_list_with_meeting: "Un meeting appartiene a una sola stagione: lascia vuoto l'elenco delle stagioni quando indichi un meeting."
       same_ids: "deve essere diverso dalla sorgente"
     refusals:
       cancelled: "annullata dall'operatore"
@@ -450,6 +456,7 @@ it:
         description: "Riparazione una tantum dei vecchi import, che salvavano un assente come squalificato. In una stagione (o in un meeting), i risultati individuali e staffetta squalificati, senza tempo e con una nota che dice che l'atleta non è partito (NP, Assente, ASS, Non partito, DNS, ...) perdono la squalifica e hanno posizione 0; la nota resta. Restano squalificati: una nota di assenza su un risultato con un codice di squalifica (elencati), i ritirati (Ritirato, RIT), ogni altra nota e una nota vuota. Ogni UPDATE elenca i suoi id e ripete l'intera condizione: si può rieseguire senza danni."
         fix_label: "Togli la squalifica agli assenti"
         label_season: "Togli la squalifica agli assenti salvati della stagione %{id}"
+        label_seasons: "Togli la squalifica agli assenti salvati delle stagioni %{ids}"
         label_meeting: "Togli la squalifica agli assenti salvati del meeting %{id}"
         errors:
           no_target: "Indica una stagione o un meeting."
@@ -461,6 +468,7 @@ it:
         description: "Elimina i programmi del meeting senza risultati individuali, risultati di staffetta né iscrizioni, in una stagione o in un solo meeting: ciò che resta dopo che dei risultati sono stati spostati in un'altra categoria o sesso, o eliminati, da commit fatti prima che il commit di Data-Fix eliminasse i programmi che svuota. Restano: un programma a cui puntano ancora dei passaggi (elencato, da controllare a mano), un programma usato da un'importazione Data-Fix in corso e tutti i programmi di un meeting senza risultati. Ogni DELETE ripete la condizione «nessuno lo usa»: si può rieseguire senza danni."
         fix_label: "Elimina i programmi vuoti"
         label_season: "Elimina i programmi vuoti della stagione %{id}"
+        label_seasons: "Elimina i programmi vuoti delle stagioni %{ids}"
         label_meeting: "Elimina i programmi vuoti del meeting %{id}"
         errors:
           no_target: "Indica una stagione o un meeting."
