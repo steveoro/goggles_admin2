@@ -215,8 +215,9 @@ RSpec.describe DataFix::Pipeline do
   end
 
   describe 'VERDICT_VERSION' do
-    it 'is 4 (3: the Phase 5 ranks, the overwrite actions counted by mode and the new preflight errors; 4: the relay overwrite block)' do
-      expect(described_class::VERDICT_VERSION).to eq(4)
+    it 'is 5 (3: the Phase 5 ranks, the overwrite actions counted by mode and the new preflight errors; 4: the relay overwrite block; ' \
+       '5: swimmer ids shared by two swimmers, swimmers staged twice in a program)' do
+      expect(described_class::VERDICT_VERSION).to eq(5)
     end
 
     # (SeasonBoard::PipelineIndex judges the stored verdicts of a source nobody opens by it)
@@ -575,6 +576,48 @@ RSpec.describe DataFix::Pipeline do
       expect(swimmer).to include('gender_type_code' => 'M', 'category_type_id' => 11, 'category_type_code' => 'M50', 'similar_on_team' => false,
                                  'gender_guessed' => false)
       expect(swimmer.keys).not_to include('roster_conflict', 'roster_net', 'team_cross_ref', 'auto_assigned_from_secondary_match')
+    end
+  end
+
+  # Meeting 20158: the twin released by the solver (DataFix::SharedSwimmerIds) must not get his brother's id back
+  # when the new swimmers are re-resolved after another commit.
+  describe '#refresh_new_entities!: an id already held by another swimmer of the source (0.20.6)' do
+    let(:solver) { instance_double(Import::Solvers::SwimmerSolver, prepare_context!: nil) }
+    let(:andrea_key) { 'M|DODAROQZ|ANDREA|2002|ZZ Team' }
+    let(:matteo_key) { 'M|DODAROQZ|MATTEO|2002|ZZ Team' }
+    let(:andrea_match) { { 'swimmer_id' => 700_010, 'complete_name' => 'DODAROQZ ANDREA', 'last_name' => 'DODAROQZ', 'first_name' => 'ANDREA' } }
+    let(:fresh) { andrea_match.merge('match_percentage' => 82.6, 'fuzzy_matches' => [{ 'id' => 700_010 }]) }
+
+    def stored_swimmers
+      pipeline.reload!.phase_data(3)['swimmers'].index_by { |row| row['key'] }
+    end
+
+    def store_swimmers!(*rows)
+      write_phase(3, pipeline.phase_data(3).merge('swimmers' => rows, 'badges' => []))
+    end
+
+    before(:each) do
+      allow(Import::Solvers::SwimmerSolver).to receive(:new).and_return(solver)
+      allow(solver).to receive(:re_resolve_entry).and_return(fresh)
+    end
+
+    it 'leaves the swimmer unbound, with its printed name and the key holding the id', :aggregate_failures do
+      store_swimmers!(andrea_match.merge('key' => andrea_key, 'year_of_birth' => 2002, 'gender_type_code' => 'M'),
+                      { 'key' => matteo_key, 'last_name' => 'DODAROQZ', 'first_name' => 'MATTEO', 'complete_name' => 'DODAROQZ MATTEO',
+                        'year_of_birth' => 2002, 'gender_type_code' => 'M', 'swimmer_id' => nil })
+
+      expect(pipeline.refresh_new_entities![:swimmers]).to eq(0)
+      expect(stored_swimmers.fetch(matteo_key)).to include('swimmer_id' => nil, 'complete_name' => 'DODAROQZ MATTEO', 'first_name' => 'MATTEO',
+                                                           'shared_id_released' => andrea_key, 'match_percentage' => 82.6)
+    end
+
+    it 'binds the swimmer when the id is held by another key of the same swimmer' do
+      store_swimmers!(andrea_match.merge('key' => andrea_key, 'year_of_birth' => 2002, 'gender_type_code' => 'M'),
+                      { 'key' => '|DODAROQZ|ANDREA|2002|ZZ Team', 'last_name' => 'DODAROQZ', 'first_name' => 'ANDREA',
+                        'complete_name' => 'DODAROQZ ANDREA', 'year_of_birth' => 2002, 'swimmer_id' => nil })
+
+      expect(pipeline.refresh_new_entities![:swimmers]).to eq(1)
+      expect(stored_swimmers.fetch('|DODAROQZ|ANDREA|2002|ZZ Team')['swimmer_id']).to eq(700_010)
     end
   end
 

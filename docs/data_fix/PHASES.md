@@ -322,6 +322,19 @@ Phase 2 files without the key are valid: Phase 6 simply commits no team scores.
 - **Calculates category types** for Badges, using CategoriesCache; note that in some cases the category_types link cannot be finalized until the swimmer results are processed
 - **Team cross-reference** (v2.1): when a swimmer is not auto-assigned, checks if a similar name (Jaro-Winkler ≥0.75) already exists on the same team+season via Badge lookup (`similar_on_team` flag + "SIMILAR NAME ON SAME TEAM" UI badge)
 - Cross-ref candidates are prepended to the fuzzy matches dropdown for quick selection
+- **One existing swimmer, one source swimmer** (`DataFix::SharedSwimmerIds`, 0.20.6): after every row is matched, an
+  existing swimmer id held by two *different* swimmers of the source (twins of one team, homonyms on two teams, a loose
+  fuzzy match: meeting 20158 gave DODARO MATTEO his twin DODARO ANDREA's id at 82.6%) stays on the best entry (roster
+  binding, then the highest match, then a badge on its own team, then the source order); the others are released for
+  review: no id, their printed names back, `shared_id_released: <key that kept the id>` (pill "ID kept by another
+  swimmer"), their badges without swimmer and badge id. Two keys are the same swimmer when last and first name match
+  (case and spacing ignored) and year and team match or are missing on one side (a relay leg printed without gender or
+  year). A roster-bound entry is never released. "Refresh matches" (`Pipeline#refresh_new_swimmers!`) never gives a
+  released swimmer an id another swimmer of the source holds. The Phase 3 verdict reviews such an id
+  (`shared_swimmer_ids`) until every card of the group is confirmed (one swimmer printed under two names).
+- **Saving a card** cascades its id, key and badge to the Phase 5 staged rows (`DataFix::SwimmerCascade`) of that
+  swimmer only: a row matches by its key (exact or partial); its old or new swimmer id matches only a row without a
+  key or with a key no other Phase 3 swimmer has (0.20.6: the id alone moved the twin's results to the saved swimmer).
 - Loads phase1 for meeting_date, phase2 for team_id
 
 ### Pre-Matching Pattern
@@ -525,6 +538,9 @@ For **Individual Results** ✅:
   creating a duplicate. Any other mix is recorded as an ambiguous binding (`_meta.populate.ambiguous_bindings`) and
   blocks the Phase 5 verdict (`ambiguous_mir_bindings`). `_meta.populate.binding_version` (2) records these rules: a
   Phase 5 staged with older ones is stale (`staging_rules`) and a commit refuses it (`staging_outdated`)
+- One swimmer staged twice in a program (same swimmer id, or same key for a new swimmer) blocks the Phase 5 verdict
+  (`swimmer_twice_in_program`, details `<program key>: <keys>`): the commit would store both rows (the rehearsal's
+  `duplicate_results` check, caught before it). Look in Step 3 for two cards bound to the same swimmer.
 
 For **Relay Results** (see *Relays* below): staged by `Phase5Steps::RelayStager`, one
 `data_import_meeting_relay_results` row per relay, with its relay swimmers and relay laps.
@@ -631,7 +647,7 @@ One rule for every source, for the Phase 5 staging, for `Recompute::Ranks` (`ran
 For a re-import from a result PDF over a meeting already in the DB, the commit summary has two more aids (both read-only for the DB):
 
 - **Correction gate** (`DataFix::CorrectionGate`, card of the summary; `rake pdf_results:gate lt4=<lt4.json> meeting_id=<id> [out=<file.json>]`, exit 1 on failure). It compares the plan of the commit (staging rows, both reconcilers' plans, Phase 2-3 entities) with the "PDF against DB" report (`pairs` with DB ids, see `docs/pdf_processing/result_extraction.md`). It fails unless: every paired DB id is targeted by exactly one staged row of the same event and time; creates are only rows that exist only in the PDF; there is no deletion unless chosen; moves are only the rows with a category or gender difference; no team change, badge move or new team; new swimmers only among the PDF-only rows; the same for relays; the Phase 5 verdict is not blocked. It does not apply to a source that is not a PDF extraction, a result-free source, a new meeting or a meeting without results. The result is cached 15 minutes in an ops snapshot. A failed gate needs an explicit confirmation on the summary, checked again by the server; the commit report shows the outcome (`preflight['correction_gate']`: `status`, `acknowledged`, `failed_checks`, `computed_at`). Known limits: a move across sessions always fails the gate; the relay laps counted are only those the commit really writes.
-- **Rehearse commit** (`DataFix::CommitRunner#call(rehearse: true)`, `DataFix::CommitRehearsal`): the whole commit runs in a transaction that is always rolled back, with the guards and the preflight of a real commit, and shows the stats, the SQL statements by table and verb, the SQL text to download and any error. Nothing reaches the Outbox or the archive. It runs as `DataFixCommitJob` on the same queue and concurrency key as a commit; events `datafix.rehearsed` / `datafix.rehearsal_failed`; a rehearsal whose inputs changed afterwards is marked outdated. AUTO_INCREMENT counters move after a rehearsal.
+- **Rehearse commit** (`DataFix::CommitRunner#call(rehearse: true)`, `DataFix::CommitRehearsal`): the whole commit runs in a transaction that is always rolled back, with the guards and the preflight of a real commit, and shows the stats, the SQL statements by table and verb, the SQL text to download and any error. Nothing reaches the Outbox or the archive. It runs as `DataFixCommitJob` on the same queue and concurrency key as a commit; events `datafix.rehearsed` / `datafix.rehearsal_failed`; a rehearsal whose inputs changed afterwards is marked outdated. AUTO_INCREMENT counters move after a rehearsal. Its in-transaction checks (`DataFix::CommitRehearsal::Checks`) make the card loud when one fails (0.20.6): red card border, a status badge no longer green, a red **DUPLICATES DETECTED** badge (`duplicate_results`, `swimmer_in_two_programs`) or **ISSUES DETECTED** (any other check), an alert saying not to commit with the way to fix it, and the failing counts as red badges.
 - **Purge acknowledgement**: the checkbox of the summary covers every active deletion of both kinds (individual results and stored relays; the summary counts relay moves, deletions with merge, kept and to review). The Step 5 commit button's own confirm counts only the individual deletions; the server-side acknowledgement covers the relays. The summary also lists the corrections in place by reason.
 - **Commit report**: besides the gate outcome, a Clean-up card (zero-time laps removed, empty laps not created, emptied programs deleted) and the relay stats `mrrs_reassigned`, `mrrs_deleted`, `mrrs_merged`, `mrss_deleted`, `relay_laps_deleted`, `relay_laps_merged`.
 

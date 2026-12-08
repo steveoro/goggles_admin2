@@ -737,4 +737,66 @@ RSpec.describe Import::Solvers::SwimmerSolver do
       end
     end
   end
+
+  # Meeting 20158 (2026-12-08): the twin DODARO MATTEO (not in the DB) was auto-assigned at 82.6% to his brother
+  # DODARO ANDREA's id, already bound at 100% to ANDREA's key; their results then went to one swimmer.
+  describe 'one existing swimmer id for one source swimmer' do
+    # The fuzzy finder's domain (Swimmer.for_name) finds a namesake through MATCH(last_name) AGAINST, a FULLTEXT search
+    # that can't see the rows created inside the spec transaction: the same last name hit is added here.
+    before(:each) do
+      allow(GogglesDb::Swimmer).to receive(:for_name).and_wrap_original do |original, name|
+        original.call(name).or(GogglesDb::Swimmer.where(last_name: name.to_s.split.first))
+      end
+    end
+
+    # (the meeting's real names: the fuzzy fallback reproduces its 82.6% match; the test DB names are anonymized)
+    def create_db_swimmer(last_name, first_name, year, gender)
+      FactoryBot.create(:swimmer, last_name:, first_name:, complete_name: "#{last_name} #{first_name}", year_of_birth: year,
+                                  gender_type: GogglesDb::GenderType.send(gender))
+    end
+
+    def build_phase3(keys)
+      Dir.mktmpdir do |tmp|
+        src = write_json(tmp, 'meeting-l4.json', { 'layoutType' => 4, 'swimmers' => keys })
+        described_class.new(season:).build!(source_path: src, lt_format: 4)
+        return JSON.parse(File.read(default_phase3_path(src)))['data']
+      end
+    end
+
+    it 'keeps the id on the exact match and releases the twin of the same team for review' do
+      andrea = create_db_swimmer('DODARO', 'ANDREA', 2002, :male)
+      andrea_key = 'M|DODARO|ANDREA|2002|Team Twins'
+      matteo_key = 'M|DODARO|MATTEO|2002|Team Twins'
+
+      data = build_phase3([andrea_key, matteo_key])
+
+      andrea_entry = data['swimmers'].find { |row| row['key'] == andrea_key }
+      matteo_entry = data['swimmers'].find { |row| row['key'] == matteo_key }
+      expect(andrea_entry['swimmer_id']).to eq(andrea.id)
+      expect(matteo_entry['swimmer_id']).to be_nil
+      expect(matteo_entry).to include('first_name' => 'MATTEO', 'complete_name' => 'DODARO MATTEO', 'shared_id_released' => andrea_key)
+      expect(matteo_entry['fuzzy_matches'].pluck('id')).to include(andrea.id)
+      expect(DataFix::ReviewRules.swimmer_needs_review?(matteo_entry)).to be(true)
+      matteo_badge = data['badges'].find { |badge| badge['swimmer_key'] == matteo_key }
+      expect(matteo_badge).to include('swimmer_id' => nil, 'badge_id' => nil)
+    end
+
+    it 'releases a similar name of another team bound to the same id' do
+      carlotta = create_db_swimmer('REVIGLIO', 'CARLOTTA', 1983, :female)
+      carlotta_key = 'F|REVIGLIO|CARLOTTA|1983|Team A'
+      chiara_key = 'F|Reviglio|Chiara|1983|Team B'
+
+      data = build_phase3([carlotta_key, chiara_key])
+
+      expect(data['swimmers'].to_h { |row| [row['key'], row['swimmer_id']] }).to eq(carlotta_key => carlotta.id, chiara_key => nil)
+    end
+
+    it 'keeps the id on every key of one source swimmer (a relay leg printed without gender)' do
+      andrea = create_db_swimmer('DODARO', 'ANDREA', 2002, :male)
+
+      data = build_phase3(['M|DODARO|ANDREA|2002|Team Twins', '|DODARO|ANDREA|2002|Team Twins'])
+
+      expect(data['swimmers'].pluck('swimmer_id').uniq).to eq([andrea.id])
+    end
+  end
 end

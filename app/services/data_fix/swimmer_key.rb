@@ -51,13 +51,31 @@ module DataFix
         end
     end
 
-    def swimmer_row_matches?(row_swimmer_key:, row_swimmer_id:, old_swimmer_key:, canonical_swimmer_key:, old_swimmer_id:, new_swimmer_id:)
-      id_match = [old_swimmer_id, new_swimmer_id].compact.any? do |target_id|
+    # TRUE when a staged row belongs to the Phase 3 swimmer being saved: by its key (exact or partial), or else by
+    # its swimmer id (old or new), but never by id when its key is the key of ANOTHER Phase 3 swimmer: two keys may
+    # hold the same id (twins, siblings, a wrong auto-match), and an id-only match moved the results of one to the
+    # other (meeting 20158). +other_swimmer_keys+: the keys of the other Phase 3 swimmers (exact or partial forms).
+    def swimmer_row_matches?(row_swimmer_key:, row_swimmer_id:, old_swimmer_key:, canonical_swimmer_key:, old_swimmer_id:, new_swimmer_id:,
+                             other_swimmer_keys: nil)
+      return true if swimmer_key_match?(row_swimmer_key, old_swimmer_key, canonical_swimmer_key)
+      return false if key_of_other_swimmer?(row_swimmer_key, other_swimmer_keys)
+
+      [old_swimmer_id, new_swimmer_id].compact.any? do |target_id|
         target_id.to_i.positive? && row_swimmer_id.to_i == target_id.to_i
       end
-      return true if id_match
+    end
 
-      swimmer_key_match?(row_swimmer_key, old_swimmer_key, canonical_swimmer_key)
+    # Partial lookup forms of +keys+ (a Set), for #key_of_other_swimmer?.
+    def lookup_key_set(keys)
+      Array(keys).filter_map { |key| normalize_swimmer_key_for_lookup(key) }.to_set
+    end
+
+    # TRUE when +row_swimmer_key+ (exact or partial) is one of +other_swimmer_keys+ (keys, or a set from #lookup_key_set).
+    def key_of_other_swimmer?(row_swimmer_key, other_swimmer_keys)
+      return false if row_swimmer_key.blank? || other_swimmer_keys.blank?
+
+      lookup_keys = other_swimmer_keys.is_a?(Set) ? other_swimmer_keys : lookup_key_set(other_swimmer_keys)
+      lookup_keys.include?(normalize_swimmer_key_for_lookup(row_swimmer_key))
     end
 
     # Program key of an import/parent key: the "session-event-category-gender"

@@ -176,6 +176,49 @@ RSpec.describe DataFix::CommitsController, :data_fix_commit do
       expect(response.body).to eq(sql)
     end
 
+    # Meeting 20158: "Programs with a swimmer twice" was a red text line next to a green status badge (0.20.6).
+    describe 'a finished rehearsal with failing checks' do
+      def show_rehearsal_with(checks)
+        DataFix::CommitRehearsal.request!(source_path: source_file, file_path: source_file, user_id: admin_user.id)
+        outcome = DataFix::CommitRunner::Rehearsal.new(state: 'rehearsed', stats: { errors: [] }, sql: 'ROLLBACK;', error_message: nil,
+                                                       first_error_phase: nil, meeting_id: 1, checks:)
+        rehearsal.perform(job_id: 'x') { outcome }
+        get data_fix_commit_rehearsal_path(file_path: source_file)
+      end
+
+      it 'shouts DUPLICATES DETECTED for a swimmer twice in a program, with the alert and a non-green status', :aggregate_failures do
+        show_rehearsal_with([{ 'key' => 'duplicate_results', 'count' => 2, 'ids' => [302_338, 302_445] },
+                             { 'key' => 'empty_programs', 'count' => 0, 'ids' => [] }])
+
+        badge = page.at_css('#commit-rehearsal-issues')
+        expect(badge['class'].split).to include('bg-danger', 'text-black', 'fw-bold')
+        expect(badge.text.strip).to eq(I18n.t('data_fix_gate.rehearsal.alert.duplicates_badge'))
+        expect(page.at_css('#commit-rehearsal-alert[role="alert"]').text).to include(I18n.t('data_fix_gate.rehearsal.alert.duplicates_title'),
+                                                                                     I18n.t('data_fix_gate.rehearsal.alert.duplicates_hint'))
+        status_classes = page.at_css('#commit-rehearsal-status')['class'].split
+        expect(status_classes).to include('text-bg-warning')
+        expect(status_classes).not_to include('text-bg-success')
+        expect(page.at_css('[data-commit-rehearsal-status]')['class'].split).to include('border-danger')
+        expect(page.at_css('[data-rehearsal-check="duplicate_results"] .badge.text-bg-danger').text.strip).to eq('2')
+        expect(page.at_css('[data-rehearsal-check="empty_programs"] .badge')).to be_nil
+      end
+
+      it 'shouts ISSUES DETECTED for any other failing check' do
+        show_rehearsal_with([{ 'key' => 'empty_programs', 'count' => 1, 'ids' => [9] }])
+
+        expect(page.at_css('#commit-rehearsal-issues').text.strip).to eq(I18n.t('data_fix_gate.rehearsal.alert.issues_badge'))
+        expect(page.at_css('#commit-rehearsal-alert').text).to include(I18n.t('data_fix_gate.rehearsal.alert.issues_title'))
+      end
+
+      it 'stays quiet (green status, no badge, no alert) when every check passes', :aggregate_failures do
+        show_rehearsal_with([{ 'key' => 'duplicate_results', 'count' => 0, 'ids' => [] }])
+
+        expect(page.at_css('#commit-rehearsal-issues')).to be_nil
+        expect(page.at_css('#commit-rehearsal-alert')).to be_nil
+        expect(page.at_css('#commit-rehearsal-status')['class'].split).to include('text-bg-success')
+      end
+    end
+
     it 'answers 404 for the SQL of a source never rehearsed' do
       get data_fix_commit_rehearsal_sql_path(file_path: source_file)
       expect(response).to have_http_status(:not_found)

@@ -144,8 +144,10 @@ module DataFix
       # Update the swimmer at the found index
       swimmer = swimmers[swimmer_index]
       old_swimmer_id = swimmer['swimmer_id']
-      # Saving the card confirms the row: it leaves the review filter (DataFix::ReviewRules)
+      # Saving the card confirms the row: it leaves the review filter (DataFix::ReviewRules); the operator decided
+      # about an id the solver released ('shared_id_released', Import::Solvers::SwimmerSolver)
       swimmer['confirmed'] = true
+      swimmer.delete('shared_id_released')
       swimmer['complete_name'] = swimmer_params[:complete_name]&.strip if swimmer_params.key?(:complete_name)
       swimmer['first_name'] = swimmer_params[:first_name]&.strip if swimmer_params.key?(:first_name)
       swimmer['last_name'] = swimmer_params[:last_name]&.strip if swimmer_params.key?(:last_name)
@@ -205,7 +207,8 @@ module DataFix
         old_swimmer_id: old_swimmer_id,
         new_swimmer_id: swimmer['swimmer_id'],
         season_id: season_id,
-        phase3_badges: badges
+        phase3_badges: badges,
+        other_swimmer_keys: swimmers.each_with_index.filter_map { |other, index| other['key'] unless index == swimmer_index }
       )
       cascade_info = I18n.t('data_fix.flash.swimmer_cascaded', count: cascade_count) if cascade_count.positive?
       restamp_after_cascade!(phases: [5], keys: ['p3'])

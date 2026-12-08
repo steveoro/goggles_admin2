@@ -52,6 +52,7 @@ en:
         badge_team_missing: Badges without a Step 2 team
         badge_team_changes: Swimmers changing team against their season badge
         swimmers_review: Swimmers to review
+        shared_swimmer_ids: One existing swimmer bound to two different swimmers of the source (twins, homonyms, a loose match)
         too_many_new_swimmers: Too many new swimmers
         relay_enrichment: Relay legs to enrich
         event_type_unresolved: Unknown event types
@@ -66,6 +67,7 @@ en:
         relay_swimmer_conflicts: Existing relays holding two or more swimmers for one leg
         nothing_staged: No results staged
         result_issues: Programs with issues
+        swimmer_twice_in_program: Programs with a swimmer twice (check Step 3 for two cards bound to one swimmer)
         overwrite_selected: Individual-result reconciliation actions configured
         overwrite_correction_inactive: 'Corrections marked while Correction is off: the source rows are created next to the old results'
         overwrite_deletions_inactive: 'Results marked for deletion (duplicates by default): turn Purge on to remove them'

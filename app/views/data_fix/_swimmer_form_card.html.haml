@@ -36,6 +36,12 @@
           = swimmer_team_key
       - if has_badge_duplicates && badge_duplicate_summary.present?
         %small.text-body-secondary= badge_duplicate_summary
+      - if swimmer_id.blank? && swimmer_hash['shared_id_released'].present?
+        -# (Import::Solvers::SwimmerSolver#release_shared_swimmer_ids!: its best match is bound to another swimmer of the source)
+        - shared_id_title = t('data_fix.wizard.swimmers.shared_id_released_title', key: swimmer_hash['shared_id_released'])
+        %small.badge.text-bg-danger.data-fix-shared-id-badge{ title: shared_id_title }
+          %i.fa-solid.fa-people-arrows{ 'aria-hidden': 'true' }
+          = t('data_fix.wizard.badges.shared_id_released')
       - if has_match
         %small.badge{ class: "text-bg-#{selected_match&.[]('color_class').presence || 'success'}" }= t('data_fix.wizard.badges.id', id: swimmer_id)
         - if gender_guessed

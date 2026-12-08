@@ -103,6 +103,44 @@ RSpec.describe DataFix::Verdicts::Phase5 do
     end
   end
 
+  # Meeting 20158: the rehearsal found "Programs with a swimmer twice"; Step 5 now blocks on it first.
+  describe 'a swimmer staged twice in one program (0.20.6)' do
+    def stage_mir!(program_key, swimmer_key, swimmer_id)
+      GogglesDb::DataImportMeetingIndividualResult.create!(import_key: "#{program_key}/#{swimmer_key}", meeting_program_key: program_key,
+                                                           phase_file_path: pipeline.source_path, swimmer_key:, swimmer_id:)
+    end
+
+    before(:each) { write_phase5 }
+
+    it 'is blocked by two rows of one existing swimmer, naming the program and the keys' do
+      stage_mir!('1-50SL-M25-M', 'M|DODARO|ANDREA|2002|T', 49_357)
+      stage_mir!('1-50SL-M25-M', 'M|DODARO|MATTEO|2002|T', 49_357)
+      stage_mir!('1-50RA-M25-M', 'M|DODARO|ANDREA|2002|T', 49_357)
+
+      verdict = described_class.new(pipeline.reload!).call
+      expect(verdict).to be_blocked
+      expect(verdict.issues).to include(include('code' => 'swimmer_twice_in_program', 'count' => 1,
+                                                'details' => ['1-50SL-M25-M: M|DODARO|ANDREA|2002|T + M|DODARO|MATTEO|2002|T']))
+    end
+
+    it 'is blocked by two rows of one new swimmer (same key, no id)' do
+      stage_mir!('1-100SL-M25-M', 'M|DODARO|MATTEO|2002|T', nil)
+      GogglesDb::DataImportMeetingIndividualResult.create!(import_key: '1-100SL-M25-M/M|DODARO|ANDREA|2002|T', meeting_program_key: '1-100SL-M25-M',
+                                                           phase_file_path: pipeline.source_path, swimmer_key: 'M|DODARO|MATTEO|2002|T')
+
+      expect(described_class.new(pipeline.reload!).call.issues.pluck('code')).to include('swimmer_twice_in_program')
+    end
+
+    it 'is not blocked by one swimmer in two programs, or two new swimmers in one program' do
+      stage_mir!('1-50SL-M25-M', 'M|DODARO|ANDREA|2002|T', 49_357)
+      stage_mir!('1-50RA-M25-M', 'M|DODARO|ANDREA|2002|T', 49_357)
+      stage_mir!('1-50SL-M25-M', 'M|DODARO|MATTEO|2002|T', nil)
+      stage_mir!('1-50SL-M25-M', 'M|ROSSI|MARIO|2002|T', nil)
+
+      expect(described_class.new(pipeline.reload!).call).to be_clean
+    end
+  end
+
   it 'is blocked by staged rows matching several existing results of the same swimmer (ambiguous bindings)' do
     bindings = [{ 'meeting_program_id' => 7, 'swimmer_id' => 8, 'import_keys' => %w[k1], 'mir_ids' => [9, 10] },
                 { 'meeting_program_id' => 7, 'swimmer_id' => 11, 'import_keys' => %w[k2 k3], 'mir_ids' => [12] }]

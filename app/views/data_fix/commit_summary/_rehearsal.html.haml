@@ -15,19 +15,27 @@
   finished_at = rehearsal.time('finished_at')
   progress = rehearsal.progress
   frame_src = (data_fix_commit_rehearsal_path(file_path:) if local_assigns[:polling])
-  status_class = status_css.fetch(rehearsal.status, 'text-bg-secondary')
+  failed_checks = rehearsal.failed_checks # (the run worked, the data didn't: no green status, red badge, border and alert)
+  alert_kind = rehearsal.duplicates_detected? ? 'duplicates' : 'issues'
+  status_class = failed_checks.any? && rehearsal.rehearsed? ? 'text-bg-warning' : status_css.fetch(rehearsal.status, 'text-bg-secondary')
   show_stats = rehearsal.finished? && stats.except(:errors).values.any? { |value| value.to_i.positive? }
 %turbo-frame#commit-summary-rehearsal{ src: frame_src, data: { live_frames_target: 'frame' } }
-  .card.mt-3{ data: { live_busy: rehearsal.pending?.to_s, commit_rehearsal_status: rehearsal.status.to_s } }
+  .card.mt-3{ class: ('border-danger border-2' if failed_checks.any?),
+              data: { live_busy: rehearsal.pending?.to_s, commit_rehearsal_status: rehearsal.status.to_s } }
     .card-header.d-flex.flex-wrap.align-items-center.gap-2
       %strong= t('data_fix_gate.rehearsal.title')
       - if rehearsal.present?
         %span.badge#commit-rehearsal-status{ class: status_class }= t("data_fix_gate.rehearsal.statuses.#{rehearsal.status}")
+      - if failed_checks.any?
+        %span.badge.bg-danger.text-black.fw-bold.fs-6#commit-rehearsal-issues
+          %i.fa-solid.fa-triangle-exclamation.me-1{ 'aria-hidden': 'true' }
+          = t("data_fix_gate.rehearsal.alert.#{alert_kind}_badge")
       - if finished_at
         %small.text-body-secondary= t('data_fix_gate.rehearsal.finished_at', time: l(finished_at, format: :short))
       - if rehearsal.outdated?
         %span.badge.text-bg-warning#commit-rehearsal-outdated= t('data_fix_gate.rehearsal.outdated')
     .card-body
+      = render(partial: 'data_fix/commit_summary/rehearsal_alert', locals: { alert_kind: }) if failed_checks.any?
       %p.small.text-body-secondary= t('data_fix_gate.rehearsal.intro')
       = form_with(url: data_fix_rehearse_commit_path(file_path:), method: :post, id: 'commit-rehearsal-form',
                   class: 'd-flex flex-wrap align-items-center gap-3 mb-2', data: { turbo_frame: '_top' }) do |form|
@@ -77,9 +85,10 @@
         %h6.mt-3= t('data_fix_gate.rehearsal.checks.title')
         %ul.small.mb-2#commit-rehearsal-checks
           - rehearsal.checks.each do |check|
-            %li{ class: check['count'].to_i.positive? ? 'text-danger-emphasis' : 'text-success-emphasis', data: { rehearsal_check: check['key'] } }
+            - failing = check['count'].to_i.positive?
+            %li{ class: failing ? 'text-danger-emphasis fw-semibold' : 'text-success-emphasis', data: { rehearsal_check: check['key'] } }
               = t("data_fix_gate.rehearsal.checks.#{check['key']}", default: check['key'].to_s)
-              %strong= check['count']
+              %strong{ class: ('badge text-bg-danger' if failing) }= check['count']
               - if Array(check['ids']).any?
                 %span.font-monospace (#{Array(check['ids']).join(', ')})
       - if rehearsal.finished? && rehearsal.status != 'refused'

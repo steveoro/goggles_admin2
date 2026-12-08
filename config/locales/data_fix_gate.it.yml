@@ -160,6 +160,15 @@ it:
         update: UPDATE
         delete: DELETE
         total: Totale
+      alert:
+        duplicates_badge: DUPLICATI RILEVATI
+        issues_badge: PROBLEMI RILEVATI
+        duplicates_title: 'Non eseguire ancora il commit: un atleta compare due volte nello stesso programma.'
+        duplicates_hint: >-
+          Cercare nello Step 3 due schede assegnate allo stesso atleta (gemelli, omonimi, un abbinamento debole),
+          correggerle, poi ricostruire lo Step 5 e ripetere la prova.
+        issues_title: 'Non eseguire ancora il commit: la prova ha trovato problemi in ciò che il commit scriverebbe.'
+        issues_hint: Leggere le verifiche non superate qui sotto, correggere la sorgente nel suo step, poi ripetere la prova.
       checks:
         title: Verifiche dentro la transazione
         duplicate_results: Programmi con un atleta due volte

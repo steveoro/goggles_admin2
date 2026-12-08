@@ -31,6 +31,8 @@ module DataFix
         review!(:badge_team_changes, count: pending_changes.size, details: pending_changes.pluck('key'))
         review_rows = swimmers.select { |swimmer| DataFix::ReviewRules.swimmer_needs_review?(swimmer) } - incomplete
         review!(:swimmers_review, count: review_rows.size, details: review_rows.pluck('key'))
+        shared = shared_swimmer_ids(swimmers)
+        review!(:shared_swimmer_ids, count: shared.size, details: shared)
         review!(:too_many_new_swimmers) if DataFix::ReviewRules.too_many_new_swimmers?(swimmers)
         review!(:relay_enrichment, count: relay_enrichment_count)
 
@@ -44,6 +46,15 @@ module DataFix
       end
 
       private
+
+      # The existing swimmer ids held by two different swimmers of the source (DataFix::SharedSwimmerIds: twins,
+      # homonyms, a loose match), as "<id>: <key> + <key>", while one of their cards is not confirmed (confirming them
+      # all says it is one swimmer printed under two names).
+      def shared_swimmer_ids(swimmers)
+        DataFix::SharedSwimmerIds.groups(swimmers).filter_map do |swimmer_id, entries|
+          "#{swimmer_id}: #{entries.pluck('key').join(' + ')}" unless entries.all? { |entry| DataFix::ReviewRules.confirmed?(entry) }
+        end
+      end
 
       # Relay legs still lacking data (same filter as the review page, new-only legs hidden).
       def relay_enrichment_count

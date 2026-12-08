@@ -6,7 +6,8 @@ module DataFix
     # = DataFix::Verdicts::Phase5 (results)
     #
     # Blocked: populate errors; cross-source staging collisions ("waiting for <other> to be committed"); staged rows
-    # differing from the source rows (parity); staged rows matching several existing results of the same swimmer in a
+    # differing from the source rows (parity); one swimmer staged twice in a program ('swimmer_twice_in_program',
+    # DataFix::SharedSwimmerIds.twice_in_a_program); staged rows matching several existing results of the same swimmer in a
     # program (Import::Phase5Populator#bind_remaining_rows_by_swimmer!: 'ambiguous_mir_bindings', never bound);
     # programs flagged by DataFix::IssueDetector (today's Step 5 gate); relays left out of the staging because their
     # category or gender is unknown ('relay_category_unresolved', from '_meta.populate.relay_categories': such a
@@ -106,6 +107,8 @@ module DataFix
           filter_data = DataFix::IssueDetector.load_filter_data(pipeline.source_path, staging)
           flagged = DataFix::IssueDetector.detect_programs_with_issues(programs, filter_data, staging)
           blocked!(:result_issues, count: flagged.size)
+          twice = DataFix::SharedSwimmerIds.twice_in_a_program(staging[:mirs])
+          blocked!(:swimmer_twice_in_program, count: twice.size, details: twice)
         end
         counts.merge!('programs' => programs.size, 'results' => staging[:mirs].size, 'relay_results' => staging[:mrrs].size,
                       'new_results' => staging[:mirs].count { |row| row.meeting_individual_result_id.nil? } +

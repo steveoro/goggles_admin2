@@ -43,8 +43,9 @@ module DataFix
     # (2: Phase 3 badge team changes, Phase 5 ambiguous result bindings; 3: Phase 5 ranks, overwrite actions counted
     # by mode, preflight errors for an outdated snapshot, referenced deletions and stale ranks, relays left out of the
     # staging or printed under a band their members' ages do not fit, relay programs without a relay category; 4: the
-    # relay overwrite block, its preflight errors and the stored relays left beside a created twin)
-    VERDICT_VERSION = 4
+    # relay overwrite block, its preflight errors and the stored relays left beside a created twin; 5: Phase 3 swimmer
+    # ids shared by two swimmers of the source, Phase 5 swimmers staged twice in a program)
+    VERDICT_VERSION = 5
     # Phase 3 fields of a re-resolved new swimmer (#refresh_new_swimmers!) taken as the solver returns them, removed
     # when it returns none (a flag of the previous resolution must not survive it): the meeting-roster binding
     # (Import::Solvers::MeetingRoster), its conflicts and the team cross-reference.
@@ -706,6 +707,7 @@ module DataFix
         fresh = solver.re_resolve_entry(swimmer)
         next unless fresh
 
+        fresh = keep_shared_id_released(data['swimmers'], swimmer, fresh)
         matched += 1 if fresh['swimmer_id'].present?
         merge_refreshed_swimmer!(swimmer, fresh)
         sync_swimmer_badges!(data, swimmer)
@@ -713,6 +715,20 @@ module DataFix
       write_payload!(3, payload)
       restamp!(3, generation: true)
       matched
+    end
+
+    # A re-resolved +fresh+ entry whose id another swimmer of the source already holds (DataFix::SharedSwimmerIds:
+    # twins, homonyms, a loose match) stays unbound, with its stored (printed) names; the stored +swimmer+ gets
+    # 'shared_id_released' => that swimmer's key, as after the solver's own release. Any other id clears the flag.
+    def keep_shared_id_released(swimmers, swimmer, fresh)
+      other_key = DataFix::SharedSwimmerIds.held_by_another(swimmers, fresh['swimmer_id'], swimmer['key'])
+      unless other_key
+        swimmer.delete('shared_id_released') if fresh['swimmer_id'].present?
+        return fresh
+      end
+
+      swimmer['shared_id_released'] = other_key
+      fresh.merge('swimmer_id' => nil).merge(swimmer.slice('complete_name', 'last_name', 'first_name'))
     end
 
     # Merges a re-resolved +fresh+ entry into the stored +swimmer+: the match (id, candidates, names), the

@@ -63,6 +63,16 @@ RSpec.describe DataFixController do
         expect(response.body).to include('Gamma Bob')
       end
 
+      it 'flags a swimmer the solver left without the id of another swimmer of the source (0.20.6)' do
+        pfm = PhaseFileManager.new(phase3_file)
+        data = pfm.data
+        data['swimmers'].first['shared_id_released'] = 'BETA|JANE|1990'
+        pfm.write!(data:, meta: pfm.meta)
+
+        get review_swimmers_path(file_path: source_file, phase3_v2: 1)
+        expect(response.body).to include('data-fix-shared-id-badge', I18n.t('data_fix.wizard.badges.shared_id_released'))
+      end
+
       it 'shows visual indicator for new swimmers (no DB ID)' do
         get review_swimmers_path(file_path: source_file, phase3_v2: 1)
         expect(response.body).to include('bg-light-yellow') # New swimmer indicator
@@ -664,6 +674,37 @@ RSpec.describe DataFixController do
         expect(mrs.swimmer_id).to eq(db_swimmer.id)
         expect(mrs.badge_id).to eq(db_badge.id)
         expect(mrs.swimmer_key).to eq('M|DOE|JOHN|1985')
+      end
+
+      # Meeting 20158: twins both bound to the existing twin's id; saving the other twin as new must not move the
+      # existing twin's staged results to it.
+      it "keeps another swimmer's staged results when both Phase 3 keys held the same swimmer id" do
+        db_swimmer = FactoryBot.create(:swimmer)
+        andrea_key = 'M|DODARO|ANDREA|2002|asd Anzianotti Nuoto'
+        matteo_key = 'M|DODARO|MATTEO|2002|asd Anzianotti Nuoto'
+        pfm = PhaseFileManager.new(phase3_file)
+        data = pfm.data
+        data['swimmers'] = [andrea_key, matteo_key].map do |key|
+          _gender, last, first, year = key.split('|')
+          { 'key' => key, 'last_name' => last, 'first_name' => first, 'year_of_birth' => year.to_i, 'gender_type_code' => 'M',
+            'complete_name' => "#{last} #{first}", 'swimmer_id' => db_swimmer.id, 'fuzzy_matches' => [] }
+        end
+        data['swimmers'].last['shared_id_released'] = andrea_key # (the card's flag, cleared by the save)
+        pfm.write!(data: data, meta: pfm.meta)
+        rows = { andrea_key => nil, matteo_key => nil }.to_h do |key, _|
+          [key, GogglesDb::DataImportMeetingIndividualResult.create!(import_key: "1-50SL-M25-M/#{key}", meeting_program_key: '1-50SL-M25-M',
+                                                                     phase_file_path: source_file, swimmer_id: db_swimmer.id, swimmer_key: key)]
+        end
+
+        patch update_phase3_swimmer_path,
+              params: { file_path: source_file, swimmer_key: matteo_key,
+                        swimmer: { id: '', complete_name: 'DODARO MATTEO', last_name: 'DODARO', first_name: 'MATTEO',
+                                   year_of_birth: 2002, gender_type_code: 'M' } }
+
+        expect(rows[matteo_key].reload.swimmer_id).to be_nil
+        expect(PhaseFileManager.new(phase3_file).data['swimmers'].find { |row| row['key'] == matteo_key }).not_to have_key('shared_id_released')
+        andrea_row = rows[andrea_key].reload
+        expect([andrea_row.swimmer_key, andrea_row.swimmer_id, andrea_row.import_key]).to eq([andrea_key, db_swimmer.id, "1-50SL-M25-M/#{andrea_key}"])
       end
 
       it 'does not cross-match badges when two swimmers share name+YOB on different teams' do

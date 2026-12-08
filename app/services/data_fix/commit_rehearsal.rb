@@ -85,6 +85,10 @@ module DataFix
     def create_anyway? = payload['create_anyway'] == true
     def error = payload['error']
     def checks = Array(payload['checks'])
+    # The in-transaction checks of a finished rehearsal that found something (count above 0).
+    def failed_checks = finished? ? checks.select { |check| check['count'].to_i.positive? } : []
+    # True when a failed check counts a swimmer twice (Checks::DUPLICATE_CHECKS).
+    def duplicates_detected? = failed_checks.any? { |check| Checks::DUPLICATE_CHECKS.include?(check['key']) }
     def statements = payload['statements'].to_h
     def progress = payload['progress'].to_h
     def meeting_id = payload['meeting_id']

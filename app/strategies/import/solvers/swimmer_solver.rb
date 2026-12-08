@@ -159,6 +159,9 @@ module Import
           @logger.info('[SwimmerSolver] No LT4 swimmers dict and no LT2 sections found')
         end
 
+        swimmers = swimmers.uniq { |h| h['key'] }
+        release_shared_swimmer_ids!(swimmers)
+
         # Deduplicate badges: when both partial-key (|LAST|FIRST|YOB) and full-key (F|LAST|FIRST|YOB)
         # badges exist for the same swimmer+team+season, keep only the full-key one to prevent
         # duplicate badge commits (same swimmer_id+team_id+season_id would fail unique constraint)
@@ -166,7 +169,7 @@ module Import
 
         payload = {
           'season_id' => @season.id,
-          'swimmers' => swimmers.uniq { |h| h['key'] }.sort_by { |h| h['key'] },
+          'swimmers' => swimmers.sort_by { |h| h['key'] },
           'badges' => deduplicated_badges.sort_by { |h| h['swimmer_key'] }
         }
 
@@ -769,6 +772,44 @@ module Import
         entry['roster_conflict'] = roster.conflict.to_s
         @logger&.info("[SwimmerSolver] Roster (#{roster.net}) conflict '#{roster.conflict}' for '#{key}': IDs #{hit_ids.to_a.join(', ')}")
         entry
+      end
+
+      # One existing swimmer for one source swimmer (DataFix::SharedSwimmerIds, meeting 20158): when an id went to
+      # several swimmers of the source (twins of one team, homonyms on two teams, a loose fuzzy match), the best entry
+      # keeps it (bound by the meeting roster, then the highest match, then a badge on its own team, then the source
+      # order) and every entry that is not the same swimmer is released for review (#release_shared_swimmer_id!).
+      # A roster-bound entry is never released.
+      def release_shared_swimmer_ids!(swimmers)
+        DataFix::SharedSwimmerIds.groups(swimmers).each do |swimmer_id, entries|
+          kept, = entries.each_with_index.min_by do |entry, index|
+            [entry['match_kind'] == 'meeting_roster' ? 0 : 1, -entry['match_percentage'].to_f, team_match?(entry) ? 0 : 1, index]
+          end
+          entries.each do |entry|
+            next if entry.equal?(kept) || entry['match_kind'] == 'meeting_roster' || DataFix::SharedSwimmerIds.same_swimmer?(kept['key'], entry['key'])
+
+            release_shared_swimmer_id!(entry, kept['key'])
+            @logger&.info("[SwimmerSolver] Released ID #{swimmer_id} from '#{entry['key']}': kept by '#{kept['key']}' (another swimmer)")
+          end
+        end
+      end
+
+      # True when the fuzzy match of the entry's swimmer holds a badge on the entry's team.
+      def team_match?(entry)
+        Array(entry['fuzzy_matches']).find { |match| match['id'] == entry['swimmer_id'] }&.dig('team_match') == true
+      end
+
+      # Unbinds +entry+: no id, the printed names back (an automatic match replaced them with the DB swimmer's),
+      # 'shared_id_released' => the key that kept the id (fuzzy matches kept: the card lists them for review). Its
+      # badges lose the swimmer, the existing badge and its number.
+      def release_shared_swimmer_id!(entry, kept_key)
+        _gender, last_name, first_name, = parse_swimmer_identity_key(entry['key'])
+        entry.merge!('swimmer_id' => nil, 'last_name' => last_name, 'first_name' => first_name,
+                     'complete_name' => "#{last_name} #{first_name}".strip, 'shared_id_released' => kept_key)
+        @badges_by_exact_key.each_value do |badge|
+          next unless DataFix::SwimmerKey.swimmer_key_match?(badge['swimmer_key'], entry['key'], nil)
+
+          badge.merge!('swimmer_id' => nil, 'badge_id' => nil, 'number' => '?')
+        end
       end
 
       # The roster hits in the fuzzy match format (select of the review card).

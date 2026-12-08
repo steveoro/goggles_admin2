@@ -1,0 +1,8 @@
+-#
+  Alert of the commit rehearsal card when an in-transaction check failed (DataFix::CommitRehearsal#failed_checks):
+  don't commit, and how to fix it. Locals: alert_kind ('duplicates' when a swimmer is counted twice, else 'issues').
+.alert.alert-danger.d-flex.align-items-start.gap-2#commit-rehearsal-alert{ role: 'alert' }
+  %i.fa-solid.fa-circle-exclamation.fs-4{ 'aria-hidden': 'true' }
+  %div
+    %strong.d-block= t("data_fix_gate.rehearsal.alert.#{alert_kind}_title")
+    %span.small= t("data_fix_gate.rehearsal.alert.#{alert_kind}_hint")

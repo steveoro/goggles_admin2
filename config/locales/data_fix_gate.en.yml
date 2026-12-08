@@ -160,6 +160,15 @@ en:
         update: UPDATE
         delete: DELETE
         total: Total
+      alert:
+        duplicates_badge: DUPLICATES DETECTED
+        issues_badge: ISSUES DETECTED
+        duplicates_title: "Don't commit yet: a swimmer appears twice in the same program."
+        duplicates_hint: >-
+          Look in Step 3 for two cards bound to the same swimmer (twins, homonyms, a loose match), fix them, then rebuild
+          Step 5 and rehearse again.
+        issues_title: "Don't commit yet: the rehearsal found problems in what the commit would write."
+        issues_hint: Read the failing checks below, fix the source in its step, then rehearse again.
       checks:
         title: Checks inside the transaction
         duplicate_results: Programs with a swimmer twice

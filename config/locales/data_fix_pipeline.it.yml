@@ -52,6 +52,7 @@ it:
         badge_team_missing: Tessere senza squadra dello Step 2
         badge_team_changes: Atleti che cambiano squadra rispetto al cartellino della stagione
         swimmers_review: Atleti da verificare
+        shared_swimmer_ids: Un atleta esistente assegnato a due atleti diversi della sorgente (gemelli, omonimi, un abbinamento debole)
         too_many_new_swimmers: Troppi atleti nuovi
         relay_enrichment: Frazionisti da completare
         event_type_unresolved: Tipi evento sconosciuti
@@ -66,6 +67,7 @@ it:
         relay_swimmer_conflicts: Staffette esistenti con due o più frazionisti per la stessa frazione
         nothing_staged: Nessun risultato in staging
         result_issues: Programmi con problemi
+        swimmer_twice_in_program: Programmi con un atleta due volte (controllare nello Step 3 due schede assegnate allo stesso atleta)
         overwrite_selected: Azioni di riconciliazione dei risultati individuali configurate
         overwrite_correction_inactive: 'Correzioni marcate con Correzione disattivata: le righe della sorgente vengono create accanto ai vecchi risultati'
         overwrite_deletions_inactive: 'Risultati marcati da eliminare (i duplicati, per default): attivare Purge per eliminarli'

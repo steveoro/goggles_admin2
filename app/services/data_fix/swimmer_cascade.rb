@@ -8,10 +8,14 @@ module DataFix
     extend self
 
     # Cascade a swimmer update from Phase 3 to Phase 5 DataImport rows (MIR + MRS).
+    # +other_swimmer_keys+: the keys of the other Phase 3 swimmers, whose rows are never matched by swimmer id
+    # (SwimmerKey.swimmer_row_matches?).
     # Returns the number of rows updated.
     # rubocop:disable-next Rails/SkipsModelValidations
-    def cascade_swimmer_to_data_import_rows(source_path:, old_swimmer_key:, canonical_swimmer_key:, old_swimmer_id:, new_swimmer_id:, season_id:, phase3_badges:)
+    def cascade_swimmer_to_data_import_rows(source_path:, old_swimmer_key:, canonical_swimmer_key:, old_swimmer_id:, new_swimmer_id:, season_id:, phase3_badges:,
+                                            other_swimmer_keys: [])
       count = 0
+      other_lookup_keys = SwimmerKey.lookup_key_set(other_swimmer_keys)
       normalized_season_id = season_id.to_i.positive? ? season_id.to_i : nil
       normalized_new_swimmer_id = new_swimmer_id.to_i.positive? ? new_swimmer_id.to_i : nil
       normalized_old_swimmer_id = old_swimmer_id.to_i.positive? ? old_swimmer_id.to_i : nil
@@ -27,7 +31,8 @@ module DataFix
           old_swimmer_key: old_swimmer_key,
           canonical_swimmer_key: canonical_swimmer_key,
           old_swimmer_id: normalized_old_swimmer_id,
-          new_swimmer_id: normalized_new_swimmer_id
+          new_swimmer_id: normalized_new_swimmer_id,
+          other_swimmer_keys: other_lookup_keys
         )
 
         resolved_badge_id = BadgeResolver.resolve_phase3_badge_id(
@@ -70,7 +75,8 @@ module DataFix
           old_swimmer_key: old_swimmer_key,
           canonical_swimmer_key: canonical_swimmer_key,
           old_swimmer_id: normalized_old_swimmer_id,
-          new_swimmer_id: normalized_new_swimmer_id
+          new_swimmer_id: normalized_new_swimmer_id,
+          other_swimmer_keys: other_lookup_keys
         )
 
         parent_mrr = parent_mrrs_by_key[row.parent_import_key]

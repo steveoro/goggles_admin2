@@ -70,4 +70,40 @@ RSpec.describe DataFix::Verdicts::Phase3 do
     expect(verdict).to be_clean
     expect(verdict.counts).to include('badge_team_changes' => 0, 'badge_moves' => 0)
   end
+
+  # Meeting 20158: twins of one team both bound to the existing twin's id.
+  describe 'an existing swimmer id held by two different swimmers of the source (0.20.6)' do
+    let(:twin) { FactoryBot.create(:swimmer) }
+    let(:andrea_key) { "M|#{twin.last_name}|ANDREA|2002|Ita 12001 ssd" }
+    let(:matteo_key) { "M|#{twin.last_name}|MATTEO|2002|Ita 12001 ssd" }
+
+    def twin_row(key, percentage, confirmed)
+      { 'key' => key, 'swimmer_id' => twin.id, 'match_percentage' => percentage, 'confirmed' => confirmed, 'gender_type_code' => 'M',
+        'year_of_birth' => 2002, 'category_type_id' => category.id, 'fuzzy_matches' => [] }
+    end
+
+    def verdict_with(*rows)
+      write_phase(3, { 'season_id' => season.id, 'swimmers' => rows, 'badges' => [] })
+      pipeline = DataFix::Pipeline.for(source, progress: Import::Progress::Null.new)
+      pipeline.relay_enrichment_count = 0
+      described_class.new(pipeline).call
+    end
+
+    it 'asks for a review naming the keys while one of them is not confirmed' do
+      verdict = verdict_with(twin_row(andrea_key, 100.0, nil), twin_row(matteo_key, 100.0, nil))
+
+      expect(verdict).to be_review
+      expect(verdict.issues).to include(include('code' => 'shared_swimmer_ids', 'level' => 'review', 'count' => 1,
+                                                'details' => ["#{twin.id}: #{andrea_key} + #{matteo_key}"]))
+    end
+
+    it 'is clean once the operator confirmed every card of the group (one swimmer printed under two names)' do
+      expect(verdict_with(twin_row(andrea_key, 100.0, true), twin_row(matteo_key, 100.0, true))).to be_clean
+    end
+
+    it 'does not count two keys of the same swimmer' do
+      verdict = verdict_with(twin_row(andrea_key, 100.0, nil), twin_row("|#{twin.last_name}|ANDREA|2002|Ita 12001 ssd", 100.0, nil))
+      expect(verdict.issues.pluck('code')).not_to include('shared_swimmer_ids')
+    end
+  end
 end

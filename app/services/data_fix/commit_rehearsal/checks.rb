@@ -19,6 +19,8 @@ module DataFix
     #
     module Checks
       CHECKS = %w[duplicate_results swimmer_in_two_programs relays_without_swimmers empty_programs ranked_out_of_race].freeze
+      # The checks of a swimmer counted twice (the rehearsal card shouts "duplicates detected" when one fails).
+      DUPLICATE_CHECKS = %w[duplicate_results swimmer_in_two_programs].freeze
       MAX_IDS = 20
       PROGRAMS = <<~SQL.squish
         JOIN meeting_events ON meeting_events.id = meeting_programs.meeting_event_id
