@@ -52,6 +52,20 @@ RSpec.describe 'SQL Outbox' do
 
   after(:each) { FileUtils.rm_rf(data_root) }
 
+  it 'greys out "Push next" / "Push all" on the live frame refresh once nothing is pending (0.20.7)' do
+    pending_script = create_sql_script(data_root, 'results.new/262/0010-live-lt4.sql')
+    visit(outbox_path)
+    expect(page).to have_css('#btn-outbox-push-all:not(.disabled)', text: I18n.t('outbox.actions.push_all', count: 1))
+    expect(page).to have_css('#btn-outbox-push-next:not(.disabled)')
+
+    pending_script.update!(state: 'sent', remote_iq_id: 77)
+    page.execute_script("document.dispatchEvent(new CustomEvent('app-notification', { detail: { dom_id: '#{Outbox::Notifier::DOM_ID}' } }))")
+    expect(page).to have_css('#btn-outbox-push-all.disabled[aria-disabled="true"]', text: I18n.t('outbox.actions.push_all', count: 0))
+    expect(page).to have_css('#btn-outbox-push-next.disabled[aria-disabled="true"]')
+    expect(page).to have_css('.app-page-count', text: I18n.t('dashboard.n_total_rows', tot: 0))
+    expect_no_js_errors
+  end
+
   it 'commits, opens the script in the Outbox, pushes it and shows it on the server' do # rubocop:disable RSpec/MultipleExpectations
     visit(review_results_path(file_path: source_file, phase5_v2: 1))
     click_link('btn-commit-summary-link')

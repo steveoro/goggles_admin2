@@ -1,0 +1,8 @@
+%div{ class: wrapper_classes, data: { controller: 'iso-date', 'iso-date-time-value': time.to_s } }
+  %div{ class: group_classes }
+    = text_field_tag(name, display_value, **text_field_options)
+    - unless disabled
+      %button.btn.btn-outline-secondary{ calendar_button_attributes }
+        %i.fa-regular.fa-calendar{ 'aria-hidden' => 'true' }
+  - unless disabled
+    %input.iso-date-picker{ picker_attributes }

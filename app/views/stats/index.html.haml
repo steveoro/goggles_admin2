@@ -33,8 +33,7 @@
           = form_tag(stats_clear_path, method: :post, class: 'row g-2 align-items-end') do
             .col-auto
               = label_tag('older_than_day', t('datagrid.clear_stats.older_than_day'), class: 'form-label')
-              = date_field_tag('older_than_day', nil,
-                               required: true, autofocus: true, class: 'form-control')
+              = render(IsoDateFieldComponent.new(name: 'older_than_day', required: true, autofocus: true))
             .col-auto
               = submit_tag(t('datagrid.clear_stats.clear_button'), id: 'btn-clear', class: 'btn btn-danger',
                            'aria-label': t('datagrid.clear_stats.clear_button'), type: 'submit',

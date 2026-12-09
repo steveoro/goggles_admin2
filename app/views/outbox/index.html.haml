@@ -1,34 +1,43 @@
 -#
   SQL Outbox (OutboxController#index): page header and notices; the sections live in the 'outbox-scripts' frame
   (outbox/_scripts_frame), reloaded by outbox_controller.js on an 'outbox-ping' or while a push run is live.
+  0.20.7: "Push next" / "Push all" are always drawn (with the ops DB) and disabled while nothing is pending or a push run
+  is live; the frame state marker keeps them (and the header count) in step after each frame reload.
 :ruby
   pending_count = @ops_ready ? @needs_push.count(&:pending?) : 0
+  push_enabled = pending_count.positive? && @live_run.nil?
   subtitle = t('outbox.subtitle', url: Shell::APITarget.configured_url.presence || '-')
   reconcile_options = { method: :post, class: 'btn btn-sm btn-outline-secondary', form_class: 'd-inline', id: 'btn-outbox-reconcile' }
   controller_data = { controller: 'outbox', 'outbox-ping-id-value': Outbox::Notifier::DOM_ID, 'outbox-interval-value': 5000,
                       'outbox-push-url-value': new_outbox_push_path }
-= render(Shell::PageHeaderComponent.new(title: t('outbox.title'), count: @ops_ready ? @needs_push.size : nil, subtitle:)) do |header|
-  - header.with_actions do
-    - if @ops_ready
-      .d-flex.flex-wrap.gap-2
-        = button_to(outbox_reconcile_path, **reconcile_options) do
-          %i.fa-solid.fa-rotate{ 'aria-hidden' => 'true' }
-          = t('outbox.actions.reconcile')
-        - if pending_count.positive?
-          = link_to(new_outbox_push_path(scope: 'next'), class: 'btn btn-sm btn-outline-primary', id: 'btn-outbox-push-next') do
-            %i.fa-solid.fa-forward-step{ 'aria-hidden' => 'true' }
-            = t('outbox.actions.push_next')
-          = link_to(new_outbox_push_path(scope: 'all_pending'), class: 'btn btn-sm btn-primary', id: 'btn-outbox-push-all') do
-            %i.fa-solid.fa-paper-plane{ 'aria-hidden' => 'true' }
-            = t('outbox.actions.push_all', count: pending_count)
-
-- if @ops_ready
-  - unless @imported
-    .alert.alert-info#outbox-not-imported= t('outbox.legacy_not_imported')
-  - if @focus && @focus_script.nil?
-    .alert.alert-secondary#outbox-focus-missing= t('outbox.focus_missing', file: @focus)
-- else
-  .alert.alert-warning#outbox-ops-missing{ role: 'alert' }= t('outbox.ops_missing')
+  push_state = push_enabled ? { 'aria-disabled' => 'false' } : { 'aria-disabled' => 'true', tabindex: '-1' }
+  disabled_css = push_enabled ? nil : 'disabled'
+  push_next_options = { class: ['btn btn-sm btn-outline-primary', disabled_css], id: 'btn-outbox-push-next',
+                        data: { 'outbox-target': 'pushNext' }, **push_state }
+  push_all_options = { class: ['btn btn-sm btn-primary', disabled_css], id: 'btn-outbox-push-all',
+                       data: { 'outbox-target': 'pushAll' }, **push_state }
 
 %div{ data: controller_data }
+  = render(Shell::PageHeaderComponent.new(title: t('outbox.title'), count: @ops_ready ? @needs_push.size : nil, subtitle:)) do |header|
+    - header.with_actions do
+      - if @ops_ready
+        .d-flex.flex-wrap.gap-2
+          = button_to(outbox_reconcile_path, **reconcile_options) do
+            %i.fa-solid.fa-rotate{ 'aria-hidden' => 'true' }
+            = t('outbox.actions.reconcile')
+          = link_to(new_outbox_push_path(scope: 'next'), **push_next_options) do
+            %i.fa-solid.fa-forward-step{ 'aria-hidden' => 'true' }
+            = t('outbox.actions.push_next')
+          = link_to(new_outbox_push_path(scope: 'all_pending'), **push_all_options) do
+            %i.fa-solid.fa-paper-plane{ 'aria-hidden' => 'true' }
+            %span{ data: { 'outbox-target': 'pushAllLabel' } }= t('outbox.actions.push_all', count: pending_count)
+
+  - if @ops_ready
+    - unless @imported
+      .alert.alert-info#outbox-not-imported= t('outbox.legacy_not_imported')
+    - if @focus && @focus_script.nil?
+      .alert.alert-secondary#outbox-focus-missing= t('outbox.focus_missing', file: @focus)
+  - else
+    .alert.alert-warning#outbox-ops-missing{ role: 'alert' }= t('outbox.ops_missing')
+
   = render(partial: 'outbox/scripts_frame', locals: frame_locals)

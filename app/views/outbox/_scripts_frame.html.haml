@@ -1,8 +1,15 @@
 -#
   Live frame of the Outbox page ('outbox-scripts'): rendered by the page and, alone (no layout), by its live refresh
   (outbox_path(frame: 1), see outbox_controller.js). Locals: see OutboxController#frame_locals.
+  The hidden state marker (target 'state', a new element after every reload) carries what the page header shows
+  outside the frame: the pending count (enables "Push next" / "Push all"), their label and the header count badge.
+:ruby
+  pending_count = ops_ready ? needs_push.count(&:pending?) : 0
+  state_data = { 'outbox-target': 'state', 'outbox-busy': live_run.present?.to_s, 'outbox-pending': pending_count,
+                 'outbox-push-all-label': t('outbox.actions.push_all', count: pending_count),
+                 'outbox-count-label': t('dashboard.n_total_rows', tot: needs_push.size) }
 = turbo_frame_tag('outbox-scripts', target: '_top', data: { 'outbox-target': 'frame' }) do
-  %span.d-none{ data: { 'outbox-busy': live_run.present?.to_s } }
+  %span.d-none#outbox-state{ data: state_data }
   - if live_run
     .alert.alert-info.d-flex.align-items-center.gap-2#outbox-live-run
       %span.spinner-border.spinner-border-sm{ 'aria-hidden' => 'true' }

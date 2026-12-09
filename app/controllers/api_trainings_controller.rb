@@ -38,7 +38,7 @@ class APITrainingsController < ApplicationController
   # GET /api_trainings/new
   # Upload form for a new Training picture row.
   def new
-    @training = { 'training_date' => Time.zone.now.strftime('%Y-%m-%dT%H:%M') }
+    @training = { 'training_date' => Time.zone.now }
   end
   #-- -------------------------------------------------------------------------
   #++

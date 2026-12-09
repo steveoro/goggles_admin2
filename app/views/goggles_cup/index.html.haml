@@ -117,7 +117,8 @@
               .col-md-3
                 .mb-2
                   = label_tag :end_date, t('goggles_cup.end_date_label'), class: 'form-label'
-                  = date_field_tag :end_date, @goggle_cup&.end_date&.iso8601, id: 'end_date', class: 'form-control', required: true, data: { 'goggles-cup-target': 'endDateField' }
+                  = render(IsoDateFieldComponent.new(name: :end_date, value: @goggle_cup&.end_date, id: 'end_date', required: true,
+                                                     data: { 'goggles-cup-target': 'endDateField' }))
 
             .row-fluid.mb-3
               %label.switch.round

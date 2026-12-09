@@ -9,7 +9,10 @@ import { Controller } from '@hotwired/stimulus'
  * - as a fallback, while a push run is live (a marker element with data-outbox-busy="true" inside the frame)
  *   the frame is reloaded every `interval` ms (the Solid Cable database may be missing on the local setup);
  * - the row focused by the page URL (?focus=<filename>, data-outbox-focus="true") is scrolled into view once;
- * - the checked pending rows feed the "Push selected" link (the confirmation page, ids[]=...).
+ * - the checked pending rows feed the "Push selected" link (the confirmation page, ids[]=...);
+ * - (0.20.7) the "Push next" / "Push all" links of the page header (outside the frame) follow the state marker of each
+ *   frame reload: enabled only while scripts are pending and no push run is live, with the fresh "Push all (N)"
+ *   label and header count.
  *
  * The reload uses the current page URL plus `frame=1` (the server then renders only the frame, without the
  * layout), so the folder filter and the focus are preserved.
@@ -22,11 +25,13 @@ import { Controller } from '@hotwired/stimulus'
  * == Targets:
  * - frame: the Turbo frame to reload; checkbox: the selection checkboxes; pushSelected: the "Push selected"
  *   link; count: its counter
+ * - state: the hidden marker inside the frame (data-outbox-busy, -pending, -push-all-label, -count-label);
+ *   pushNext / pushAll: the header links; pushAllLabel: the "Push all (N)" text
  */
 const DEBOUNCE_DELAY = 500
 
 export default class extends Controller {
-  static targets = ['frame', 'checkbox', 'pushSelected', 'count']
+  static targets = ['frame', 'checkbox', 'pushSelected', 'count', 'state', 'pushNext', 'pushAll', 'pushAllLabel']
   static values = {
     interval: { type: Number, default: 5000 },
     pingId: { type: String, default: 'outbox-ping' },
@@ -56,6 +61,34 @@ export default class extends Controller {
 
   checkboxTargetConnected () {
     this.toggle()
+  }
+
+  // (a new marker after each frame reload)
+  stateTargetConnected (marker) {
+    this.syncPushButtons(marker)
+  }
+
+  // Enables "Push next" / "Push all" only while scripts are pending and no push run is live; refreshes their label and
+  // the header count badge.
+  syncPushButtons (marker) {
+    if (!this.hasPushNextTarget || !this.hasPushAllTarget) return
+
+    const pending = parseInt(marker.dataset.outboxPending, 10) || 0
+    const enabled = pending > 0 && marker.dataset.outboxBusy !== 'true'
+    for (const link of [this.pushNextTarget, this.pushAllTarget]) {
+      link.classList.toggle('disabled', !enabled)
+      link.setAttribute('aria-disabled', enabled ? 'false' : 'true')
+      if (enabled) {
+        link.removeAttribute('tabindex')
+      } else {
+        link.setAttribute('tabindex', '-1')
+      }
+    }
+    if (this.hasPushAllLabelTarget && marker.dataset.outboxPushAllLabel) {
+      this.pushAllLabelTarget.textContent = marker.dataset.outboxPushAllLabel
+    }
+    const badge = this.element.querySelector('.app-page-count')
+    if (badge && marker.dataset.outboxCountLabel) badge.textContent = marker.dataset.outboxCountLabel
   }
 
   // Updates the "Push selected" link with the checked script ids.

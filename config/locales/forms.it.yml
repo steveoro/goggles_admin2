@@ -1,0 +1,8 @@
+it:
+  forms:
+    iso_date:
+      placeholder: 'aaaa-mm-gg'
+      placeholder_time: 'aaaa-mm-gg hh:mm'
+      format_hint: 'Data come aaaa-mm-gg (es. 2026-12-09)'
+      format_hint_time: 'Data e ora come aaaa-mm-gg hh:mm, 24 h (es. 2026-12-09 18:30)'
+      open_calendar: 'Apri il calendario'

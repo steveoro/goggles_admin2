@@ -35,9 +35,8 @@
     .col-md-4.mb-3
       = label_tag('training[training_date]', t('api_trainings.form.training_date'), class: 'form-label')
       %b.text-danger *
-      = datetime_local_field_tag('training[training_date]',
-                                 training['training_date']&.to_datetime&.strftime('%Y-%m-%dT%H:%M'),
-                                 required: true, class: 'form-control')
+      = render(IsoDateFieldComponent.new(name: 'training[training_date]', value: training['training_date'], time: true,
+                                         required: true))
 
   .mb-3
     = label_tag('training[description]', t('api_trainings.form.description'), class: 'form-label')

@@ -1,0 +1,20 @@
+/**
+      === ISO date field (IsoDateFieldComponent, 0.20.7) ===
+
+  - '.iso-date-field': wrapper (position: relative) of the text input group and of the hidden native picker;
+  - '.iso-date-picker': the native date / datetime-local input opened by the calendar button (showPicker()): invisible,
+    never clickable, laid under the button so that the browser anchors its popup there.
+*/
+.iso-date-field {
+  .iso-date-picker {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 2.5rem;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+}

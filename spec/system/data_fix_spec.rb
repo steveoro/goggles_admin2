@@ -49,6 +49,33 @@ RSpec.describe 'Data-Fix review pages' do
       expect(JSON.parse(File.read(phase1_path)).dig('data', 'name')).to eq('Edited by the smoke journey')
       expect_no_js_errors
     end
+
+    it 'shows and saves the header date as ISO (yyyy-mm-dd), normalizing what is typed and what is picked (0.20.7)' do
+      find_by_id('meeting-header').click unless page.has_css?('#meeting-collapse.show', wait: 0)
+      expect(page).to have_css('#meeting-collapse.show')
+      sleep(0.4)
+      field = find_by_id('meeting_header_date')
+      expect(field[:type]).to eq('text')
+      expect(field[:placeholder]).to eq(I18n.t('forms.iso_date.placeholder'))
+
+      field.fill_in(with: '2026-1-5')
+      find_by_id('meeting_description').click # (blur: 'change')
+      expect(page).to have_field('meeting_header_date', with: '2026-01-05')
+
+      # (the calendar pick: the native picker's value is always ISO)
+      page.execute_script(<<~JS)
+        const picker = document.querySelector('#meeting_header_date').closest('.iso-date-field').querySelector('.iso-date-picker')
+        picker.value = '2026-12-09'
+        picker.dispatchEvent(new Event('change', { bubbles: true }))
+      JS
+      expect(page).to have_field('meeting_header_date', with: '2026-12-09')
+
+      fill_in('meeting_description', with: 'ISO date journey') # (shown by the card once the page is back)
+      accept_confirm { click_button(I18n.t('data_fix.wizard.buttons.save_meeting')) }
+      expect(page).to have_css('#meeting-card', text: 'ISO date journey')
+      expect(JSON.parse(File.read(phase1_path)).dig('data', 'header_date')).to eq('2026-12-09')
+      expect_no_js_errors
+    end
   end
 
   describe 'step 1: copy pool & city from another session' do

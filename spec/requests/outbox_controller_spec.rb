@@ -67,6 +67,44 @@ RSpec.describe OutboxController do
         expect(row.text).to include(I18n.t('outbox.blocked_by', file: '0010-a-lt4.sql'))
       end
 
+      describe '"Push next" / "Push all" (0.20.7)' do
+        def push_links
+          %w[#btn-outbox-push-next #btn-outbox-push-all].map { |id| page.at_css(id) }
+        end
+
+        it 'draws them disabled when nothing is pending (state marker: 0 pending)' do
+          get outbox_path
+          expect(push_links).to all(be_present)
+          expect(push_links.pluck('class')).to all(include('disabled'))
+          expect(push_links.pluck('aria-disabled')).to all(eq('true'))
+          expect(push_links.pluck('tabindex')).to all(eq('-1'))
+          marker = page.at_css('#outbox-state')
+          expect(marker['data-outbox-target']).to eq('state')
+          expect(marker['data-outbox-pending']).to eq('0')
+        end
+
+        it 'enables them with a pending script, with the count in the label and the marker' do
+          script("results.new/#{season_id}/0010-a-lt4.sql")
+          get outbox_path
+          expect(push_links.pluck('class')).to all(satisfy { |css| css.exclude?('disabled') })
+          expect(push_links.pluck('aria-disabled')).to all(eq('false'))
+          expect(page.at_css('#btn-outbox-push-all [data-outbox-target="pushAllLabel"]').text)
+            .to eq(I18n.t('outbox.actions.push_all', count: 1))
+          marker = page.at_css('#outbox-state')
+          expect(marker['data-outbox-pending']).to eq('1')
+          expect(marker['data-outbox-push-all-label']).to eq(I18n.t('outbox.actions.push_all', count: 1))
+          expect(marker['data-outbox-count-label']).to eq(I18n.t('dashboard.n_total_rows', tot: 1))
+        end
+
+        it 'keeps them disabled while a push run is live' do
+          pending_script = script("results.new/#{season_id}/0010-a-lt4.sql")
+          Ops::PushRun.create!(status: 'running', script_ids: [pending_script.id], started_at: Time.current)
+          get outbox_path
+          expect(push_links.pluck('class')).to all(include('disabled'))
+          expect(page.at_css('#outbox-state')['data-outbox-busy']).to eq('true')
+        end
+      end
+
       it 'renders the frame alone for the live refresh' do
         get outbox_path(frame: 1)
         expect(page.at_css('turbo-frame#outbox-scripts')).to be_present

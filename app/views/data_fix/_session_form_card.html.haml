@@ -109,9 +109,9 @@
             - if sess_hash['scheduled_date'].blank?
               %span
                 %i.fa.fa-exclamation.text-danger
-            = date_field_tag(:scheduled_date, sess_hash['scheduled_date'],
-                             required: true, class: ['form-control form-control-sm', invalid_cls.call(session_field_errors, 'scheduled_date')],
-                             id: "session_#{idx}_scheduled_date")
+            = render(IsoDateFieldComponent.new(name: :scheduled_date, value: sess_hash['scheduled_date'], required: true,
+                                               input_class: ['form-control form-control-sm', invalid_cls.call(session_field_errors, 'scheduled_date')],
+                                               id: "session_#{idx}_scheduled_date"))
             - if session_field_errors['scheduled_date'].present?
               .invalid-feedback= Array(session_field_errors['scheduled_date']).join(', ')
           .col-md-1

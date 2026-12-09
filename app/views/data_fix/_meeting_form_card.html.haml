@@ -175,8 +175,8 @@
               .invalid-feedback= Array(field_errors['header_year']).join(', ')
           .col-md-3
             %label.form-label{ for: 'meeting_header_date' } Header Date
-            = date_field_tag(:header_date, meeting_data['header_date'],
-                             id: 'meeting_header_date', class: ['form-control form-control-sm', invalid_cls.call('header_date')])
+            = render(IsoDateFieldComponent.new(name: :header_date, value: meeting_data['header_date'], id: 'meeting_header_date',
+                                               input_class: ['form-control form-control-sm', invalid_cls.call('header_date')]))
             - if field_errors['header_date'].present?
               .invalid-feedback= Array(field_errors['header_date']).join(', ')
           .col-md-3

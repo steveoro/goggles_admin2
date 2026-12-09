@@ -34,10 +34,12 @@
 
               - elsif @asset_row.class.column_for_attribute(attr_name).type == :datetime
                 .col-sm-9
-                  = datetime_field_tag(namespaced_attr_name(attr_name), nil, disabled: read_only, class: field_class)
+                  = render(IsoDateFieldComponent.new(name: namespaced_attr_name(attr_name), time: true, disabled: read_only,
+                                                     input_class: field_class))
               - elsif @asset_row.class.column_for_attribute(attr_name).type == :date
                 .col-sm-9
-                  = date_field_tag(namespaced_attr_name(attr_name), nil, disabled: read_only, class: field_class)
+                  = render(IsoDateFieldComponent.new(name: namespaced_attr_name(attr_name), disabled: read_only,
+                                                     input_class: field_class))
               - elsif @asset_row.class.column_for_attribute(attr_name).type == :boolean
                 .col-sm-9
                   = render(Switch::SliderComponent.new(field_name: namespaced_attr_name(attr_name),
