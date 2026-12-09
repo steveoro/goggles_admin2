@@ -1,0 +1,5 @@
+-# 0.20.10: the lazy frame of the freshness banner of a stored ranking (locals: src, the GET freshness URL; see _freshness)
+= turbo_frame_tag('goggle-cup-freshness', loading: :lazy, src:) do
+  .small.text-body-secondary.my-2
+    %span.spinner-border.spinner-border-sm.me-1{ role: 'status', 'aria-hidden' => 'true' }
+    = t('goggles_cup.freshness.checking')

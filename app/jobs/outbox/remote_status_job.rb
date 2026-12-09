@@ -137,6 +137,8 @@ module Outbox
 
       Outbox::Notifier.ping
       KpiRefreshJob.perform_later
+      # (0.20.10: results now on production, a stale GoggleCup can be recomputed: the inbox item drops "push first")
+      GoggleCups::FreshnessJob.enqueue if @commit_applied
     rescue StandardError => e
       Rails.logger.warn("[Outbox::RemoteStatusJob] counters refresh not enqueued: #{e.class}: #{e.message}")
     end
@@ -180,6 +182,7 @@ module Outbox
     def applied!(script)
       script.mark_applied!(now: @now)
       @counts['applied'] += 1
+      @commit_applied = true if script.kind == 'commit'
       event(script, 'outbox.applied', 'success')
     end
 

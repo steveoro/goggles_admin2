@@ -1,0 +1,29 @@
+-# 0.20.10: is the stored ranking still the one the local results give? (GoggleCups::Freshness; locals: freshness, back, error)
+= turbo_frame_tag('goggle-cup-freshness') do
+  - if freshness&.stale?
+    .alert.alert-warning#goggle-cup-freshness-stale{ role: 'alert' }
+      %strong
+        %i.fa-solid.fa-triangle-exclamation.me-1{ 'aria-hidden' => 'true' }
+        = t('goggles_cup.freshness.stale_title', count: freshness.changed_swimmers.size)
+      - if freshness.new_meetings.any?
+        %div= t('goggles_cup.freshness.stale_meetings', meetings: freshness.new_meetings.map { |meeting| "#{meeting.name} (#{meeting.date})" }.join(', '))
+      - else
+        %div= t('goggles_cup.freshness.stale_scores')
+      - if freshness.unpushed_meetings.any?
+        .fw-bold= t('goggles_cup.freshness.push_first', meetings: freshness.unpushed_meetings.map(&:name).join(', '))
+      = form_with(url: recompute_goggles_cup_preview_path, method: :post, class: 'mt-2',
+                  data: { turbo_frame: '_top', turbo_confirm: t('goggles_cup.freshness.recompute_confirm') }) do
+        - back.compact.each do |key, value|
+          = hidden_field_tag(key, value, id: nil)
+        - tooltip = t('goggles_cup.freshness.recompute_tooltip')
+        %button.btn.btn-warning.btn-sm#btn-recompute-ranking{ type: 'submit', disabled: !freshness.recompute_ready?, title: tooltip }
+          %i.fa-solid.fa-rotate.me-1{ 'aria-hidden' => 'true' }
+          = t('goggles_cup.freshness.recompute')
+  - elsif error
+    .small.text-danger.my-2#goggle-cup-freshness-error
+      %i.fa-solid.fa-circle-exclamation.me-1{ 'aria-hidden' => 'true' }
+      = t('goggles_cup.freshness.check_failed', error:)
+  - elsif freshness
+    .small.text-body-secondary.my-2#goggle-cup-freshness-ok
+      %i.fa-solid.fa-check.me-1{ 'aria-hidden' => 'true' }
+      = t('goggles_cup.freshness.up_to_date', time: l(freshness.checked_at, format: :short))

@@ -48,6 +48,8 @@ Rails.application.routes.draw do
   post 'best_results/goggles_cup_preview/resync', to: 'goggles_cup#resync', as: 'resync_goggles_cup_preview'
   post 'best_results/goggles_cup_preview/publish', to: 'goggles_cup#publish', as: 'publish_goggles_cup_preview'
   post 'best_results/goggles_cup_preview/unpublish', to: 'goggles_cup#unpublish', as: 'unpublish_goggles_cup_preview'
+  get 'best_results/goggles_cup_preview/freshness', to: 'goggles_cup#freshness', as: 'freshness_goggles_cup_preview'
+  post 'best_results/goggles_cup_preview/recompute', to: 'goggles_cup#recompute', as: 'recompute_goggles_cup_preview'
 
   # FIN "Riepilogo Eventi" page watcher (see FedernuotoWatchJob):
   post 'federnuoto_watch/check', to: 'federnuoto_watch#check', as: 'federnuoto_watch_check'

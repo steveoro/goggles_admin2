@@ -82,6 +82,7 @@ class DataFixCommitJob < ApplicationJob
     outcome = DataFix::CommitRunner.new(source_path: report.source_path, file_path: preflight['file_path'], progress:,
                                         actor_user_id: report.requested_by_user_id).call
     store_outcome(report, outcome)
+    GoggleCups::FreshnessJob.enqueue if outcome.meeting_id.present? # (0.20.10: new results may change a cup ranking)
   end
 
   def store_outcome(report, outcome) # rubocop:disable Metrics/AbcSize

@@ -67,6 +67,8 @@
     .alert.alert-info.d-flex.align-items-center{ role: 'alert' }
       %i.fa.fa-cloud-upload.p-2.m-1
       = t('goggles_cup.remote_edit_notice')
+    - freshness_src = freshness_goggles_cup_preview_path(goggle_cup_id: @goggle_cup&.id, season_year: @season_year, team_id: @team_id)
+    = render('freshness_frame', src: freshness_src) if @readonly && @goggle_cup&.persisted?
     = form_with(url: compute_goggles_cup_preview_path, method: :post, local: true,
                 html: { id: 'goggles-cup-form' },
                 data: { action: 'submit->goggles-cup#compute', 'goggles-cup-target': 'form' }) do |f|

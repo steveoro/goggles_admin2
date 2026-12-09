@@ -48,8 +48,8 @@ export default class extends Controller {
   }
 
   // Enables or disables "Show precomputed" (needs stored ranking data). The
-  // "Export SQL" button is server-rendered for any persisted cup, since the
-  // export can also carry just base timings + the swimmer selection.
+  // export links (CSV, XLSX, PDF) are server-rendered for any persisted cup with
+  // a swimmer selection; the freshness banner (lazy frame) is server-rendered too.
   toggleRankingButtons() {
     if (this.hasPrecomputedButtonTarget) {
       this.precomputedButtonTarget.disabled = !this.hasRankingDataValue

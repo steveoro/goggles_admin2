@@ -42,6 +42,10 @@ RSpec.describe DataFixCommitJob do
     expect(report.finished_at).to be_present
   end
 
+  it 'enqueues the GoggleCup freshness check after a commit that wrote a meeting (0.20.10)' do
+    expect { described_class.perform_now(commit_report_id: report.id) }.to have_enqueued_job(GoggleCups::FreshnessJob)
+  end
+
   it 'commits once when performed twice (the second perform finds the report not queued)' do
     2.times { described_class.perform_now(commit_report_id: report.id) }
     expect(runner).to have_received(:call).once

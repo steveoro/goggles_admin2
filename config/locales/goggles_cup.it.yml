@@ -34,8 +34,22 @@ it:
     cup_configuration: Configurazione coppa — %{team}
     readonly_badge: Classifica salvata
     readonly_hint: 'Per questa coppa è memorizzata una classifica precalcolata: la selezione dei nuotatori è in sola lettura. Usa il pulsante modifica per cambiarla (la classifica salvata sarà cancellata).'
-    edit_selection: Modifica selezione
-    edit_selection_tooltip: Sblocca la selezione dei nuotatori cancellando la classifica memorizzata
+    edit_selection: Sblocca la selezione (cancella la classifica memorizzata)
+    edit_selection_tooltip: Sblocca la selezione dei nuotatori cancellando la classifica memorizzata (anche sul server, finché Calcola non ne memorizza una nuova). Per aggiornare la classifica con i nuovi risultati usa invece "Ricalcola la classifica".
+    freshness:
+      checking: Confronto della classifica memorizzata con i risultati locali...
+      check_failed: 'Impossibile confrontare la classifica memorizzata con i risultati locali: %{error}'
+      up_to_date: 'Classifica memorizzata aggiornata con i risultati locali (controllata %{time}).'
+      stale_title:
+        one: 'Classifica memorizzata non aggiornata: ricalcolata sui risultati locali, cambia 1 nuotatore.'
+        other: 'Classifica memorizzata non aggiornata: ricalcolata sui risultati locali, cambiano %{count} nuotatori.'
+      stale_meetings: 'Nuovi risultati da: %{meetings}.'
+      stale_scores: 'Nessun meeting nuovo: sono cambiati i loro punteggi (risultati corretti, o tempi base della stagione precedente).'
+      push_first: 'Invia prima questi meeting alla produzione (SQL Outbox), la classifica si calcola lì: %{meetings}.'
+      recompute: Ricalcola la classifica
+      recompute_tooltip: Calcola di nuovo la classifica sul server, con gli stessi nuotatori e le stesse impostazioni, e la memorizza (la pubblicazione non cambia).
+      recompute_confirm: Ricalcolare e memorizzare sul server la classifica di questa coppa, con gli stessi nuotatori e le stesse impostazioni?
+      recomputed: Classifica ricalcolata e memorizzata.
     confirm_clear_ranking: La classifica memorizzata per questa coppa verrà cancellata per consentire la modifica della selezione. Continuare?
     ranking_cleared: Classifica memorizzata cancellata. La selezione dei nuotatori è ora modificabile.
     go_to_top: Torna su

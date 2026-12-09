@@ -789,4 +789,102 @@ RSpec.describe 'GogglesCupPreview' do
       expect(flash[:alert]).to be_present
     end
   end
+
+  # 0.20.10: the freshness banner of a stored ranking and its one-click recompute.
+  describe 'stored ranking freshness' do
+    include AdminSignInHelpers
+
+    let(:team) { FactoryBot.create(:team) }
+    let(:ranking_json) do
+      { 'swimmer_ids' => [5, 6], 'no_duplicated_events' => true, 'data' => { 'base_timings' => {}, 'scores' => {} } }.to_json
+    end
+    let(:cup) { FactoryBot.create(:goggle_cup, team:, season_year: 2026, swimmers_ids: '5,6', ranking_data: ranking_json) }
+    let(:meeting) { GoggleCups::Freshness::Meeting.new(id: 20_148, name: 'Trofeo Riccione', date: '2026-11-28') }
+
+    def freshness_result(stale: true, unpushed: [])
+      GoggleCups::Freshness::Result.new(cup_id: cup.id, stale:, changed_swimmers: stale ? [5] : [], new_meetings: stale ? [meeting] : [],
+                                        unpushed_meetings: unpushed, checked_at: Time.current)
+    end
+
+    def stub_freshness(result)
+      allow(GoggleCups::Freshness).to receive(:new).and_wrap_original do |original, *args|
+        original.call(*args).tap { |check| allow(check).to receive(:call).and_return(result) }
+      end
+    end
+
+    before(:each) { sign_in_admin(prepare_admin_user) }
+
+    it 'loads the banner in a lazy frame on the page of a cup with a stored ranking' do
+      allow(GogglesDb::GogglesCup::SwimmerOptionsQuery).to receive(:new).and_return(instance_double(GogglesDb::GogglesCup::SwimmerOptionsQuery, call: []))
+      get goggles_cup_preview_path(goggle_cup_id: cup.id)
+      frame = response.parsed_body.at_css('turbo-frame#goggle-cup-freshness')
+      expect(frame).to be_present
+      expect(frame['loading']).to eq('lazy')
+      expect(frame['src']).to include(freshness_goggles_cup_preview_path, "goggle_cup_id=#{cup.id}")
+    end
+
+    describe 'GET /best_results/goggles_cup_preview/freshness' do
+      it 'renders the out-of-date banner with the new meetings and the Recompute button' do
+        stub_freshness(freshness_result)
+        get freshness_goggles_cup_preview_path(goggle_cup_id: cup.id)
+        expect(response).to have_http_status(:success)
+        expect(response.body).to include('turbo-frame id="goggle-cup-freshness"', 'goggle-cup-freshness-stale', 'Trofeo Riccione (2026-11-28)')
+        expect(response.parsed_body.at_css('#btn-recompute-ranking')).not_to have_attribute('disabled')
+      end
+
+      it 'disables the Recompute button while a new meeting is not on production' do
+        stub_freshness(freshness_result(unpushed: [meeting]))
+        get freshness_goggles_cup_preview_path(goggle_cup_id: cup.id)
+        expect(response.parsed_body.at_css('#btn-recompute-ranking')).to have_attribute('disabled')
+        expect(response.body).to include(I18n.t('goggles_cup.freshness.push_first', meetings: 'Trofeo Riccione'))
+      end
+
+      it 'renders the up-to-date line for a fresh ranking' do
+        stub_freshness(freshness_result(stale: false))
+        get freshness_goggles_cup_preview_path(goggle_cup_id: cup.id)
+        expect(response.body).to include('goggle-cup-freshness-ok')
+        expect(response.body).not_to include('btn-recompute-ranking')
+      end
+
+      it 'renders the error line when the check fails' do
+        allow(GoggleCups::Freshness).to receive(:new).and_raise(StandardError, 'calc broke')
+        get freshness_goggles_cup_preview_path(goggle_cup_id: cup.id)
+        expect(response).to have_http_status(:success)
+        expect(response.body).to include('goggle-cup-freshness-error', 'calc broke')
+      end
+    end
+
+    describe 'POST /best_results/goggles_cup_preview/recompute' do
+      it 'computes again on the API with the stored swimmers and switch, then refreshes the inbox check' do
+        stub_freshness(freshness_result)
+        stub_cup_api(json: { 'sync' => sync_block_for(cup, 'ranking_data' => ranking_json) })
+        allow(GoggleCups::FreshnessJob).to receive(:enqueue)
+
+        post recompute_goggles_cup_preview_path, params: { goggle_cup_id: cup.id, team_id: team.id }
+
+        expect(APIProxy).to have_received(:call).with(hash_including(method: :post, url: "goggle_cup_manage/#{cup.id}/compute",
+                                                                     payload: { swimmer_ids: [5, 6], no_duplicated_events: true }))
+        expect(response).to redirect_to(goggles_cup_preview_path(goggle_cup_id: cup.id, team_id: team.id.to_s))
+        expect(flash[:notice]).to eq(I18n.t('goggles_cup.freshness.recomputed'))
+        expect(GoggleCups::FreshnessJob).to have_received(:enqueue)
+      end
+
+      it 'refuses while a meeting of the new results is not on production' do
+        stub_freshness(freshness_result(unpushed: [meeting]))
+        allow(APIProxy).to receive(:call)
+
+        post recompute_goggles_cup_preview_path, params: { goggle_cup_id: cup.id }
+
+        expect(APIProxy).not_to have_received(:call)
+        expect(flash[:alert]).to eq(I18n.t('goggles_cup.freshness.push_first', meetings: 'Trofeo Riccione'))
+      end
+
+      it 'refuses a cup without a stored ranking' do
+        allow(APIProxy).to receive(:call)
+        post recompute_goggles_cup_preview_path, params: { goggle_cup_id: FactoryBot.create(:goggle_cup, team:, ranking_data: nil).id }
+        expect(APIProxy).not_to have_received(:call)
+        expect(flash[:alert]).to eq(I18n.t('goggles_cup.errors.cup_required'))
+      end
+    end
+  end
 end

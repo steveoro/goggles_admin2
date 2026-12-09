@@ -34,8 +34,22 @@ en:
     cup_configuration: Cup configuration — %{team}
     readonly_badge: Stored ranking
     readonly_hint: 'A precomputed ranking is stored for this cup: the swimmer selection is read-only. Use the edit button to change it (the stored ranking will be cleared).'
-    edit_selection: Edit selection
-    edit_selection_tooltip: Unlock the swimmer selection by clearing the stored ranking
+    edit_selection: Unlock selection (clears the stored ranking)
+    edit_selection_tooltip: Unlock the swimmer selection by clearing the stored ranking (on the server too, until Compute stores a new one). To refresh the ranking with new results, use "Recompute ranking" instead.
+    freshness:
+      checking: Checking the stored ranking against the local results...
+      check_failed: 'The stored ranking could not be checked against the local results: %{error}'
+      up_to_date: 'Stored ranking up to date with the local results (checked %{time}).'
+      stale_title:
+        one: 'Stored ranking out of date: computed again on the local results, 1 swimmer changes.'
+        other: 'Stored ranking out of date: computed again on the local results, %{count} swimmers change.'
+      stale_meetings: 'New results from: %{meetings}.'
+      stale_scores: 'No new meeting: their scores changed (results corrected, or base timings of the previous season).'
+      push_first: 'Push these meetings to production first (SQL Outbox), the ranking is computed there: %{meetings}.'
+      recompute: Recompute ranking
+      recompute_tooltip: Computes the ranking again on the server, with the same swimmers and settings, and stores it (the publication does not change).
+      recompute_confirm: Recompute and store the ranking of this cup on the server, with the same swimmers and settings?
+      recomputed: Ranking recomputed and stored.
     confirm_clear_ranking: This will clear the stored ranking for this cup so the swimmer selection can be changed. Continue?
     ranking_cleared: Stored ranking cleared. The swimmer selection is now editable.
     go_to_top: Back to top

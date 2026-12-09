@@ -53,6 +53,13 @@ default: &default
     class: PipelinePlannerJob
     queue: default
     schedule: every 15 minutes
+  # GoggleCup rankings (0.20.10): which stored cup rankings the local results change (local DB only, never the API;
+  # ops snapshot 'goggle_cups:freshness' read by the dashboard inbox; see GoggleCups::FreshnessJob, also enqueued after
+  # each local commit and when production applies a commit script)
+  goggle_cups_freshness:
+    class: GoggleCups::FreshnessJob
+    queue: maintenance
+    schedule: every day at 6:10am
 
 development:
   <<: *default

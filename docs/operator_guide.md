@@ -120,6 +120,10 @@ Details, every state and action: [outbox.md](outbox.md).
 
 A meeting first committed from its manifest (structure only) is crawled again when FIN publishes the results; it then comes back as **Results ready** and goes through the same routine.
 
+### GoggleCup rankings after new results
+
+A GoggleCup ranking is stored when it is computed: new results never change it by themselves. After each commit, when production applies a commit script, and once a day, admin2 compares the stored rankings of the current championship year with the local results (local DB only, no API call). A cup that changes shows up in the dashboard inbox (**GoggleCup ranking out of date**). On the cup page (Reports > GogglesCup Preview), a banner names the meetings with new results and offers **Recompute ranking**: it computes the ranking again on the server with the same swimmers and the same settings and stores it. The publication doesn't change, and the swimmer selection stays locked. The button is disabled until those meetings are on production (pushed from the Outbox), because the server computes from its own data. **Unlock selection** clears the stored ranking, on the server too, until **Compute** stores a new one. Use it only to change the swimmers.
+
 ## Sources
 
 **Import > Sources** shows every file of one season (chosen at the top, remembered), in six tabs:

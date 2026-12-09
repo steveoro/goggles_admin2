@@ -20,6 +20,7 @@ it:
       fin_change: "calendario FIN"
       fin_notice: "note sul calendario FIN"
       drift: "sync DB"
+      stale_goggle_cups: "classifiche GoggleCup"
     builder:
       source_failed: "La sorgente '%{source}' non ha funzionato: %{error}"
       reload: "Ricarica"
@@ -125,6 +126,18 @@ it:
       detail_text_only: "Niente da scaricare: è cambiato solo il testo della pagina."
       dismiss: "Ignora"
       open_board: "Apri la plancia"
+    stale_goggle_cups:
+      title: "Classifica GoggleCup non aggiornata: %{name} (%{year})"
+      detail:
+        one: "Cambia 1 nuotatore con i nuovi risultati di %{meetings}: ricalcola la classifica"
+        other: "Cambiano %{count} nuotatori con i nuovi risultati di %{meetings}: ricalcola la classifica"
+      detail_push_first:
+        one: "Cambia 1 nuotatore con i nuovi risultati di %{meetings}: inviali prima alla produzione, poi ricalcola"
+        other: "Cambiano %{count} nuotatori con i nuovi risultati di %{meetings}: inviali prima alla produzione, poi ricalcola"
+      detail_scores:
+        one: "Cambia il punteggio di 1 nuotatore (risultati corretti, o tempi base della stagione precedente): ricalcola la classifica"
+        other: "Cambiano i punteggi di %{count} nuotatori (risultati corretti, o tempi base della stagione precedente): ricalcola la classifica"
+      action: "Apri la coppa"
     board_rows:
       results_arrived:
         title: "Risultati arrivati: %{name}"

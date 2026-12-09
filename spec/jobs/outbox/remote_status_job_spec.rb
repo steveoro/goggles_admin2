@@ -132,6 +132,18 @@ RSpec.describe Outbox::RemoteStatusJob do
       expect { described_class.perform_now }.to have_enqueued_job(KpiRefreshJob)
     end
 
+    it 'enqueues the GoggleCup freshness check when a commit script is applied (0.20.10)' do
+      sent_script('results.sent/262/0010-a-lt4.sql')
+      allow(APIProxy).to receive(:call).and_return(row_answer(done: true, process_runs: 1))
+      expect { described_class.perform_now }.to have_enqueued_job(GoggleCups::FreshnessJob)
+    end
+
+    it 'does not enqueue the GoggleCup freshness check for another applied script' do
+      sent_script('results.sent/misc/0010-merge-swimmers.sql')
+      allow(APIProxy).to receive(:call).and_return(row_answer(done: true, process_runs: 1))
+      expect { described_class.perform_now }.not_to have_enqueued_job(GoggleCups::FreshnessJob)
+    end
+
     it 'keeps a queued or running script as sent' do
       script = sent_script('results.sent/262/0010-a-lt4.sql')
       allow(APIProxy).to receive(:call).and_return(row_answer(process_runs: 1))

@@ -13,16 +13,20 @@
 # - When the selected cup has a stored ranking (ranking_data present), the list
 #   is rendered read-only and an edit button (POST clear_ranking) allows
 #   clearing the stored values to change the selection.
+# - 0.20.10: a stored ranking is checked against the local results (lazy frame GET freshness,
+#   GoggleCups::Freshness, no API call); when out of date, POST recompute runs the API compute
+#   again with the stored swimmer list and switch (no "unlock selection" step).
 # - Compute/serialization honor the cup's season_year as the ranking base year
 #   (the +@base_year+ session variable driving the Scenic views is set around
 #   the action and always reset afterwards).
 #
 class GogglesCupController < ApplicationController
   before_action :authenticate_user!
-  before_action :set_goggle_cup, only: %i[index compute save clear_ranking apply_local resync publish unpublish base_timings]
+  before_action :set_goggle_cup,
+                only: %i[index compute save clear_ranking apply_local resync publish unpublish base_timings freshness recompute]
   before_action :set_season_year, only: %i[index]
   before_action :set_team,
-                only: %i[index smart_selection compute save clear_ranking apply_local resync publish unpublish base_timings]
+                only: %i[index smart_selection compute save clear_ranking apply_local resync publish unpublish base_timings recompute]
   before_action :set_secondary_team, only: %i[index compute]
   before_action :set_selected_swimmer_ids, only: %i[compute]
   before_action :set_no_duplicated_events, only: %i[compute]
@@ -128,6 +132,32 @@ class GogglesCupController < ApplicationController
       format.xlsx { send_ranking_export(format: :xlsx) }
       format.pdf { send_ranking_export(format: :pdf) }
     end
+  end
+
+  # [GET] (0.20.10) The freshness banner of the selected cup (lazy Turbo frame 'goggle-cup-freshness'): is its stored
+  # ranking still the one the local results give? (GoggleCups::Freshness: local DB only, never the API.)
+  def freshness
+    result = @goggle_cup && GoggleCups::Freshness.new(@goggle_cup).call
+    render partial: 'freshness', layout: false, locals: { freshness: result, back: back_params, error: nil }
+  rescue StandardError => e
+    Rails.logger.warn("[GogglesCupController#freshness] cup #{@goggle_cup&.id}: #{e.class}: #{e.message}")
+    render partial: 'freshness', layout: false, locals: { freshness: nil, back: back_params, error: e.message }
+  end
+
+  # [POST] (0.20.10) "Recompute ranking": the API compute again with the swimmer list and the switch stored with the
+  # ranking (the selection stays locked, the publication untouched), then the local mirror. Refused while a meeting of
+  # the new results is not on production yet (the API computes on production).
+  def recompute
+    return redirect_cup_required if @goggle_cup.blank? || @goggle_cup.ranking_data.blank?
+
+    freshness = GoggleCups::Freshness.new(@goggle_cup)
+    unpushed = unpushed_meetings_of(freshness)
+    if unpushed.any?
+      flash[:alert] = t('goggles_cup.freshness.push_first', meetings: unpushed.map(&:name).join(', '))
+    else
+      recompute_stored(freshness.stored_settings)
+    end
+    redirect_to(goggles_cup_preview_path(back_params))
   end
 
   # [GET] Renders a dedicated HTML page with the base timings for a stored cup.
@@ -372,6 +402,26 @@ class GogglesCupController < ApplicationController
     @goggle_cup.reload
     @ranking_data = GogglesDb::GoggleCupRanking::DataDeserializer.new(@goggle_cup).call
     nil
+  end
+
+  # The API compute with the stored +settings+ (GoggleCups::Freshness#stored_settings); refreshes the inbox snapshot.
+  def recompute_stored(settings)
+    @selected_swimmer_ids = settings[:swimmer_ids].map(&:to_s)
+    @no_duplicated_events = settings[:no_duplicated_events]
+    error = compute_remotely
+    return flash[:alert] = error if error
+
+    flash[:notice] = t('goggles_cup.freshness.recomputed')
+    GoggleCups::FreshnessJob.enqueue
+  end
+
+  # The meetings of the new results not on production yet (none when the local check fails: the recompute is the
+  # operator's explicit request, and the API computes on production anyway).
+  def unpushed_meetings_of(freshness)
+    freshness.call&.unpushed_meetings.to_a
+  rescue StandardError => e
+    Rails.logger.warn("[GogglesCupController#recompute] cup #{@goggle_cup.id}: freshness check failed: #{e.class}: #{e.message}")
+    []
   end
 
   # JSON error for the AJAX Compute button, flash + redirect otherwise.

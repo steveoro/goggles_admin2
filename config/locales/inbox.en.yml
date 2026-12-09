@@ -20,6 +20,7 @@ en:
       fin_change: "FIN calendar"
       fin_notice: "FIN calendar notices"
       drift: "DB sync"
+      stale_goggle_cups: "GoggleCup rankings"
     builder:
       source_failed: "Inbox source '%{source}' failed: %{error}"
       reload: "Reload"
@@ -125,6 +126,18 @@ en:
       detail_text_only: "Nothing to crawl: only the page text changed."
       dismiss: "Dismiss"
       open_board: "Open board"
+    stale_goggle_cups:
+      title: "GoggleCup ranking out of date: %{name} (%{year})"
+      detail:
+        one: "1 swimmer changes with the new results of %{meetings}: recompute the ranking"
+        other: "%{count} swimmers change with the new results of %{meetings}: recompute the ranking"
+      detail_push_first:
+        one: "1 swimmer changes with the new results of %{meetings}: push them to production first, then recompute"
+        other: "%{count} swimmers change with the new results of %{meetings}: push them to production first, then recompute"
+      detail_scores:
+        one: "The score of 1 swimmer changes (results corrected, or base timings of the previous season): recompute the ranking"
+        other: "The scores of %{count} swimmers change (results corrected, or base timings of the previous season): recompute the ranking"
+      action: "Open the cup"
     board_rows:
       results_arrived:
         title: "Results arrived: %{name}"
