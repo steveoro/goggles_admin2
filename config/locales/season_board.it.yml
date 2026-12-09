@@ -81,6 +81,7 @@ it:
       link_adopted: 'link dal calendario Eventi'
       removed_from_fin: 'rimosso dalla FIN'
       eventi_listed: "ancora su 'Eventi'"
+      results_arrived: 'risultati arrivati'
     flag_tooltips:
       busy: 'Un crawl o un''estrazione è in coda o in corso'
       crawl_failed: "L'ultimo tentativo di crawl è fallito"
@@ -99,6 +100,7 @@ it:
       link_adopted: 'La pagina FIN "Riepilogo Eventi" non ha ancora un link per questo meeting: questo viene dal calendario FIN "Eventi" del %{date} (stesse date e stesso luogo, una sola corrispondenza). Il link del "Riepilogo Eventi" lo sostituisce appena la FIN lo pubblica. Per aggiornarlo, scarica di nuovo il calendario "Eventi" (Sorgenti › Crawler › Calendario FIN).'
       removed_from_fin: 'La FIN ha tolto questo meeting dalla pagina "Riepilogo Eventi" (non è un cambio di nome: non resta nessuna riga con il suo ID FIN, né una con le sue date e il suo luogo). Resta sulla plancia finché esiste qualcosa di locale (una riga di calendario o dei file) e non viene più scaricato: controlla sul sito FIN se è stato annullato o spostato, poi collega, archivia o ripulisci i suoi file a mano.'
       eventi_listed: 'Il meeting non è più sulla pagina "Riepilogo Eventi", ma la pagina FIN "Eventi" lo elenca ancora: il suo link viene da lì e si continua a controllare se ha i risultati.'
+      results_arrived: 'Il meeting è in revisione (o pronto per il commit) con la sola struttura, ma ora i suoi risultati sono su disco (un nuovo crawl o un PDF dei risultati estratto). Se nessun passo è stato modificato e la preparazione automatica è attiva, l''automazione passa ai risultati da sola; altrimenti premi "Passa ai risultati".'
     counts:
       mir: 'MIR'
       mrr: 'MRR'
@@ -130,6 +132,9 @@ it:
       crawl: 'Scarica'
       check_results: 'Cerca risultati'
       check_results_tooltip: 'Scarica di nuovo adesso la pagina FIN del meeting: risultati, il loro PDF o il manifesto. Avviene da solo ogni 6 ore nella settimana dopo il meeting, poi una volta al giorno.'
+      switch_to_results: 'Passa ai risultati'
+      switch_to_results_tooltip: 'Scarta i passi della sola struttura e prepara di nuovo il meeting dai risultati ora su disco.'
+      switch_to_results_confirm: 'Passare questo meeting ai suoi risultati? I passi 1-5 vengono ricostruiti dai risultati: i passi attuali (comprese le tue modifiche) e la copia di lavoro della sola struttura vengono spostati in results.backup, non si cancella nulla.'
       extract_manifest: 'Estrai manifesto'
       review_results: 'Rivedi risultati'
       review_structure: 'Rivedi struttura'
@@ -207,3 +212,11 @@ it:
       link_failed: 'Collegamento fallito: %{error}'
       link_missing_params: 'Scegli una riga del calendario da collegare.'
       enqueue_failed: 'Impossibile accodare il job per l''evento FIN %{fin_event_id}: %{error}'
+      handover_done: 'Evento FIN %{fin_event_id} passato ai suoi risultati: %{moves} file spostati in %{folder}. Il meeting viene preparato di nuovo dai risultati.'
+      handover_skipped: 'Evento FIN %{fin_event_id} non passato ai suoi risultati: %{reason}.'
+      handover_reasons:
+        nothing: 'nessun risultato a cui passare (o non più)'
+        busy: 'un crawl, una estrazione o una preparazione del meeting è in coda o in corso'
+        edited: 'alcuni passi sono stati modificati'
+        leased: 'una preparazione sta costruendo i suoi passi proprio ora'
+        failed: 'si è verificato un errore (vedi il log)'

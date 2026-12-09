@@ -57,9 +57,10 @@ module SeasonBoard
     REFUSED_REQUEUE_AFTER = 1.hour
 
     # What one pass queued (FIN event ids) and why rows were skipped (FIN id => reason Symbol); +pdf_extractions+: the
-    # FIN ids of the rows whose result PDF was queued (P11b, optional, default []).
-    Plan = Data.define(:prepares, :extractions, :skipped, :pdf_extractions) do
-      def initialize(pdf_extractions: [], **) = super
+    # FIN ids of the rows whose result PDF was queued (P11b, optional, default []); +handovers+: the FIN ids of the rows
+    # handed over to their results first (0.20.9, SeasonBoard::ResultsHandover, optional, default []).
+    Plan = Data.define(:prepares, :extractions, :skipped, :pdf_extractions, :handovers) do
+      def initialize(pdf_extractions: [], handovers: [], **) = super
 
       def self.empty = new(prepares: [], extractions: [], skipped: {})
       def queued? = prepares.any? || extractions.any? || pdf_extractions.any?
@@ -87,11 +88,13 @@ module SeasonBoard
 
       @skipped = {}
       all_rows = Snapshot.build!(@season, builder:).rows
+      handovers = hand_over_results(all_rows)
+      all_rows = Snapshot.build!(@season, builder: builder.reload!).rows if handovers.any?
       pdf_extractions = plan_pdf_extractions(all_rows)
       rows = all_rows.reject { |row| pdf_extractions.include?(row.fin_event_id) }
       prepares = DataFix::Automation.enabled?(:auto_prepare) && pipeline_facts_readable? ? plan_prepares(rows) : []
       extractions = DataFix::Automation.enabled?(:auto_extract) ? plan_extractions(rows) : []
-      Plan.new(prepares:, extractions:, skipped: @skipped, pdf_extractions:)
+      Plan.new(prepares:, extractions:, skipped: @skipped, pdf_extractions:, handovers:)
     end
 
     # True when MAX_EXTRACT_ATTEMPTS automatic extractions of the PDF were unsuccessful (read by the "gave up" inbox
@@ -150,6 +153,27 @@ module SeasonBoard
     def skip(row, reason)
       @skipped[row.fin_event_id] = reason if @skipped && row.fin_event_id
       nil
+    end
+
+    # == Results handovers (0.20.9)
+
+    # Hands each row flagged :results_arrived over to its results (SeasonBoard::ResultsHandover, origin :auto) before
+    # the prepares, so the same pass queues the prepare of the results source. Never with the switch 'auto_prepare' off,
+    # unreadable ops facts, a busy, locked or held row, or edited steps (those wait for the board button). Returns the
+    # FIN ids handed over.
+    def hand_over_results(rows)
+      return [] unless DataFix::Automation.enabled?(:auto_prepare) && pipeline_facts_readable?
+
+      handover = ResultsHandover.new(season_id: @season.id, data_dir: builder.data_dir)
+      rows.select { |row| handover_candidate?(row) }.select do |row|
+        outcome = handover.call(row, origin: :auto)
+        skip(row, :"handover_#{outcome.reason}") unless outcome.done?
+        outcome.done?
+      end.map(&:fin_event_id)
+    end
+
+    def handover_candidate?(row)
+      row.flag?(:results_arrived) && !row.busy? && !row.locked? && !row.pipeline&.held?
     end
 
     # == Prepares

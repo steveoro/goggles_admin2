@@ -81,6 +81,7 @@ en:
       link_adopted: 'link from the Eventi calendar'
       removed_from_fin: 'removed from FIN'
       eventi_listed: "still on 'Eventi'"
+      results_arrived: 'results arrived'
     flag_tooltips:
       busy: 'A crawl or an extraction is queued or running'
       crawl_failed: 'The latest crawl attempt failed'
@@ -99,6 +100,7 @@ en:
       link_adopted: 'The FIN "Riepilogo Eventi" page has no link for this meeting yet: this one comes from the FIN "Eventi" calendar of %{date} (same dates and place, one match only). The "Riepilogo Eventi" link replaces it as soon as FIN publishes it. To refresh it, crawl the "Eventi" calendar again (Sources › Crawler › FIN calendar).'
       removed_from_fin: 'FIN removed this meeting from the "Riepilogo Eventi" page (not a rename: no row with its FIN id, nor one with its dates and place, is left). It stays on the board while something local exists for it (a calendar row or files), and it is never crawled again: check on the FIN site whether it was cancelled or moved, then link, archive or clean up its files by hand.'
       eventi_listed: 'The meeting is gone from the "Riepilogo Eventi" page but the FIN "Eventi" page still lists it: its link comes from there, and it is still checked for results.'
+      results_arrived: 'The meeting is in review (or ready to commit) with its structure only, but results for it are now on disk (a new crawl or an extracted result PDF). With no step edited and Auto-prepare on, the automation switches to the results by itself; otherwise press "Switch to the results".'
     counts:
       mir: 'MIR'
       mrr: 'MRR'
@@ -130,6 +132,9 @@ en:
       crawl: 'Crawl'
       check_results: 'Check for results'
       check_results_tooltip: 'Crawl the FIN page of the meeting again now: its results, their PDF or the manifest. Done automatically every 6 hours during the week after the meeting, then once a day.'
+      switch_to_results: 'Switch to the results'
+      switch_to_results_tooltip: 'Drop the structure-only steps and prepare the meeting again from the results now on disk.'
+      switch_to_results_confirm: 'Switch this meeting to its results? Steps 1-5 are rebuilt from the results: the current steps (your edits included) and the structure-only working copy are moved to results.backup, nothing is deleted.'
       extract_manifest: 'Extract manifest'
       review_results: 'Review results'
       review_structure: 'Review structure'
@@ -207,3 +212,11 @@ en:
       link_failed: 'Link failed: %{error}'
       link_missing_params: 'Select a calendar row to link.'
       enqueue_failed: 'Could not queue the job for FIN event %{fin_event_id}: %{error}'
+      handover_done: 'FIN event %{fin_event_id} switched to its results: %{moves} files moved to %{folder}. The meeting is prepared again from the results.'
+      handover_skipped: 'FIN event %{fin_event_id} was not switched to its results: %{reason}.'
+      handover_reasons:
+        nothing: 'no results to switch to (anymore)'
+        busy: 'a crawl, extraction or preparation of the meeting is queued or running'
+        edited: 'some steps were edited'
+        leased: 'a preparation is building its steps right now'
+        failed: 'an error occurred (see the log)'

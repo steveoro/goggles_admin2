@@ -79,6 +79,7 @@
                        prompt: t('season_board.actions.link_select_prompt'), id: nil,
                        class: 'form-select form-select-sm me-1', style: 'min-width: 0', required: true)
           %button.btn.btn-sm.btn-outline-secondary.flex-shrink-0{ type: 'submit' }= t('season_board.actions.link')
+    = button_to(t('season_board.actions.switch_to_results'), season_board_handover_path, **switch_to_results_button_options) if switch_to_results?
     - if secondary_check_results?
       = button_to(season_board_crawl_path, **check_results_button_options) do
         %i.fa-solid.fa-magnifying-glass{ 'aria-hidden' => 'true' }

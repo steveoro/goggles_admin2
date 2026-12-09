@@ -13,6 +13,8 @@ module Sources
     #
     # - The source must resolve inside the data root (Sources::FileGuard) and pass Cleanup.path_refusal (no '.sql',
     #   archive folder, Sources::FilePolicy refusal, phase file, LT4 working copy, ...); a symlink is never moved.
+    #   (0.20.9) +allowed_protected+ lifts named protected-name refusals (Cleanup::PROTECTED_NAMES keys) for one caller:
+    #   only SeasonBoard::ResultsHandover, which moves a superseded LT4 working copy and its '.orig' backups.
     # - When the destination folder already holds a file of that name: identical content (SHA-256) => the source goes
     #   into the duplicates folder of the run backup folder ('<run folder>/duplicates/<origin folder>') instead (when an
     #   origin is given); different content => skipped, reason :name_collision.
@@ -49,10 +51,15 @@ module Sources
         guard.root.join('manifests.done', Pathname.new(real_pdf_path).dirname.basename)
       end
 
-      # - run_folder: the RunFolder of the run (backup folder, duplicates, MOVES.txt).
-      def initialize(guard:, run_folder:)
+      # - run_folder: the RunFolder of the run (backup folder, duplicates, MOVES.txt);
+      # - allowed_protected: protected-name reasons (Cleanup::PROTECTED_NAMES keys) this mover may move anyway.
+      def initialize(guard:, run_folder:, allowed_protected: [])
+        unknown = Array(allowed_protected) - PROTECTED_NAMES.keys
+        raise ArgumentError, "unknown protected names: #{unknown.inspect}" if unknown.any?
+
         @guard = guard
         @run_folder = run_folder
+        @allowed_protected = Array(allowed_protected).freeze
       end
 
       # nil when +dir+ holds no file named as +path+; else :identical or :different (SHA-256).
@@ -109,7 +116,9 @@ module Sources
       # refused as such).
       def checked(path)
         source = guard.resolve!(path)
-        [source, Cleanup.path_refusal(source, guard:) || (:symlink if File.symlink?(path.to_s))]
+        refusal = Cleanup.path_refusal(source, guard:)
+        refusal = nil if @allowed_protected.include?(refusal)
+        [source, refusal || (:symlink if File.symlink?(path.to_s))]
       rescue FileGuard::Refused => e
         [nil, e.reason]
       end

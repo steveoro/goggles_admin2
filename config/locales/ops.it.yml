@@ -25,6 +25,7 @@ it:
         pdf_extract_queued: "Estrazione automatica di un PDF dei risultati in coda"
         pdf_extract_skipped: "PDF dei risultati non estratto automaticamente"
         calendar_linked: "Calendario collegato a un evento FIN"
+        results_handover: "Meeting passato dalla revisione della sola struttura ai suoi risultati"
       fin:
         watch_changed: "Pagina eventi FIN cambiata"
         watch_acknowledged: "Modifica della pagina eventi FIN segnata come vista"

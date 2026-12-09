@@ -238,6 +238,26 @@ RSpec.describe SeasonBoard::RowComponent, type: :component do
     end
   end
 
+  # 0.20.9: SeasonBoard::ResultsHandover
+  describe '"Switch to the results"' do
+    let(:arrived) { build_row(state: :ready_to_commit, next_action: action(:commit), flags: [:results_arrived]) }
+
+    def switch_buttons(page) = page.css('form[action="/season_board/handover"] button[data-board-action="switch_to_results"]')
+
+    it 'is offered, with a confirmation, on a row flagged :results_arrived (a warning badge)' do
+      page = render_row(arrived)
+      expect(switch_buttons(page).size).to eq(1)
+      expect(page.at_css('form[action="/season_board/handover"]')['data-turbo-confirm']).to be_present
+      expect(page.at_css('[data-flag="results_arrived"]')['class']).to include('text-bg-warning')
+    end
+
+    it 'is not offered on a busy or locked row, nor without the flag' do
+      expect(switch_buttons(render_row(arrived.with(busy: true)))).to be_empty
+      expect(switch_buttons(render_row(arrived.with(locked: true)))).to be_empty
+      expect(switch_buttons(render_row(arrived.with(flags: [])))).to be_empty
+    end
+  end
+
   describe 'activity badges' do
     def activity_text(crawl: nil, extract: nil, busy: false)
       render_row(build_row(busy:, next_action: action(:crawl), activity: { crawl:, extract: })).text

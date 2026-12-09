@@ -8,7 +8,8 @@ module Sources
     # = Sources::Cleanup::RunFolder
     #
     # The backup folder of one clean-up run (0.10.104), 'results.backup/<season>/cleanup-<UTC YYYYMMDD-HHMMSS>[-N]',
-    # shared by every flow (the board crawl tidy-up, the Sources crawl tidy-up, the calendar tidy-up, the clean-up page):
+    # shared by every flow (the board crawl tidy-up, the Sources crawl tidy-up, the calendar tidy-up, the clean-up page;
+    # 0.20.9: the results handover of the board, SeasonBoard::ResultsHandover, with the prefix 'handover-'):
     #
     # - it is reserved lazily, at the first completed move of the run (#path), with an atomic Dir.mkdir: when two runs
     #   start in the same second, the second one gets the next free '-N' suffix (never a shared folder);
@@ -20,10 +21,11 @@ module Sources
     class RunFolder
       attr_reader :root, :season_id
 
-      # - root: the (real) data root; now: the run start (names the folder).
-      def initialize(root:, season_id:, now: Time.current)
+      # - root: the (real) data root; now: the run start (names the folder); prefix: the folder name before the time.
+      def initialize(root:, season_id:, now: Time.current, prefix: BACKUP_PREFIX)
         @root = Pathname.new(root)
         @season_id = season_id.to_s
+        @prefix = prefix
         @stamp = now.utc.strftime('%Y%m%d-%H%M%S')
         @path = nil
         @moves = 0
@@ -60,7 +62,7 @@ module Sources
       private
 
       def reserve!
-        base = @root.join(BACKUP_FOLDER, @season_id, "#{BACKUP_PREFIX}#{@stamp}")
+        base = @root.join(BACKUP_FOLDER, @season_id, "#{@prefix}#{@stamp}")
         Outbox.guard_test_path!(base) # (specs never write into the real crawler/data)
         FileUtils.mkdir_p(base.dirname)
         candidate = base

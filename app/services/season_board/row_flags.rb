@@ -33,12 +33,15 @@ module SeasonBoard
   # - :eventi_listed                (0.20.8) a :removed_from_fin row the FIN 'Eventi' calendar still lists: its link
   #                                 comes from there (CalendarIndex#eventi_url_for) and it keeps its crawl actions and
   #                                 the results re-check
+  # - :results_arrived              (0.20.9) the source in review is result-free (header or manifest) while results of the
+  #                                 FIN id are on disk (SeasonBoard::ResultsHandover.candidate): the planner hands it over
+  #                                 by itself unless steps were edited; otherwise the board button "Switch to the results"
   #
   class RowFlags
     FLAGS = %i[
       busy crawl_failed extract_failed pdf_extract_failed manifest_pdf_pending redundant_result_free_source missing_meeting
       duplicate_calendar multiple_sources pushed outside_season unparsable_date possible_unlinked_meeting prepare_held
-      newer_crawl link_adopted removed_from_fin eventi_listed
+      newer_crawl link_adopted removed_from_fin eventi_listed results_arrived
     ].freeze
 
     # Localized tooltip of a row flag (i18n 'season_board.flag_tooltips'): :link_adopted names the date of the 'Eventi'
@@ -71,13 +74,18 @@ module SeasonBoard
         crawl_failed: activity[:crawl]&.failed?,
         unparsable_date: !facts.row_date.valid?,
         outside_season: facts.row_date.valid? && !within_season?(facts.row_date),
-        prepare_held: facts.pipeline&.held?,
-        newer_crawl: newer_crawl?(facts)
-      }.merge(extract_flags(activity[:extract]), link_flags(facts), disk_flags(facts.disk, facts.meeting, state))
+        prepare_held: facts.pipeline&.held?
+      }.merge(extract_flags(activity[:extract]), link_flags(facts), disk_flags(facts.disk, facts.meeting, state), review_flags(facts))
       FLAGS.select { |flag| flags[flag] }
     end
 
     private
+
+    # :results_arrived (0.20.9, SeasonBoard::ResultsHandover) and else :newer_crawl (the results flag says more).
+    def review_flags(facts)
+      arrived = ResultsHandover.candidate(facts.disk, facts.meeting).present?
+      { results_arrived: arrived, newer_crawl: !arrived && newer_crawl?(facts) }
+    end
 
     # A failed latest extraction: a manifest one, or (P11b, its 'pdf' marker) an automatic result-PDF one.
     def extract_flags(entry)

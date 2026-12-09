@@ -642,6 +642,32 @@ RSpec.describe SeasonBoardController do
         end
       end
 
+      # 0.20.9
+      describe 'POST /season_board/handover' do
+        let(:handover) { instance_double(SeasonBoard::ResultsHandover) }
+
+        before(:each) { allow(SeasonBoard::ResultsHandover).to receive(:new).with(season_id: season.id).and_return(handover) }
+
+        it 'hands the live-built row over to its results (forced, by the operator) and asks for a planner pass' do
+          outcome = SeasonBoard::ResultsHandover::Outcome.new(status: :done, moves: 7, backup_dir: 'results.backup/262/handover-x')
+          allow(handover).to receive(:call).and_return(outcome)
+          allow(PipelinePlannerJob).to receive(:enqueue_after)
+          post(season_board_handover_path, params: { fin_event_id: '13' })
+          expect(response).to redirect_to(season_board_path(anchor: 'season-board-row-13'))
+          expect(handover).to have_received(:call)
+            .with(have_attributes(fin_event_id: '13', name: 'All clean'), origin: :manual, user_id: kind_of(Integer), force: true)
+          expect(flash[:info]).to eq(I18n.t('season_board.flash.handover_done', fin_event_id: '13', moves: 7, folder: 'results.backup/262/handover-x'))
+          expect(PipelinePlannerJob).to have_received(:enqueue_after).with(:results_handover)
+        end
+
+        it 'says why nothing was handed over' do
+          allow(handover).to receive(:call).and_return(SeasonBoard::ResultsHandover::Outcome.new(status: :skipped, reason: :nothing))
+          post(season_board_handover_path, params: { fin_event_id: '13' })
+          reason = I18n.t('season_board.flash.handover_reasons.nothing')
+          expect(flash[:warning]).to eq(I18n.t('season_board.flash.handover_skipped', fin_event_id: '13', reason:))
+        end
+      end
+
       describe 'POST /season_board/hold' do
         it 'holds and releases the row source, recording an event' do
           post(season_board_hold_path, params: { fin_event_id: '13', hold: '1' })

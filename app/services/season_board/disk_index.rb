@@ -52,6 +52,12 @@ module SeasonBoard
       @probe = SourceProbe.new(source_resolver: source_resolver || DataFix::SourceResolver.new)
     end
 
+    # Forgets the files read so far: the next read scans the folders again (0.20.9, Builder#reload!).
+    def reload!
+      @entries = @unmatched = @other_sql_paths = @fin_ids_by_base = nil
+      self
+    end
+
     # Hash of FIN event id (String) => Entry.
     def entries
       build! unless @entries

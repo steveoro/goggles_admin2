@@ -279,6 +279,43 @@ RSpec.describe SeasonBoard::PipelinePlanner do
     end
   end
 
+  # 0.20.9: SeasonBoard::ResultsHandover first, then the prepares of the same pass
+  describe 'results handover' do
+    # A structure-only review of a header crawl 'old' (steps 1-5, stamped unless +stamped+ is false), plus the results of
+    # the meeting crawled under the new name 'renamed'.
+    def arrived_results!(stamped: true)
+      write_json('results.new', 'old.json', lt2_hash(fin_id:))
+      lt4 = write_json('results.new', 'old-lt4.json', lt4_hash(fin_id:))
+      write_steps!(lt4, stamped:)
+      Dir.glob(path_for('results.new', 'old*')).each { |path| File.utime(1.hour.ago.to_time, 1.hour.ago.to_time, path) }
+      write_json('results.new', 'renamed.json', lt2_hash(fin_id:, results: true))
+    end
+
+    def write_steps!(lt4, stamped:)
+      (1..5).each { |phase| PhaseFileManager.new(lt4.sub('.json', "-phase#{phase}.json")).write!(data: { 'teams' => [], 'swimmers' => [] }, meta: {}) }
+      pipe = DataFix::Pipeline.for(lt4, progress: Import::Progress::Null.new, actor: :auto)
+      (1..5).each { |phase| pipe.send(:stamp_built!, phase) } if stamped
+    end
+
+    it 'hands an unedited structure-only review over to the results and prepares them in the same pass' do
+      arrived_results!
+      calls = prepare_calls
+      result = plan
+      expect(result).to have_attributes(handovers: [fin_id], prepares: [fin_id])
+      expect(calls.sole).to include(source_path: path_for('results.new', 'renamed.json'), up_to: 5, mode: 'prepare')
+      expect(Dir.children(File.dirname(path_for('results.new', 'x.json')))).to eq(['renamed.json'])
+    end
+
+    it 'leaves a review with edited steps to the operator, and hands nothing over with auto_prepare off' do
+      arrived_results!(stamped: false)
+      result = plan
+      expect(result).to have_attributes(handovers: [], skipped: include(fin_id => :handover_edited))
+      expect(File).to exist(path_for('results.new', 'old-lt4-phase1.json'))
+      DataFix::Automation.store!(:auto_prepare, false)
+      expect(plan.handovers).to eq([])
+    end
+  end
+
   describe 'kill switches' do
     before(:each) { write_json('results.new', 'm.json', lt2_hash(fin_id:, results: true)) }
 

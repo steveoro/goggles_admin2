@@ -125,6 +125,11 @@ it:
       detail_text_only: "Niente da scaricare: è cambiato solo il testo della pagina."
       dismiss: "Ignora"
       open_board: "Apri la plancia"
+    board_rows:
+      results_arrived:
+        title: "Risultati arrivati: %{name}"
+        detail: "la revisione contiene solo la struttura: passala ai risultati"
+        open: "Passa ai risultati..."
     drift:
       red_title: "Sync DB rosso: il DB locale non rispecchia più la produzione (i commit della Fase 6 sono rifiutati)"
       amber_title: "Sync DB giallo: controlla le differenze con la produzione"

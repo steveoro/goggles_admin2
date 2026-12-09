@@ -61,6 +61,7 @@ Rails.application.routes.draw do
   post 'season_board/link', to: 'season_board#link', as: 'season_board_link'
   post 'season_board/prepare', to: 'season_board#prepare', as: 'season_board_prepare'
   post 'season_board/hold', to: 'season_board#hold', as: 'season_board_hold'
+  post 'season_board/handover', to: 'season_board#handover', as: 'season_board_handover'
   post 'season_board/prepare_all', to: 'season_board#prepare_all', as: 'season_board_prepare_all'
   post 'automation/switch', to: 'automation#switch', as: 'automation_switch'
 

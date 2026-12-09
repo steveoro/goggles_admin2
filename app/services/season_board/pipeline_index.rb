@@ -163,6 +163,12 @@ module SeasonBoard
     # True when an ops query of this index failed (its facts are incomplete: automatic work must not rely on them).
     def read_error? = @read_error == true
 
+    # Forgets the ops facts read so far: the next read queries them again (0.20.9, Builder#reload!).
+    def reload!
+      @rows_by_base = @verdicts_by_source = @last_runs = @read_error = nil
+      self
+    end
+
     private
 
     def build_facts(row, source) # rubocop:disable Metrics/AbcSize

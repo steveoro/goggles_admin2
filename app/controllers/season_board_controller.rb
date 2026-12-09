@@ -113,6 +113,20 @@ class SeasonBoardController < ApplicationController # rubocop:disable Metrics/Cl
     end
   end
 
+  # [POST] "Switch to the results" (0.20.9): hands the row's structure-only review over to the results now on disk
+  # (SeasonBoard::ResultsHandover, forced: edited steps go to the backup folder too; on a live build of the row, the
+  # stored summary has no file facts), then asks for a planner pass, which prepares the results source.
+  def handover
+    row = find_row
+    redirect_to(season_board_path) && return unless row
+
+    board_row = SeasonBoard::Snapshot.build!(@season).rows.find { |built| built.fin_event_id == row.fin_event_id }
+    outcome = SeasonBoard::ResultsHandover.new(season_id: @season.id).call(board_row, origin: :manual, user_id: current_user&.id, force: true)
+    flash_handover(row.fin_event_id, outcome)
+    PipelinePlannerJob.enqueue_after(:results_handover) if outcome.done?
+    redirect_to(season_board_path(anchor: SeasonBoard::ActionPaths.row_dom_id(row.fin_event_id)))
+  end
+
   # [POST] "Prepare all": runs the pipeline planner now (same rules and switches as the 15-minute pass).
   def prepare_all
     if DataFix::Automation.enabled?(:auto_prepare)
@@ -233,6 +247,15 @@ class SeasonBoardController < ApplicationController # rubocop:disable Metrics/Cl
   rescue StandardError => e
     Rails.logger.error("[SeasonBoardController] enqueue failed for FIN #{fin_event_id}: #{e.class}: #{e.message}")
     flash[:error] = I18n.t('season_board.flash.enqueue_failed', fin_event_id:, error: e.message)
+  end
+
+  def flash_handover(fin_event_id, outcome)
+    if outcome.done?
+      flash[:info] = I18n.t('season_board.flash.handover_done', fin_event_id:, moves: outcome.moves, folder: outcome.backup_dir)
+    else
+      reason = I18n.t("season_board.flash.handover_reasons.#{outcome.reason}")
+      flash[:warning] = I18n.t('season_board.flash.handover_skipped', fin_event_id:, reason:)
+    end
   end
 
   # Source of the row (the file the review / commit actions of its next action point to), or nil.

@@ -63,7 +63,8 @@ module SeasonBoard
     #    pipeline state of the off-board sources.
     # 7: 0.20.8 flag 'eventi_listed' (a removed row the 'Eventi' calendar still lists keeps its crawl actions, with that
     #    link as its 'url').
-    FORMAT_VERSION = 7
+    # 8: 0.20.9 flag 'results_arrived' (a structure-only review while results of the FIN id are on disk).
+    FORMAT_VERSION = 8
 
     KEY_PREFIX = 'season_board:'
 

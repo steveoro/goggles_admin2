@@ -34,6 +34,15 @@ module SeasonBoard
     # The ops pipeline facts used by the build (read by SeasonBoard::PipelinePlanner: see PipelineIndex#read_error?).
     attr_reader :pipeline_index
 
+    # Forgets the files, the ops pipeline facts and the activity read so far, so that the next #call sees what a job of
+    # the same pass changed (0.20.9: PipelinePlanner after a results handover). Returns self.
+    def reload!
+      @disk_index.reload!
+      @pipeline_index.reload!
+      @activity_log.reload!
+      self
+    end
+
     # The 'crawler/data' folder the build reads (the one of its DiskIndex; SeasonBoard::PdfExtractPlanner reads the
     # season PDFs there).
     delegate :data_dir, to: :@disk_index

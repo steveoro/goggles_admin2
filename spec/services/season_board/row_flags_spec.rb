@@ -52,7 +52,7 @@ RSpec.describe SeasonBoard::RowFlags do
   it 'flags a row FIN removed from the page (:removed_from_fin, 0.10.103, last in FLAGS order), with a tooltip' do
     expect(row_flags.call(facts, :structure_committed, no_activity, false, removed: true)).to eq([:removed_from_fin])
     expect(row_flags.call(facts, :structure_committed, no_activity, false)).to eq([])
-    expect(described_class::FLAGS.last(3)).to eq(%i[link_adopted removed_from_fin eventi_listed])
+    expect(described_class::FLAGS.last(4)).to eq(%i[link_adopted removed_from_fin eventi_listed results_arrived])
     expect(described_class.tooltip(:removed_from_fin, nil)).to include('Riepilogo Eventi')
     expect(I18n.t('season_board.flags.removed_from_fin', locale: :en)).to eq('removed from FIN')
   end
@@ -62,6 +62,15 @@ RSpec.describe SeasonBoard::RowFlags do
       .to eq(%i[removed_from_fin eventi_listed])
     expect(row_flags.call(facts, :structure_committed, no_activity, false, eventi_listed: true)).to eq([])
     expect(described_class.tooltip(:eventi_listed, nil)).to include('Eventi')
+  end
+
+  it 'flags a structure-only review whose results are on disk (:results_arrived, 0.20.9), without :newer_crawl' do
+    candidate = SeasonBoard::ResultsHandover::Candidate.new(kind: :same_base, review: nil, results: nil)
+    allow(SeasonBoard::ResultsHandover).to receive(:candidate).and_return(candidate)
+    allow(SeasonBoard::PipelineIndex).to receive(:active_source).and_raise(Errno::ENOENT) # (never asked: :newer_crawl is not checked)
+    expect(row_flags.call(facts, :ready_to_commit, no_activity, false)).to eq([:results_arrived])
+    expect(SeasonBoard::PipelineIndex).not_to have_received(:active_source)
+    expect(I18n.t('season_board.flag_tooltips.results_arrived', locale: :en)).to include('Switch to the results')
   end
 
   it 'flags duplicated calendars & calendars pointing to a missing meeting' do

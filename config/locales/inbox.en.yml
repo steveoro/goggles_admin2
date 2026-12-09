@@ -125,6 +125,11 @@ en:
       detail_text_only: "Nothing to crawl: only the page text changed."
       dismiss: "Dismiss"
       open_board: "Open board"
+    board_rows:
+      results_arrived:
+        title: "Results arrived: %{name}"
+        detail: "the review holds the structure only: switch it to the results"
+        open: "Switch to the results..."
     drift:
       red_title: "DB sync red: the local DB no longer mirrors production (Phase 6 commits are refused)"
       amber_title: "DB sync amber: check the differences with production"

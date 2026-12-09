@@ -53,6 +53,19 @@ RSpec.describe Inbox::Sources::BoardRows do
     expect(items.min_by(&:since).key).to eq('board:3:resume_review')
   end
 
+  # 0.20.9
+  it 'emits a "results arrived" item for a flagged row in any state, opening the row on the board (never a locked one)' do
+    flagged = [
+      board_row_payload('21', :ready_to_commit, :commit, file_path: '/d/262/s.json').merge('flags' => ['results_arrived']),
+      board_row_payload('22', :in_review, :resume_review, file_path: '/d/262/t.json', phase: 1, locked: true).merge('flags' => ['results_arrived'])
+    ]
+    found = described_class.new.items(inbox_context(board_snapshot: board_summary(rows: flagged)))
+    expect(found.map(&:key)).to eq(['board:21:results_arrived'])
+    expect(found.first).to have_attributes(kind: :results_arrived, band: :review,
+                                           title: I18n.t('inbox.board_rows.results_arrived.title', name: 'Meeting 21'))
+    expect(found.first.action).to have_attributes(http_method: :get, path: '/season_board?row=21#season-board-row-21')
+  end
+
   it 'emits nothing without a board summary' do
     expect(described_class.new.items(inbox_context)).to eq([])
   end

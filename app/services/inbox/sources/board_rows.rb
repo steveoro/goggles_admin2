@@ -15,6 +15,10 @@ module Inbox
     #
     # Key: 'board:<fin_event_id>:<action kind>'.
     #
+    # 0.20.9: also one item per row flagged :results_arrived (a structure-only review while results of the meeting are
+    # on disk: the automation switches it by itself unless steps were edited), any state, key
+    # 'board:<fin_event_id>:results_arrived', opening the row on the board, where "Switch to the results" is.
+    #
     class BoardRows < Inbox::Source
       # Action kinds => band.
       BANDS = {
@@ -36,7 +40,8 @@ module Inbox
         summary = context.board_snapshot
         return [] unless summary
 
-        summary.rows.filter_map { |row| item_for(row, summary, context) }
+        summary.rows.filter_map { |row| item_for(row, summary, context) } +
+          summary.rows.filter_map { |row| results_arrived_item(row, summary, context) }
       end
 
       private
@@ -53,6 +58,18 @@ module Inbox
           key: "board:#{row.fin_event_id}:#{kind}", kind:, band: BANDS.fetch(kind), title: "#{label}: #{row.name}",
           detail: detail_for(row), subject: subject_for(row, summary),
           action: action(label, target.path, http_method: target.http_method, params: target.params),
+          since: since_for(row, summary, context)
+        )
+      end
+
+      def results_arrived_item(row, summary, context)
+        return unless row.flag?(:results_arrived) && !row.locked?
+
+        item(
+          key: "board:#{row.fin_event_id}:results_arrived", kind: :results_arrived, band: :review,
+          title: t('results_arrived.title', name: row.name), detail: "#{detail_for(row)} · #{t('results_arrived.detail')}",
+          subject: { fin_event_id: row.fin_event_id, season_id: summary.season_id },
+          action: action(t('results_arrived.open'), SeasonBoard::ActionPaths.board_row_path(row.fin_event_id)),
           since: since_for(row, summary, context)
         )
       end

@@ -25,6 +25,7 @@ en:
         pdf_extract_queued: "Automatic result-PDF extraction queued"
         pdf_extract_skipped: "Result PDF not extracted automatically"
         calendar_linked: "Calendar linked to a FIN event"
+        results_handover: "Meeting switched from its structure-only review to its results"
       fin:
         watch_changed: "FIN events page changed"
         watch_acknowledged: "FIN events page change acknowledged"

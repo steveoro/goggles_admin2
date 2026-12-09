@@ -37,7 +37,7 @@ module SeasonBoard
     }.freeze
 
     # Flags rendered as warning badges
-    WARNING_FLAGS = %i[possible_unlinked_meeting removed_from_fin].freeze
+    WARNING_FLAGS = %i[possible_unlinked_meeting removed_from_fin results_arrived].freeze
 
     # States offering a secondary "Prepare" button (the primary action stays the review / commit link).
     SECONDARY_PREPARE_STATES = %i[needs_review in_review results_ready structure_ready crawled_no_manifest].freeze
@@ -144,6 +144,20 @@ module SeasonBoard
     # True for a row offering the secondary "Check for results" button (0.20.8).
     def secondary_check_results?
       !row.busy? && %i[check_results crawl].exclude?(action_kind) && ResultsCheck.eligible?(row)
+    end
+
+    # True for a row offering "Switch to the results" (0.20.9: a structure-only review while results are on disk).
+    def switch_to_results?
+      row.flag?(:results_arrived) && !row.busy? && !row.locked?
+    end
+
+    # The "Switch to the results" form button (POST season_board/handover, after a confirmation).
+    def switch_to_results_button_options
+      {
+        method: :post, params: { fin_event_id: row.fin_event_id, authenticity_token: csrf_token }.compact, authenticity_token: false,
+        form_class: 'd-inline-block mt-1 me-1', form: { data: { turbo_frame: '_top', turbo_confirm: t('season_board.actions.switch_to_results_confirm') } },
+        class: 'btn btn-sm btn-warning', title: t('season_board.actions.switch_to_results_tooltip'), data: { board_action: 'switch_to_results' }
+      }
     end
 
     # The "Check for results" form button (POST season_board/crawl, the token as a param: a broadcast render has no session).
