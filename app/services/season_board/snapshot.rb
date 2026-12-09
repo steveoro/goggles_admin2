@@ -61,7 +61,9 @@ module SeasonBoard
     #    flag 'link_adopted', row 'adopted_link'), and the 'off_board_sources' (pending files whose FIN id is on no row).
     # 6: 0.10.103 rows removed from the FIN page (flag 'removed_from_fin', appended after the snapshot rows) and the
     #    pipeline state of the off-board sources.
-    FORMAT_VERSION = 6
+    # 7: 0.20.8 flag 'eventi_listed' (a removed row the 'Eventi' calendar still lists keeps its crawl actions, with that
+    #    link as its 'url').
+    FORMAT_VERSION = 7
 
     KEY_PREFIX = 'season_board:'
 

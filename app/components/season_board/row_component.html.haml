@@ -79,6 +79,10 @@
                        prompt: t('season_board.actions.link_select_prompt'), id: nil,
                        class: 'form-select form-select-sm me-1', style: 'min-width: 0', required: true)
           %button.btn.btn-sm.btn-outline-secondary.flex-shrink-0{ type: 'submit' }= t('season_board.actions.link')
+    - if secondary_check_results?
+      = button_to(season_board_crawl_path, **check_results_button_options) do
+        %i.fa-solid.fa-magnifying-glass{ 'aria-hidden' => 'true' }
+        = t('season_board.actions.check_results')
     - if secondary_prepare? || hold_toggle?
       .d-flex.flex-wrap.align-items-center.gap-2.mt-1.season-board-pipeline-actions
         - if secondary_prepare?
@@ -89,12 +93,4 @@
             %button.btn.btn-sm.btn-outline-secondary{ type: 'submit', title: t('pipeline_automation.row.prepare_tooltip'),
                                                       data: { pipeline_action: 'prepare' } }
               = t('pipeline_automation.row.prepare')
-        - if hold_toggle?
-          = render(Switch::ToggleFormComponent.new(url: season_board_hold_path, name: 'hold', checked: !held?,
-                                                   checked_value: '0', unchecked_value: '1',
-                                                   label: t('pipeline_automation.row.auto_prepare'),
-                                                   id: "season-board-hold-#{row.fin_event_id}",
-                                                   params: { fin_event_id: row.fin_event_id }, csrf_token:,
-                                                   help: t(held? ? 'pipeline_automation.row.release_tooltip' : 'pipeline_automation.row.hold_tooltip'),
-                                                   label_class: 'small text-nowrap',
-                                                   data: { pipeline_action: held? ? 'release' : 'hold' }))
+        = render(Switch::ToggleFormComponent.new(**hold_toggle_options)) if hold_toggle?

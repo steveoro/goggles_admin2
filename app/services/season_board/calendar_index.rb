@@ -45,6 +45,8 @@ module SeasonBoard
   # == API (+rows+: the watcher snapshot rows, Hashes with String keys; the outcome is memoized per rows Array)
   # - #link_for(watcher_row, rows)  => Link (url, fin_event_id, name, calendar_date, file_name) or nil
   # - #url_for(fin_event_id, rows)  => the adopted URL of the FIN id, or nil (MeetingCrawlJob)
+  # - #eventi_url_for(fin_event_id) => the URL of the CSV row of a FIN id already known, or nil (0.20.8: rows FIN
+  #                                    removed from the summary page, MeetingCrawlJob fallback)
   # - #adopted_fin_event_ids(rows)  => Array of Strings
   # - #warnings(rows = nil)         => Array of Strings (localized): why the file was refused, plus the self-check
   #                                    and mismatch notes for +rows+
@@ -191,6 +193,16 @@ module SeasonBoard
 
     def adopted_fin_event_ids(rows)
       resolve(rows).links.values.map(&:fin_event_id)
+    end
+
+    # (0.20.8) The meeting link the 'Eventi' calendar gives to a FIN id already known (e.g. a meeting FIN removed from the
+    # 'Riepilogo Eventi' page): the URL of its row (not cancelled; the only row with that id in the whole file), without
+    # the adoption rules, which only serve to find the id of a row without link. Else nil.
+    def eventi_url_for(fin_event_id)
+      id = fin_event_id.to_s
+      return nil if id.blank? || @id_counts[id] != 1
+
+      @entries.find { |entry| entry.fin_event_id == id && !entry.cancelled }&.url
     end
 
     # Localized warnings: why the calendar file was refused, plus the self-check & mismatch notes for +rows+.

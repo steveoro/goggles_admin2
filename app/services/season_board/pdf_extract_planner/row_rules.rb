@@ -10,9 +10,11 @@ module SeasonBoard
     #
     # 1. :results_in_db     its meeting has results in the DB (results_acquired, or MIR/MRR rows);
     # 2. :results_on_disk   one of its sources in 'results.new' carries results (a crawled LT2/LT4 of any crawler);
-    # 3. :row_state         its state is not in STATES, the states where the new LT4 lets the chain go on by itself: never
-    #                       a cancelled row, SQL to push, a source in review (phase files, needs review, ready to commit,
-    #                       failed preparation: left to the operator, as the re-crawls do), nor an archived unlinked one;
+    # 3. :row_state         its state is not in STATES, the states where the new LT4 lets the chain go on: never a
+    #                       cancelled row, SQL to push, nor an archived unlinked one. (0.20.8) A source in review (phase
+    #                       files, needs review, ready to commit, failed preparation) qualifies too: rule 2 already
+    #                       refuses one with results, so it is a structure-only review, which the results LT4 replaces
+    #                       (SeasonBoard::ResultsHandover), as the results re-check of SeasonBoard::ResultsCheck expects;
     # 4. :busy              a crawl, extraction or preparation of the row is queued or running (or a PDF of the row was
     #                       queued earlier in the same pass);
     # 5. :results_archived  an archived source of the row in 'results.done' carries results (SourceProbe, full read up
@@ -20,7 +22,8 @@ module SeasonBoard
     #
     module RowRules
       # States in which an extracted LT4 becomes the row's 'Results ready' source and is prepared by the next pass.
-      STATES = %i[structure_committed structure_ready manifest_pending crawled_no_manifest link_not_crawled].freeze
+      STATES = %i[structure_committed structure_ready manifest_pending crawled_no_manifest link_not_crawled
+                  in_review needs_review ready_to_commit prepare_failed].freeze
 
       module_function
 

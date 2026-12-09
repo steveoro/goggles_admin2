@@ -8,12 +8,13 @@ default: &default
     class: FedernuotoWatchJob
     queue: default
     schedule: every hour at minute 30
-  # Season board: daily automatic re-crawl of past meetings still without results
+  # Season board: automatic re-crawl of past meetings still without results, every 3 hours at minute 15 (0.20.8;
+  # each row waits 6 h during the 7 days after the meeting, then 20 h: SeasonBoard::ResultsCheck)
   # (see SeasonRecheckJob; runs on the single-thread 'background' worker)
   season_board_recheck:
     class: SeasonRecheckJob
     queue: background
-    schedule: every day at 5:15am
+    schedule: '15 */3 * * *'
   # Top bar status pills: read-only refresh of the API ping & crawler status snapshots (ops DB;
   # see SystemStatus::RefreshJob, also enqueued on demand by the status frame when older than 2 minutes)
   system_status_refresh:

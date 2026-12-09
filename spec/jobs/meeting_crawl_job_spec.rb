@@ -248,13 +248,13 @@ RSpec.describe MeetingCrawlJob do
   end
 
   context 'when the result-free crawl is for an unlinked meeting' do
-    it 'keeps every file' do
+    it 'keeps every file (0.20.8: and says the page gave the manifest)' do
       crawler.on_pull = lambda {
         write_json('results.new', 'm.json', lt2_hash(fin_id:))
         write_file('manifests', 'manifest-m.pdf', '%PDF')
       }
       perform
-      expect(crawl_entry).to have_attributes(status: :done, message: 'no results yet')
+      expect(crawl_entry).to have_attributes(status: :done, message: 'manifest found, no results yet')
       expect(File).to exist(path_for('results.new', 'm.json'))
       expect(File).to exist(path_for('manifests', 'manifest-m.pdf'))
     end
@@ -331,11 +331,11 @@ RSpec.describe MeetingCrawlJob do
   end
 
   describe 'URL & season checks' do
-    it 'fails without crawling when the FIN id is no longer on the watcher snapshot' do
+    it 'fails without crawling when the FIN id is neither on the watcher snapshot nor on an Eventi calendar' do
       write_snapshot([{ 'key' => 'k', 'url' => results_url('150099') }])
       perform
       expect(crawler.pulls).to be_empty
-      expect(crawl_entry).to have_attributes(status: :failed, message: 'FIN id no longer on the watcher snapshot')
+      expect(crawl_entry).to have_attributes(status: :failed, message: 'FIN id neither on the watcher snapshot nor on the Eventi calendar')
     end
 
     it 'crawls the snapshot URL, not the given one' do
@@ -376,15 +376,20 @@ RSpec.describe MeetingCrawlJob do
         expect(crawl_entry.status).to eq(:done)
       end
 
-      it 'still refuses a FIN id adopted by no snapshot row' do
-        write_snapshot(linked_rows + [cagliari_row(url: results_url('150120'))])
-        perform
-        write_snapshot(linked_rows)
-        perform
-        write_snapshot(linked_rows + [cagliari_row], last_checked: '2026-12-20T10:30:00+01:00') # (the calendar is too old)
+      # 0.20.8: the 'Eventi' page as a fallback of the 'Riepilogo Eventi' one
+      it 'falls back to the Eventi link of the FIN id when no snapshot row has it nor adopts it' do
+        write_snapshot(linked_rows) # (e.g. FIN removed the meeting from the summary page)
+        crawler.on_pull = -> { write_json('results.new', 'm.json', lt2_hash(fin_id:, results: true)) }
+        perform('https://evil.example.com/risultati/150091:x.html')
+        expect(crawler.pulls).to eq([{ season_id: 262, url: adopted_url }])
+        expect(crawl_entry.status).to eq(:done)
+      end
+
+      it 'refuses a FIN id when the calendar is too old to lend anything' do
+        write_snapshot(linked_rows + [cagliari_row], last_checked: '2026-12-20T10:30:00+01:00')
         perform
         expect(crawler.pulls).to be_empty
-        expect(crawl_entry).to have_attributes(status: :failed, message: 'FIN id no longer on the watcher snapshot')
+        expect(crawl_entry).to have_attributes(status: :failed, message: 'FIN id neither on the watcher snapshot nor on the Eventi calendar')
       end
     end
 

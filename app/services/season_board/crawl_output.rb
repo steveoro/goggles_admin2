@@ -33,15 +33,25 @@ module SeasonBoard
   # - #call never raises: a failing tidy-up leaves the crawl outcome as it is and is reported in Outcome#skipped
   #   (['FIN <id>', 'error: ...']); a failing output check answers :failed.
   #
+  # 0.20.8, what the FIN page gave (the message, MESSAGES; Outcome#found): :results (result rows on the page),
+  # :results_pdf (no rows, but the result PDF of a crawled base is in 'pdfs/<season>/<base>-res.pdf': the crawler downloads
+  # it with the page), :manifest (unlinked meeting only: nothing but its manifest PDF) or :nothing. "no results yet" then
+  # means that FIN has published neither the results nor their PDF.
+  #
   class CrawlOutput
     # Tolerance on the end of the run window (mtimes have whole seconds on some file systems).
     WINDOW_TOLERANCE = 1.second
 
+    # Message of what the page gave (0.20.8; i18n of the board: 'season_board.activity.crawl_outcomes').
+    MESSAGES = {
+      results: 'results found', results_pdf: 'result PDF found', manifest: 'manifest found, no results yet', nothing: 'no results yet'
+    }.freeze
+
     # - removed: the moved result files (their former paths); archived: the manifest files moved to manifests.done
     #   (their new paths); skipped: [path or 'FIN <id>', reason] of what was left in place (refusals, errors);
     #   backup_dir: the run backup folder relative to the data root (when used); moves: the moves listed in its MOVES.txt.
-    Outcome = Data.define(:status, :message, :results, :removed, :archived, :skipped, :backup_dir, :moves) do
-      def initialize(skipped: [], backup_dir: nil, moves: 0, **) = super
+    Outcome = Data.define(:status, :message, :results, :removed, :archived, :skipped, :backup_dir, :moves, :found) do
+      def initialize(skipped: [], backup_dir: nil, moves: 0, found: nil, **) = super
 
       # The clean-up facts for an ops event ('backup_dir', 'moves', 'skipped'), or nil when nothing moved or was kept.
       def event_data
@@ -79,7 +89,8 @@ module SeasonBoard
       return outcome(:failed, 'no output file found for this FIN id', false) if sources.empty?
 
       results = sources.any?(&:results?)
-      return outcome(:done, results ? 'results found' : 'no results yet', results) unless linked?
+      @found = found_kind(entry, sources, results)
+      return outcome(:done, base_message(results), results) unless linked?
 
       tidy(entry, sources, results)
     rescue StandardError => e
@@ -101,7 +112,25 @@ module SeasonBoard
               skipped: [["FIN #{@fin_event_id}", "error: #{e.class}: #{e.message}".truncate(200)]])
     end
 
-    def base_message(results) = results ? 'results found' : 'no results yet'
+    def base_message(results)
+      MESSAGES.fetch(@found || (results ? :results : :nothing))
+    end
+
+    # What the page gave (see the class notes). The manifest counts only for a meeting not linked yet (for a linked one it
+    # is the structure already committed).
+    def found_kind(entry, sources, results)
+      return :results if results
+
+      bases = sources.map(&:base)
+      return :results_pdf if bases.any? { |base| result_pdf_dir.join("#{base}-res.pdf").file? }
+      return :manifest if !linked? && entry.manifest_pdf_paths.any? { |path| bases.include?(RedundantFiles.manifest_base(path)) }
+
+      :nothing
+    end
+
+    def result_pdf_dir
+      Pathname.new(@data_dir.to_s).join('pdfs', @season_id.to_s)
+    end
 
     def disk_index
       @disk_index ||= DiskIndex.new(season_id: @season_id, data_dir: @data_dir)
@@ -151,7 +180,7 @@ module SeasonBoard
 
     def archive_manifests(entry, sources)
       outcomes = archive(own_manifests(entry, sources))
-      outcome(:done, 'results found', true, removed: [], archived: done_targets(outcomes))
+      outcome(:done, base_message(true), true, removed: [], archived: done_targets(outcomes))
     end
 
     def remove_redundant(entry, sources)
@@ -159,7 +188,7 @@ module SeasonBoard
       moves = removable.map { |src| track(mover.to_backup(src.lt2_path)) }
       archives = archive(own_manifests(entry, removable))
       removed = moves.select(&:done?).map(&:from)
-      message = removed.any? ? 'no results yet (redundant crawl output moved to results.backup)' : 'no results yet'
+      message = removed.any? ? "#{base_message(false)} (redundant crawl output moved to results.backup)" : base_message(false)
       outcome(:done, message, false, removed:, archived: done_targets(archives))
     end
 
@@ -178,7 +207,7 @@ module SeasonBoard
     def outcome(status, message, results, removed: [], archived: [], skipped: []) # rubocop:disable Metrics/ParameterLists
       skipped += @outcomes.select(&:skipped?).map { |result| [result.from, result.reason] }
       Outcome.new(status:, message:, results:, removed:, archived:, skipped:, backup_dir: @run_folder&.relative,
-                  moves: @run_folder&.moves.to_i)
+                  moves: @run_folder&.moves.to_i, found: (@found if status == :done))
     end
   end
 end

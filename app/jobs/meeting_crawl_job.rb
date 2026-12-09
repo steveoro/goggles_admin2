@@ -126,23 +126,26 @@ class MeetingCrawlJob < ApplicationJob # rubocop:disable Metrics/ClassLength
   end
 
   # Returns the results URL stored on the current watcher snapshot for the FIN id, else the one a link-less snapshot row
-  # adopts from the FIN 'Eventi' calendar of the season.
+  # adopts from the FIN 'Eventi' calendar of the season, else (0.20.8) the link the 'Eventi' calendar gives to the FIN id
+  # (a meeting FIN removed from the 'Riepilogo Eventi' page: its results page is still reachable from 'Eventi').
   def snapshot_url_for(url, season)
     state = FedernuotoWatch::StateStore.new.read
     rows = Array(state['rows'])
     row = rows.find { |r| r.is_a?(Hash) && FINEventId.parse(r['url']) == @fin_event_id }
-    target = row ? row['url'] : adopted_url_for(rows, season, state['last_checked'])
-    raise Failure, 'FIN id no longer on the watcher snapshot' unless target
+    target = row ? row['url'] : calendar_url_for(rows, season, state['last_checked'])
+    raise Failure, 'FIN id neither on the watcher snapshot nor on the Eventi calendar' unless target
     raise Failure, 'snapshot URL is not a FIN URL' unless FINEventId.fin_url?(target)
 
     Rails.logger.warn("[MeetingCrawlJob] FIN #{@fin_event_id}: URL changed, using the snapshot one") if url.to_s != target
     target
   end
 
-  # The URL a snapshot row adopts for the FIN id (the CalendarIndex rules of the board build, as of the last check), or nil.
-  def adopted_url_for(rows, season, last_checked)
+  # The URL a snapshot row adopts for the FIN id (the CalendarIndex rules of the board build, as of the last check), else
+  # the URL of the FIN id's row on the 'Eventi' calendar, or nil.
+  def calendar_url_for(rows, season, last_checked)
     as_of = (Time.zone.parse(last_checked.to_s) if last_checked.present?)
-    SeasonBoard::CalendarIndex.new(season:, data_dir: data_dir || SeasonBoard::DiskIndex.default_data_dir, as_of:).url_for(@fin_event_id, rows)
+    index = SeasonBoard::CalendarIndex.new(season:, data_dir: data_dir || SeasonBoard::DiskIndex.default_data_dir, as_of:)
+    index.url_for(@fin_event_id, rows) || index.eventi_url_for(@fin_event_id)
   end
 
   def ensure_crawler!

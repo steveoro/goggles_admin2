@@ -201,7 +201,7 @@ RSpec.describe 'Automation boundary' do # rubocop:disable RSpec/DescribeClass
       FileUtils.rm_f(SeasonBoard::ActivityLog.default_path)
     end
 
-    it 'gives the watcher and the daily re-check jobs no retry handler' do
+    it 'gives the watcher and the results re-check jobs no retry handler' do
       expect([FedernuotoWatchJob, SeasonRecheckJob].map(&:rescue_handlers)).to all(be_empty)
     end
   end

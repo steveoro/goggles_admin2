@@ -52,9 +52,16 @@ RSpec.describe SeasonBoard::RowFlags do
   it 'flags a row FIN removed from the page (:removed_from_fin, 0.10.103, last in FLAGS order), with a tooltip' do
     expect(row_flags.call(facts, :structure_committed, no_activity, false, removed: true)).to eq([:removed_from_fin])
     expect(row_flags.call(facts, :structure_committed, no_activity, false)).to eq([])
-    expect(described_class::FLAGS.last(2)).to eq(%i[link_adopted removed_from_fin])
+    expect(described_class::FLAGS.last(3)).to eq(%i[link_adopted removed_from_fin eventi_listed])
     expect(described_class.tooltip(:removed_from_fin, nil)).to include('Riepilogo Eventi')
     expect(I18n.t('season_board.flags.removed_from_fin', locale: :en)).to eq('removed from FIN')
+  end
+
+  it "flags a removed row the 'Eventi' calendar still lists (:eventi_listed, 0.20.8), never a row still on the page" do
+    expect(row_flags.call(facts, :structure_committed, no_activity, false, removed: true, eventi_listed: true))
+      .to eq(%i[removed_from_fin eventi_listed])
+    expect(row_flags.call(facts, :structure_committed, no_activity, false, eventi_listed: true)).to eq([])
+    expect(described_class.tooltip(:eventi_listed, nil)).to include('Eventi')
   end
 
   it 'flags duplicated calendars & calendars pointing to a missing meeting' do

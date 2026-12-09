@@ -3,13 +3,16 @@
 #
 # = SeasonRecheckJob
 #
-# Daily re-check of the Season board (recurring task 'season_board_recheck', config/recurring.yml):
-# enqueues an automatic crawl (SeasonBoard::Scheduler.crawl!, origin :auto) for
-# - :structure_committed rows asking for :check_results (past meeting, linked, no results yet);
+# Re-check of the Season board (recurring task 'season_board_recheck', config/recurring.yml: every 3 hours since 0.20.8,
+# daily before): enqueues an automatic crawl (SeasonBoard::Scheduler.crawl!, origin :auto) for
+# - (0.20.8) every past meeting still without results, SeasonBoard::ResultsCheck: a structure committed and pushed, but
+#   also one only on disk, in review or ready to commit with its structure only (FIN publishes the results, on the page
+#   or as a PDF, days after the meeting, with no signal the watcher can see); before, only :structure_committed rows;
 # - :link_not_crawled rows whose last date is past;
 # - :link_not_crawled rows of any date (e.g. future meetings) whose last crawl attempt failed
 #   (CrawlPlanner never retries an URL already attempted);
-# skipping busy rows, rows crawled less than MIN_RECRAWL_INTERVAL ago and :link_not_crawled rows flagged
+# skipping busy rows, rows crawled less than SeasonBoard::ResultsCheck#interval ago (6 h during the 7 days after the
+# meeting, then MIN_RECRAWL_INTERVAL) and :link_not_crawled rows flagged
 # :possible_unlinked_meeting (a not-yet-linked local calendar falls within their dates: the meeting may
 # already exist, imported from another source, so the operator links or crawls it by hand), past meetings first (most
 # recent first), then the failed retries (soonest first), at most MAX_CRAWLS_PER_RUN per run (the
@@ -21,7 +24,8 @@
 # operator's Crawl button, or the link published later on the 'Riepilogo Eventi' page, crawls it again.
 # 0.10.103: first asks for the daily crawl of the FIN 'Eventi' calendar (SeasonBoard::CalendarPlanner#call_daily, switch
 # 'auto_calendar': links appear there with no change on the watched page, and an adoption needs a calendar file at most
-# 14 days old); a row FIN removed from the page (flag :removed_from_fin) is never crawled; at most what
+# 14 days old); a row FIN removed from the page (flag :removed_from_fin) is never crawled, unless the 'Eventi' calendar
+# still lists it (0.20.8, flag :eventi_listed: crawled through that link); at most what
 # SeasonBoard::CrawlBudget leaves (15 automatic crawls queued or running at any time) is queued.
 #
 class SeasonRecheckJob < ApplicationJob
@@ -42,7 +46,7 @@ class SeasonRecheckJob < ApplicationJob
     queue_daily_calendar(season, activity_log)
     rows = SeasonBoard::Snapshot.build!(season, builder: SeasonBoard::Builder.new(season:, activity_log:)).rows
     limit = [MAX_CRAWLS_PER_RUN, SeasonBoard::CrawlBudget.remaining(activity_log.reload!)].min
-    candidates(rows, activity_log).first(limit).select { |row| enqueue_crawl(season, row) }.map(&:fin_event_id)
+    candidates(rows, activity_log, Date.current).first(limit).select { |row| enqueue_crawl(season, row) }.map(&:fin_event_id)
   end
 
   private
@@ -62,15 +66,19 @@ class SeasonRecheckJob < ApplicationJob
     false
   end
 
-  def candidates(rows, activity_log)
-    today = Date.current
+  def candidates(rows, activity_log, today)
     rechecks = rows.select { |row| recheck?(row, today) }.sort_by { |row| -row.last_date.jd }
     retries = (rows.select { |row| retry_failed?(row, activity_log) } - rechecks).sort_by { |row| retry_order(row) }
-    (rechecks + retries).reject { |row| skipped?(row, activity_log) }.uniq(&:fin_event_id)
+    (rechecks + retries).reject { |row| skipped?(row, activity_log, today) }.uniq(&:fin_event_id)
   end
 
-  def skipped?(row, activity_log)
-    row.busy? || row.flag?(:removed_from_fin) || recently_crawled?(row, activity_log) || adopted_given_up?(row)
+  def skipped?(row, activity_log, today)
+    row.busy? || removed?(row) || recently_crawled?(row, activity_log, today) || adopted_given_up?(row)
+  end
+
+  # A row FIN removed from the summary page, unless the 'Eventi' calendar still lists it (its link then comes from there).
+  def removed?(row)
+    row.flag?(:removed_from_fin) && !row.flag?(:eventi_listed)
   end
 
   # An adopted row whose last crawls kept failing (SeasonBoard::CrawlFailures, fail closed).
@@ -86,7 +94,7 @@ class SeasonRecheckJob < ApplicationJob
   def recheck?(row, today)
     return false if row.fin_event_id.blank? || row.url.blank? || row.last_date.nil?
 
-    (row.state == :structure_committed && row.action?(:check_results)) ||
+    SeasonBoard::ResultsCheck.eligible?(row, today) ||
       (row.state == :link_not_crawled && row.last_date < today && !row.flag?(:possible_unlinked_meeting))
   end
 
@@ -98,8 +106,9 @@ class SeasonRecheckJob < ApplicationJob
     activity_log.entry(row.fin_event_id, :crawl)&.failed? || false
   end
 
-  def recently_crawled?(row, activity_log)
+  def recently_crawled?(row, activity_log, today)
     last = activity_log.last_attempt_at(row.fin_event_id, :crawl)
-    last.present? && last > MIN_RECRAWL_INTERVAL.ago
+    interval = row.last_date ? SeasonBoard::ResultsCheck.interval(row, today) : MIN_RECRAWL_INTERVAL
+    last.present? && last > interval.ago
   end
 end

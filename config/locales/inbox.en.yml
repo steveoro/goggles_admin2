@@ -118,8 +118,8 @@ en:
         one: "1 meeting new or changed without a link"
         other: "%{count} meetings new or changed without a link"
       results_in_review:
-        one: "1 meeting with results published while in review (crawl it again by hand if needed)"
-        other: "%{count} meetings with results published while in review (crawl them again by hand if needed)"
+        one: "1 meeting with results published while in review (re-checked by itself, or \"Check for results\" on its board row)"
+        other: "%{count} meetings with results published while in review (re-checked by themselves, or \"Check for results\" on their board rows)"
       text_only: "page text changed, no meeting row"
       detail: "Nothing to crawl: %{names}"
       detail_text_only: "Nothing to crawl: only the page text changed."

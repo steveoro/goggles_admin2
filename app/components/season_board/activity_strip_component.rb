@@ -8,7 +8,7 @@ module SeasonBoard
   #
   # Compact strip showing the background crawl/extraction activity (from SeasonBoard::ActivityLog):
   # what is running now (with the meeting name, when resolvable, and the start time), how many
-  # activities are queued and the next scheduled runs (next watcher check & next daily re-check),
+  # activities are queued and the next scheduled runs (next watcher check & next results re-check),
   # computed from the schedules in config/recurring.yml.
   #
   # Shown on the Season board and on the Sources crawler tab, so that a manual crawl isn't started on top of

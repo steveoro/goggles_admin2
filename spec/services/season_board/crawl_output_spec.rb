@@ -106,6 +106,33 @@ RSpec.describe SeasonBoard::CrawlOutput do
     end
   end
 
+  # 0.20.8: what the FIN page gave
+  describe 'the outcome found' do
+    def unlinked_output
+      described_class.new(season_id: 262, fin_event_id: fin_id, since:, data_dir:, db_index: db_index_linking, new_files:, own_key: fin_id).call
+    end
+
+    it 'says "result PDF found" when the page has no result rows but its result PDF was downloaded (kept in pdfs)' do
+      res_pdf = write_file('pdfs', 'm-res.pdf', '%PDF')
+      expect(unlinked_output).to have_attributes(found: :results_pdf, message: 'result PDF found')
+      result = output
+      expect(result).to have_attributes(status: :done, results: false, found: :results_pdf,
+                                        message: 'result PDF found (redundant crawl output moved to results.backup)')
+      expect(File).to exist(res_pdf)
+    end
+
+    it 'says "manifest found" for a meeting not linked yet with only its manifest, "no results yet" without it' do
+      expect(unlinked_output).to have_attributes(status: :done, found: :manifest, message: 'manifest found, no results yet')
+      FileUtils.rm_f(pdf)
+      expect(unlinked_output).to have_attributes(found: :nothing, message: 'no results yet')
+    end
+
+    it 'says "results found" for result rows on the page' do
+      write_json('results.new', 'm.json', lt2_hash(fin_id:, results: true))
+      expect(unlinked_output).to have_attributes(found: :results, results: true, message: 'results found')
+    end
+  end
+
   describe 'never raising' do
     it 'reports a failing move and keeps the crawl outcome' do
       allow_any_instance_of(Sources::Cleanup::Mover).to receive(:to_backup).and_raise(Errno::ENOSPC, 'full') # rubocop:disable RSpec/AnyInstance

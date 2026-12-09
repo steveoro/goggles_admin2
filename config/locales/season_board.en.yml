@@ -80,6 +80,7 @@ en:
       newer_crawl: 'newer crawl on disk'
       link_adopted: 'link from the Eventi calendar'
       removed_from_fin: 'removed from FIN'
+      eventi_listed: "still on 'Eventi'"
     flag_tooltips:
       busy: 'A crawl or an extraction is queued or running'
       crawl_failed: 'The latest crawl attempt failed'
@@ -97,6 +98,7 @@ en:
       newer_crawl: 'The crawl file (LT2) is newer than the LT4 working copy the Data-Fix steps read, so the steps and their checks ignore it. To use the newer crawl, delete the -lt4.json working copy (Sources › Files) and open or prepare the meeting again: the working copy is rebuilt from the crawl. Nothing changes by itself.'
       link_adopted: 'The FIN "Riepilogo Eventi" page has no link for this meeting yet: this one comes from the FIN "Eventi" calendar of %{date} (same dates and place, one match only). The "Riepilogo Eventi" link replaces it as soon as FIN publishes it. To refresh it, crawl the "Eventi" calendar again (Sources › Crawler › FIN calendar).'
       removed_from_fin: 'FIN removed this meeting from the "Riepilogo Eventi" page (not a rename: no row with its FIN id, nor one with its dates and place, is left). It stays on the board while something local exists for it (a calendar row or files), and it is never crawled again: check on the FIN site whether it was cancelled or moved, then link, archive or clean up its files by hand.'
+      eventi_listed: 'The meeting is gone from the "Riepilogo Eventi" page but the FIN "Eventi" page still lists it: its link comes from there, and it is still checked for results.'
     counts:
       mir: 'MIR'
       mrr: 'MRR'
@@ -112,6 +114,12 @@ en:
       failed: 'Failed %{time}: %{message}'
       failed_no_message: 'Failed %{time}'
       last_success: 'last %{kind} OK %{time}'
+      checked: 'FIN page checked %{time}: %{outcome}'
+      crawl_outcomes:
+        results: 'results found'
+        results_pdf: 'result PDF found'
+        manifest: 'manifest only, no results yet'
+        nothing: 'no results yet'
       crawl_stuck: 'Crawl seems stuck since %{time}'
       extract_stuck: 'Extraction seems stuck since %{time}'
       stuck_tooltip: 'No progress recorded for too long: the job may have died. The action is enabled again, so it can be retried.'
@@ -121,6 +129,7 @@ en:
     actions:
       crawl: 'Crawl'
       check_results: 'Check for results'
+      check_results_tooltip: 'Crawl the FIN page of the meeting again now: its results, their PDF or the manifest. Done automatically every 6 hours during the week after the meeting, then once a day.'
       extract_manifest: 'Extract manifest'
       review_results: 'Review results'
       review_structure: 'Review structure'
@@ -175,7 +184,7 @@ en:
       queued: 'Queued: %{count}'
       idle: 'Nothing queued or running.'
       next_check: 'Next FIN page check: %{time}'
-      next_recheck: 'Next daily re-check: %{time}'
+      next_recheck: 'Next results re-check: %{time}'
       origin:
         auto: 'automatic'
         manual: 'manual'

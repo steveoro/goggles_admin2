@@ -31,7 +31,7 @@ module FedernuotoWatch
   # - :manifest_pending                          => no while the automatic extraction will take it (switch
   #                                                 'auto_extract' on, not given up after 3 attempts), else yes;
   # - :link_not_crawled                          => no (to be crawled; its crawl failing keeps it so: the alert stays,
-  #                                                 the failure shows on the row and the daily re-check retries it),
+  #                                                 the failure shows on the row and the results re-check retries it),
   #                                                 except, left to the operator (board Crawl button and "Needs you" Crawl
   #                                                 item): a row flagged :possible_unlinked_meeting, an adopted row whose
   #                                                 unattended crawls gave up (SeasonBoard::CrawlFailures), and a row whose

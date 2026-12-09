@@ -45,7 +45,7 @@ module SeasonBoard
 
     # Above MeetingCrawlJob's 30-minute hard timeout:
     RUNNING_STALE_AFTER = 40.minutes
-    # The background worker runs one job at a time and a daily re-check can queue up to
+    # The background worker runs one job at a time and a results re-check run can queue up to
     # SeasonRecheckJob::MAX_CRAWLS_PER_RUN crawls of up to ~36 minutes each (~9 hours in all):
     QUEUED_STALE_AFTER = 12.hours
     # A running entry with a heartbeat younger than this is busy, whatever its start time (the jobs beat every 10 s).

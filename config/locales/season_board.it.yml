@@ -80,6 +80,7 @@ it:
       newer_crawl: 'crawl più recente su disco'
       link_adopted: 'link dal calendario Eventi'
       removed_from_fin: 'rimosso dalla FIN'
+      eventi_listed: "ancora su 'Eventi'"
     flag_tooltips:
       busy: 'Un crawl o un''estrazione è in coda o in corso'
       crawl_failed: "L'ultimo tentativo di crawl è fallito"
@@ -97,6 +98,7 @@ it:
       newer_crawl: 'Il file del crawl (LT2) è più recente della copia di lavoro LT4 letta dai passi Data-Fix, che quindi (con i loro controlli) lo ignorano. Per usare il crawl più recente, elimina la copia di lavoro -lt4.json (Sorgenti › File) e riapri o prepara di nuovo il meeting: la copia di lavoro viene ricreata dal crawl. Da solo non cambia nulla.'
       link_adopted: 'La pagina FIN "Riepilogo Eventi" non ha ancora un link per questo meeting: questo viene dal calendario FIN "Eventi" del %{date} (stesse date e stesso luogo, una sola corrispondenza). Il link del "Riepilogo Eventi" lo sostituisce appena la FIN lo pubblica. Per aggiornarlo, scarica di nuovo il calendario "Eventi" (Sorgenti › Crawler › Calendario FIN).'
       removed_from_fin: 'La FIN ha tolto questo meeting dalla pagina "Riepilogo Eventi" (non è un cambio di nome: non resta nessuna riga con il suo ID FIN, né una con le sue date e il suo luogo). Resta sulla plancia finché esiste qualcosa di locale (una riga di calendario o dei file) e non viene più scaricato: controlla sul sito FIN se è stato annullato o spostato, poi collega, archivia o ripulisci i suoi file a mano.'
+      eventi_listed: 'Il meeting non è più sulla pagina "Riepilogo Eventi", ma la pagina FIN "Eventi" lo elenca ancora: il suo link viene da lì e si continua a controllare se ha i risultati.'
     counts:
       mir: 'MIR'
       mrr: 'MRR'
@@ -112,6 +114,12 @@ it:
       failed: 'Fallito %{time}: %{message}'
       failed_no_message: 'Fallito %{time}'
       last_success: '%{kind} riuscito %{time}'
+      checked: 'Pagina FIN controllata %{time}: %{outcome}'
+      crawl_outcomes:
+        results: 'risultati trovati'
+        results_pdf: 'PDF dei risultati trovato'
+        manifest: 'solo il manifesto, ancora niente risultati'
+        nothing: 'ancora niente risultati'
       crawl_stuck: 'Crawl apparentemente bloccato dalle %{time}'
       extract_stuck: 'Estrazione apparentemente bloccata dalle %{time}'
       stuck_tooltip: "Nessun avanzamento registrato da troppo tempo: il job potrebbe essersi interrotto. L'azione è di nuovo disponibile per riprovare."
@@ -121,6 +129,7 @@ it:
     actions:
       crawl: 'Scarica'
       check_results: 'Cerca risultati'
+      check_results_tooltip: 'Scarica di nuovo adesso la pagina FIN del meeting: risultati, il loro PDF o il manifesto. Avviene da solo ogni 6 ore nella settimana dopo il meeting, poi una volta al giorno.'
       extract_manifest: 'Estrai manifesto'
       review_results: 'Rivedi risultati'
       review_structure: 'Rivedi struttura'
@@ -175,7 +184,7 @@ it:
       queued: 'In coda: %{count}'
       idle: 'Niente in coda né in corso.'
       next_check: 'Prossimo controllo pagina FIN: %{time}'
-      next_recheck: 'Prossimo ricontrollo giornaliero: %{time}'
+      next_recheck: 'Prossimo controllo dei risultati: %{time}'
       origin:
         auto: 'automatico'
         manual: 'manuale'

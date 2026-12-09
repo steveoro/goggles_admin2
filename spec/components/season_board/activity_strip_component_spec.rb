@@ -59,10 +59,10 @@ RSpec.describe SeasonBoard::ActivityStripComponent, type: :component do
 
   it 'shows the next scheduled runs from the recurring tasks' do
     text = render_strip([]).text
-    expect(text).to include('Next FIN page check:', 'Next daily re-check:')
+    expect(text).to include('Next FIN page check:', 'Next results re-check:')
   end
 
-  context 'with the daily re-check key missing' do
+  context 'with the results re-check key missing' do
     before(:each) do
       recurring_file.truncate(0)
       recurring_file.rewind
@@ -73,7 +73,7 @@ RSpec.describe SeasonBoard::ActivityStripComponent, type: :component do
     it 'shows only the available next run' do
       text = render_strip([]).text
       expect(text).to include('Next FIN page check:')
-      expect(text).not_to include('Next daily re-check:')
+      expect(text).not_to include('Next results re-check:')
     end
   end
 

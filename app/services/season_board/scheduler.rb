@@ -31,7 +31,7 @@ module SeasonBoard
     AUTO_PRIORITY = 20
 
     # Enqueues a MeetingCrawlJob for the FIN results URL.
-    # - origin: :manual (board button, priority 0) or :auto (watcher / daily re-check, AUTO_PRIORITY)
+    # - origin: :manual (board button, priority 0) or :auto (watcher / results re-check, AUTO_PRIORITY)
     def self.crawl!(season_id:, fin_event_id:, url:, origin:) # rubocop:disable Naming/PredicateMethod
       log = ActivityLog.new
       return false if log.busy?(fin_event_id, kind: :crawl)

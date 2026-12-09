@@ -24,6 +24,8 @@ module SeasonBoard
   # calendar, or files on disk) and the FIN id is on no snapshot row; it is resolved like any row, minus the crawl
   # actions (:crawl, :check_results: FIN no longer lists it, the crawl job would refuse it), and its FIN id counts as
   # on the board for the orphans and the off-board sources. Otherwise it is only part of the FIN notice.
+  # 0.20.8: while the FIN 'Eventi' calendar still lists its FIN id (CalendarIndex#eventi_url_for), a removed row takes that
+  # link and keeps its crawl actions (flag :eventi_listed): the results page is reachable from there.
   #
   class Builder # rubocop:disable Metrics/ClassLength
     STATES = StateResolver::STATES
@@ -203,11 +205,11 @@ module SeasonBoard
       end
     end
 
-    # (an adopted link is resolved as the row's own URL: same state rules, disk, DB & activity matching)
+    # (an adopted link is resolved as the row's own URL: same state rules, disk, DB & activity matching; 0.20.8: a removed
+    # row the 'Eventi' calendar still lists takes the link of its row there, flag :eventi_listed)
     def build_row(snapshot_row, removed: false)
       link = removed ? nil : @adopted[snapshot_row]
-      row = link ? snapshot_row.merge('url' => link.url) : snapshot_row
-      fin_id = FINEventId.parse(row['url'])
+      row, fin_id, eventi_url = row_with_link(snapshot_row, link, removed)
       calendar = fin_id && @db_index.calendar_for(fin_id)
       disk = fin_id && @disk_index.for(fin_id)
       facts = StateResolver::Facts.new(
@@ -215,19 +217,29 @@ module SeasonBoard
         calendar:, meeting: calendar&.meeting, disk:, pipeline: disk && @pipeline_index.for_entry(disk)
       )
       activity = fin_id ? @activity_log.for(fin_id) : ActivityLog::KINDS.index_with(nil)
-      assemble_row(facts, @resolver.call(facts), activity, link, removed:)
+      assemble_row(facts, @resolver.call(facts), activity, link, removed:, eventi_listed: eventi_url.present?)
+    end
+
+    # The row with the URL it is resolved with (its own, the adopted one, or for a removed row the one of its FIN id on
+    # the 'Eventi' calendar), its FIN id and that 'Eventi' URL (nil when not taken).
+    def row_with_link(snapshot_row, link, removed)
+      row = link ? snapshot_row.merge('url' => link.url) : snapshot_row
+      fin_id = FINEventId.parse(row['url'])
+      eventi_url = (@calendar_index&.eventi_url_for(fin_id) if removed && fin_id)
+      [eventi_url ? row.merge('url' => eventi_url) : row, fin_id, eventi_url]
     end
 
     # Actions a row removed from the FIN page never offers.
     REMOVED_ROW_DROPPED_ACTIONS = %i[crawl check_results].freeze
     private_constant :REMOVED_ROW_DROPPED_ACTIONS
 
-    def assemble_row(facts, outcome, activity, link, removed: false)
+    def assemble_row(facts, outcome, activity, link, removed: false, eventi_listed: false) # rubocop:disable Metrics/ParameterLists
       busy = busy?(facts, activity)
-      flags = @row_flags.call(facts, outcome.state, activity, busy, unlinked_dates: @unlinked_dates, link_adopted: link.present?, removed:)
+      flags = @row_flags.call(facts, outcome.state, activity, busy, unlinked_dates: @unlinked_dates, link_adopted: link.present?,
+                                                                    removed:, eventi_listed:)
       Row.new(
         **snapshot_attributes(facts), **meeting_attributes(facts.calendar, facts.meeting),
-        state: outcome.state, state_detail: outcome.detail, next_action: next_action_for(outcome, removed),
+        state: outcome.state, state_detail: outcome.detail, next_action: next_action_for(outcome, removed && !eventi_listed),
         activity:, busy:, flags:, disk_entry: facts.disk,
         pipeline: facts.pipeline, locked: locked?(facts, activity), adopted_link: link
       )

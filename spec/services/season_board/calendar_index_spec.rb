@@ -331,4 +331,22 @@ RSpec.describe SeasonBoard::CalendarIndex do
       expect(calendar.adopted_fin_event_ids(rows)).to eq(['150105'])
     end
   end
+
+  describe '#eventi_url_for (0.20.8)' do
+    it 'gives the URL of the only, not cancelled row of a known FIN id, with no watcher row needed' do
+      write_calendar(linked_csv + [csv_row('2026-11-22', 'Napoli (NA)', '150105'), csv_row('2026-11-29', 'Bari (BA)', '150106', cancelled: true),
+                                   csv_row('2026-12-06', 'Roma (RM)', '150107'), csv_row('2026-12-13', 'Roma (RM)', '150107')])
+      calendar = index
+      expect(calendar.eventi_url_for('150105')).to eq(results_url('150105'))
+      expect(calendar.eventi_url_for(150_001)).to eq(results_url('150001'))
+      expect(calendar.eventi_url_for('150106')).to be_nil # cancelled
+      expect(calendar.eventi_url_for('150107')).to be_nil # twice in the file
+      expect(calendar.eventi_url_for('999999')).to be_nil
+      expect(calendar.eventi_url_for(nil)).to be_nil
+    end
+
+    it 'gives nothing without an accepted calendar file' do
+      expect(index.eventi_url_for('150001')).to be_nil
+    end
+  end
 end

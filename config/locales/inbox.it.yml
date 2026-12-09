@@ -118,8 +118,8 @@ it:
         one: "1 meeting nuovo o modificato senza link"
         other: "%{count} meeting nuovi o modificati senza link"
       results_in_review:
-        one: "1 meeting con i risultati pubblicati mentre è in revisione (scaricalo di nuovo a mano se serve)"
-        other: "%{count} meeting con i risultati pubblicati mentre sono in revisione (scaricali di nuovo a mano se serve)"
+        one: "1 meeting con i risultati pubblicati mentre è in revisione (ricontrollato da solo, o \"Cerca risultati\" sulla sua riga della plancia)"
+        other: "%{count} meeting con i risultati pubblicati mentre sono in revisione (ricontrollati da soli, o \"Cerca risultati\" sulle loro righe della plancia)"
       text_only: "cambiato il testo della pagina, nessuna riga di meeting"
       detail: "Niente da scaricare: %{names}"
       detail_text_only: "Niente da scaricare: è cambiato solo il testo della pagina."

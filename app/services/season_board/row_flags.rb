@@ -29,13 +29,16 @@ module SeasonBoard
   #                                 calendar (SeasonBoard::CalendarIndex, 0.10.102)
   # - :removed_from_fin             FIN removed the row from the summary page (not a rename), while something local
   #                                 exists for its FIN id (Builder, 0.10.103): no crawl action, never crawled
-  #                                 automatically
+  #                                 automatically, unless also :eventi_listed
+  # - :eventi_listed                (0.20.8) a :removed_from_fin row the FIN 'Eventi' calendar still lists: its link
+  #                                 comes from there (CalendarIndex#eventi_url_for) and it keeps its crawl actions and
+  #                                 the results re-check
   #
   class RowFlags
     FLAGS = %i[
       busy crawl_failed extract_failed pdf_extract_failed manifest_pdf_pending redundant_result_free_source missing_meeting
       duplicate_calendar multiple_sources pushed outside_season unparsable_date possible_unlinked_meeting prepare_held
-      newer_crawl link_adopted removed_from_fin
+      newer_crawl link_adopted removed_from_fin eventi_listed
     ].freeze
 
     # Localized tooltip of a row flag (i18n 'season_board.flag_tooltips'): :link_adopted names the date of the 'Eventi'
@@ -59,10 +62,11 @@ module SeasonBoard
     # (StateResolver::Facts), its resolved state, its activity Hash & busy overlay.
     # +unlinked_dates+: dates (Date) of the season link candidate calendars (Builder.link_candidates);
     # +link_adopted+: true when the row's URL comes from the FIN 'Eventi' calendar (Builder, CalendarIndex);
-    # +removed+: true for a row FIN removed from the summary page (Builder, 0.10.103).
-    def call(facts, state, activity, busy, unlinked_dates: [], link_adopted: false, removed: false) # rubocop:disable Metrics/ParameterLists
+    # +removed+: true for a row FIN removed from the summary page (Builder, 0.10.103); +eventi_listed+: a removed row
+    # still listed by the FIN 'Eventi' calendar (0.20.8).
+    def call(facts, state, activity, busy, unlinked_dates: [], link_adopted: false, removed: false, eventi_listed: false) # rubocop:disable Metrics/ParameterLists
       flags = {
-        busy: busy, link_adopted: link_adopted, removed_from_fin: removed,
+        busy: busy, link_adopted: link_adopted, removed_from_fin: removed, eventi_listed: removed && eventi_listed,
         possible_unlinked_meeting: state == :link_not_crawled && unlinked_date_within?(facts.row_date, unlinked_dates),
         crawl_failed: activity[:crawl]&.failed?,
         unparsable_date: !facts.row_date.valid?,

@@ -213,6 +213,31 @@ RSpec.describe SeasonBoard::RowComponent, type: :component do
     end
   end
 
+  # 0.20.8: the results re-check (SeasonBoard::ResultsCheck)
+  describe '"Check for results"' do
+    let(:past_review) do
+      build_row(first_date: Date.new(2026, 11, 1), last_date: Date.new(2026, 11, 2), state: :ready_to_commit,
+                next_action: action(:commit))
+    end
+
+    def check_buttons(page) = page.css('form[action="/season_board/crawl"] button[data-board-action="check_results"]')
+
+    it 'is offered next to the primary action of a past meeting still without results' do
+      page = render_row(past_review)
+      expect(check_buttons(page).size).to eq(1)
+      expect(page.css('form[action="/season_board/crawl"] input[name=fin_event_id]').first['value']).to eq('150091')
+    end
+
+    it 'is not offered for a busy row, a future meeting, results in the DB, or when the primary action already crawls' do
+      expect(check_buttons(render_row(past_review.with(busy: true, flags: [:busy])))).to be_empty
+      expect(check_buttons(render_row(past_review.with(last_date: Date.new(2026, 11, 9))))).to be_empty
+      expect(check_buttons(render_row(past_review.with(meeting_id: 7, mir_count: 3)))).to be_empty
+      committed = past_review.with(state: :structure_committed, next_action: action(:check_results))
+      expect(check_buttons(render_row(committed))).to be_empty
+      expect(render_row(committed).css('form[action="/season_board/crawl"]').size).to eq(1)
+    end
+  end
+
   describe 'activity badges' do
     def activity_text(crawl: nil, extract: nil, busy: false)
       render_row(build_row(busy:, next_action: action(:crawl), activity: { crawl:, extract: })).text
@@ -246,6 +271,15 @@ RSpec.describe SeasonBoard::RowComponent, type: :component do
       done = entry(status: :done, finished_at: Time.zone.local(2026, 11, 8, 10, 0))
       page = render_row(build_row(next_action: action(:crawl), activity: { crawl: done, extract: nil }))
       expect(page.css('.text-body-secondary').map(&:text).join).to include('last crawl OK 08/11 10:00')
+    end
+
+    # 0.20.8: what the FIN page gave (SeasonBoard::CrawlOutput::MESSAGES)
+    it 'shows what a finished crawl found on the FIN page, the clean-up note left out' do
+      done = entry(status: :done, finished_at: Time.zone.local(2026, 11, 8, 10, 0), message: 'result PDF found (redundant crawl output moved to results.backup)')
+      page = render_row(build_row(activity: { crawl: done, extract: nil }))
+      expect(page.css('.text-body-secondary').map(&:text).join).to include('FIN page checked 08/11 10:00: result PDF found')
+      done = entry(status: :done, finished_at: Time.zone.local(2026, 11, 8, 10, 0), message: 'no results yet')
+      expect(activity_text(crawl: done)).to include('FIN page checked 08/11 10:00: no results yet')
     end
 
     it 'shows a stale running crawl as a "seems stuck" warning, keeping the action enabled' do

@@ -234,15 +234,23 @@ RSpec.describe SeasonBoard::PdfExtractPlanner do
       expect(result.map(&:reason)).to eq([nil, nil, :budget])
     end
 
-    it 'leaves a row in review to the operator, and skips a busy row' do
+    it 'takes the PDF of a structure-only row in review (0.20.8), and skips a busy row' do
       pdf!('review-res.pdf', fin: '150091')
       pdf!('busy-res.pdf', fin: '150092')
       write_json('results.new', 'header.json', lt2_hash(fin_id: '150091'))
       write_json('results.new', 'header-phase1.json', { 'data' => {}, '_meta' => {} })
       activity_log.queue!('150092', kind: :crawl, origin: :auto)
-      result = verdicts(%w[150091 150092])
-      expect(result.map { |verdict| [verdict.name, verdict.reason] }).to eq([['review-res.pdf', :row_state], ['busy-res.pdf', :busy]])
-      expect(result.first.detail).to eq('state' => 'in_review')
+      rows = board_rows(%w[150091 150092])
+      expect(rows.first.state).to eq(:in_review)
+      result = planner(dry_run: true).evaluate(rows)
+      expect(result.map { |verdict| [verdict.name, verdict.reason] }).to eq([['review-res.pdf', nil], ['busy-res.pdf', :busy]])
+    end
+
+    it 'leaves a row in review of a source with results to the operator' do
+      pdf!('review-res.pdf', fin: '150091')
+      write_json('results.new', 'results.json', lt2_hash(fin_id: '150091', results: true))
+      write_json('results.new', 'results-phase1.json', { 'data' => {}, '_meta' => {} })
+      expect(reasons(%w[150091])).to eq('review-res.pdf' => :results_on_disk)
     end
 
     it 'queues one PDF per row in a pass (the next one of the same row is busy)' do

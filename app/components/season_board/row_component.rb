@@ -19,6 +19,10 @@ module SeasonBoard
   # "Auto-prepare" switch (the row hold, on = not held: Switch::ToggleFormComponent; SECONDARY_PREPARE_STATES /
   # #hold_toggle?); "Commit" only opens the commit summary.
   #
+  # 0.20.8: a past meeting still without results (SeasonBoard::ResultsCheck: new, in review, ready to commit with its
+  # structure only, or committed with its structure only) offers "Check for results" (a crawl of its FIN page) when that
+  # is not already its primary action; a finished crawl shows what the page gave (results, result PDF, manifest, nothing).
+  #
   class RowComponent < ViewComponent::Base
     # Neutral badge, following the light/dark theme (Bootstrap's .text-bg-light stays light in dark mode):
     NEUTRAL_CSS = 'bg-body-tertiary text-body-emphasis border'
@@ -137,6 +141,31 @@ module SeasonBoard
       !row.busy? && source_path.present? && row.fin_event_id.present? && SECONDARY_PREPARE_STATES.include?(row.state)
     end
 
+    # True for a row offering the secondary "Check for results" button (0.20.8).
+    def secondary_check_results?
+      !row.busy? && %i[check_results crawl].exclude?(action_kind) && ResultsCheck.eligible?(row)
+    end
+
+    # The "Check for results" form button (POST season_board/crawl, the token as a param: a broadcast render has no session).
+    def check_results_button_options
+      {
+        method: :post, params: { fin_event_id: row.fin_event_id, authenticity_token: csrf_token }.compact, authenticity_token: false,
+        form_class: 'd-inline-block mt-1', form: { data: { turbo_frame: '_top' } },
+        class: 'btn btn-sm btn-outline-primary', title: t('season_board.actions.check_results_tooltip'), data: { board_action: 'check_results' }
+      }
+    end
+
+    # The options of the "Auto-prepare" switch (Switch::ToggleFormComponent: on = not held).
+    def hold_toggle_options
+      {
+        url: season_board_hold_path, name: 'hold', checked: !held?, checked_value: '0', unchecked_value: '1',
+        label: t('pipeline_automation.row.auto_prepare'), id: "season-board-hold-#{row.fin_event_id}",
+        params: { fin_event_id: row.fin_event_id }, csrf_token:,
+        help: t(held? ? 'pipeline_automation.row.release_tooltip' : 'pipeline_automation.row.hold_tooltip'),
+        label_class: 'small text-nowrap', data: { pipeline_action: held? ? 'release' : 'hold' }
+      }
+    end
+
     # True for a row offering the automation hold toggle.
     def hold_toggle?
       !row.busy? && source_path.present? && row.fin_event_id.present? && HOLD_STATES.include?(row.state)
@@ -160,50 +189,10 @@ module SeasonBoard
 
     # == Activity badges:
 
-    # Returns an Array of Hashes { css:, text:, spin: } for the crawl/extract/prepare entries of the row
+    # Returns an Array of Hashes { css:, text:, spin:, tooltip: } for the crawl/extract/prepare entries of the row
+    # (SeasonBoard::RowActivity).
     def activity_items
-      ActivityLog::KINDS.filter_map { |kind| activity_item(kind, row.activity[kind]) }
-    end
-
-    def activity_item(kind, entry)
-      return unless entry
-      return { css: entry.running? ? 'text-bg-primary' : 'text-bg-info', text: busy_text(kind, entry), spin: entry.running? } if entry.busy?
-      return { css: 'text-bg-warning', text: stuck_text(kind, entry), tooltip: I18n.t('season_board.activity.stuck_tooltip') } if entry.stale?
-      return { css: 'text-danger', text: failed_text(entry), tooltip: entry.message } if entry.failed?
-
-      return unless entry.done? && entry.finished_at
-
-      { css: 'text-body-secondary', text: I18n.t('season_board.activity.last_success', time: day_time(entry.finished_at),
-                                                                                       kind: I18n.t("season_board.activity.kinds.#{kind}")) }
-    end
-
-    def busy_text(kind, entry)
-      origin = entry.origin == :auto ? 'auto' : 'manual'
-      return I18n.t("season_board.activity.#{kind}_#{entry.status}", time: hour(entry.started_at || entry.queued_at)) if %i[extract prepare].include?(kind)
-
-      I18n.t("season_board.activity.crawl_#{origin}_#{entry.status}", time: hour(entry.started_at || entry.queued_at))
-    end
-
-    # A queued/running entry past its staleness threshold (no longer busy, so the action is enabled again)
-    def stuck_text(kind, entry)
-      since = entry.started_at || entry.queued_at
-      time = since && since.in_time_zone.to_date == Time.zone.today ? hour(since) : day_time(since)
-      I18n.t("season_board.activity.#{kind}_stuck", time:)
-    end
-
-    def failed_text(entry)
-      time = day_time(entry.finished_at || entry.last_timestamp)
-      return I18n.t('season_board.activity.failed_no_message', time:) if entry.message.blank?
-
-      I18n.t('season_board.activity.failed', time:, message: entry.message.to_s.truncate(120))
-    end
-
-    def hour(time)
-      time ? time.in_time_zone.strftime('%H:%M') : '?'
-    end
-
-    def day_time(time)
-      time ? time.in_time_zone.strftime('%d/%m %H:%M') : '?'
+      ActivityLog::KINDS.filter_map { |kind| RowActivity.item(kind, row.activity[kind]) }
     end
   end
 end

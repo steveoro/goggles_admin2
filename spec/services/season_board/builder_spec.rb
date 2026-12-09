@@ -402,6 +402,18 @@ RSpec.describe SeasonBoard::Builder do
       expect(build_with_removed([removed_row.merge('url' => results_url(fin_id))]).rows.size).to eq(1)
     end
 
+    it "keeps the crawl actions of a removed row the 'Eventi' calendar still lists, with its link there (0.20.8)" do
+      link!
+      calendars[removed_id] = calendars[fin_id].with(fin_event_id: removed_id)
+      eventi_url = results_url(removed_id).sub('.html', '-eventi.html')
+      calendar_index = instance_double(SeasonBoard::CalendarIndex, link_for: nil, warnings: [])
+      allow(calendar_index).to receive(:eventi_url_for) { |id| eventi_url if id == removed_id }
+      row = build([fin_row], removed_rows: [removed_row], calendar_index:).rows.last
+      expect(row).to have_attributes(fin_event_id: removed_id, state: :structure_committed, url: eventi_url,
+                                     flags: %i[removed_from_fin eventi_listed])
+      expect(row.next_action.kind).to eq(:check_results)
+    end
+
     it 'reads the removed rows of the watcher state' do
       write_json('results.new', 'bari.json', lt2_hash(fin_id: removed_id, results: true))
       store = FedernuotoWatch::StateStore.new(path: File.join(data_dir, 'state.json'))
