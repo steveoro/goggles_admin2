@@ -127,7 +127,7 @@ RSpec.describe PdfResults::Profile, type: :strategy do
     subject(:profile) { described_class.load(fin_path) }
 
     it 'reads the fin profile into typed values' do
-      expect(profile.to_s).to eq('fin v1')
+      expect(profile.to_s).to eq('fin v2')
       expect(profile.labels['ARRIVO']).to eq(field: :timing, align: :right)
       expect(profile.labels['POS#2']).to eq(field: :heat_rank)
       expect(profile.lap_label).to be_a(Regexp).and(match('700 m'))
@@ -142,6 +142,8 @@ RSpec.describe PdfResults::Profile, type: :strategy do
       expect(profile.section(:event)).to be_event_title
       expect(described_class.match(profile.section(:heat).pattern, 'Serie 1 di 10')[:heat]).to eq('1')
       expect(described_class.match(profile.section(:category).pattern, 'MASTER 20F')[:cat]).to eq('20F')
+      expect(described_class.match(profile.section(:category).pattern, 'MASTER 80F TEMPO BASE : 38.12')[:cat]).to eq('80F')
+      expect(profile.ignore.map { |pattern| pattern.match?('RI 46.03') }).to include(true)
       expect(profile.ignore.map { |pattern| pattern.match?('Pubblicata: 01/11/2026 ore 10:45') }).to include(true)
       expect(profile.ignore).to all(satisfy { |pattern| pattern.timeout == described_class::REGEXP_TIMEOUT })
     end

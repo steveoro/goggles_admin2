@@ -105,6 +105,17 @@ RSpec.describe PdfResults::Tokens do
     end
   end
 
+  describe '.record_mark?' do
+    %w[RI RR RE RM].each do |input|
+      it("recognises #{input.inspect}") { expect(described_class.record_mark?(input)).to be(true) }
+    end
+
+    # (RT / RIT are the retired status; a record mark is printed in capitals)
+    ['', nil, 'RT', 'RIT', 'ri', 'RIC', 'RI 27.27', 'ROU'].each do |input|
+      it("rejects #{input.inspect}") { expect(described_class.record_mark?(input)).to be(false) }
+    end
+  end
+
   describe '.seconds_hundredths' do
     { '74,40' => 7440, '35,21' => 3521, '128.86' => 12_886, '5,07' => 507 }.each do |input, expected|
       it("reads #{input.inspect}") { expect(described_class.seconds_hundredths(input)).to eq(expected) }

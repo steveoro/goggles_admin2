@@ -27,7 +27,7 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(document.pages.first.to_h).to eq(page: 1, profile_id: 'fin', words: 465, assigned_words: 465, anchors: 24, records: 24)
       expect(results_of(document).size).to eq(24)
       expect(document.profile_id).to eq('fin')
-      expect(document.profile_version).to eq(1)
+      expect(document.profile_version).to eq(2)
     end
 
     it 'reads the first swimmer: stacked name and team, category from NAZ, heat from the section' do

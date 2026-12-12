@@ -55,6 +55,7 @@ Rules about the output file:
 
 - **Lines.** Words are clustered by their vertical centre (tolerance about 0.35 x the median word height), then sorted: the order of the TSV is not the order of the rows. Words whose height exceeds 1.8 x their width (rotated margin text) are dropped.
 - **Bands.** The header row of a page gives the columns. A header label is only a seed: the band is refined from the first data rows, and the edge with the lower variance tells whether the column is left or right aligned. Each word goes to the band it overlaps most (gaps between words cannot separate cells).
+- **Header lines.** A header block goes on with the lines under it that are mostly labels, each within 2.5 median word heights of the previous one. A line made only of labels the block does not hold yet, none of them a lap label, joins it up to 3.5 heights below (`HeaderFinder::LABEL_LINE_GAP`: FIN prints `SOCIETA'` alone under the header, farther down on the pages that start with it; without it the team line of each record was read as the end of the swimmer's name). Lap label rows stay out: the ones Niagara prints under the header of its 1500 m pages give bands that read the first name into the team, so those pages are still not read (see *Known limits*).
 - **Persistence.** Bands stay in force until the next header row (Niagara prints the header once per event; continuation pages have none).
 - **Records.** A record starts at an anchor (a rank, or a lane) and runs to the next one, across lines and across a page break. Labels stacked in one band (name over team) take the lines in order.
 - **Laps.** Laps come from the lap columns of the header (their length from the label, no per-distance variant) or from packed lap tokens. A lap value is never computed: a missing cumulative time stays empty and flagged.
@@ -101,12 +102,12 @@ Keys marked with * are required.
 
 ### Worked example: `fin`
 
-`profiles/fin.yml` (51 lines) reads the FIN regional results software: heat sheets ("Serie N di M", laps on a delta row) and the "riepilogo" summaries (BATT / CRS / POS columns, category sections, three-line records on the 1500 m).
+`profiles/fin.yml` (53 lines) reads the FIN regional results software: heat sheets ("Serie N di M", laps on a delta row) and the "riepilogo" summaries (BATT / CRS / POS columns, category sections, three-line records on the 1500 m). Version 2 adds the layout of the Italian Master championships: each category heading carries the category's base time ("MASTER 30F  TEMPO BASE : 25.98") and is followed by the category's Italian record ("RI 27.27"), an ignored line; the winner who sets a new record has "RI" after the points (see *Status, notes, out of race* below).
 
 ```yaml
 id: fin
 name: "FIN regional results (heats and riepilogo)"
-version: 1
+version: 2
 detect:
   header_labels: [POS, "COGNOME E NOME", NAZ, ARRIVO]
   page_text: ['^Risultati$']
@@ -133,10 +134,10 @@ header:
   lap_labels: '^(?<len>\d{2,4}) ?m$'
 sections:
   event:    {match: event_title}
-  category: {match: '^MASTER (?<cat>\d{2,3} ?[MF])$'}
+  category: {match: '^MASTER (?<cat>\d{2,3} ?[MFX])(?: TEMPO BASE : \S+)?$'}
   heat:     {match: '^(?:ACCORP\.\S+ )?Serie (?<heat>(?:\d+|unica)(?: [SD]X)?)(?: di \d+)?$'}
   unranked: {match: '^NON CLASSIFICATI$'}
-ignore: ['^Risultati$', '^Pubblicata: ', '^Stampata il ', '^Elaborazione dati a cura', '^tempo MANUALE']
+ignore: ['^Risultati$', '^Pubblicata: ', '^Stampata il ', '^Elaborazione dati a cura', '^tempo MANUALE', '^R[EIMR] \S+$']
 record:
   anchor: [rank, lane]               # a relay row has only the lane
   status_in: [timing, rank]
@@ -176,6 +177,7 @@ These apply to every profile; each is documented where it lives (the comments of
 - **Status, notes, out of race**
   - A run of words with a letter in or after the timing column of a row with a status is its DSQ note; a note right-aligned to the margin counts only when it reaches into the timing column; a text-only line aligned with the text above it is a wrapped team, not a note. An `NC` status with a note is a disqualification.
   - `fc` and `FG` mark out of race (rank column, or past the points).
+  - A record mark printed alone from the timing column on, that no column takes (`Tokens.record_mark?`: `RI` Italian, `RR` regional, `RE` European, `RM` world record), is dropped: it is not part of the team nor a note. `RT` / `RIT` stay statuses (retired).
 - **Laps**
   - `LapSolver` solves by position and by arithmetic (cumulative minus previous cumulative equals delta). Printed deltas are checked against their own lap and never moved or corrected; a wrong printed split stays as printed and is flagged.
   - A time in brackets in a lap band is a delta; a time printed only under the full-distance lap label is the final time of a status row; a relay leg time is read once.
@@ -313,6 +315,7 @@ Category and rank are not met because the crawler file carries the FICR site's g
 
 - **No profile for Go&Swim PDFs** (De Akker, Coopernuoto). `Titles.event` does not take a title printed after a mark (". 50 STILE LIBERO MASTER 80 FEMMINILE - Serie ..."), which holds them at 68-76% of the words read; the older families (Gestman, Bolzano, others) are written on demand, and the legacy scan still reads them.
 - **FICR is a benchmark**: FICR meetings come from the crawler. Names cut at about 20 characters need prefix matching in Data-Fix; FICR-style files without gender headings (Solidarietà) give gender-less rows, resolved in Step 3.
+- **Niagara 1500 m pages are not read**: their header has two more rows of lap labels ("400m … 900m", "950m … FINALE Punti") a little below it; without them the rows give unknown lines (100 results at the Campionato Regionale Master Veneto 2025, 32 at the 2° Trofeo Città di Verona), with them the first name is read into the team. A profile fix (the stacked lap rows of the record) is still to do.
 - **Gender**: Niagara prints no gender for individuals in mixed events (502 swimmer keys at Belluno), left to the Step 3 match; a gender-less swimmer unresolved blocks Phase 3 and Phase 5.
 - **Not stored**: lane, heat and heat position have no column in staging or in the result tables; the FIN athlete code (`source_badge`) is kept in the file only; a relay leg without a split is nil in staging but 0 after the commit (the model requires a time).
 - A DBMEETING `nc` row keeps its printed time with `disqualified: true`. A wrong split printed in the PDF stays as printed and flagged.

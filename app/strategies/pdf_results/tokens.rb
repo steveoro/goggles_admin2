@@ -56,6 +56,10 @@ module PdfResults
     # in the points column), matched without dots and spaces.
     OUT_OF_RACE_RE = /\A(?:FC|FG|FUORICONCORSO|FUORICLASSIFICA|FUORIGARA)\z/
 
+    # Record marks printed after the points of a row that set a record: RI (Italian), RR (regional), RE (European),
+    # RM (world). Not an outcome: "RT" / "RIT" (retired) are statuses.
+    RECORD_MARK_RE = /\A(?:RI|RR|RE|RM)\z/
+
     # Relay age-sum lower bound => canonical relay category code (CategoryType codes of the season).
     RELAY_CODES = {
       60 => '60-79', 80 => '80-99', 100 => '100-119', 120 => '120-159', 160 => '160-199',
@@ -143,6 +147,9 @@ module PdfResults
 
     # True when +text+ is an out-of-race marker (see OUT_OF_RACE_RE): "FC", "F.C.", "Fuori Concorso".
     def out_of_race?(text) = OUT_OF_RACE_RE.match?(text.to_s.upcase.gsub(/[.\s]/, ''))
+
+    # True when +text+ is a record mark (see RECORD_MARK_RE), as printed: "RI", "RR", "RE", "RM" (upper case only).
+    def record_mark?(text) = RECORD_MARK_RE.match?(text.to_s.strip)
 
     # Score (points) as Float: "814,15", "(777,52)", "909.09", "661", "75.057,25" (thousands dot, decimal comma).
     # Timings are rejected. Integers need 3-4 digits (shorter ones are ranks).

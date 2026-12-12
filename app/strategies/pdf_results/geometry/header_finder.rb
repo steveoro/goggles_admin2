@@ -11,12 +11,16 @@ module PdfResults
     # A header block starts on a line with at least MIN_MATCHES labels (one of them not a lap label) covering at least
     # MIN_COVERAGE of its words. It goes on with the following lines of the same page, each within LINE_GAP median word
     # heights of the previous one and covered as much by the labels of the whole block; one line covered less in between
-    # is kept when the line after it qualifies.
+    # is kept when the line after it qualifies. A line made only of labels the block does not hold yet, none of them a
+    # lap label, goes on with it up to LABEL_LINE_GAP median word heights below (FIN prints SOCIETA' alone under the
+    # header, farther down on the pages that start with the header; the lap label rows Niagara prints under the header
+    # of its 1500 m pages stay out: the bands they give read the first name into the team).
     #
     class HeaderFinder
       MIN_MATCHES = 2
       MIN_COVERAGE = 0.5
       LINE_GAP = 2.5
+      LABEL_LINE_GAP = 3.5
 
       # +lines+: the header lines, top to bottom; +matches+: Array<LabelMatcher::Match>.
       Header = Data.define(:lines, :matches)
@@ -57,16 +61,33 @@ module PdfResults
       # The next line (or the next two, when only the second one is covered enough) going on with the block, or nil.
       def next_lines(lines, index, block)
         candidate = lines[index]
-        return unless continues?(block.last, candidate)
+        return (new_labels_line?(block, candidate) ? [candidate] : nil) unless continues?(block.last, candidate)
         return [candidate] if covered?(block + [candidate])
 
         after = lines[index + 1]
         [candidate, after] if continues?(candidate, after) && covered?(block + [candidate, after])
       end
 
-      def continues?(previous, line)
-        line && line.page == previous.page && (line.center_y - previous.center_y) <= LINE_GAP * LineBuilder.median_height(line.words)
+      def continues?(previous, line, gap = LINE_GAP)
+        line && line.page == previous.page && (line.center_y - previous.center_y) <= gap * LineBuilder.median_height(line.words)
       end
+
+      # True when +line+ lies within LABEL_LINE_GAP of the block and each of its words belongs to a label of its own that
+      # the block does not hold yet (a label printed again, 'POS#2', is held already) and that is not a lap label.
+      def new_labels_line?(block, line)
+        return false unless continues?(block.last, line, LABEL_LINE_GAP)
+
+        own = @matcher.call(block + [line]).select { |match| match.words.all? { |word| line.words.include?(word) } }
+        own.any? && coverage(line, own) >= 1.0 && new_labels?(block, own)
+      end
+
+      # True when none of +matches+ is a lap label or a label +block+ holds already.
+      def new_labels?(block, matches)
+        held = @matcher.call(block).map { |match| base_key(match) }
+        matches.none? { |match| match.lap? || held.include?(base_key(match)) }
+      end
+
+      def base_key(match) = match.key.to_s.sub(/#\d+\z/, '')
 
       def covered?(block) = coverage(block.last, @matcher.call(block)) >= MIN_COVERAGE
 

@@ -13,6 +13,9 @@ module PdfResults
       # A word with a letter in an +ignore+ column joins the run of rejected words it goes on with (a DSQ note FICR
       # prints from the timing column across its empty points columns stays whole); alone, it is dropped as before.
       #
+      # A record mark no band takes, printed alone past the start of the timing column (Tokens.record_mark?: the "RI" FIN
+      # prints after the points of a row that set an Italian record) is used and dropped: no part of a team or a note.
+      #
       module Spilling
         private
 
@@ -33,12 +36,19 @@ module PdfResults
 
         # Moves +run+ to a column, or holds it as a note (see the class notes).
         def spill(run, notes: true)
+          return used.concat(run) if record_mark?(run)
           return @notes << run if notes && trailing_text?(run)
 
           run.size == 1 ? spill_word(run.first) : spill_to(text_target(run), run)
         end
 
         def letters?(run) = run.any? { |word| word.text.match?(/\p{L}/) }
+
+        # True when +run+ is a single record mark at or past the left edge of the timing column.
+        def record_mark?(run)
+          timing = @bands.bands.find { |band| fields(band).first == :timing }
+          run.size == 1 && Tokens.record_mark?(run.first.text) && !timing.nil? && run.first.left >= timing.left
+        end
 
         # True when +run+ starts within or after the timing column (or starts in the empty space right before it, past
         # the end of the column on its left, and reaches into it: FICR right-aligns a long note to the page margin, so

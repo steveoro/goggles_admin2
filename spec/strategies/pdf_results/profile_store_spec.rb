@@ -5,7 +5,8 @@ require 'rails_helper'
 # Saving a reviewed profile: always into a temporary folder here, never the real profiles/.
 RSpec.describe PdfResults::ProfileStore do
   let(:dir) { Pathname.new(Dir.mktmpdir('profile-store-')) }
-  let(:profile) { PdfResults::ProfileRegistry.find('fin').to_h.merge('id' => 'go_swim', 'name' => 'Go&Swim results') }
+  # (a new profile drafted from the shape of the FIN one: version 1, whatever version the FIN profile has reached)
+  let(:profile) { PdfResults::ProfileRegistry.find('fin').to_h.merge('id' => 'go_swim', 'name' => 'Go&Swim results', 'version' => 1) }
   let(:today) { Date.new(2026, 12, 5) }
 
   def save!(value = profile, **options) = described_class.save!(value, directory: dir, today:, **options)
