@@ -25,7 +25,11 @@ module PdfResults
     #
     # A record read under the header of a team ranking table (PagePlan#ranking_at?) becomes a Records::TeamRank.
     #
-    class PageWalker
+    # Under a skip heading (+sections.skip+: a table holding no results, FICR "Punteggio Master") the lines SkipRule
+    # names are read as nothing (their words count as read); a header block, an event title or a team ranking title
+    # ends the skipping. Each skip heading is noted with a 'skipped' flag (warning) naming it.
+    #
+    class PageWalker # rubocop:disable Metrics/ClassLength
       CONTINUATION_GAP = 2.5
 
       TAKEN_WHOLE = %i[header ignore section].freeze
@@ -80,17 +84,31 @@ module PdfResults
       # Walks the page; returns its Records::PageStat (completed when the open record is closed).
       def call
         @lines.each_with_index do |line, index|
-          bands = @plan.bands_at(index)
-          @state.bands = bands if bands
-          @state.ranking_bands[bands] = true if bands && @plan.ranking_at?(index)
+          enter_bands(index)
           kind = @plan.kinds[index]
           @index = index
+          next skip(line) if @state.context.skipping && SkipRule.skipped?(line, kind) { event_title(line) }
+
           TAKEN_WHOLE.include?(kind&.type) ? take(line, kind) : read(line, kind)
         end
         @stat
       end
 
       private
+
+      # The column bands of the header block starting at line +index+, if one does (it ends a skipped table).
+      def enter_bands(index)
+        bands = @plan.bands_at(index)
+        return unless bands
+
+        @state.bands = bands
+        @state.context.skipping = false
+        @state.ranking_bands[bands] = true if @plan.ranking_at?(index)
+      end
+
+      def skip(line)
+        @stat.assigned_words += line.words.size
+      end
 
       def read(line, kind)
         return start(line) if @state.bands && Anchor.new(@state.bands, @profile, @state.context).anchor?(line)
@@ -111,9 +129,16 @@ module PdfResults
         section ? close : (@interrupted = true)
         @stat.assigned_words += line.words.size
         case kind.type
-        when :section then @state.context.enter(kind.rule.kind, section_value(kind)) if section
+        when :section then enter_section(line, kind) if section
         when :place then @state.meeting.place!(kind.match)
         end
+      end
+
+      def enter_section(line, kind)
+        @state.context.enter(kind.rule.kind, section_value(kind))
+        return unless kind.rule.kind == :skip
+
+        @state.flags << Records::Flag.new(code: :skipped, message: line.text, page: @page, severity: :warn)
       end
 
       # A title ends the open record, unless it is the title of the current event printed again over it (see #resumed?).

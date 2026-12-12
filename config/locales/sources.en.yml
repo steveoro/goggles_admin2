@@ -137,6 +137,8 @@ en:
           spill: "text moved into the nearest field"
           out_of_race: "out of race"
           unused_words: "words left unused"
+          duplicate_swim: "same swim read twice"
+          skipped: "lines skipped (not results)"
         states:
           none: "not extracted"
           queued: "extraction queued"

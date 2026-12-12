@@ -137,6 +137,8 @@ it:
           spill: "testo spostato nel campo più vicino"
           out_of_race: "fuori gara"
           unused_words: "parole non utilizzate"
+          duplicate_swim: "stessa prestazione letta due volte"
+          skipped: "righe saltate (non sono risultati)"
         states:
           none: "non estratto"
           queued: "estrazione in coda"

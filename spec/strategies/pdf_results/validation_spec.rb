@@ -91,6 +91,42 @@ RSpec.describe PdfResults::Validation, type: :strategy do
     end
   end
 
+  # (0.20.13: a table the profile does not know read with the bands of the page before, FICR "Punteggio Master")
+  describe 'duplicate_swim' do
+    let(:name) { "#{FFaker::NameIT.last_name.upcase} #{FFaker::NameIT.first_name.upcase}" }
+
+    def codes_of(results) = results.map { |result| codes(result) }
+
+    it 'flags the later of two results with the same time and the same name (case and spacing ignored)' do
+      first = ok_result(name, '1', '20:25.60')
+      again = ok_result(name.split.map(&:capitalize).join('  '), '1', '20:25.60')
+      report, = validate([pdf_event('1500 m Stile Libero Maschi', [first, again])])
+
+      expect(codes_of([first, again])).to eq([[], ['duplicate_swim']])
+      expect(report).to include('errors' => 1, 'flags' => { 'duplicate_swim' => 1 })
+    end
+
+    it 'flags a name cut short (FICR cuts names), not a short name that only starts the other one' do
+      cut = ok_result(name[0, name.size - 3], '2', '22:00.00')
+      short = ok_result('ROSSI', '3', '23:00.00')
+      longer = ok_result('ROSSINI MARIO', '4', '23:00.00')
+      validate([pdf_event('1500 m Stile Libero Maschi', [ok_result(name, '1', '22:00.00'), cut, short, longer])])
+
+      expect(codes_of([cut, short, longer])).to eq([['duplicate_swim'], [], []])
+    end
+
+    it 'leaves out other times, results without a time, and relays' do
+      other_time = ok_result(name, '2', '20:25.61')
+      no_time = ok_result(name, nil, nil, status: 'DSQ')
+      relay_a = pdf_result(relay_name: 'Nuoto Prova A', team: 'Nuoto Prova', rank: '1', timing: '2:00.00')
+      relay_b = pdf_result(relay_name: 'Nuoto Prova A', team: 'Nuoto Prova', rank: '1', timing: '2:00.00')
+      validate([pdf_event('1500 m Stile Libero Maschi', [ok_result(name, '1', '20:25.60'), other_time, no_time]),
+                pdf_event('4x50 m Stile Libero Mistaffetta', [relay_a, relay_b])])
+
+      expect([other_time, no_time, relay_a, relay_b].flat_map { |result| codes(result) }).not_to include('duplicate_swim')
+    end
+  end
+
   describe 'rank_order' do
     it 'flags a worse rank with a faster time, within the same category only, ties allowed' do
       first = ok_result('ZZONE Ada', '1', '1:10.00')

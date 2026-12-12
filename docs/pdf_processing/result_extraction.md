@@ -90,7 +90,7 @@ Keys marked with * are required.
 
 `ignore` reads a column and drops it; `region` (3-letter regional codes) is read so that a note printed over it is not taken for its value, then dropped; `nation_or_category` is the FIN `NAZ` column, which holds a nation or a category.
 
-**`sections`**: each entry is `{match: <regexp>}`; `event` also accepts `{match: event_title}` (any line `PdfResults::Titles.event` reads as an event title). Named group `cat` (category) and `heat` carry the value. The sections are `event`, `category`, `heat`, `unranked` (rows under it are not classified) and `ranking` (`{match: <regexp>, table: <labels>}`, a team ranking table; its labels use the fields `rank team score ignore` and are read into `teamRankings`).
+**`sections`**: each entry is `{match: <regexp>}`; `event` also accepts `{match: event_title}` (any line `PdfResults::Titles.event` reads as an event title). Named group `cat` (category) and `heat` carry the value. The sections are `event`, `category`, `heat`, `unranked` (rows under it are not classified), `ranking` (`{match: <regexp>, table: <labels>}`, a team ranking table; its labels use the fields `rank team score ignore` and are read into `teamRankings`) and `skip` (0.20.13: a table that holds no results, such as an athletes' points table or a team ranking not wanted in `teamRankings`; its lines are taken as read, find no anchor and change no context, until the next header block, the next event title or a `ranking` heading, across pages; each skipped heading is a `skipped` warning).
 
 **`ignore`**: list of regexps; a line that matches is skipped.
 
@@ -156,7 +156,7 @@ All four are in `app/strategies/pdf_results/profiles/`; none needed a schema key
 
 - **`dbmeeting`** (55 lines): one table per category (`sections.category`), the FIN athlete code in a `badge_code` column, a `region` column, laps printed one per word (`continuation.laps.token`: `-50m00.35.21(35,21)`), "nc" and "fc" rows, and the team ranking at the end (`sections.ranking` with its `table`).
 - **`niagara`** (43 lines): detected by `page_text` and a `footer_text` ("Foglio n. N"); name over team (stacked labels), a row of splits under each result (`delta_row`), the DSQ reason on a line of its own, relays introduced by the `Frazionista` label with one row per swimmer. It prints neither category nor gender for individuals in mixed events.
-- **`ficr`** (46 lines): the FICR "Riepilogo" listing: lane as a second anchor, category headings with the age range, `unranked` for "Non Classificati", a FINA points column stacked under the time, relay swimmer rows with nation and year. A benchmark more than a source: FICR meetings come from the crawler.
+- **`ficr`** (49 lines): the FICR "Riepilogo" listing: lane as a second anchor, category headings with the age range, `unranked` for "Non Classificati", a FINA points column stacked under the time, relay swimmer rows with nation and year. Version 2 (0.20.13) skips the two tables some FICR PDFs print after the races, "Punteggio Master" (athlete, category, year, nation, event, team, time, points) and "Classifica per Società" (`sections.skip`): read with the bands of the race page before, their rows became one more result each, the year, nation and event glued to the team (Campionato Indoor, Noci 2026). The PDF stays the source of truth when a FICR crawl exists too: on that meeting the crawl misses one swimmer, leaves every rank empty and prints the categories one band younger.
 
 Not covered yet: the Go&Swim PDFs (De Akker, Coopernuoto): see [Known limits](#known-limits-and-open-points).
 
@@ -169,6 +169,7 @@ These apply to every profile; each is documented where it lives (the comments of
   - A line made only of packed lap tokens continues the open record.
   - Heat sheets and "riepilogo" listings of the same event are merged into one result: the summary's rank wins, the heat-sheet rank becomes `heat_rank`. `EventBook` merges two listings of a swim only when their printed laps agree, and keeps a swim printed twice once.
   - A multi-heat event with no summary gets the document flag `heat_ranks`: its ranks are positions in the heat.
+  - Skipping (`sections.skip`) ends at the next header block, at a line that reads as an event title and holds no time (a points-table row such as "100 ROSSI … 1500m Stile Libero … 20:25.60" does not end it), or at a `ranking` heading.
 - **Cells and spill**
   - A token in a typed band that fails its type goes to the nearest text band on its left, with a `spill` flag.
   - A word of a text column reaching into a typed column moves there only when a label of that column is still free on the line.
@@ -216,8 +217,10 @@ These apply to every profile; each is documented where it lives (the comments of
 | `spill` | warning | "text moved into the nearest field" |
 | `out_of_race` | warning | "out of race" |
 | `unused_words` | warning | "words left unused" |
+| `duplicate_swim` | error | "same swim read twice": in an individual event, a result with the time of an earlier one and the same swimmer name (case and spacing ignored) or that name cut short (8 characters at least); relays are left out. The sign of a table the profile does not know, read as results |
+| `skipped` | warning | "lines skipped (not results)": one per heading of a `sections.skip` table |
 
-What to look at first: errors, then the coverage (the worst page tells where), then `unknown_line` and `unused_words` (the layout holds something the profile does not know), then `lap_sum` (often an error printed in the PDF itself: it stays as printed).
+What to look at first: errors (a `duplicate_swim` means a page layout the profile does not know: add it to the profile, as `skip` when it holds no results), then the coverage (the worst page tells where), then `unknown_line` and `unused_words` (the layout holds something the profile does not know), then `lap_sum` (often an error printed in the PDF itself: it stays as printed).
 
 ## The LT4 output
 
@@ -316,6 +319,7 @@ Category and rank are not met because the crawler file carries the FICR site's g
 - **No profile for Go&Swim PDFs** (De Akker, Coopernuoto). `Titles.event` does not take a title printed after a mark (". 50 STILE LIBERO MASTER 80 FEMMINILE - Serie ..."), which holds them at 68-76% of the words read; the older families (Gestman, Bolzano, others) are written on demand, and the legacy scan still reads them.
 - **FICR is a benchmark**: FICR meetings come from the crawler. Names cut at about 20 characters need prefix matching in Data-Fix; FICR-style files without gender headings (Solidarietà) give gender-less rows, resolved in Step 3.
 - **Niagara 1500 m pages are not read**: their header has two more rows of lap labels ("400m … 900m", "950m … FINALE Punti") a little below it; without them the rows give unknown lines (100 results at the Campionato Regionale Master Veneto 2025, 32 at the 2° Trofeo Città di Verona), with them the first name is read into the team. A profile fix (the stacked lap rows of the record) is still to do.
+- **A swim printed twice may be read twice** in a few FIN PDFs where `EventBook` does not merge the two listings (heat sheet and summary at the 14° and 15° Trofeo Buonconsiglio, a second "FC" or "Under" listing, a category glued to the name): the report flags each one (`duplicate_swim`, 9 PDFs of seasons 242-252, none of 262).
 - **Gender**: Niagara prints no gender for individuals in mixed events (502 swimmer keys at Belluno), left to the Step 3 match; a gender-less swimmer unresolved blocks Phase 3 and Phase 5.
 - **Not stored**: lane, heat and heat position have no column in staging or in the result tables; the FIN athlete code (`source_badge`) is kept in the file only; a relay leg without a split is nil in staging but 0 after the commit (the model requires a time).
 - A DBMEETING `nc` row keeps its printed time with `disqualified: true`. A wrong split printed in the PDF stays as printed and flagged.

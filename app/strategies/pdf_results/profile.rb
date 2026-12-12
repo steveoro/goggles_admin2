@@ -23,7 +23,8 @@ module PdfResults
 
     REGEXP_TIMEOUT = 0.25
 
-    # One section rule: +kind+ is :event, :category, :heat, :unranked or :ranking (the title of a team ranking table);
+    # One section rule: +kind+ is :event, :category, :heat, :unranked, :ranking (the title of a team ranking table) or
+    # :skip (the heading of a table holding no results);
     # +pattern+ a Regexp, or nil for an event title recognised by Titles.event.
     SectionRule = Data.define(:kind, :pattern) do
       def event_title? = pattern.nil?

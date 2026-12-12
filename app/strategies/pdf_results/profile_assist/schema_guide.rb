@@ -33,6 +33,8 @@ module PdfResults
         'sections.heat' => '{"match": regexp with a named group "heat"} for heat headings ("Serie 3")',
         'sections.unranked' => '{"match": regexp} of the heading over unranked or disqualified rows',
         'sections.ranking' => '{"match": regexp of the team ranking title, "table": labels with fields rank, team, score, ignore}',
+        'sections.skip' => '{"match": regexp} of the title of a table holding no results (an athletes\' points ranking, a team ' \
+                           'ranking not read): its lines are read as nothing up to the next header, event title or ranking title',
         'ignore' => 'anchored regexps of the lines to skip everywhere (page furniture, legends, publication stamps)',
         'record' => 'how one result record is read',
         'record.anchor' => 'field(s) whose cell starts a new record (usually ["rank"]; add "lane" when unranked rows have a lane only)',

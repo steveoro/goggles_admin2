@@ -2,9 +2,11 @@
 # ("M25 Master Femmine 25 - 29", "» segue ..." on a continuation page), two-line records (name, lane, nation, lap
 # times, final / team, year, deltas in brackets, FINA points) whose team may wrap onto a third line; "NP" / "SQ" in the
 # rank column under "Non Classificati"; relays: the relay row, then one row per swimmer with the year on its own line.
+# Version 2: the athletes' points table ("Punteggio Master") and the team ranking ("Classifica per Società") hold no
+# results and are skipped.
 id: ficr
 name: "FICR results (Federazione Italiana Cronometristi)"
-version: 1
+version: 2
 detect:
   header_labels: [Nominativo, Crs, Arrivo]
   page_text: ['^Riepilogo$']
@@ -29,6 +31,7 @@ sections:
   event:    {match: event_title}
   category: {match: '^(?:» segue )?(?<cat>(?:[AM]\d{2} )?(?:Master|Under) (?:Femmine|Maschi|Misti)(?: \d{2,3} ?- ?\d{2,3})?)$'}
   unranked: {match: '^Non Classificati$'}
+  skip:     {match: '^(?:Punteggio Master|Classifica per Società)$'}
 ignore:
   - '^Risultati su https?://'
   - '^Riepilogo$'

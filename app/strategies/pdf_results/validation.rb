@@ -31,7 +31,9 @@ module PdfResults
   #   phases of its event (4x, 6x, 8x);
   # - 'anchors_vs_records' (error): a page whose rank anchors differ from its records;
   # - 'coverage' (warn under COVERAGE_WARN, error under COVERAGE_ERROR): assigned words / words of a page;
-  # - 'no_profile': a page with words and no profile (warn); no profile on any page (error).
+  # - 'no_profile': a page with words and no profile (warn); no profile on any page (error);
+  # - 'duplicate_swim' (error): one swim read twice in an individual event (same time, same or cut name; see
+  #   Validation::DuplicateSwims).
   #
   # == Report (string keys, JSON-friendly: it is stored in an ops snapshot)
   #   { 'pages', 'events', 'results', 'relays', 'relay_swimmers', 'rank_scopes' => { 'category' | 'heat' | 'event' => n },
@@ -42,7 +44,7 @@ module PdfResults
   #
   class Validation
     CODES = %w[ungrounded lap_sum lap_order rank_order year no_timing relay_swimmers anchors_vs_records coverage
-               no_profile].freeze
+               no_profile duplicate_swim].freeze
     COVERAGE_WARN = 0.98
     COVERAGE_ERROR = 0.90
     MIN_AGE = 16
@@ -76,6 +78,7 @@ module PdfResults
         Array(event.results).each { |result| checks.call(result, info) }
       end
       RankOrder.new(@document).call
+      DuplicateSwims.new(@document).call
       Report.new(@document).to_h
     end
 

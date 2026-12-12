@@ -23,6 +23,13 @@ module PdfResults
     # - 'sections.ranking: { match:, table: }': a team ranking table (its title, then a header of the +table+ labels
     #   with the fields rank, team, score, ignore), read into Records::Document#team_rankings.
     #
+    # Extension of 0.20.13 (FICR "Punteggio Master", "Classifica per Società"):
+    # - 'sections.skip: { match: regexp }': the heading of a table that holds no results (an athletes' points ranking,
+    #   a team ranking not read): its lines are taken whole and read as nothing, up to the next header block of the
+    #   profile, the next event title printed without a time, or a 'ranking' heading (RecordReader::SkipRule and
+    #   PageWalker). Without it, the bands of the page before stay in force over such a table and its rows are read as
+    #   results.
+    #
     # Engine rules of P8, for every profile (no key: each documented where it lives):
     # - the title of the current event or the heading of the current category printed again does not end an open record
     #   when the next line read goes on with it (packed laps): PageWalker;
@@ -71,7 +78,8 @@ module PdfResults
         'detect' => { 'header_labels' => [:list, :string], 'page_text' => [:list, :regexp], 'footer_text' => [:list, :regexp] },
         'meeting' => { 'name_lines' => :integer, 'pool' => :regexp, 'place_date' => :regexp },
         'header' => { 'labels' => :labels, 'lap_labels' => :regexp },
-        'sections' => { 'event' => :section, 'category' => :section, 'heat' => :section, 'unranked' => :section, 'ranking' => :ranking },
+        'sections' => { 'event' => :section, 'category' => :section, 'heat' => :section, 'unranked' => :section, 'ranking' => :ranking,
+                        'skip' => :section },
         'ignore' => [:list, :regexp],
         'record' => {
           'anchor' => :fields, 'status_in' => :fields,
