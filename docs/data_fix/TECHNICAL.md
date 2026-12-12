@@ -654,6 +654,11 @@ end
 
 **Benefit**: Database is never in partial state - either all entities commit or none do.
 
+**A swimmer under two keys is inserted once** (0.20.12, `Committers::Swimmer`, `DataFix::SharedSwimmerIds`): a new
+swimmer whose key is the same swimmer as a key already committed in the run (same names and year, gender equal or
+missing, teams resolved to one team id by the team committer: a team name cut at two widths) takes that key's id. A
+unique-key failure on `swimmers.name_and_year` used to roll the whole commit back (meeting 20186).
+
 **The production replay fails closed too.** goggles_main replays the SQL log inside one transaction through the
 `mariadb` client, which stops at the first error (the transaction is then rolled back). A statement whose safety
 depends on production rows must therefore *raise* when they changed, not silently match nothing: the badge move of a

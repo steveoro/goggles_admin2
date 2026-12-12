@@ -66,6 +66,8 @@ module DataFix
       swimmers = Array(@phase3_data['swimmers'])
       sticky_warnings = []
       duplicate_summary = DataFix::Phase3Harmonizer.annotate_swimmer_badge_duplicates!(swimmers)
+      # (one swimmer under two keys, e.g. a team name cut at two widths: 'Same swimmer as' on the new ones)
+      DataFix::SharedSwimmerIds.annotate_same_swimmers!(swimmers, team_ids: phase2_team_ids)
       if duplicate_summary[:swimmers_with_duplicates].positive?
         sticky_warnings << I18n.t('data_fix.flash.duplicate_badges', count: duplicate_summary[:swimmers_with_duplicates],
                                                                      seasons: duplicate_summary[:duplicate_seasons].join(', '))
@@ -419,6 +421,11 @@ module DataFix
 
     private
 
+    # Phase 2 team key => bound team id (DataFix::SharedSwimmerIds.team_ids_for).
+    def phase2_team_ids
+      DataFix::SharedSwimmerIds.team_ids_for(pipeline.phase_data(2)['teams'])
+    end
+
     # swimmer_key => team_key of its Phase 3 badge.
     def team_keys_by_swimmer_key(phase3_data)
       Array(phase3_data['badges']).each_with_object({}) { |badge, memo| memo[badge['swimmer_key']] = badge['team_key'] if badge['swimmer_key'] }
@@ -432,6 +439,7 @@ module DataFix
       phase3_data = PhaseFileManager.new(pipeline.phase_path(3)).data || {}
       swimmers = Array(phase3_data['swimmers'])
       DataFix::Phase3Harmonizer.annotate_swimmer_badge_duplicates!(swimmers)
+      DataFix::SharedSwimmerIds.annotate_same_swimmers!(swimmers, team_ids: phase2_team_ids)
       @swimmer_key = swimmer_key
       @swimmer_hash = swimmers.find { |swimmer| swimmer['key'] == swimmer_key } || {}
       own_keys = swimmer_badges(phase3_data, @swimmer_hash).map { |badge| DataFix::BadgeTeamChange.key_for(badge) }

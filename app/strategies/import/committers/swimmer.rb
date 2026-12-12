@@ -17,7 +17,14 @@ module Import
     # Import::Solvers::MeetingRoster.shortened?): the three name columns are then left as they are, any other change
     # (and any other name correction, "ROSI" => "ROSSI") still applies.
     #
-    class Swimmer
+    # One source swimmer may come under several keys (DataFix::SharedSwimmerIds#same_swimmer?: a team name cut at two
+    # widths, "All Round Sport & Wellne" on the relay rows and "All Round Sport & Wellnes" on the individual ones, both
+    # bound to one team in Phase 2). A new swimmer (no id) that is the same swimmer as a key already committed in this
+    # run (same names and year, a compatible gender, teams resolved to the same id by +team_committer+) is not
+    # inserted again: it takes that key's id ('swimmers_same_as'). The second insert used to fail on the DB key
+    # 'name_and_year' and roll the whole commit back (meeting 20186, CASSANELLI DANIELA 2006).
+    #
+    class Swimmer # rubocop:disable Metrics/ClassLength
       include LegacyPersistence
 
       BOOLEAN_TYPE = ActiveModel::Type::Boolean.new
@@ -25,11 +32,15 @@ module Import
 
       attr_reader :stats, :logger, :sql_log, :id_by_key
 
-      def initialize(stats:, logger:, sql_log:)
+      # +team_committer+ (Committers::Team, its teams already committed): resolves the team of a swimmer key for the
+      # same-swimmer check; without it two keys match on equal team names only.
+      def initialize(stats:, logger:, sql_log:, team_committer: nil)
         @stats = stats
         @logger = logger
         @sql_log = sql_log
+        @team_committer = team_committer
         @id_by_key = {} # swimmer_key → swimmer_id mapping
+        @gender_by_key = {} # swimmer_key → gender_type_id committed (nil when unknown)
       end
       # -----------------------------------------------------------------------
 
@@ -88,8 +99,12 @@ module Import
             Rails.logger.info("[Swimmer] Updated ID=#{swimmer_id}")
           end
           store_id(swimmer_key, swimmer_id.to_i)
+          @gender_by_key[swimmer_key] = existing_row.gender_type_id
           return swimmer_id.to_i
         end
+
+        same_key = same_swimmer_key(swimmer_key, attributes['gender_type_id'])
+        return reuse_same_swimmer!(swimmer_key, same_key) if same_key
 
         # Create new row:
         model_row = GogglesDb::Swimmer.new(attributes)
@@ -116,11 +131,34 @@ module Import
                            entity_key: model_row.complete_name)
         Rails.logger.info("[Swimmer] Created ID=#{model_row.id}, #{model_row.complete_name}")
         store_id(swimmer_key, model_row.id)
+        @gender_by_key[swimmer_key] = model_row.gender_type_id
         model_row.id
       end
       # -----------------------------------------------------------------------
 
       private
+
+      # The key committed in this run that is the same swimmer as +swimmer_key+ (gender +gender_type_id+), or nil.
+      def same_swimmer_key(swimmer_key, gender_type_id)
+        team_ids = ->(team_key) { @team_committer&.resolve_id(team_key) }
+        @id_by_key.each_key.find do |key|
+          committed_gender = @gender_by_key[key]
+          (committed_gender.nil? || gender_type_id.nil? || committed_gender == gender_type_id.to_i) &&
+            DataFix::SharedSwimmerIds.same_swimmer?(key, swimmer_key, team_ids:)
+        end
+      end
+
+      # +swimmer_key+ takes the id committed for +same_key+ (no insert); logged and counted.
+      def reuse_same_swimmer!(swimmer_key, same_key)
+        swimmer_id = @id_by_key[same_key]
+        store_id(swimmer_key, swimmer_id)
+        @gender_by_key[swimmer_key] = @gender_by_key[same_key]
+        stats[:swimmers_same_as] = stats[:swimmers_same_as].to_i + 1
+        sql_log << "-- Swimmer ID=#{swimmer_id}: '#{swimmer_key}' is the same swimmer as '#{same_key}' (not inserted twice)".gsub(/[\r\n]+/, ' ')
+        logger.log_success(entity_type: 'Swimmer', entity_id: swimmer_id, action: 'same swimmer as another key', entity_key: swimmer_key)
+        Rails.logger.info("[Swimmer] '#{swimmer_key}' is the same swimmer as '#{same_key}' -> ID=#{swimmer_id}")
+        swimmer_id
+      end
 
       # +attributes+ without the name columns when one of the new names (or the new complete name against the stored
       # "LAST FIRST") is the stored one cut short.

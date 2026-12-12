@@ -780,12 +780,14 @@ module Import
       # order) and every entry that is not the same swimmer is released for review (#release_shared_swimmer_id!).
       # A roster-bound entry is never released.
       def release_shared_swimmer_ids!(swimmers)
-        DataFix::SharedSwimmerIds.groups(swimmers).each do |swimmer_id, entries|
+        team_ids = DataFix::SharedSwimmerIds.team_ids_for(Array(@phase2_data&.dig('data', 'teams')))
+        DataFix::SharedSwimmerIds.groups(swimmers, team_ids:).each do |swimmer_id, entries|
           kept, = entries.each_with_index.min_by do |entry, index|
             [entry['match_kind'] == 'meeting_roster' ? 0 : 1, -entry['match_percentage'].to_f, team_match?(entry) ? 0 : 1, index]
           end
           entries.each do |entry|
-            next if entry.equal?(kept) || entry['match_kind'] == 'meeting_roster' || DataFix::SharedSwimmerIds.same_swimmer?(kept['key'], entry['key'])
+            next if entry.equal?(kept) || entry['match_kind'] == 'meeting_roster' ||
+                    DataFix::SharedSwimmerIds.same_swimmer?(kept['key'], entry['key'], team_ids:)
 
             release_shared_swimmer_id!(entry, kept['key'])
             @logger&.info("[SwimmerSolver] Released ID #{swimmer_id} from '#{entry['key']}': kept by '#{kept['key']}' (another swimmer)")

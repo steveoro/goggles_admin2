@@ -1,0 +1,96 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+# Meeting 20186 (4° Campionato Italiano Master invernale): the PDF cuts a team name at two widths ('All Round Sport &
+# Wellne' on the relay rows, '... Wellnes' on the individual ones), both bound to one team in Phase 2, so a new
+# swimmer who swam both comes under two Phase 3 keys (names from FFaker). The second insert failed on the DB key 'name_and_year' and rolled
+# the commit back; now the second key takes the id of the first (0.20.12).
+RSpec.describe Import::Committers::Swimmer do
+  let(:season) do
+    FactoryBot.create(:season, season_type_id: GogglesDb::SeasonType::MAS_FIN_ID, begin_date: Date.new(2026, 10, 1),
+                               end_date: Date.new(2027, 9, 30))
+  end
+  let(:category) { FactoryBot.create(:category_type, season:, code: 'M20', age_begin: 20, age_end: 24) }
+  let(:team) { FactoryBot.create(:team) }
+  # (two surnames: no clash with a swimmer of the test DB on the unique key name + year)
+  let(:last_name) { "#{FFaker::NameIT.last_name} #{FFaker::NameIT.last_name}".upcase }
+  let(:first_name) { FFaker::NameIT.first_name }
+  let(:short_team) { 'All Round Sport & Wellne' }
+  let(:long_team) { 'All Round Sport & Wellnes' }
+  let(:short_key) { "F|#{last_name}|#{first_name}|2006|#{short_team}" }
+  let(:long_key) { "F|#{last_name}|#{first_name}|2006|#{long_team}" }
+  let(:stats) { Hash.new(0).merge(errors: []) }
+  let(:sql_log) { [] }
+  let(:logger) { instance_double(Import::PhaseCommitLogger, log_success: true, log_validation_error: true, log_operation: true) }
+  let(:team_committer) { Import::Committers::Team.new(stats:, logger:, sql_log:) }
+  let(:committer) { described_class.new(stats:, logger:, sql_log:, team_committer:) }
+
+  def swimmer_hash(key, swimmer_id: nil, gender: 'F')
+    { 'key' => key, 'swimmer_id' => swimmer_id, 'last_name' => last_name, 'first_name' => first_name, 'complete_name' => "#{last_name} #{first_name}",
+      'year_of_birth' => 2006, 'gender_type_code' => gender }
+  end
+
+  before(:each) do
+    team_committer.store_id(short_team, team.id)
+    team_committer.store_id(long_team, team.id)
+  end
+
+  it 'creates one swimmer for two keys whose teams resolve to the same team' do
+    first_id = committer.commit(swimmer_hash(short_key))
+
+    expect { committer.commit(swimmer_hash(long_key)) }.not_to change(GogglesDb::Swimmer, :count)
+    expect(committer.resolve_id(long_key)).to eq(first_id)
+    expect(stats).to include(swimmers_created: 1, swimmers_same_as: 1)
+    expect(sql_log.last).to start_with("-- Swimmer ID=#{first_id}: '#{long_key}' is the same swimmer as '#{short_key}'")
+  end
+
+  it 'gives a new key the id of a key bound to an existing swimmer' do
+    existing = FactoryBot.create(:swimmer, last_name:, first_name: first_name.upcase, complete_name: "#{last_name} #{first_name.upcase}", year_of_birth: 2006,
+                                           gender_type: GogglesDb::GenderType.female)
+    committer.commit(swimmer_hash(short_key, swimmer_id: existing.id))
+
+    expect { committer.commit(swimmer_hash(long_key)) }.not_to change(GogglesDb::Swimmer, :count)
+    expect(committer.resolve_id(long_key)).to eq(existing.id)
+  end
+
+  it 'lets the badge committer find the badge of the first key for the second one' do
+    affiliation = FactoryBot.create(:team_affiliation, team:, season:)
+    affiliation_committer = Import::Committers::TeamAffiliation.new(team_committer:, season_id: season.id, stats:, logger:, sql_log:)
+    categories_cache = PdfResults::CategoriesCache.new(season, category_types: [category])
+    meeting = GogglesDb::Meeting.new(header_date: Date.new(2026, 12, 6))
+    badge_committer = Import::Committers::Badge.new(swimmer_committer: committer, team_committer:, team_affiliation_committer: affiliation_committer,
+                                                    categories_cache:, season_id: season.id, meeting:, stats:, logger:, sql_log:)
+    committer.commit(swimmer_hash(short_key))
+    committer.commit(swimmer_hash(long_key))
+
+    first_badge = badge_committer.commit('swimmer_key' => short_key, 'team_key' => short_team, 'category_type_id' => category.id, 'number' => '?')
+    second_badge = badge_committer.commit('swimmer_key' => long_key, 'team_key' => long_team, 'category_type_id' => category.id, 'number' => '?')
+
+    expect(second_badge).to eq(first_badge)
+    expect(GogglesDb::Badge.find(first_badge)).to have_attributes(team_id: team.id, team_affiliation_id: affiliation.id)
+  end
+
+  it 'still inserts both when the two teams resolve to two teams (homonyms; the DB key refuses the second)' do
+    team_committer.store_id(long_team, FactoryBot.create(:team).id)
+    committer.commit(swimmer_hash(short_key))
+
+    expect { committer.commit(swimmer_hash(long_key)) }.to raise_error(ActiveRecord::RecordNotUnique)
+    expect(stats[:swimmers_same_as]).to eq(0)
+  end
+
+  it 'does not take the id of a key of the other gender' do
+    committer.commit(swimmer_hash(short_key))
+
+    expect { committer.commit(swimmer_hash(long_key.sub('F|', 'M|'), gender: 'M')) }.to raise_error(ActiveRecord::RecordNotUnique)
+  end
+
+  describe 'Import::Committers::Main#commit_order' do
+    it 'commits the bound swimmers first, then the new ones with a gender, in the source order' do
+      swimmers = [{ 'key' => 'a' }, { 'key' => 'b', 'gender_type_code' => 'F' }, { 'key' => 'c', 'swimmer_id' => 7 }, { 'key' => 'd', 'gender_type_code' => 'M' }]
+      main = Import::Committers::Main.allocate
+
+      expect(main.send(:commit_order, swimmers).pluck('key')).to eq(%w[c b d a])
+    end
+  end
+end

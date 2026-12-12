@@ -61,7 +61,7 @@ module Import
           sessions_created: 0, sessions_updated: 0,
           teams_created: 0, teams_updated: 0,
           affiliations_created: 0, affiliations_updated: 0,
-          swimmers_created: 0, swimmers_updated: 0,
+          swimmers_created: 0, swimmers_updated: 0, swimmers_same_as: 0,
           badges_created: 0, badges_updated: 0, badge_categories_updated: 0,
           events_created: 0, events_updated: 0,
           programs_created: 0, programs_updated: 0,
@@ -396,7 +396,7 @@ module Import
         Rails.logger.info('[Main] Committing Phase 3: Swimmers & Badges')
         return unless phase3_data
 
-        swimmers_data = Array(phase3_data.dig('data', 'swimmers'))
+        swimmers_data = commit_order(Array(phase3_data.dig('data', 'swimmers')))
         badges_data = Array(phase3_data.dig('data', 'badges'))
 
         # Commit all swimmers first (Swimmer committer handles ID mapping internally)
@@ -416,6 +416,19 @@ module Import
         broadcast_progress('Committing Badges done.', badges_total, badges_total)
       end
       # -----------------------------------------------------------------------
+
+      # The Phase 3 swimmers in commit order (stable): the ones bound to a DB swimmer, then the new ones with a gender,
+      # then the others, so that a new key of a swimmer already bound or created under another key takes its id
+      # (Committers::Swimmer, same swimmer) instead of being inserted first.
+      def commit_order(swimmers)
+        swimmers.each_with_index.sort_by do |swimmer, index|
+          rank = if swimmer['swimmer_id'].to_i.positive? then 0
+                 elsif swimmer['gender_type_code'].present? || swimmer['gender_type_id'].to_i.positive? then 1
+                 else 2
+                 end
+          [rank, index]
+        end.map(&:first)
+      end
 
       # One phase3 badge entry: the old badge of a badge team change moved in place when the effective action of its
       # detection is 'move' (Badge#move_team!), else the usual commit (a 'create' of a detected team change is
@@ -1202,7 +1215,8 @@ module Import
         @swimmer_committer ||= Import::Committers::Swimmer.new(
           stats: @stats,
           logger: @logger,
-          sql_log: @sql_log
+          sql_log: @sql_log,
+          team_committer: team_committer
         )
       end
       # -----------------------------------------------------------------------

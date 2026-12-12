@@ -106,4 +106,56 @@ RSpec.describe DataFix::Verdicts::Phase3 do
       expect(verdict.issues.pluck('code')).not_to include('shared_swimmer_ids')
     end
   end
+
+  # Meeting 20186: a team name cut at two widths ('All Round Sport & Wellne' on the relay rows, '... Wellnes' on the
+  # individual ones), both bound to one team in Step 2: two keys of one swimmer.
+  describe 'one swimmer under two spellings of the same Phase 2 team (0.20.12)' do
+    let(:team) { FactoryBot.create(:team) }
+    let(:last_name) { FFaker::NameIT.last_name.upcase }
+    let(:first_name) { FFaker::NameIT.first_name }
+    let(:short_key) { "F|#{last_name}|#{first_name}|2006|All Round Sport & Wellne" }
+    let(:long_key) { "F|#{last_name}|#{first_name}|2006|All Round Sport & Wellnes" }
+
+    before(:each) do
+      teams = ['All Round Sport & Wellne', 'All Round Sport & Wellnes'].map do |key|
+        { 'key' => key, 'name' => 'All Round Sport & Wellnes', 'team_id' => team.id, 'fuzzy_matches' => [] }
+      end
+      write_phase(2, { 'teams' => teams })
+    end
+
+    def row(key, swimmer_id)
+      { 'key' => key, 'swimmer_id' => swimmer_id, 'match_percentage' => swimmer_id ? 100.0 : 0.0, 'confirmed' => nil, 'gender_type_code' => 'F',
+        'year_of_birth' => 2006, 'category_type_id' => category.id, 'complete_name' => "#{last_name} #{first_name}", 'last_name' => last_name,
+        'first_name' => first_name, 'fuzzy_matches' => [] }
+    end
+
+    def verdict_with(*rows)
+      write_phase(3, { 'season_id' => season.id, 'swimmers' => rows, 'badges' => [] })
+      pipeline = DataFix::Pipeline.for(source, progress: Import::Progress::Null.new)
+      pipeline.relay_enrichment_count = 0
+      described_class.new(pipeline).call
+    end
+
+    it 'counts and lists a new swimmer once' do
+      verdict = verdict_with(row(short_key, nil), row(long_key, nil))
+
+      expect(verdict.counts).to include('swimmers' => 2, 'new' => 1)
+      expect(verdict.new_entities['swimmers'].size).to eq(1)
+    end
+
+    it 'does not ask to review an existing id held by both keys' do
+      bound = FactoryBot.create(:swimmer).id
+      verdict = verdict_with(row(short_key, bound), row(long_key, bound))
+
+      expect(verdict.issues.pluck('code')).not_to include('shared_swimmer_ids')
+    end
+
+    it 'still asks when the two spellings are bound to two different teams' do
+      write_phase(2, { 'teams' => [{ 'key' => 'All Round Sport & Wellne', 'team_id' => team.id, 'fuzzy_matches' => [] },
+                                   { 'key' => 'All Round Sport & Wellnes', 'team_id' => FactoryBot.create(:team).id, 'fuzzy_matches' => [] }] })
+      bound = FactoryBot.create(:swimmer).id
+
+      expect(verdict_with(row(short_key, bound), row(long_key, bound)).issues.pluck('code')).to include('shared_swimmer_ids')
+    end
+  end
 end

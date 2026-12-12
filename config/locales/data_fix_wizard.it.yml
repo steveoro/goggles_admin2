@@ -20,6 +20,7 @@ it:
         team_change: CAMBIO SQUADRA
         name_cut: NOME TRONCATO NELLA FONTE
         shared_id_released: ID TENUTO DA UN ALTRO NUOTATORE
+        same_swimmer_as: STESSO NUOTATORE DI UN'ALTRA CHIAVE
       sessions:
         header: Sessioni (sessioni del meeting, piscine e città)
         total: 'Sessioni totali: %{count}'
@@ -47,6 +48,7 @@ it:
         quick_match_hint: Scegli un abbinamento dall'elenco per compilare i campi del nuotatore tramite l'autocompletamento.
         # (Import::Solvers::MeetingRoster: nome stampato troncato, abbinato al nuotatore che il meeting ha già)
         name_cut_title: 'Stampato come "%{printed}": abbinato a %{stored}, nuotatore di questo meeting (o della sua squadra) con lo stesso anno. Il nome completo resta.'
+        same_swimmer_as_title: "Lo stesso nuotatore di %{key} (stessi nomi e anno, il nome della squadra stampato in due modi ma associato alla stessa squadra nello Step 2): il commit crea o associa un solo nuotatore per entrambe le chiavi."
         shared_id_released_title: 'La sua migliore corrispondenza è il nuotatore assegnato a %{key}, un altro nuotatore di questa sorgente (gemelli, omonimi o un abbinamento debole): lasciato senza ID. Scegliere il nuotatore giusto, o salvarlo come nuovo.'
         # (DataFix::BadgeTeamChange: il nuotatore ha già un cartellino della stagione con un'altra squadra)
         team_change:

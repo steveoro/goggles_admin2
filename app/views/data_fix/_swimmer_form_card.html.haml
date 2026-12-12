@@ -42,6 +42,12 @@
         %small.badge.text-bg-danger.data-fix-shared-id-badge{ title: shared_id_title }
           %i.fa-solid.fa-people-arrows{ 'aria-hidden': 'true' }
           = t('data_fix.wizard.badges.shared_id_released')
+      - if swimmer_id.blank? && swimmer_hash['same_swimmer_as'].present?
+        -# (DataFix::SharedSwimmerIds#annotate_same_swimmers!: the commit gives it the id of that key, no second insert)
+        - same_swimmer_title = t('data_fix.wizard.swimmers.same_swimmer_as_title', key: swimmer_hash['same_swimmer_as'])
+        %small.badge.text-bg-info.data-fix-same-swimmer-badge{ title: same_swimmer_title }
+          %i.fa-solid.fa-link{ 'aria-hidden': 'true' }
+          = t('data_fix.wizard.badges.same_swimmer_as')
       - if has_match
         %small.badge{ class: "text-bg-#{selected_match&.[]('color_class').presence || 'success'}" }= t('data_fix.wizard.badges.id', id: swimmer_id)
         - if gender_guessed

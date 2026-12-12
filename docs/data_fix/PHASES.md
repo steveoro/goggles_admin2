@@ -332,6 +332,13 @@ Phase 2 files without the key are valid: Phase 6 simply commits no team scores.
   year). A roster-bound entry is never released. "Refresh matches" (`Pipeline#refresh_new_swimmers!`) never gives a
   released swimmer an id another swimmer of the source holds. The Phase 3 verdict reviews such an id
   (`shared_swimmer_ids`) until every card of the group is confirmed (one swimmer printed under two names).
+- **One source swimmer, several keys** (0.20.12): the swimmer key carries the printed team, and a PDF may cut a team
+  name at two widths (meeting 20186: "All Round Sport & Wellne" on the relay rows, "All Round Sport & Wellnes" on the
+  individual ones), so a swimmer who swam both gets two keys. Two team names are the same team when they are equal or
+  when both team keys are bound to the same team id in Step 2 (`SharedSwimmerIds.same_swimmer?(..., team_ids:)`,
+  `team_ids_for`): such keys never make a shared id, and a new swimmer under two keys is marked on the second card
+  (pill **Same swimmer as another key**, `same_swimmer_as`, computed in memory by `annotate_same_swimmers!`) and counted
+  once among the new swimmers of the verdict. The commit creates it once (see *Phase 6*, swimmers).
 - **Saving a card** cascades its id, key and badge to the Phase 5 staged rows (`DataFix::SwimmerCascade`) of that
   swimmer only: a row matches by its key (exact or partial); its old or new swimmer id matches only a row without a
   key or with a key no other Phase 3 swimmer has (0.20.6: the id alone moved the twin's results to the saved swimmer).
@@ -792,6 +799,16 @@ rescue ActiveRecord::RecordInvalid => e
   raise  # Re-raise to trigger rollback
 end
 ```
+
+### Swimmers under two keys (0.20.12)
+`commit_phase3_entities` commits the swimmers bound to a DB swimmer first, then the new ones with a gender, then the
+others (`Main#commit_order`, stable). Before inserting a new swimmer, `Committers::Swimmer` looks for a key already
+committed in this run that is the same swimmer (`DataFix::SharedSwimmerIds.same_swimmer?`, teams resolved by the team
+committer, gender equal or missing on one side): the new key then takes that id instead of a second insert, which the
+DB key `name_and_year` refused and rolled the whole commit back (meeting 20186: `Duplicate entry 'CASSANELLI
+DANIELA-2006'`). The SQL log gets a comment line, the report the count "Swimmers printed under two keys, created once"
+(`swimmers_same_as`); the badge of the second key finds the badge of the first (same season, swimmer and team).
+Homonyms on two different teams are still two inserts (and the DB key still stops the second).
 
 ### SQL Log Format
 Uses existing `SqlMaker` utility:
