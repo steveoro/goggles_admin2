@@ -4,7 +4,7 @@ Open work found while fixing the 4° Campionato Italiano Master invernale and th
 
 | Id | Item | Kind | Status |
 |---|---|---|---|
-| O1-O4 | Operator queue (clicks, no code) | operator | open |
+| O3, O5 | Operator queue: four rank recomputes left (O3); rank findings of other seasons to decide (O5) | operator | open |
 | F1 | Niagara 1500 m pages not read | reader fix | todo |
 | F2 | Swims read twice in 9 FIN/FICR PDFs (`duplicate_swim`) | reader fix | todo |
 | F3 | 7° Trofeo Gonzaga PDF read poorly | reader fix | todo |
@@ -20,10 +20,23 @@ Open work found while fixing the 4° Campionato Italiano Master invernale and th
 
 ## Operator queue (no code)
 
-- **O1. Invernale (meeting 20186):** rehearse the commit again (0.20.12 creates CASSANELLI Daniela 2006 and TANZINI Carlo 2005 once each; the Step 3 verdict is clean), then commit and push.
-- **O2. Campionato Indoor:** PDF page: **Extract**, **Extract again**, then prepare again (73 results, 13 teams). If Step 1 is rebuilt, save its meeting card again (link to meeting 20160). The FICR crawl `2026-11-22-Campionato_indoor_open_nuoto_master_-_distanze_speciali_1500mt-lt4.json` does not need preparing: the PDF is the better source (see K1).
-- **O4. 9° Trofeo Roma Nuoto Master (after 0.20.15): done 2026-12-13.** Extracted again and fixed: the two FITNESS CENTER 2021 SSD relays have their team back, and "CAROTENUTO ANDREA" / "SFERRA MARTA" are gone from Step 2.
-- **O3. Still pending from earlier sessions:** delete the empty programs of the prefilled seasons; unflag the stored no-shows of seasons 182/192/202/212/242; recompute ranks for seasons 182/192/202 and meetings 20148/20154/20156; Calvino: extract again, then prepare; Sardinia: rebuild Step 5.
+State on 2026-12-13, from the operation history and the Outbox (nothing waits there: every script is applied remotely or archived).
+
+- **O3. Recompute ranks (left from earlier sessions):** `ranks.recompute` on `/operations`, or the **Fix** button of the Data health finding; dry run, apply, push.
+  - Meeting 20148, 22° Trofeo Città di Riccione: 70 results with a wrong rank (health check of 2026-12-13).
+  - Meeting 20154, 14° Trofeo Coopernuoto Master: 14 results with a wrong rank (same check).
+  - Season 192: 60 meetings with wrong ranks; season 202: 18. Counts from the health check run on 2026-12-07 right after the no-show unflag.
+- **O5. Rank findings of the other seasons (to decide):** the rank check also has open findings in seasons that were never on the list: about 120-130 meetings each in 132-172, 222 (78), 242 (99), 252 (74), fewer in others. Most were last seen on 2026-12-07: run the results health group again for those seasons, then decide whether they get recomputed too.
+- **Done:**
+  - O1, invernale (meeting 20186): committed and pushed.
+  - O2, Campionato Indoor: extracted again and committed.
+  - O4, 9° Trofeo Roma Nuoto Master: extracted again after 0.20.15 and fixed (the FITNESS CENTER 2021 SSD relays have their team back).
+  - Every other Data-Fix source of season 262: processed; `results.new/262` holds no source left.
+  - From O3:
+    - Calvino and Sardinia.
+    - Empty programs deleted in the 10 prefilled seasons and in 172, 182 and 192 (pushed 2026-12-07).
+    - Stored no-shows unflagged in 182, 192, 202, 212 and 242 (pushed 2026-12-07).
+    - Ranks recomputed for season 182 (pushed 2026-12-07) and meeting 20156 (pushed 2026-12-08).
 
 ## Reader fixes
 
