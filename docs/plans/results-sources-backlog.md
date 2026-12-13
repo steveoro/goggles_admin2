@@ -1,0 +1,141 @@
+# Backlog: result sources, PDF reading fixes and season coverage
+
+Open work found while fixing the 4° Campionato Italiano Master invernale and the Campionato Indoor (0.20.11-0.20.13, 2026-12-12), plus four development ideas: a FICR crawler that can stand in for the PDF, watchers for the FICR and Go&Swim result archives, and a season workspace for past or other seasons. Nothing here is scheduled yet; each item says what is known, where it lives and what is still to check. Items marked *idea* need a design pass with the operator before any code.
+
+| Id | Item | Kind | Status |
+|---|---|---|---|
+| O1-O4 | Operator queue (clicks, no code) | operator | open |
+| F1 | Niagara 1500 m pages not read | reader fix | todo |
+| F2 | Swims read twice in 9 FIN/FICR PDFs (`duplicate_swim`) | reader fix | todo |
+| F3 | 7° Trofeo Gonzaga PDF read poorly | reader fix | todo |
+| F4 | Small FIN/FICR reader oddities | reader fix | to check |
+| F5 | Team keys cut at two widths | Data-Fix | idea |
+| F6 | Coppa FIN Calabria 2ª tappa PDF: a second FICR layout | reader fix | todo |
+| T1 | `rake pdf_results:regress`: read every PDF, compare with a baseline | tooling | todo |
+| T2 | `rake pdf_results:compare_crawl`: PDF LT4 against a crawl LT4 | tooling | todo |
+| K1-K6 | FICR crawler as a reliable fallback | development | idea |
+| W1-W7 | FICR archive watcher | development | idea |
+| G1-G4 | Go&Swim archive watcher | development | idea |
+| S1-S6 | Season workspace (other and past seasons) | development | idea |
+
+## Operator queue (no code)
+
+- **O1. Invernale (meeting 20186):** rehearse the commit again (0.20.12 creates CASSANELLI Daniela 2006 and TANZINI Carlo 2005 once each; the Step 3 verdict is clean), then commit and push.
+- **O2. Campionato Indoor:** PDF page: **Extract**, **Extract again**, then prepare again (73 results, 13 teams). If Step 1 is rebuilt, save its meeting card again (link to meeting 20160). The FICR crawl `2026-11-22-Campionato_indoor_open_nuoto_master_-_distanze_speciali_1500mt-lt4.json` does not need preparing: the PDF is the better source (see K1).
+- **O4. 9° Trofeo Roma Nuoto Master (after 0.20.15): done 2026-12-13.** Extracted again and fixed: the two FITNESS CENTER 2021 SSD relays have their team back, and "CAROTENUTO ANDREA" / "SFERRA MARTA" are gone from Step 2.
+- **O3. Still pending from earlier sessions:** delete the empty programs of the prefilled seasons; unflag the stored no-shows of seasons 182/192/202/212/242; recompute ranks for seasons 182/192/202 and meetings 20148/20154/20156; Calvino: extract again, then prepare; Sardinia: rebuild Step 5.
+
+## Reader fixes
+
+Found by reading all 275 result PDFs of seasons 242, 252 and 262 with the code before and after 0.20.11-0.20.13 (T1 would make that a tool).
+
+### F1. Niagara 1500 m pages are not read
+
+The header of a Niagara 1500 m page has two more rows of lap labels a little below it ("400m … 900m", "950m … FINALE Punti"). Without them (today) the rows are unknown lines and the results are lost; with them (what the first version of the 0.20.11 header rule did) the first name was read into the team ("NISATO" / "NICOLA DLF NUOTO LIVORNO") and, at Veneto, the time was lost. Results missing today: Campionato Regionale Master Veneto 2025 (100; two copies of the PDF in `pdfs/242`), 25° Memorial Andrea Bettiol (87), 2° Trofeo Città di Verona (32), 3° Trofeo Città di Verona (38, season 252).
+
+- Where: `Geometry::HeaderFinder` (`new_labels?` keeps lap label lines out), `profiles/niagara.yml`, the record continuation of the lap rows.
+- Needed: the header block takes the lap label rows as lap bands of the 2nd and 3rd record rows (stacked laps), while the name, team and year bands keep the two first header rows. Fixture: one page of each of the two Veneto and Verona layouts (FFaker names).
+- Done when: the four PDFs give their 1500 m results with names, teams, times and laps, and the other Niagara pages read as today (T1).
+
+### F2. Swims read twice (`duplicate_swim`, 939 flags in 9 PDFs, none of season 262)
+
+The 0.20.13 check shows swims kept twice by the reader. These are older-season PDFs, imported from crawler files, so nothing is wrong in the DB because of them; they matter for a re-import or a `compare_db`.
+
+| PDF | Flags | Cause seen |
+|---|---|---|
+| 14° Trofeo Buonconsiglio Nuoto (2025) | 509 | heat sheet (with laps) and summary (no laps) not merged by `EventBook` |
+| 15° Trofeo Buonconsiglio (2026) | 360 | same |
+| Manifestazione Estiva Piemonte (2026) | 57 | heat sheet and category ranking, sometimes with two categories (55M / 70M for the same swim) |
+| Campionato Regionale Invernale Master Sardegna (2025) | 3 | to check |
+| 13° Trofeo Estivo Puglia (FICR, 2026) | 3 | the same swim listed under "A20 Under" (NC) and under the Master category |
+| Campionato Regionale Master Sicilia (2026) | 3 | category glued to the name ("CRISTAUDO Bruto Armando 81M") in one listing |
+| Campionato Regionale Master Friuli V.G. (2025) | 2 | "FC" glued to the name in the out-of-race listing |
+| Campionato Regionale Master Liguria (2026) | 1 | to check |
+| 2° Trofeo Cultura dello Sport (2026) | 1 | to check |
+
+- Where: `RecordReader::EventBook` (merge rule: two listings merge only when their printed laps agree; one side without laps should count as agreeing), the `fin` profile (a trailing category code or `FC` in the name cell), the `ficr` profile ("Under" categories).
+- Done when: the 9 PDFs report no `duplicate_swim`, and T1 shows no other change.
+
+### F3. 7° Trofeo Gonzaga-Memorial Rascaroli (FICR, season 262)
+
+Even with the 0.20.13 skip, the read is poor: 2212 `no_timing` errors, 489 unknown lines, and five events with no result at all (50/100/200 Farfalla, 100/200 Misti). One record takes the team "IL CIGNO COOP.SPORT DIL. 7 4 2 4:21.65 11" (the line before the team ranking page). The meeting is already committed from its FICR crawl (`results.done/262`, script 0537), so this matters for a `compare_db` or a correction run only.
+
+- To check: which page layout gives the rows without time (a second FICR listing type?) and why the five events stay empty.
+
+### F4. Small oddities to check (pre-existing)
+
+- FIN relays with a printed rank and a time read with status `NC` (3° Meeting Albatros SC 2026, p. 114: Aquarius Piscina Canosa, Mediterraneo Sport): probably a "NON CLASSIFICATI" section left open for the next listing.
+- A relay printed under "NON CLASSIFICATI" without marker or time: read as `DSQ` before 0.20.11, `NC` after (Campionato Regionale Master Lazio 2026, Nautilus). Decide the canonical status.
+- A one-decimal time ("9'24.2", Campionato Regionale Master Liguria 2025, 800 m): check it is printed so.
+
+### F6. Coppa FIN Calabria 2ª tappa (FICR, season 252)
+
+Found by the corpus read of 0.20.15. From about p. 29 the PDF prints another FICR layout: columns "Nominativo / Naz / Anno / Società / Ser. / Cor / Pos / Tempo / Pti. SC / Master", no lap columns. The `ficr` profile reads it with the bands of the first layout. The final time lands in a lap, so 19 rows have no time. The title line printed at the top of each page, "COPPA FIN CALABRIA 2026 - 2° TAPPA", is added to the team of the record carried over the page break (18 individual rows and one relay). The PDF also starts with the 1ª tappa (Cosenza, 07/12/2025). The meeting was imported from its FIN crawl, so nothing waits on this. Fix: a second FICR profile, or a variant detected by its header labels, plus the title line as a page-top line.
+
+### F5. Team keys cut at two widths (*idea*)
+
+0.20.12 handles a swimmer printed under two keys at commit and in Step 3, but the cause is upstream: Phase 2 gets two team keys for one team ("All Round Sport & Wellne" / "All Round Sport & Wellnes", "ASD RARI NANTES Flegrea" / "ASD RN Flegrea": 43 swimmer pairs at the invernale). Idea: Phase 2 proposes to merge a team key into another of the same source when one is a prefix of the other (or they bind to the same team id), and rewrites the swimmer, badge and result keys of the phase files once. Fewer cards to review, no twin keys at all. Needs care with operator edits of the phase files.
+
+## Tooling
+
+### T1. `rake pdf_results:regress`
+
+What caught the 0.20.11 Niagara regression was a one-off script: read every result PDF of `pdfs/<season>` with the current code, save a summary per PDF (profile, events, each result's page, rank, status, name, team, year, category, timing, lap and swimmer counts, report flag counts), and compare it with a baseline saved before the change.
+
+- `rake pdf_results:regress seasons=242,252,262 [save=1]`: without `save` it compares with the stored baseline (`tmp/pdf_regress/<season>.json`, never under `crawler/data`) and prints, per changed PDF, the removed and added rows paired by event, page, year and time, grouped by changed fields; with `save=1` it writes the baseline. Read-only otherwise; about 15 minutes for 275 PDFs.
+- Use: before committing any change to the reader, the profiles or the tokens.
+
+### T2. `rake pdf_results:compare_crawl`
+
+Compare a PDF LT4 with a crawl LT4 of the same meeting (done by hand for the Indoor): rows paired by swimmer (name, year; cut names by prefix as `DbComparison::Names` does), then field by field (team, time, category, rank, DSQ, laps); rows on one side only. Same output style as `compare_db`. It is the measure K1 needs, and the input of the fallback rule (K6).
+
+## 1. FICR crawler as a reliable fallback (*idea*)
+
+The operator decision stays: the PDF is the source of truth. The aim is a FICR crawl close enough to the PDF to replace it when the PDF is missing, has no profile, or its report has errors.
+
+What the Indoor showed (PDF 73 results, crawl 72):
+
+- **K1. Missing rows**: SICA Anna Maria (F, 1952, M75, 34'01.67, 4th) is printed twice in the PDF and absent from the crawl. Check whether a subcategory is never requested (`requestedCategories` built from `loadSubcategories`) or a results call is cut; compare each event's per-category row count with the summary call (`'*'`) and fall back to the summary rows when they are fewer.
+- **K2. Ranks**: "68 valid rows have no position; ranking left empty". The PDF prints ranks per category; the crawler can compute them from the times per event, gender and category (the `Recompute::CompetitionRanking` rule) and mark them as computed.
+- **K3. Categories**: ten rows one band younger than printed (CAGNETTA 1962: crawl M60, PDF "M65 Master Maschi 65 - 69"), and `source_category` "30F" on a male swimmer. Check the subcategory-to-row mapping and the age reference year (FIN uses the year the season ends); keep FICR's raw value in `source_category` and let Phase 3 compute the category.
+- **K4. Event gender**: the crawl gives one mixed event (`X`) where the PDF has one event per gender. Check how Data-Fix splits it, or split it in the crawler from the swimmers' gender.
+- **K5. Parity suite**: recorded FICR API payloads of the reference meetings (Indoor, Verolanuova, Saronno, Sporting, Solidarietà, Gonzaga) as mocha fixtures under `crawler/test`, and the T2 report as the acceptance measure: 0 rows on one side only, and differences only in fields the PDF does not print.
+- **K6. Fallback rule**: in the canonical source resolution (where "the PDF wins over a crawled file"), use the crawl when the PDF extraction is `no_profile` or `failed` or its report has errors, and the crawl's site has passed K5. Step 1 shows which source was used and why.
+
+## 2. FICR archive watcher (*idea*)
+
+FIN often publishes only the result PDF, late, while FICR has the results online the same day under its own title ("Campionato indoor open nuoto master - distanze speciali 1500mt" for FIN's "Campionato Indoor"). A recurring job could find them.
+
+- **W1. Listing**: the archive page `https://nuoto.ficr.it/#/NUO/generalschedule/<year>/*/*` is a single-page app; first step, a spike to find the API call behind it (the crawler already talks to `apinuoto.ficr.it/NUO/...`) and what each entry gives (title, dates, place, year/code/meeting ids that build the results URL the `ficr` crawl kind accepts). The year is the year of publication, so one season needs two years (season 262: 2026 and 2027).
+- **W2. Matching** with the FIN calendar rows of the season (board rows, `calendars`, the newest "Eventi" CSV), in the style of `SeasonBoard::CalendarIndex`: same dates (one day of margin) and same place first; names only as a second signal, after normalization (lower case, no accents, no stop words such as "trofeo", "master", ordinals, years) with a token overlap score. Verdicts: *sure* (one candidate on date, place and name), *probable* (date and place, names apart), *ambiguous* (several candidates), *unmatched* (no FIN row: other federations, other sports; kept, never shown again once dismissed).
+- **W3. Store**: an ops table (`external_listings`: site, external id, title, dates, place, url, season, matched FIN id, verdict, status, first and last seen), so a listing is matched once and a dismissal survives.
+- **W4. What the operator sees**: a board flag on the row ("results on FICR", with the link) and a "Needs you" item for each *probable* or *ambiguous* match (confirm, pick, dismiss). A *sure* match of a past meeting without results in the DB gets a **Crawl** button that queues a `SourceCrawlJob` with the FICR URL.
+- **W5. Automation**: opt-in switch (`DataFix::Automation` key `auto_external_watch`, off by default), honoured by `ADMIN2_AUTOMATION=0`. With it on, a *sure* match is crawled automatically within the existing crawl budget (`CrawlBudget`), one crawl at a time; never a prepare of a crawl when the meeting has a result PDF (the PDF stays first, K6).
+- **W6. Schedule**: once a day (`config/recurring.yml`, `background` queue, the crawl concurrency key), plus a button on the board. One listing request per year per run.
+- **W7. After a crawl**: when the meeting also has a PDF LT4, run T2 and keep the report next to the source, so the operator sees how far the two are apart.
+
+## 3. Go&Swim archive watcher (*idea*)
+
+Same design as W1-W7 for `https://risultati.goandswim.it/`, reusing the matcher, the table and the inbox item (one adapter per site).
+
+- **G1. Listing**: spike to find the public event list behind the home page (the crawler already uses `GasRestApi/publicevent/GetEventById` and `publiceventrace/getbyevent`; a list or search endpoint is likely). Event ids build the `.../evento/<id>` URL the `goandswim` crawl kind accepts.
+- **G2. Matching**: as W2. Go&Swim titles are often closer to FIN's ("23° Trofeo De Akker").
+- **G3. Why it matters**: the Go&Swim PDFs have no layout profile yet (De Akker, Coopernuoto: see *Known limits* in `docs/pdf_processing/result_extraction.md`), so for those meetings the crawl is the main source. Season 262: De Akker was committed from its Go&Swim crawl (script 0475); Coopernuoto has a Go&Swim crawl in `results.done` next to the FIN file committed as script 0438 (to check which one gave the results).
+- **G4. Parity**: as K5, with T2 against the PDF once a Go&Swim profile exists.
+
+## 4. Season workspace (*idea*)
+
+The season board shows only the latest season (`SeasonBoard::Builder.latest_season`), with automation built around it; `/health` covers every season but only for DB checks. Working on another season (a past one being completed, or the next one being set up) means piecing together Sources, Health, Data-Fix and the Outbox by hand.
+
+Proposal: a separate page, **Season workspace** (`/seasons/:id/workspace`, sidebar under Data quality), not a season switch on the board: the board's planner, re-checks and watcher are current-season machinery and must not run on a past season.
+
+- **S1. Overview per meeting** (one row per FIN calendar row of the season, plus DB meetings without a calendar row and sources on disk without either): *in* (meeting with results in the DB, nothing pending), *missing* (calendar row without meeting, meeting without results, results without laps or relay swimmers where the source has them), *to fix* (open health findings, `compare_db` differences for a meeting with a result PDF, a PDF report with errors), *pending* (sources in `results.new`, SQL in the Outbox not pushed). Filters as on the board; counts at the top.
+- **S2. Deep scan**: a `SeasonScanJob` on the `maintenance` queue builds the snapshot (`Ops::Snapshot` `season_scan:<id>`) from the existing indexes (`SeasonBoard::DbIndex`, `DiskIndex`), the health findings of the season, `PdfResults::DbComparison` for each meeting with a result PDF and its extraction report, the Outbox registry, and W3 when it exists. **Scan** button and the time of the last scan; the page reads only the snapshot.
+- **S3. Actions**: the board's actions (crawl, extract, prepare, open in Data-Fix, open in Sources) and the health **Fix** buttons, every one an operator click: no automation on a season that is not the board's. Same guards (`Drift::Gate`, `DataFix::Guards`).
+- **S4. Season choice**: one setting per operator (ops setting, like `sources.season_id`), so Sources and the workspace open on the same season.
+- **S5. External results**: for a past season, W1-W2 and G1-G2 run on demand from the workspace (a FICR or Go&Swim listing of that season's years), to find results never imported.
+- **S6. Done when**: for season 252 (closed) the page lists what is in, missing and to fix without any manual lookup, and the numbers match the health report and the disk.
+
+## Order suggested
+
+T1 first (it guards every reader fix), then F1 and F2; T2 before K1-K6; W1 and G1 are short spikes that decide whether W2-W7 and G2-G4 are worth building; S1-S6 can start any time and later show the W and G results.
