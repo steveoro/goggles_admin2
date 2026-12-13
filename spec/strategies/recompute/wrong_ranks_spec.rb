@@ -29,6 +29,18 @@ RSpec.describe Recompute::WrongRanks do
       .to eq(Recompute::CompetitionRanking.for_rows(rows.map(&:reload)).transform_keys(&:id))
   end
 
+  it 'counts a NULL time part or flag as 0, as Recompute::CompetitionRanking does' do
+    rows = [mir(30, 2), mir(31, 1), mir(29, 3), mir(32, 4), mir(28, 0)]
+    rows[0].update_columns(minutes: nil) # rubocop:disable Rails/SkipsModelValidations
+    rows[1].update_columns(hundredths: nil) # rubocop:disable Rails/SkipsModelValidations
+    rows[2].update_columns(disqualified: nil) # rubocop:disable Rails/SkipsModelValidations
+    rows[3].update_columns(out_of_race: nil) # rubocop:disable Rails/SkipsModelValidations
+    rows[4].update_columns(minutes: nil, seconds: nil, hundredths: nil) # rubocop:disable Rails/SkipsModelValidations
+    found = wrong_rows
+    expect(rows.to_h { |row| [row.id, expected_by_sql(row.reload, found)] })
+      .to eq(Recompute::CompetitionRanking.for_rows(rows).transform_keys(&:id))
+  end
+
   it 'returns a NULL rank as wrong, on a valid and on an invalid row' do
     valid = mir(30, 1).tap { |row| row.update_columns(rank: nil) } # rubocop:disable Rails/SkipsModelValidations
     dsq = mir(31, 1, disqualified: true).tap { |row| row.update_columns(rank: nil) } # rubocop:disable Rails/SkipsModelValidations

@@ -6,9 +6,10 @@ module Recompute
   #
   # The MIRs and MRRs of a Season (or of one Meeting of it) whose stored rank breaks the one rank rule, with the rank
   # the rule expects. The rule is the one of Recompute::CompetitionRanking: a result is valid for ranking when it is not
-  # disqualified, not out of race and has a time (minutes * 6000 + seconds * 100 + hundredths above 0); a valid result
-  # gets the competition ranking of its time among the valid results of its program (equal times share a rank, the next
-  # rank is skipped), any other result gets rank 0. A NULL stored rank is always wrong.
+  # disqualified, not out of race and has a time (minutes * 6000 + seconds * 100 + hundredths above 0; a NULL flag or
+  # time part counts as 0, as in Ruby); a valid result gets the competition ranking of its time among the valid results
+  # of its program (equal times share a rank, the next rank is skipped), any other result gets rank 0. A NULL stored
+  # rank is always wrong.
   #
   # The rule is expressed here in SQL (window function RANK() over the valid rows of each program), so a whole season
   # is read in one query per table and only the wrong rows come back. spec/strategies/recompute/wrong_ranks_spec.rb
@@ -27,8 +28,8 @@ module Recompute
   class WrongRanks
     TABLES = { 'mir' => 'meeting_individual_results', 'mrr' => 'meeting_relay_results' }.freeze
 
-    # SQL expression: total time of a result alias +r+ in hundredths.
-    TOTAL_SQL = '(r.minutes * 6000 + r.seconds * 100 + r.hundredths)'
+    # SQL expression: total time of a result alias +r+ in hundredths (a NULL part counts as 0, as in Ruby).
+    TOTAL_SQL = '(COALESCE(r.minutes, 0) * 6000 + COALESCE(r.seconds, 0) * 100 + COALESCE(r.hundredths, 0))'
 
     # SQL condition: the result (alias +r+) is valid for ranking (not disqualified, not out of race, with a time).
     VALID_SQL = "(COALESCE(r.disqualified, 0) = 0 AND COALESCE(r.out_of_race, 0) = 0 AND #{TOTAL_SQL} > 0)".freeze

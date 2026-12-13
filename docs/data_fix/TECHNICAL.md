@@ -200,9 +200,10 @@ pipeline.refresh_new_entities!           # re-resolves only the nil-id teams / s
   way (`Import::Committers::`): `Main` (orchestration), `IndividualOverwrite`, `RelayOverwrite`, `RelayPrograms`,
   `RelayResults`, `RelayCounters`, `RelayBindingGuard`, `LapSweeper`, `ProgramSweeper`, `ResultReferences`,
   `RelayResultReferences`, `ResultUpdateRules`, `SourceKind`; the snapshot / action / validation layer shared by the
-  two reconcilers is `DataFix::OverwriteSnapshot`. Ranks: `Recompute::CompetitionRanking` is the one rule (Phase 5,
-  `Recompute::Ranks`, `Health::ResultChecks::Ranks`); the guard leaves a program with valid DB rows the source lacks
-  unchanged.
+  two reconcilers is `DataFix::OverwriteSnapshot`. Ranks: one rule, `Recompute::CompetitionRanking` in Ruby (Phase 5)
+  and `Recompute::WrongRanks` in SQL for the stored rows (`Recompute::Ranks`, `Health::ResultChecks::Ranks`), kept
+  equal by `spec/strategies/recompute/wrong_ranks_spec.rb`; the guard leaves a program with valid DB rows the source
+  lacks unchanged.
 - **Relay reconciliation** (`_meta.relay_result_overwrite`, `DataFix::RelayResultOverwriteReconciler`): `correction_enabled`,
   `purge_enabled`, `snapshot` (`version` 5) with one candidate per stored relay: `target_state` (`target_unbound`,
   `target_bound`, `target_conflict`, `target_missing`), `pairing_step` (`time`, `tied_time`, `swimmers`, `leftover`),
