@@ -10,7 +10,9 @@ module Maintenance
     # out-of-race or timeless result). Fixes the 'results.ranks' finding (the results group is checked again after an apply);
     # also offered as a follow-up button after a 'results.dedupe' or 'badge.merge' apply on the same meeting, never chained.
     # One click.
-    # The console holds the progress lines of the rake task (one line per meeting, one dot per program).
+    # The console holds the progress lines of the rake task: one line per meeting, with its number of rank updates.
+    # Summary: 'meetings' (every meeting listed), 'updates', 'updates_by_meeting' (only the meetings with updates, the
+    # most updates first).
     #
     class RanksRecompute < Maintenance::Operation
       self.key = 'ranks.recompute'
@@ -46,23 +48,25 @@ module Maintenance
 
       protected
 
-      def build_plan # rubocop:disable Metrics/AbcSize
+      def build_plan
         return blank_plan(errors: [not_found_error]) if season.nil? && meeting.nil?
 
         @ranker = ranker = Recompute::Ranks.new(season:, meeting:).call do |event, payload|
-          case event
-          when :meeting then $stdout.puts("- #{payload}:")
-          when :program then $stdout.putc('.')
-          when :meeting_done then $stdout.puts('')
-          end
+          $stdout.puts("- #{payload}") if event == :meeting
         end
         blank_plan(subjects: [{ 'type' => subject.first, 'id' => subject.second }],
-                   summary: { 'season_id' => ranker.season.id, 'meetings' => ranker.updates_by_meeting.size,
-                              'updates' => ranker.updates_count, 'updates_by_meeting' => ranker.updates_by_meeting.transform_keys(&:to_s) },
+                   summary: { 'season_id' => ranker.season.id, 'meetings' => ranker.meetings.size,
+                              'updates' => ranker.updates_count, 'updates_by_meeting' => changed_meetings(ranker) },
                    sql_lines: ranker.sql_log)
       end
 
       private
+
+      # { 'meeting id' => updates } of the meetings with rank updates only, the most updates first (then by id).
+      def changed_meetings(ranker)
+        ranker.updates_by_meeting.select { |_id, count| count.positive? }
+              .sort_by { |id, count| [-count, id] }.to_h { |id, count| [id.to_s, count] }
+      end
 
       # The season_id param itself (#season_id falls back to the meeting's season).
       def season_param = attributes['season_id']

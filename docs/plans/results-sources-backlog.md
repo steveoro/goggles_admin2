@@ -4,7 +4,7 @@ Open work found while fixing the 4° Campionato Italiano Master invernale and th
 
 | Id | Item | Kind | Status |
 |---|---|---|---|
-| O3, O5 | Operator queue: four rank recomputes left (O3); rank findings of other seasons to decide (O5) | operator | open |
+| O3, O5 | Operator queue: rank recomputes of seasons 192 and 202, ready since 0.20.17 (O3); rank findings of other seasons to decide (O5) | operator | open |
 | F1 | Niagara 1500 m pages not read | reader fix | todo |
 | F2 | Swims read twice in 9 FIN/FICR PDFs (`duplicate_swim`) | reader fix | todo |
 | F3 | 7° Trofeo Gonzaga PDF read poorly | reader fix | todo |
@@ -24,8 +24,8 @@ State on 2026-12-13, from the operation history and the Outbox (nothing waits th
 
 - **O3. Recompute ranks (left from earlier sessions):** `ranks.recompute` on `/operations`, or the **Fix** button of the Data health finding; dry run, apply, push.
   - Season 192: 60 meetings, 2571 results with a wrong rank; season 202: 18 meetings, 27 results (counted again on 2026-12-13).
-  - Held back on purpose: a season run took 35 minutes for the dry run and 22 for the apply (season 182); a faster recompute is being designed first.
-- **O5. Rank findings of the other seasons (to decide):** the rank check also has open findings in seasons that were never on the list: about 120-130 meetings each in 132-172, 222 (78), 242 (99), 252 (74), fewer in others. Counted again on 2026-12-13 (read-only, 7.5 s for every season): 36,612 results with a wrong rank in about 45 seasons. The largest are 242 (11,672), 232 (4,896), 222 (2,747) and 192 (2,571). In 232 and 242 nearly all have a time and no DSQ, so they may follow another rule (heat ranks?): sample them before deciding.
+  - Ready since 0.20.17: the recompute reads the wrong ranks with the check's query, so a season dry run takes seconds (season 182 took 35 minutes for the dry run and 22 for the apply). One run per season: the dry run of 192 should show 2,571 rank updates, the one of 202 27.
+- **O5. Rank findings of the other seasons (to decide):** the rank check also has open findings in seasons that were never on the list: about 120-130 meetings each in 132-172, 222 (78), 242 (99), 252 (74), fewer in others. Counted again on 2026-12-13 (read-only, 7.5 s for every season): 36,612 results with a wrong rank in about 45 seasons. The largest are 242 (11,672), 232 (4,896), 222 (2,747) and 192 (2,571). In 232 and 242 nearly all have a time and no DSQ, so they may follow another rule (heat ranks?): sample them before deciding. Since 0.20.17 the run time is no obstacle (a season in seconds, 242 included): this is a review decision only. In the 2025 Herbalife championships (meeting 19985) 4,301 of 8,747 results have another rank than the rule gives; the stored ranks skip numbers, like official ranks counting results no longer in the program.
 - **Done:**
   - O1, invernale (meeting 20186): committed and pushed.
   - O2, Campionato Indoor: extracted again and committed.

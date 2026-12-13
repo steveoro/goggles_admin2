@@ -3,6 +3,8 @@
 require 'rails_helper'
 
 # Rake parity (phase 13): 'recompute:ranks' replayed on the recorded baselines (see spec/support/rake_parity).
+# Baseline recorded again for the SQL recompute (Recompute::Ranks on Recompute::WrongRanks): no dots line, 'rank
+# updates: N' in the meeting lines, ', was N' in the UPDATE comments, UPDATEs in program id order; same UPDATE set.
 RSpec.describe 'recompute rake tasks parity', :rake_parity do # rubocop:disable RSpec/DescribeClass
   include RakeParity::Fixtures
 

@@ -31,9 +31,9 @@ RSpec.describe 'recompute:ranks' do # rubocop:disable RSpec/DescribeClass
     expected_sql = Recompute::Ranks.new(meeting: GogglesDb::Meeting.find(meeting.id)).call.sql_log
     output = capture_stdout_of { task.invoke }
 
-    description = "Meeting 1/1, ID #{meeting.id} '#{meeting.description}', MIRs: 2, MRRs: 0"
+    description = "Meeting 1/1, ID #{meeting.id} '#{meeting.description}', MIRs: 2, MRRs: 0, rank updates: 2"
     expect(output).to include("*** Task: recompute:ranks - season  ***\n", "\r\n- SIMULATE...............: ✔\n",
-                              "- 1 meetings found.\n\n", "- #{description}:\n.\n", "\r\nGenerating file '",
+                              "- 1 meetings found.\n\n", "- #{description}\n", "\r\nGenerating file '",
                               '>>> NOTHING WAS DONE TO THE DB', "Done.\n")
     file = Dir.glob(data_root.join('results.new/misc/*-recompute_ranks.sql').to_s).sole
     expect(File.basename(file)).to match(/\A\d{4}-#{meeting.season_id}-recompute_ranks\.sql\z/)

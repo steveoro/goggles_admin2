@@ -19,6 +19,33 @@ RSpec.describe Maintenance::Operations::RanksRecompute do
     expect(operation.to_params).to eq('meeting_id' => meeting.id)
   end
 
+  # One program of +target+ with a result per [seconds, rank].
+  def add_results(target, *seconds_and_ranks)
+    program = health_individual_program(target)
+    seconds_and_ranks.each do |seconds, rank|
+      FactoryBot.create(:meeting_individual_result, meeting_program: program, minutes: 0, seconds:, hundredths: 0, rank:)
+    end
+  end
+
+  it 'sums up a season: every meeting counted, only the meetings with changes listed, largest first', :aggregate_failures do
+    second = FactoryBot.create(:meeting, season: meeting.season)
+    third = FactoryBot.create(:meeting, season: meeting.season)
+    add_results(meeting, [30, 1], [31, 2])
+    add_results(second, [30, 2], [31, 2])
+    add_results(third, [30, 2], [31, 1])
+    summary = described_class.new(season_id: meeting.season_id).plan.summary
+    expect(summary).to include('season_id' => meeting.season_id, 'meetings' => 3, 'updates' => 3)
+    expect(summary['updates_by_meeting'].to_a).to eq([[third.id.to_s, 2], [second.id.to_s, 1]])
+  end
+
+  it 'plans nothing to apply when every rank is right', :aggregate_failures do
+    add_results(meeting, [30, 1], [30, 1], [31, 3])
+    plan = described_class.new(meeting_id: meeting.id).plan
+    expect(plan).to be_empty
+    expect(plan.write_statements_count).to eq(0)
+    expect(plan.summary).to include('meetings' => 1, 'updates' => 0, 'updates_by_meeting' => {})
+  end
+
   it 'targets a whole season with season_id (never derived from the meeting)' do
     operation = described_class.new(season_id: meeting.season_id)
     expect(operation.file_base).to eq("recompute_ranks-season_#{meeting.season_id}")

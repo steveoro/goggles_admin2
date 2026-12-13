@@ -11,8 +11,10 @@ module Recompute
   #   "competition ranking");
   # - every other result (disqualified with or without a time, no time, out of race) has rank 0.
   #
-  # A pure function, the only implementation of the rule: used by Recompute::Ranks (DB rows) and by Phase 5
-  # (Import::Phase5Steps::RankAssigner, Import::Phase5Steps::ProgramRanks: staged rows).
+  # A pure function, the rule in Ruby: used by Phase 5 (Import::Phase5Steps::RankAssigner,
+  # Import::Phase5Steps::ProgramRanks: staged rows). The stored rows are checked and fixed with the same rule in SQL
+  # (Recompute::WrongRanks: the Data health check 'results.ranks' and Recompute::Ranks, which builds the
+  # 'ranks.recompute' script); spec/strategies/recompute/wrong_ranks_spec.rb keeps the two equal.
   #
   # == Usage
   #   Recompute::CompetitionRanking.call([[:a, 3010, true], [:b, 3010, true], [:c, 3100, true], [:d, 2900, false]])

@@ -10,8 +10,10 @@ RSpec.describe Recompute::Ranks do
     FactoryBot.create(:meeting_individual_result, meeting_program: program, minutes: 0, seconds:, hundredths: 0, rank:, **attributes)
   end
 
+  # (+row+ holds the rank stored before the run)
   def update_line(row, rank, program_id: program.id)
-    "UPDATE #{row.class.table_name} SET updated_at=NOW(), rank=#{rank} WHERE id = #{row.id}; -- MPrg: #{program_id}, #{row.to_timing}"
+    "UPDATE #{row.class.table_name} SET updated_at=NOW(), rank=#{rank} WHERE id = #{row.id}; " \
+      "-- MPrg: #{program_id}, #{row.to_timing}, was #{row.rank.nil? ? 'NULL' : row.rank}"
   end
 
   def ranker
@@ -70,11 +72,62 @@ RSpec.describe Recompute::Ranks do
     expect(ranker.updates_count).to eq(0)
   end
 
-  it 'yields the progress events instead of printing' do
+  it 'yields :meeting and :meeting_done only, instead of printing' do
     mir(30, 1)
     events = []
     expect { described_class.new(meeting: GogglesDb::Meeting.find(meeting.id)).call { |event, _payload| events << event } }.not_to output.to_stdout
-    expect(events).to eq(%i[meeting program meeting_done])
+    expect(events).to eq(%i[meeting meeting_done])
+  end
+
+  it 'writes no UPDATE when every rank is right', :aggregate_failures do
+    mir(30, 1)
+    result = ranker
+    expect(result.updates_count).to eq(0)
+    expect(result.sql_log).to eq(
+      Merge::Badge.start_transaction_log +
+      ["--\r\n-- *** Recompute ranks: season #{meeting.season_id}, 1 meeting(s) ***\r\n--\r\n",
+       "-- Meeting 1/1, ID #{meeting.id} '#{meeting.description}', MIRs: 1, MRRs: 0, rank updates: 0"] +
+      Merge::Badge.end_transaction_log
+    )
+  end
+
+  it 'groups the UPDATEs by program id, individual and relay programs alike' do
+    relay = health_add_mrr(meeting)
+    relay.update_columns(minutes: 2, seconds: 0, hundredths: 0, rank: 3, disqualified: false, out_of_race: false) # rubocop:disable Rails/SkipsModelValidations
+    individual = mir(30, 2)
+    expect(relay.meeting_program_id).to be < program.id
+    expect(ranker.sql_log.grep(/\AUPDATE/)).to eq([update_line(relay.reload, 1, program_id: relay.meeting_program_id), update_line(individual, 1)])
+  end
+
+  it 'lists every meeting with programs of the season, by id, with its counts', :aggregate_failures do
+    mir(30, 1)
+    second = FactoryBot.create(:meeting, season: meeting.season)
+    wrong = FactoryBot.create(:meeting_individual_result, meeting_program: health_individual_program(second),
+                                                          minutes: 0, seconds: 30, hundredths: 0, rank: 2)
+    result = described_class.new(season: GogglesDb::Season.find(meeting.season_id)).call
+    expect(result.sql_log.grep(/\A-- Meeting/)).to eq(
+      ["-- Meeting 1/2, ID #{meeting.id} '#{meeting.description}', MIRs: 1, MRRs: 0, rank updates: 0",
+       "-- Meeting 2/2, ID #{second.id} '#{second.description}', MIRs: 1, MRRs: 0, rank updates: 1"]
+    )
+    expect(result.sql_log.grep(/\AUPDATE/)).to eq([update_line(wrong, 1, program_id: wrong.meeting_program_id)])
+    expect(result.updates_by_meeting).to eq(meeting.id => 0, second.id => 1)
+    expect(result.meetings.map(&:id)).to eq([meeting.id, second.id])
+  end
+
+  it 'writes NULL ranks, saying was NULL' do
+    valid = mir(30, 1).tap { |row| row.update_columns(rank: nil) } # rubocop:disable Rails/SkipsModelValidations
+    dsq = mir(31, 1, disqualified: true).tap { |row| row.update_columns(rank: nil) } # rubocop:disable Rails/SkipsModelValidations
+    expect(ranker.sql_log.grep(/\AUPDATE/)).to eq([update_line(valid, 1), update_line(dsq, 0)])
+  end
+
+  it 'leaves no wrong rank once its UPDATEs run' do
+    # (ties, a timed DSQ faster than the valid rows, a swapped pair, a timeless row with a rank)
+    [[30, 1], [30, 2], [25, 1, { disqualified: true }], [33, 5], [32, 4], [0, 3]].each { |seconds, rank, flags| mir(seconds, rank, **flags.to_h) }
+    updates = ranker.sql_log.grep(/\AUPDATE/)
+    # (the UPDATE statements only: the example runs inside the spec transaction)
+    updates.each { |line| GogglesDb::Meeting.connection.execute(line.split(';').first) }
+    expect(updates.size).to eq(5)
+    expect(Recompute::WrongRanks.call(season_id: meeting.season_id, meeting_id: meeting.id)).to eq([])
   end
 
   it 'prefers the season to the meeting and needs one of them' do
