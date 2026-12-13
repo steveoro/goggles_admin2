@@ -21,8 +21,9 @@ module Ops
   # 'draft' is reserved (a run is created already 'inspecting').
   #
   # == Attributes
-  # - mode: 'wizard' (the job loads the dump) or 'terminal' (the operator loads it with db:rebuild, then clicks
-  #   "Load done, run post-steps"); step: current step key (texts 'db_restore.steps.<step>');
+  # - mode: 'wizard' (the job loads the dump), 'terminal' (the operator loads it with db:rebuild, then clicks
+  #   "Load done, run post-steps") or 'command' (bin/rails db_restore:rebuild, DbRestore::TerminalRebuild: fetch,
+  #   load and post-steps in the rake process); step: current step key (texts 'db_restore.steps.<step>');
   # - dump_*: the chosen dump and what DbRestore::DumpInspector read from it; inspection: the inspector's details
   #   (header, warnings, errors, Outbox scripts newer than the dump, the dump's API URL);
   # - snapshot_path / ops_backup_path: the safety snapshot of the MySQL DB and the ops DB backup;
@@ -31,7 +32,7 @@ module Ops
   #   'paused_queues'); outcome: the post-step results; progress_bytes: compressed bytes read by the load;
   # - log (LOG_LIMIT, newest kept), error; job_id; progress_token_digest (SHA-256 of the progress page token).
   #
-  class RestoreRun < ApplicationRecord
+  class RestoreRun < ApplicationRecord # rubocop:disable Metrics/ClassLength
     self.table_name = 'restore_runs'
 
     STATUSES = %w[
@@ -43,7 +44,7 @@ module Ops
     OPEN_STATUSES = (STATUSES - TERMINAL_STATUSES).freeze
     # Before the typed confirmation (the run can still be cancelled).
     PREPARING_STATUSES = %w[draft inspecting ready snapshotting].freeze
-    MODES = %w[wizard terminal].freeze
+    MODES = %w[wizard terminal command].freeze
     LOG_LIMIT = 64.kilobytes
     ERROR_LIMIT = 8.kilobytes
     # A load or post-step run without a heartbeat for this long is shown as interrupted (the worker died).
@@ -53,6 +54,9 @@ module Ops
 
     # (The preserved values may hold the operator's API token until re-applied: never shown by inspect / logged binds.)
     self.filter_attributes += %w[preserved progress_token_digest]
+
+    # Optional callable receiving each line appended to the log (not stored: db_restore:rebuild prints them).
+    attr_accessor :log_listener
 
     validates :status, inclusion: { in: STATUSES }
     validates :mode, inclusion: { in: MODES }
@@ -141,11 +145,42 @@ module Ops
       moved == 1
     end
 
-    # Appends a timestamped line to the log (keeps the newest LOG_LIMIT bytes; API tokens scrubbed).
+    # Appends a timestamped line to the log (keeps the newest LOG_LIMIT bytes; API tokens scrubbed), then passes
+    # the line (without its time) to the log listener, if any.
     def append_log!(line)
-      text = "#{log}[#{Time.current.utc.strftime('%H:%M:%S')}] #{scrub(line).squish.truncate(500)}\n"
+      clean = scrub(line).squish.truncate(500)
+      text = "#{log}[#{Time.current.utc.strftime('%H:%M:%S')}] #{clean}\n"
       text = text.byteslice(text.bytesize - LOG_LIMIT, LOG_LIMIT).to_s.scrub('') if text.bytesize > LOG_LIMIT
       update!(log: text)
+      log_listener&.call(clean)
+    end
+
+    # The typed confirmation (wizard) or the terminal prompt (db_restore:rebuild): in one ops transaction the run
+    # becomes 'confirmed' in +mode+ with +confirmations+ merged into its own, and takes DbRestore::Lock; then the
+    # log line and the 'db_restore.confirmed' event. Returns self.
+    def confirm!(mode:, confirmations:)
+      self.class.transaction do
+        update!(status: 'confirmed', step: 'confirmed', mode:, confirmations: self.confirmations.to_h.merge(confirmations), error: nil)
+        DbRestore::Lock.acquire!(self)
+      end
+      append_log!(I18n.t('db_restore.log.confirmed', mode:))
+      Ops.record_event!(kind: 'db_restore.confirmed', level: 'warning', actor: 'operator', subject_type: 'restore_run',
+                        subject_key: id, data: { 'dump' => dump_basename, 'database' => target_database, 'mode' => mode })
+      self
+    end
+
+    # Stores what DbRestore::DumpInspector read (+result+: a DbRestore::DumpInspector::Result): 'ready' when the dump
+    # can be loaded, 'failed' with the inspection errors otherwise. Returns self.
+    def store_inspection!(result)
+      update!(
+        status: result.ok? ? 'ready' : 'failed', step: result.ok? ? 'inspected' : 'inspect_failed',
+        dump_bytes: result.bytes, dump_sha256: result.sha256, dump_taken_at: result.taken_at,
+        dump_schema_version: result.schema_version, dump_tables: result.tables, dump_iq_next_id: result.iq_next_id,
+        inspection: result.details, error_text: result.ok? ? nil : inspection_errors_text(result),
+        finished_at: result.ok? ? nil : Time.current
+      )
+      append_log!(I18n.t(result.ok? ? 'db_restore.log.inspected' : 'db_restore.log.inspect_failed', count: result.tables.size))
+      self
     end
 
     # Current step + log line.
@@ -180,6 +215,10 @@ module Ops
     end
 
     private
+
+    def inspection_errors_text(result)
+      result.errors.map { |error| I18n.t("db_restore.inspection.errors.#{error['code']}", detail: error['detail'].to_s) }.join(' • ')
+    end
 
     def silence_token_sql(&)
       DbRestore.without_sql_log(&)

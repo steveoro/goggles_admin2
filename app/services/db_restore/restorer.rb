@@ -15,6 +15,7 @@ module DbRestore
   # - 'snapshot'   ("Load safety snapshot"): interrupted -> loading; loads the safety snapshot + post-steps.
   # Until MySQL is touched a failure releases the lock (run 'failed', queues resumed); afterwards the run becomes
   # 'interrupted' and the lock stays (the progress page offers resume / snapshot / abandon).
+  # A Ctrl-C (Interrupt, when db_restore:rebuild drives the restore inline) is recorded the same way, then re-raised.
   #
   class Restorer # rubocop:disable Metrics/ClassLength
     MODES = %w[load terminal post_steps resume snapshot].freeze
@@ -70,6 +71,10 @@ module DbRestore
     rescue StandardError => e
       handle_failure(e)
       true
+    rescue Interrupt
+      # (Ctrl-C in db_restore:rebuild: recorded like any failure, then left to the caller.)
+      handle_failure(Interrupted.new(I18n.t('db_restore.errors.interrupted')))
+      raise
     end
 
     private
@@ -164,7 +169,7 @@ module DbRestore
     # rubocop:disable-next Metrics/AbcSize
     def handle_failure(error)
       run.reload
-      message = DbRestore.scrub(error.is_a?(Refused) || error.is_a?(CommandFailed) ? error.message : "#{error.class}: #{error.message}",
+      message = DbRestore.scrub([Refused, CommandFailed, Interrupted].any? { |klass| error.is_a?(klass) } ? error.message : "#{error.class}: #{error.message}",
                                 secrets: [run.preserved.to_h['jwt']])
       Rails.logger.error("[DbRestore::Restorer] run #{run.id} (#{mode}): #{message}")
       if awaiting_terminal_refusal?(error)

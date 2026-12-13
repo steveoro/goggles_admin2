@@ -257,22 +257,15 @@ class DbRestoreController < ApplicationController # rubocop:disable Metrics/Clas
     run.ready? && (run.snapshot_exists? || run.ticked?(:skip_snapshot))
   end
 
-  # Typed confirmation accepted: token, confirmations, status 'confirmed' and the lock, in one ops transaction.
+  # Typed confirmation accepted: confirmations, status 'confirmed' and the lock (Ops::RestoreRun#confirm!), then the
+  # progress page token (returned).
   def start_run!(terminal:)
-    token = nil
-    Ops::ApplicationRecord.transaction do
-      confirmations = @run.confirmations.to_h.merge(
-        'typed_name' => true, 'api_url_choice' => DbRestore::Preserver::CHOICES.include?(params[:api_url_choice]) ? params[:api_url_choice] : 'keep',
-        'confirmed_by' => current_user.id, 'confirmed_at' => Time.current.utc.iso8601
-      )
-      @run.update!(status: 'confirmed', step: 'confirmed', mode: terminal ? 'terminal' : 'wizard', confirmations:, error: nil)
-      token = @run.issue_token!
-      DbRestore::Lock.acquire!(@run)
-    end
-    @run.append_log!(t('db_restore.log.confirmed', mode: @run.mode))
-    Ops.record_event!(kind: 'db_restore.confirmed', level: 'warning', actor: 'operator', subject_type: 'restore_run',
-                      subject_key: @run.id, data: { 'dump' => @run.dump_basename, 'database' => @run.target_database, 'mode' => @run.mode })
-    token
+    confirmations = {
+      'typed_name' => true, 'api_url_choice' => DbRestore::Preserver::CHOICES.include?(params[:api_url_choice]) ? params[:api_url_choice] : 'keep',
+      'confirmed_by' => current_user.id, 'confirmed_at' => Time.current.utc.iso8601
+    }
+    @run.confirm!(mode: terminal ? 'terminal' : 'wizard', confirmations:)
+    @run.issue_token!
   end
 
   # Pauses DbRestore::PAUSED_QUEUES as soon as the lock is taken, so that no job of those queues is claimed (and

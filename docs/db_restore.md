@@ -2,7 +2,7 @@
 
 When the DB sync verdict (`/db_sync`, see `docs/db_sync.md`) is red and the local development DB should mirror production again, the wizard at `/db_restore/new` replaces the local MySQL DB with a production dump already on disk, keeping the local-only state. Entry points: the "Restore local DB..." button on `/db_sync`, and the secondary link of the red DB sync item in the dashboard inbox.
 
-Fetching a dump from production stays manual: production dumps are made by `db:dump` inside the server container (`/app/db/dump/production.sql.bz2`, i.e. `~/Projects/goggles_deploy/backups` on the server); copy one by hand to `goggles_main/db/dump/production-NNNN-label.sql.bz2`. Restoring production, rebuilding the test DB and upgrading the engine stay in the terminal.
+Production dumps are made by `db:dump` inside the server container (`/app/db/dump/production.sql.bz2`, i.e. `~/Projects/goggles_deploy/backups` on the server). The wizard loads a dump already in a dump folder (copied by hand to `goggles_main/db/dump/production-NNNN-label.sql.bz2`); `bin/rails db_restore:rebuild` fetches a fresh one and loads it (see "Terminal command" below). Restoring production, rebuilding the test DB and upgrading the engine stay in the terminal.
 
 ## What a restore keeps and changes
 
@@ -54,6 +54,30 @@ cp /path/to/production-NNNN-label.sql.bz2 ~/Projects/goggles_main/db/dump/ && (c
 ```
 
 Run it, then click **"Load done, run post-steps"**: the wizard checks that `schema_migrations` and the core tables are there and runs step 7. The same command loads the safety snapshot by hand (`from=development-NNNN-pre-restore`).
+
+## Terminal command (`db_restore:rebuild`)
+
+The routine "DB sync is amber or red, take a fresh production copy" in one command, run in goggles_admin2 (0.20.14):
+
+```bash
+bin/rails db_restore:rebuild
+```
+
+1. **Checks**: the wizard's preconditions (target guards, ops DB, no other open run, Outbox queue empty, no live push run, no blocking job, Data-Fix reviews only with `discard_reviews=1`). Refused: the reasons are printed and nothing is fetched or touched.
+2. **Fetch** (`DbRestore::DumpFetcher`): `bundle exec cap production db:dump`, then `bundle exec cap production db:dump[get]`, in `goggles_main` (your terminal stays attached, so SSH prompts work). A failed command stops before anything is renamed. The fetch is recorded like one started from the DB sync page (**Fetch production dump**, see `docs/db_sync.md`): the page shows it, and the command refuses to fetch while a page fetch runs (`from=` still works).
+3. **Name**: the download `goggles_main/db/dump/production.sql.bz2` becomes `production-<NNNN>-backup.sql.bz2`, where NNNN is the highest Outbox script applied on production (with the queue empty, the last script pushed); `-2`, `-3`, ... when the name is taken: a numbered dump is never overwritten. It is then copied as `development.sql.bz2`, so a bare `db:rebuild` in goggles_main keeps working.
+4. **Inspection** (the wizard's), then a summary (dump and its time, target DB, sign-in kept or not, inspection warnings) and one `Proceed? [y/N]` (anything else, or no answer, cancels: nothing changed).
+5. **Load and post-steps**: the wizard's own path, run inline in the rake process (`DbRestore::TerminalRebuild` → `DbRestore::Restorer`, run mode `command`): restore lock (pages answer "restore in progress", jobs wait), queues paused, API URL and the background admin user's sign-in token kept, load, post-steps (environment back to development, staging purged, Data-Fix matches marked stale, **remote writes older than the dump acknowledged**, DB sync check). Each step is printed as it runs, with the progress page link.
+6. **Outcome**: covered remote writes, pending engine migrations (with the command), the DB sync verdict and its reasons. Exit status 0; 1 when refused, failed or cancelled; 130 on Ctrl-C.
+
+Options: `from=<dump name or path>` loads an existing dump instead of fetching one (a path, or a name with or without `.sql.bz2` in the dump folders); `yes=1` skips the prompt; `discard_reviews=1`; `snapshot=1` takes the safety snapshot first (off by default: the Outbox queue must be empty, so nothing local can be lost, and a failed load is fixed by loading again); `resume=1` finishes an interrupted run (below).
+
+**Ctrl-C or a failure** (the command prints what to do):
+
+- before the load (at the prompt, during the fetch or the inspection): the run is closed (cancelled or failed), the lock released and the queues resumed: nothing changed, run the command again;
+- during the load or the post-steps: the run is interrupted and the lock stays (the local DB may be half loaded, without its `users` and `settings` tables). Finish it with `bin/rails db_restore:rebuild resume=1` (loads the same dump again, then the post-steps, with the sign-in token captured the first time), or **Resume from load** on the printed progress page. Last resort: `bin/rails db_restore:abandon database=<name>`, then the goggles_main `db:rebuild` command it shows, then sign in again and **Acknowledge** the remote writes on `/db_sync`.
+
+The run shows in the restore history like a wizard run. Without a valid background admin token the load goes on and the summary says to sign in again afterwards.
 
 ## After updating to 0.10.91
 

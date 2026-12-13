@@ -11,6 +11,8 @@
     [t('db_sync.fields.remote_writes'), fingerprint.remote_writes_count]
   ]
   rows << [t('db_sync.fields.duration'), "#{fingerprint.duration} s"] if fingerprint.duration
+  # (amber because production changed after the last sync: the remote-writes hint applies)
+  remote_change = fingerprint.effective_verdict == 'amber' && fingerprint.reason_list.pluck(:code).intersect?(%w[remote_writes remote_updated])
 %section.mb-4#db-sync-verdict{ data: { verdict: fingerprint.effective_verdict } }
   .card
     .card-body
@@ -26,6 +28,8 @@
           %ul.mt-3.mb-0#db-sync-reasons
             - fingerprint.reason_list.each do |reason|
               %li{ data: { reason_code: reason[:code] } }= Drift::ReasonText.call(reason)
+          - if remote_change
+            %p.small.mt-2.mb-0#db-sync-remote-writes-hint= t('db_sync.remote_writes_hint')
           - if fingerprint.error.present?
             .alert.alert-danger.small.mt-3.mb-0#db-sync-error= fingerprint.error
         %dl.row.small.mb-0.app-db-sync-facts

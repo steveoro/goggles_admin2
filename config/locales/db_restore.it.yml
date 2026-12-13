@@ -266,6 +266,7 @@ it:
         no_dump_date: "nessuna riga 'Dump completed': si usa l'ora del file come ora del dump"
         scripts_after_dump: "%{count} script dell'Outbox sono stati inviati dopo la creazione di questo dump (%{detail}): il DB ripristinato non li conterrà (nessuna riesecuzione in questa versione: meglio un dump più recente)"
     errors:
+      interrupted: "Interrotto dal terminale (Ctrl-C)"
       dump_missing: "File del dump non trovato: %{path}"
       target_refused: "Il database di destinazione non supera i controlli (ambiente, host, nome)."
       no_snapshot_dir: "Non esiste nessuna cartella dei dump per la copia di sicurezza."
@@ -316,6 +317,8 @@ it:
         rolled_back: "DB locale riportato alla copia di sicurezza"
         failed: "Ripristino del DB locale fallito (nulla modificato)"
         interrupted: "Ripristino del DB locale interrotto"
+        fetched: "Dump di produzione scaricato"
+        fetch_failed: "Scaricamento del dump di produzione non riuscito"
         abandoned: "Ripristino del DB locale abbandonato"
   inbox:
     drift:
@@ -325,3 +328,21 @@ it:
       post_restore: "dopo un ripristino del DB"
     actions:
       restore: "Ripristina DB locale..."
+      fetch: "Scarica dump di produzione"
+    fetch:
+      skipped: "Annullato: un ripristino del DB locale è partito prima che lo scaricamento potesse iniziare."
+      restarted: "Il server si è fermato durante lo scaricamento (il dump potrebbe essere ancora in corso in produzione): attendi qualche minuto, poi scaricalo di nuovo."
+      confirm: "Creare un dump aggiornato sul server di produzione e scaricarlo in goggles_main/db/dump? Richiede alcuni minuti; il DB locale non viene toccato."
+      running: "Scaricamento di un dump di produzione in corso dalle %{time}… (il DB locale non viene toccato)"
+      running_terminal: "bin/rails db_restore:rebuild sta scaricando un dump di produzione dalle %{time}…"
+      lost: "Lo scaricamento partito alle %{time} non dà segni di vita da %{minutes} minuti (server riavviato?): scaricalo di nuovo."
+      done_title: "Ultimo dump di produzione scaricato"
+      done: "%{size}, scaricato %{time}"
+      gone: "Il file non è più nella sua cartella."
+      restore: "Ripristina da questo dump"
+      failed: "Scaricamento non riuscito (%{time}): %{error}"
+      terminal_hint: "Lo stesso dal terminale: bin/rails db_restore:rebuild"
+    flash:
+      fetch_queued: "Scaricamento di un dump di produzione avviato: richiede alcuni minuti."
+      fetch_running: "Un dump di produzione è già in scaricamento."
+    remote_writes_hint: "Queste scritture sono state fatte in produzione dopo l'ultimo allineamento: scarica un dump aggiornato e ripristinalo, oppure usa «Presa visione delle scritture remote» se non ti servono in locale."

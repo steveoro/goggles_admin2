@@ -2,7 +2,8 @@
   Live frame of the DB sync page ('db-sync-frame'), also rendered alone (no layout) by db_sync_path(frame: 1).
   Locals: see DbSyncController#frame_locals. Reads only ops DB rows.
 = turbo_frame_tag('db-sync-frame', target: '_top', data: { 'outbox-target': 'frame' }) do
-  %span.d-none{ data: { 'outbox-busy': check_pending.to_s } }
+  %span.d-none{ data: { 'outbox-busy': (check_pending || fetch&.running? || false).to_s } }
+  = render(partial: 'db_sync/fetch', locals: { fetch: })
   - if check_pending
     .alert.alert-info.d-flex.align-items-center.gap-2#db-sync-pending
       %span.spinner-border.spinner-border-sm{ 'aria-hidden' => 'true' }

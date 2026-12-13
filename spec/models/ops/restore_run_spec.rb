@@ -77,4 +77,26 @@ RSpec.describe Ops::RestoreRun do
     expect(create_restore_run(dump_bytes: 200, progress_bytes: 50).progress_percent).to eq(25.0)
     expect(create_restore_run(dump_bytes: nil).progress_percent).to be_nil
   end
+
+  it 'accepts the command mode (db_restore:rebuild)' do
+    expect(create_restore_run(mode: 'command')).to be_valid
+  end
+
+  it 'passes each appended log line to the log listener' do
+    run = create_restore_run
+    lines = []
+    run.log_listener = ->(line) { lines << line }
+    run.append_log!('Loading    the dump')
+    expect(lines).to eq(['Loading the dump'])
+    expect(run.reload.log).to include('Loading the dump')
+  end
+
+  it 'confirm! confirms in the given mode, merges the confirmations, takes the lock and records the event' do
+    run = create_restore_run(confirmations: { 'discard_reviews' => true })
+    run.confirm!(mode: 'command', confirmations: { 'confirmed_via' => 'rake' })
+    expect(run.reload).to have_attributes(status: 'confirmed', step: 'confirmed', mode: 'command')
+    expect(run.confirmations).to include('discard_reviews' => true, 'confirmed_via' => 'rake')
+    expect(DbRestore::Lock.current_run).to eq(run)
+    expect(Ops::Event.where(kind: 'db_restore.confirmed').last.data['mode']).to eq('command')
+  end
 end

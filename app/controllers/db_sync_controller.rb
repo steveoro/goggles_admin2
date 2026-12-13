@@ -10,7 +10,10 @@
 #
 # - show:        the page (<tt>id=</tt> shows a past check; <tt>frame=1</tt> renders only the live frame);
 # - check:       "Check now": enqueues a full DriftCheckJob (trigger 'manual'; read-only on both sides);
-# - acknowledge: marks the remote writes logged so far as reviewed (same setting as /remote_writes), then checks.
+# - acknowledge: marks the remote writes logged so far as reviewed (same setting as /remote_writes), then checks;
+# - fetch:       "Fetch production dump": records a running fetch (DbRestore::FetchState) and enqueues
+#                DbRestore::FetchJob (cap dump + download in goggles_main; never touches the local DB). The frame shows
+#                the last fetch, with "Restore from this dump" (the wizard's POST /db_restore) once it is done.
 #
 class DbSyncController < ApplicationController
   HISTORY_LIMIT = 20
@@ -50,6 +53,17 @@ class DbSyncController < ApplicationController
     end
   end
 
+  # POST /db_sync/fetch
+  def fetch
+    return redirect_to(db_sync_path, alert: t('db_sync.flash.ops_missing')) unless Ops.available?
+
+    state = DbRestore::FetchState.start!(via: 'page')
+    DbRestore::FetchJob.perform_later(fetch_id: state.id)
+    redirect_to(db_sync_path, notice: t('db_sync.flash.fetch_queued'))
+  rescue DbRestore::Refused
+    redirect_to(db_sync_path, alert: t('db_sync.flash.fetch_running'))
+  end
+
   protected
 
   # The page reads only the local ops DB; "Check now" only enqueues the job (which uses the background JWT).
@@ -71,6 +85,7 @@ class DbSyncController < ApplicationController
     @remote_writes = Ops::RemoteWrite.for_base_url(@api_url).succeeded.since(since).recent.limit(REMOTE_WRITES_LIMIT).to_a
     @capabilities = APICapabilities.new(base_url: @api_url)
     @check_pending = check_pending?
+    @fetch = DbRestore::FetchState.current
   end
 
   # True while a "Check now" is newer than the last stored check (the frame keeps polling).
@@ -88,7 +103,7 @@ class DbSyncController < ApplicationController
     {
       ops_available: @ops_available, api_url: @api_url, fingerprint: @fingerprint, latest: @latest, history: @history || [],
       remote_writes: @remote_writes || [], last_green_at: @last_green_at, acknowledged_at: @acknowledged_at,
-      capabilities: @capabilities, check_pending: @check_pending
+      capabilities: @capabilities, check_pending: @check_pending, fetch: @fetch
     }
   end
 end

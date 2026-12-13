@@ -1,0 +1,38 @@
+-#
+  The last fetch of a production dump (locals: fetch = DbRestore::FetchState or nil), at the top of the DB sync frame:
+  running (the frame keeps polling), lost, done ("Restore from this dump": the wizard's POST /db_restore with the
+  dump path) or failed (the error, cap's last output lines and the terminal command).
+- if fetch
+  :ruby
+    status = fetch.lost? ? 'lost' : fetch.status
+    started = fetch.started_at ? l(fetch.started_at.localtime, format: :short) : '-'
+    finished = fetch.finished_at ? l(fetch.finished_at.localtime, format: :short) : '-'
+    restore_options = { method: :post, params: { dump: fetch.dump_path }, class: 'btn btn-sm btn-primary',
+                        id: 'btn-db-sync-restore-fetched', form: { data: { turbo: false } } }
+  %section.mb-4#db-sync-fetch{ data: { fetch_status: status } }
+    - case status
+    - when 'running'
+      .alert.alert-info.d-flex.align-items-center.gap-2.mb-0
+        %span.spinner-border.spinner-border-sm{ 'aria-hidden' => 'true' }
+        = t(fetch.via == 'terminal' ? 'db_sync.fetch.running_terminal' : 'db_sync.fetch.running', time: started)
+    - when 'lost'
+      .alert.alert-warning.mb-0= t('db_sync.fetch.lost', time: started, minutes: DbRestore::FetchState::LOST_AFTER.in_minutes.to_i)
+    - when 'done'
+      .card.border-success
+        .card-body.d-flex.flex-wrap.align-items-center.gap-3
+          .flex-grow-1
+            %h2.h6.mb-1= t('db_sync.fetch.done_title')
+            .font-monospace.text-break= fetch.dump_basename
+            .small.text-body-secondary= t('db_sync.fetch.done', size: number_to_human_size(fetch.bytes), time: finished)
+          - if fetch.dump_present?
+            = button_to(db_restores_path, **restore_options) do
+              %i.fa-solid.fa-database{ 'aria-hidden' => 'true' }
+              = t('db_sync.fetch.restore')
+          - else
+            .small.text-danger= t('db_sync.fetch.gone')
+    - when 'failed'
+      .alert.alert-danger.mb-0
+        %p.mb-2= t('db_sync.fetch.failed', time: finished, error: fetch.error)
+        - if fetch.output.any?
+          %pre.small.text-wrap.bg-body.border.rounded.p-2.mb-2= fetch.output.join("\n")
+        %p.small.mb-0= t('db_sync.fetch.terminal_hint')

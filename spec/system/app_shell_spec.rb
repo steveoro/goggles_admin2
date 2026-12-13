@@ -89,6 +89,38 @@ RSpec.describe 'App shell' do
       expect(page).to have_no_css('.tooltip.app-status-tooltip', text: 'Crawler down')
       expect_no_js_errors
     end
+
+    it 'reloads the status pills when a check finishes (app notification)' do
+      allow(SystemStatus::Registry).to receive(:results).and_return(ok_results)
+      visit(settings_path)
+      expect(page).to have_css('turbo-frame#shell-status .app-status-pill', count: 1)
+
+      results = ok_results.dup
+      results[1] = SystemStatus::Result.new(key: :db_sync, label: 'DB sync', level: :warn, detail: 'Amber')
+      allow(SystemStatus::Registry).to receive(:results).and_return(results)
+      page.execute_script("document.dispatchEvent(new CustomEvent('app-notification', { detail: { dom_id: 'db-sync-ping' } }))")
+      expect(page).to have_css('turbo-frame#shell-status #status-pill-db_sync[data-status-level="warn"]')
+      expect_no_js_errors
+    end
+
+    it 'reloads the pills once for a burst of notifications' do
+      allow(SystemStatus::Registry).to receive(:results).and_return(ok_results)
+      visit(settings_path)
+      expect(page).to have_css('turbo-frame#shell-status .app-status-pill', count: 1)
+
+      page.execute_script(<<~JS)
+        window.statusLoads = 0
+        document.getElementById('shell-status').addEventListener('turbo:frame-load', () => { window.statusLoads += 1 })
+      JS
+      sleep(1.5) # (the first load may still fire its event: start counting after it)
+      page.execute_script(<<~JS)
+        window.statusLoads = 0
+        for (let i = 0; i < 3; i++) document.dispatchEvent(new CustomEvent('app-notification', { detail: { dom_id: 'season-board-ping' } }))
+      JS
+      sleep(2) # (debounce + frame load)
+      expect(evaluate_script('window.statusLoads')).to eq(1)
+      expect_no_js_errors
+    end
   end
 
   describe 'journey 13: collapsing the sidebar' do

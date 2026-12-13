@@ -266,6 +266,7 @@ en:
         no_dump_date: "no 'Dump completed' line: the file time is used as the dump time"
         scripts_after_dump: "%{count} Outbox script(s) were pushed after this dump was taken (%{detail}): the restored DB won't have them (no replay in this version: prefer a newer dump)"
     errors:
+      interrupted: "Interrupted from the terminal (Ctrl-C)"
       dump_missing: "Dump file not found: %{path}"
       target_refused: "The target database failed the guards (environment, host, name)."
       no_snapshot_dir: "No dump folder exists for the safety snapshot."
@@ -317,6 +318,8 @@ en:
         failed: "Local DB restore failed (nothing changed)"
         interrupted: "Local DB restore interrupted"
         abandoned: "Local DB restore abandoned"
+        fetched: "Production dump fetched"
+        fetch_failed: "Production dump fetch failed"
   inbox:
     drift:
       restore: "Restore local DB"
@@ -325,3 +328,21 @@ en:
       post_restore: "after a DB restore"
     actions:
       restore: "Restore local DB..."
+      fetch: "Fetch production dump"
+    fetch:
+      skipped: "Dropped: a local DB restore started before the fetch could run."
+      restarted: "The server stopped during this fetch (the dump may still be running on production): wait a few minutes, then fetch again."
+      confirm: "Create a fresh dump on the production server and download it into goggles_main/db/dump? It takes a few minutes; the local DB is not touched."
+      running: "Fetching a production dump since %{time}… (the local DB is not touched)"
+      running_terminal: "bin/rails db_restore:rebuild is fetching a production dump since %{time}…"
+      lost: "The fetch started at %{time} gave no sign of life for %{minutes} minutes (server restarted?): fetch again."
+      done_title: "Last production dump fetched"
+      done: "%{size}, fetched %{time}"
+      gone: "The file is no longer in its folder."
+      restore: "Restore from this dump"
+      failed: "The fetch failed (%{time}): %{error}"
+      terminal_hint: "The same from the terminal: bin/rails db_restore:rebuild"
+    flash:
+      fetch_queued: "Fetching a production dump: it takes a few minutes."
+      fetch_running: "A production dump is already being fetched."
+    remote_writes_hint: "These writes were made on production after your last sync: fetch a fresh dump and restore it, or Acknowledge them if you don't need them locally."

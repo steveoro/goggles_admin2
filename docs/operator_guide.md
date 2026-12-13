@@ -204,6 +204,12 @@ Details: [HOWTO_prepare_new_season_at_championship_start.md](HOWTO_prepare_new_s
 
 **Check now** runs a fresh check. When the verdict is red because production moved on, the fix is a fresh copy of the production database: **Restore local DB...** opens the guided restore. It replaces the local database with a production dump already on your computer, keeps your sign-in, the Outbox history and the crawler files, and refuses to start while scripts are still waiting to be pushed. Every page says "Local DB restore in progress" while it runs.
 
+The usual way, from a terminal in goggles_admin2: `bin/rails db_restore:rebuild`. One command fetches a fresh dump from production (the two `cap` commands), names it after the last script pushed (`production-NNNN-backup.sql.bz2`), asks once, loads it and runs the restore's clean-up: your sign-in is kept and the remote edits older than the dump are acknowledged, so DB sync turns green by itself. Use the wizard to pick a dump by hand, or `bin/rails db_restore:rebuild from=<dump>`.
+
+Or all from the DB sync page: **Fetch production dump** creates and downloads a fresh dump in the background, whatever the verdict (a few minutes; the local database is not touched). A card follows it; when it is done, **Restore from this dump** opens the guided restore on that dump, with its usual checks and confirmation. If the fetch fails, the card shows cap's last lines: usually the web server could not use your SSH key (start it from a terminal where `cap` works), and the terminal command does the same job. When the verdict is amber because of remote edits, a line under the reasons says the same: fetch and restore, or **Acknowledge** them if you don't need them locally.
+
+The top-bar pills follow a finished check (DB sync **Check now**, FIN page check, a dump fetch) within a second, without reloading the page.
+
 Details: [db_sync.md](db_sync.md) and [db_restore.md](db_restore.md).
 
 ## Finding things

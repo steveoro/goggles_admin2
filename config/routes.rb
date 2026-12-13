@@ -266,6 +266,7 @@ Rails.application.routes.draw do
   get 'db_sync', to: 'db_sync#show', as: 'db_sync'
   post 'db_sync/check', to: 'db_sync#check', as: 'db_sync_check'
   post 'db_sync/acknowledge', to: 'db_sync#acknowledge', as: 'db_sync_acknowledge'
+  post 'db_sync/fetch', to: 'db_sync#fetch', as: 'db_sync_fetch'
 
   # Guided local DB restore (phase 14): wizard + progress page (ops DB rows; see DbRestoreController, DbRestore::*):
   scope 'db_restore', controller: 'db_restore', constraints: { id: /\d+/ } do

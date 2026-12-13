@@ -40,6 +40,8 @@ module DbRestore
   class Refused < StandardError; end
   # Raised when an external command fails (message: the command's error output, never a credential).
   class CommandFailed < StandardError; end
+  # A Ctrl-C in the process running the restore (db_restore:rebuild), recorded like a failure before re-raising it.
+  class Interrupted < StandardError; end
 
   # Anything shaped like a JWT (three base64url segments, header '{"...'), replaced by #scrub.
   JWT_LIKE = /eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/

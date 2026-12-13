@@ -9,7 +9,7 @@ module DbRestore
   # copies the server dumps by hand, as 'production-NNNN-label.sql.bz2') and this app's db/dump; editable in the
   # Ops::Setting 'db_restore.dump_dirs' (one absolute path per entry).
   #
-  # Fetching a dump from production stays a manual step. The safety snapshot goes to the first existing folder, as
+  # The wizard does not fetch dumps (bin/rails db_restore:rebuild does: DbRestore::DumpFetcher). The safety snapshot goes to the first existing folder, as
   # 'development-<NNNN>-pre-restore.sql.bz2' (NNNN: the next number over every 'production-' / 'development-' dump).
   #
   class DumpCatalog

@@ -111,6 +111,23 @@ RSpec.describe DbRestore::Restorer do
     expect(run.error).to include('schema_migrations')
   end
 
+  it 'records a Ctrl-C during the load as interrupted, keeps the lock and re-raises it' do
+    allow(loader).to receive(:call).and_raise(Interrupt)
+    expect { restorer('load', job_id: nil).call }.to raise_error(Interrupt)
+    expect(run.reload).to have_attributes(status: 'interrupted')
+    expect(run.error).to include('Ctrl-C')
+    expect(DbRestore::Lock.active?).to be(true)
+    expect(Ops::Event.where(kind: 'db_restore.interrupted').count).to eq(1)
+  end
+
+  it 'records a Ctrl-C before the drop as failed, releasing the lock and resuming the queues' do
+    allow(DbRestore::Preserver).to receive(:capture!).and_raise(Interrupt)
+    expect { restorer('load', job_id: nil).call }.to raise_error(Interrupt)
+    expect(run.reload).to have_attributes(status: 'failed')
+    expect(DbRestore::Lock.active?).to be(false)
+    expect(queues.resumed).to eq(DbRestore::PAUSED_QUEUES)
+  end
+
   it 'refuses an unknown mode' do
     expect { restorer('whatever') }.to raise_error(ArgumentError)
   end
