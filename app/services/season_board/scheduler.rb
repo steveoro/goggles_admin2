@@ -105,13 +105,16 @@ module SeasonBoard
     # Returns false (doing nothing) while the FIN id has an extraction queued or running or the PDF a scan or extraction
     # pending, true once enqueued. A failed enqueue closes the log entry as failed and re-raises (the planner then marks
     # the state refused: no outcome, a next pass may queue it again).
-    def self.pdf_extract!(season_id:, fin_event_id:, pdf_path:) # rubocop:disable Naming/PredicateMethod
+    # +force+ / +rebuild+: extract again a PDF whose LT4 an older version of its layout profile wrote, then rebuild the
+    # Data-Fix steps the new extraction changed (SeasonBoard::PdfExtractPlanner, DataFix::PdfRebuild).
+    def self.pdf_extract!(season_id:, fin_event_id:, pdf_path:, force: false, rebuild: false) # rubocop:disable Naming/PredicateMethod
       log = ActivityLog.new
       return false if fin_event_id.blank? || log.busy?(fin_event_id, kind: :extract) || PdfResults::ScanState.read(pdf_path)&.pending?
 
+      again = { force: (true if force), rebuild: (true if rebuild) }.compact
       record_and_enqueue(log, fin_event_id, season_id:, kind: :extract, origin: :auto, pdf: ActivityLog.pdf_ref(pdf_path)) do
         PdfResults::ScanState.queue!(pdf_path, {}, engine: 'profile', origin: 'auto')
-        PdfExtractJob.set(priority: AUTO_PRIORITY).perform_later(pdf_path: pdf_path.to_s, origin: 'auto', fin_event_id: fin_event_id.to_s, season_id:)
+        PdfExtractJob.set(priority: AUTO_PRIORITY).perform_later(pdf_path: pdf_path.to_s, origin: 'auto', fin_event_id: fin_event_id.to_s, season_id:, **again)
       end
       true
     end

@@ -393,6 +393,15 @@ en:
   inbox:
     sources:
       pdf_needs_profile: 'PDFs needing a profile'
+      pdf_profile_outdated: 'PDFs to extract again'
+    pdf_profile_outdated:
+      title: '%{name}: extracted with %{profile} v%{from}, the profile is now v%{to}'
+      detail_edited: 'Its Data-Fix steps hold edits, so it is not extracted again by itself: open them and use "Extract again and rebuild".'
+      detail_automation_off: 'The automatic PDF extraction is off: open its Data-Fix steps and use "Extract again and rebuild".'
+      detail_automatic: 'The automatic PDF extraction takes it (at most 2 at a time). If it stays here, the board skips it for another reason: open its Data-Fix steps and use "Extract again and rebuild".'
+      detail_pending: 'Its new extraction is queued or running.'
+      action: 'Open the Data-Fix steps'
+      pdf: 'Open the PDF'
     pdf_needs_profile:
       title: '%{name}: no layout profile matches this PDF'
       detail: 'The extraction wrote nothing. The legacy scan is still available on the PDF page.'

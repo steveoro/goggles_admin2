@@ -66,3 +66,6 @@
       = t('data_fix.stepper.edited')
       - if edits_summary
         %span.ms-1 (#{edits_summary})
+
+  -# (a source extracted by an older version of its layout profile: Extract again and rebuild)
+  = render(DataFix::PdfProfileOutdatedComponent.new(source_path: file_path, edited_phases: summary_edited_phases))

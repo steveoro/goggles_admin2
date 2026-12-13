@@ -118,6 +118,11 @@ RSpec.describe PdfResults::Extraction, type: :strategy do
       expect(File).to exist(out_path.sub('-lt4.json', '-lt4.orig-2.json'))
     end
 
+    it 'names the backup of the replaced output on the result (nil when nothing was replaced)' do
+      expect(extract(force: true).backup_path).to be_nil
+      expect(extract(force: true).backup_path).to eq(out_path.sub('-lt4.json', '-lt4.orig.json'))
+    end
+
     it 'is never replaced, even with force, when this extraction did not write it' do
       write_existing('source' => 'crawler')
       outcome = extract(force: true)

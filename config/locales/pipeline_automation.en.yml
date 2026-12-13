@@ -73,6 +73,7 @@ en:
         unreadable: 'pdftotext could not read this PDF (tried again in a day)'
         detection_deferred: 'layout profile check left for a next pass'
         refused: 'refused by the scheduler (busy meanwhile)'
+        profile_outdated_edited: 'extracted by an older version of its layout profile, but a Data-Fix step of it holds edits: left to you (Extract again and rebuild)'
     worker_mode:
       puma: 'Jobs run inside Puma (default).'
       separate: 'Jobs run in a separate bin/jobs process (SOLID_QUEUE_IN_PUMA=false).'

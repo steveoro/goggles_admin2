@@ -169,6 +169,9 @@ module DataFix
 
     def rebuild_confirm = (rescan_confirm(active_step_entry) if active_verdict&.edited)
 
+    # The steps holding edits, from the summary (nil without one: DataFix::PdfProfileOutdatedComponent reads the files).
+    def summary_edited_phases = summary && DataFix::Pipeline::PHASES.select { |phase| summary[phase]&.edited }
+
     def source_changed? = summary&.source_changed == true
     def source_changed_phases = Array(summary&.source_details&.[]('phases')).join(', ')
 

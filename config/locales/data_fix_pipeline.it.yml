@@ -122,6 +122,14 @@ it:
       confirm: 'Estrarre di nuovo %{name}? La sorgente Data-Fix viene sostituita; il file precedente resta come backup (.orig) e i file di fase diventano obsoleti e vengono ricostruiti dalla nuova sorgente (uno step modificato a mano chiede prima di scartare le modifiche).'
       pdf_page: Pagina del PDF
       pdfs_tab: PDF di Sources
+    pdf_profile_outdated:
+      title: 'Estratto con una versione precedente del suo profilo di layout (%{profile} v%{from}, ora v%{to}).'
+      text: 'Estrai di nuovo %{name} con la v%{to}: si ricostruiscono solo gli step i cui dati cambiano con la nuova estrazione, insieme agli step che ne dipendono; gli altri restano come sono, modifiche comprese.'
+      button: 'Estrai di nuovo con la v%{to} e ricostruisci'
+      confirm: 'Estrarre di nuovo %{name} con la v%{to}? La sorgente Data-Fix viene sostituita (il file precedente resta come backup, .orig); gli step i cui dati cambiano, e quelli che ne dipendono, vengono scartati e ricostruiti.'
+      edited: 'Step con modifiche che potrebbero essere scartate: %{phases}.'
+      pending: "La nuova estrazione è in coda o in corso: gli step vengono ricostruiti quando termina."
+      missing: '%{name} non è in pdfs/%{season_id} dei dati di Sources: mettilo lì per estrarlo di nuovo.'
     pipeline:
       phase5_auto_rebuilt: Fase 5 ricostruita automaticamente (uno step precedente è cambiato).
       lease_busy: 'Questa sorgente è in costruzione da parte di un''altra richiesta o di un job: riprova tra poco.'

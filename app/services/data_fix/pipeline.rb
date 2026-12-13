@@ -73,6 +73,18 @@ module DataFix
       new(file_path, progress:, actor:, user_id:, source_resolver:, lease_owner:)
     end
 
+    # The phases built on +phases+, directly or not (UPSTREAMS), sorted; +phases+ themselves are left out.
+    def self.downstream_of(phases)
+      found = Array(phases).map(&:to_i)
+      loop do
+        more = UPSTREAMS.select { |phase, upstreams| found.exclude?(phase) && upstreams.intersect?(found) }.keys
+        break if more.empty?
+
+        found += more
+      end
+      (found - Array(phases).map(&:to_i)).sort
+    end
+
     # Current value of the 'data_fix.db_generation' ops setting (bumped by every successful local commit), or 0.
     def self.db_generation
       Ops.safely(0) { Ops.available? ? Ops::Setting.fetch(DB_GENERATION_KEY, 0).to_i : 0 }
@@ -300,6 +312,22 @@ module DataFix
       write_payload!(phase, payload)
       mirror_operator_edit(phase, edited_at)
       invalidate_board!
+      true
+    end
+
+    # Records the current source file as the 'source' input of a phase's build stamp, keeping everything else (data
+    # digest, 'by', edit marker): the source was replaced by a new extraction whose section read by this phase did not
+    # change (DataFix::PdfRebuild). False when the phase is missing or carries no build stamp (nothing to re-stamp).
+    def rebase_source!(phase) # rubocop:disable Naming/PredicateMethod
+      phase = validate_phase!(phase)
+      return false unless phase_exists?(phase)
+
+      payload = read_payload(phase)
+      built = payload.dig(PhaseFileManager::META_KEY, 'built')
+      return false unless built.is_a?(Hash) && built['inputs'].is_a?(Hash) && built['inputs'].key?('source')
+
+      built['inputs']['source'] = Digests.projections(phase, self)['source']
+      write_payload!(phase, payload)
       true
     end
 

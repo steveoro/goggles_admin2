@@ -22,6 +22,29 @@ RSpec.describe DataFix::StepperComponent, type: :component do
     }
   end
 
+  it 'shows, on every step, the notice of a source extracted by an older version of its layout profile (edited steps from the summary)' do
+    data_root = Pathname.new(Dir.mktmpdir('stepper-outdated-')).realpath
+    source = data_root.join('results.new/262/a-res-lt4.json')
+    FileUtils.mkdir_p(source.dirname)
+    File.write(source, JSON.generate('_meta' => { 'source' => 'pdf_profile', 'profile' => 'fin', 'profile_version' => 2 }))
+    FileUtils.mkdir_p(data_root.join('pdfs/262'))
+    File.write(data_root.join('pdfs/262/a-res.pdf'), '%PDF')
+    allow(Sources).to receive(:data_root).and_return(data_root)
+    allow(PdfResults::ProfileRegistry).to receive(:find).and_return(nil)
+    allow(PdfResults::ProfileRegistry).to receive(:find).with('fin').and_return(instance_double(PdfResults::Profile, id: 'fin', version: 3))
+
+    [1, 4].each do |step|
+      with_request_url('/data_fix/review_sessions') do
+        render_inline(described_class.new(summary: summary(verdicts), active_step: step, file_path: source.to_s))
+      end
+      expect(page).to have_css('#data-fix-pdf-profile-outdated')
+      expect(page.find("#data-fix-pdf-profile-outdated form[action='/sources/pdfs/extract'] button")['data-turbo-confirm'])
+        .to include(I18n.t('data_fix.pdf_profile_outdated.edited', phases: '4'))
+    end
+  ensure
+    FileUtils.rm_rf(data_root) if data_root
+  end
+
   it 'renders the five step tabs (one .nav-link each) with their verdict badges and issue counts' do
     with_request_url('/data_fix/review_teams') do
       render_inline(described_class.new(summary: summary(verdicts), active_step: 2, file_path: '/x/242/a-lt4.json'))

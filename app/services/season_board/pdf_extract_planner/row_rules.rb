@@ -20,26 +20,38 @@ module SeasonBoard
     # 5. :results_archived  an archived source of the row in 'results.done' carries results (SourceProbe, full read up
     #                       to 1 MB; a larger file counts as results unless manifest-derived).
     #
+    # +replacing+ (the LT4 of an outdated extraction, PdfFolder#outdated_extraction): rule 2 ignores that source and
+    # rule 3 also takes :results_ready (that LT4, not prepared yet).
+    #
     module RowRules
       # States in which an extracted LT4 becomes the row's 'Results ready' source and is prepared by the next pass.
       STATES = %i[structure_committed structure_ready manifest_pending crawled_no_manifest link_not_crawled
                   in_review needs_review ready_to_commit prepare_failed].freeze
 
+      REPLACING_STATES = (STATES + %i[results_ready]).freeze
+
       module_function
 
       # The skip reason (Symbol) of the row, or nil. +queued_now+: a PDF of the row was queued in this pass.
-      def reason(row, queued_now: false)
+      def reason(row, queued_now: false, replacing: nil)
         if results_in_db?(row) then :results_in_db
-        elsif results_on_disk?(row) then :results_on_disk
-        elsif STATES.exclude?(row.state) then :row_state
+        elsif results_on_disk?(row, replacing:) then :results_on_disk
+        elsif states_for(replacing).exclude?(row.state) then :row_state
         elsif row.busy? || queued_now then :busy
         elsif results_archived?(row) then :results_archived
         end
       end
 
+      def states_for(replacing) = replacing ? REPLACING_STATES : STATES
+
       def results_in_db?(row) = row.results_acquired || row.results_count.positive?
 
-      def results_on_disk?(row) = Array(row.disk_entry&.sources).any?(&:results?)
+      def results_on_disk?(row, replacing: nil)
+        replaced = replacing && File.expand_path(replacing.to_s)
+        Array(row.disk_entry&.sources).any? do |source|
+          source.results? && (replaced.nil? || source.lt4_path.nil? || File.expand_path(source.lt4_path.to_s) != replaced)
+        end
+      end
 
       def results_archived?(row, probe: SourceProbe.new)
         Array(row.disk_entry&.archived_paths).any? { |path| probe.call(path, full: true)[:has_results] }

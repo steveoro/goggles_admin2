@@ -19,6 +19,10 @@ module SeasonBoard
     #                    automatically (the operator can still click). A refused automatic run (switch off, DB
     #                    restore, failed enqueue) is no outcome.
     #
+    # An outdated extraction (#outdated_extraction: its LT4 in 'results.new' only, written by an older version of its
+    # layout profile, PdfResults::ProfileStaleness) passes rule 1, and rule 5 while its last extraction ended ok: a
+    # failed re-extraction is never retried automatically.
+    #
     class PdfFolder
       RESULT_FOLDERS = %w[results.new results.done].freeze
 
@@ -39,13 +43,24 @@ module SeasonBoard
       end
 
       # The file rule the PDF fails (Symbol), or nil. +state+: its PdfResults::ScanState (or nil).
-      def reason(path, state)
-        if output?(path, '-lt4') then :lt4_exists
+      # +outdated+: the PDF's #outdated_extraction (nil: none).
+      def reason(path, state, outdated: nil)
+        if lt4_exists?(path, outdated) then :lt4_exists
         elsif output?(path, '') then :legacy_output
         elsif duplicate?(path) then :duplicate
         elsif state&.pending? then :pending
-        elsif settled?(path, state) then :settled
+        elsif settled_for?(path, state, outdated) then :settled
         end
+      end
+
+      # The extraction of the PDF written by an older version of its layout profile (PdfResults::ProfileStaleness::Entry):
+      # its LT4 in 'results.new' only (one of the same name in 'results.done' is a committed meeting); nil otherwise.
+      def outdated_extraction(path)
+        name = "#{path.basename('.*')}#{PdfResults::ExtractionPaths::LT4_SUFFIX}"
+        return if @data_dir.join('results.done', @season_id, name).file?
+
+        lt4 = @data_dir.join(PdfResults::Extraction::OUTPUT_FOLDER, @season_id, name)
+        PdfResults::ProfileStaleness.entry_for(lt4) if lt4.file?
       end
 
       # An extraction of the same file ended or was left stale (see the class notes).
@@ -85,6 +100,12 @@ module SeasonBoard
       end
 
       def settled?(path, state) = self.class.settled?(path, state)
+
+      # (the LT4 of an outdated extraction does not count: the PDF is extracted again)
+      def lt4_exists?(path, outdated) = !outdated && output?(path, '-lt4')
+
+      # (an outdated extraction whose last run ended ok is extracted again; a failed re-extraction stays settled)
+      def settled_for?(path, state, outdated) = settled?(path, state) && !(outdated && state&.outcome == 'ok')
     end
   end
 end

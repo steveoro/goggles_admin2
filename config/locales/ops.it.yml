@@ -14,6 +14,8 @@ it:
         purged: "Dati di staging Data-Fix eliminati"
         rehearsed: "Prova del commit Data-Fix eseguita (annullata)"
         rehearsal_failed: "Prova del commit Data-Fix non riuscita"
+        pdf_rebuilt: "Passi Data-Fix ricostruiti dopo una nuova estrazione del PDF"
+        pdf_rebuild_failed: "Ricostruzione Data-Fix dopo una nuova estrazione del PDF non riuscita"
       push:
         uploaded: "Script SQL inviato all'API"
         failed: "Invio dello script SQL fallito"

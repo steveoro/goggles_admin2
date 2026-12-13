@@ -147,7 +147,7 @@ A PDF of `pdfs/<season>/` qualifies when none of these rules fails (first failin
 
 | Rule (reason) | Skipped when |
 |---|---|
-| `lt4_exists` | its `<base>-lt4.json` is in `results.new` or `results.done` (never forced) |
+| `lt4_exists` | its `<base>-lt4.json` is in `results.new` or `results.done` (never forced), unless an older version of its layout profile wrote the one in `results.new` (see below) |
 | `legacy_output` | the legacy scan wrote its `<base>.json` there |
 | `duplicate` | the download ledger lists its name as an alias of another PDF |
 | `pending` | a scan or extraction of it is queued or running |
@@ -160,6 +160,8 @@ A PDF of `pdfs/<season>/` qualifies when none of these rules fails (first failin
 | `no_profile`, `unreadable` | no layout profile matches it (the check is remembered per file and profile set, so it runs again only when a profile was saved or changed), or `pdftotext` cannot read it (tried again after a day); at most 2 profile checks per pass (`detection_deferred` otherwise) |
 
 The reasons that stay true for a file (`duplicate`, `settled`, `unlinked`, `no_profile`, `unreadable`) are written once per file content to `/activity` as `board.pdf_extract_skipped`; a queued PDF is written as `board.pdf_extract_queued`, and the board row shows the extraction in its activity strip (kind extract, origin auto, marked as a result PDF, never taken for a manifest extraction). The result of each run is the usual `sources.pdf_extract_finished` / `sources.pdf_extract_failed` event, with its origin.
+
+**An extraction by an older version of its layout profile** (0.20.16; the profile was fixed and its version raised, `PdfResults::ProfileStaleness`) is extracted again, forced and with rebuild (`Scheduler.pdf_extract!(force: true, rebuild: true)`; then `DataFix::PdfRebuild` discards and rebuilds only the steps the new extraction changed): `lt4_exists` does not apply to it, `settled` applies only when its last extraction did not end ok (a failed re-extraction is never retried by itself), the results file being replaced does not count for `results_on_disk`, and a row still **Results ready** qualifies. No profile check (the profile is known). When a step of its source holds edits it is skipped as `profile_outdated_edited` and shows in **Needs you** (*PDFs to extract again*; an edit made after the planner looked is never discarded by the automatic rebuild: the source is blocked as "source changed under edits"): the Data-Fix notice **Extract again with vN and rebuild** is then your click. A committed meeting (results in the DB, or its LT4 in `results.done`) is never touched.
 
 At the end of an automatic run the board summary is refreshed and a planner pass is queued. A **failed**, **stuck** or **lost** automatic extraction shows in **Needs you** (`Inbox::Sources::FailedJobs`, key `board:<fin_event_id>:pdf_extract`) with **Open the PDF** (the report card, **Extract again**, **Draft a profile**): there is no one-click retry, because the planner never retries a settled outcome. A PDF that no profile reads is the inbox item **PDFs needing a profile** (`Inbox::Sources::PdfNeedsProfile`, also for a manual extraction), not a failure.
 

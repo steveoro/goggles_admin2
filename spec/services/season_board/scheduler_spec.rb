@@ -194,6 +194,11 @@ RSpec.describe SeasonBoard::Scheduler do
       expect(SeasonBoard::Snapshot).to have_received(:invalidate!).with(262)
     end
 
+    it 'passes a forced re-extraction with rebuild through to the job' do
+      expect { described_class.pdf_extract!(season_id: 262, fin_event_id: fin_id, pdf_path:, force: true, rebuild: true) }
+        .to have_enqueued_job(PdfExtractJob).with(pdf_path:, origin: 'auto', fin_event_id: fin_id, season_id: 262, force: true, rebuild: true)
+    end
+
     it 'refuses while an extraction of the row is busy, while the PDF has a scan or extraction pending, and without a FIN id' do
       activity_log.queue!(fin_id, kind: :extract, origin: :manual)
       expect { expect(pdf_extract!).to be false }.not_to have_enqueued_job(PdfExtractJob)

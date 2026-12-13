@@ -300,6 +300,85 @@ RSpec.describe SeasonBoard::PdfExtractPlanner do
     end
   end
 
+  describe 'an extraction by an older version of its layout profile' do
+    let(:fin_profile) { instance_double(PdfResults::Profile, id: 'fin', version: 3) }
+
+    before(:each) do
+      allow(PdfResults::ProfileRegistry).to receive(:find).and_call_original
+      allow(PdfResults::ProfileRegistry).to receive(:find).with('fin').and_return(fin_profile)
+    end
+
+    # The LT4 a previous extraction of +pdf_name+ wrote in +folder+ with the profile 'fin' at +version+.
+    def extraction!(pdf_name, fin:, version: 2, folder: 'results.new')
+      lt4 = lt4_hash(fin_id: fin, results: true).merge('_meta' => { 'source' => 'pdf_profile', 'profile' => 'fin', 'profile_version' => version })
+      write_json(folder, pdf_name.sub('.pdf', '-lt4.json'), lt4)
+      path_for(folder, pdf_name.sub('.pdf', '-lt4.json'))
+    end
+
+    def edit!(lt4_path)
+      PhaseFileManager.new(lt4_path.sub('.json', '-phase1.json')).write!(data: { 'meeting' => {} }, meta: {})
+      DataFix::Pipeline.for(lt4_path, progress: Import::Progress::Null.new, actor: :operator).mark_edited!(1, action: 'spec_edit')
+    end
+
+    it 'extracts it again (forced, with rebuild) when no Data-Fix step holds edits, without detecting its profile again' do
+      path = pdf!('a-res.pdf', fin: '150091')
+      extracted!(path, status: :ok)
+      extraction!('a-res.pdf', fin: '150091')
+      expect(reasons(%w[150091])).to eq('a-res.pdf' => nil)
+      expect(scheduled).to eq([{ season_id: 262, fin_event_id: '150091', pdf_path: path.to_s, force: true, rebuild: true }])
+      expect(detections).to be_empty
+      expect(Ops::Event.where(kind: described_class::QUEUED_EVENT).last.data).to include('profile' => 'fin', 'from_version' => 2, 'to_version' => 3)
+    end
+
+    it 'takes a meeting already in review' do
+      pdf!('a-res.pdf', fin: '150091')
+      lt4 = extraction!('a-res.pdf', fin: '150091')
+      PhaseFileManager.new(lt4.sub('.json', '-phase1.json')).write!(data: { 'meeting' => {} }, meta: {})
+      DataFix::Pipeline.for(lt4, progress: Import::Progress::Null.new, actor: :auto).send(:stamp_built!, 1)
+      expect(reasons(%w[150091])).to eq('a-res.pdf' => nil)
+    end
+
+    it 'leaves a meeting with edited steps to the operator' do
+      pdf!('a-res.pdf', fin: '150091')
+      edit!(extraction!('a-res.pdf', fin: '150091'))
+      expect(reasons(%w[150091])).to eq('a-res.pdf' => :profile_outdated_edited)
+      expect(scheduled).to be_empty
+    end
+
+    it 'keeps the rule of an extraction by the current version, and of a committed one' do
+      pdf!('a-res.pdf', fin: '150091')
+      pdf!('b-res.pdf', fin: '150092')
+      extraction!('a-res.pdf', fin: '150091', version: 3)
+      extraction!('b-res.pdf', fin: '150092', folder: 'results.done')
+      expect(reasons(%w[150091 150092])).to eq('a-res.pdf' => :lt4_exists, 'b-res.pdf' => :lt4_exists)
+    end
+
+    it 'never touches a meeting with results in the DB or another results source' do
+      pdf!('db-res.pdf', fin: '150091')
+      pdf!('disk-res.pdf', fin: '150092')
+      extraction!('db-res.pdf', fin: '150091')
+      extraction!('disk-res.pdf', fin: '150092')
+      link!('150091', results_acquired: true)
+      write_json('results.new', 'crawled.json', lt2_hash(fin_id: '150092', results: true))
+      expect(reasons(%w[150091 150092])).to eq('db-res.pdf' => :results_in_db, 'disk-res.pdf' => :results_on_disk)
+    end
+
+    it 'never retries a re-extraction that failed' do
+      path = pdf!('a-res.pdf', fin: '150091')
+      extraction!('a-res.pdf', fin: '150091')
+      extracted!(path, status: :failed)
+      expect(reasons(%w[150091])).to eq('a-res.pdf' => :settled)
+    end
+
+    it 'spends the same budget' do
+      %w[a b c].each_with_index do |letter, index|
+        pdf!("#{letter}-res.pdf", fin: "15009#{index + 1}", age: (3 - index).days)
+        extraction!("#{letter}-res.pdf", fin: "15009#{index + 1}")
+      end
+      expect(reasons(%w[150091 150092 150093])).to eq('a-res.pdf' => nil, 'b-res.pdf' => nil, 'c-res.pdf' => :budget)
+    end
+  end
+
   describe 'the profile detection (last, remembered)' do
     it 'skips a PDF no profile reads, and a PDF pdftotext cannot read' do
       pdf!('none-res.pdf', fin: '150091')

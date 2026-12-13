@@ -75,6 +75,36 @@ RSpec.describe DataFix::Pipeline do
     end
   end
 
+  describe '.downstream_of' do
+    it 'lists the phases built on the given ones' do
+      expect(described_class.downstream_of([1])).to eq([3, 4, 5])
+      expect(described_class.downstream_of([2])).to eq([3, 5])
+      expect(described_class.downstream_of([3, 4])).to eq([5])
+    end
+
+    it 'is empty for the last phase or none' do
+      expect(described_class.downstream_of([5])).to eq([])
+      expect(described_class.downstream_of([])).to eq([])
+    end
+  end
+
+  describe '#rebase_source!' do
+    it 'records the current source for a phase, keeping its edits' do
+      pipeline.mark_edited!(1, action: 'spec_edit')
+      File.write(pipeline.source_path, File.read(pipeline.source_path).sub('Trofeo Fixture Pipeline', 'Trofeo Rinominato'))
+      fresh = described_class.for(pipeline.source_path, progress: Import::Progress::Null.new, actor: :auto)
+      expect(fresh.stale?(1).pluck('key')).to include('source')
+
+      expect(fresh.rebase_source!(1)).to be(true)
+      expect(fresh.reload!.stale?(1)).to eq([])
+      expect(fresh.edited?(1)).to be(true)
+    end
+
+    it 'does nothing for a missing phase' do
+      expect(pipeline.rebase_source!(5)).to be(false)
+    end
+  end
+
   describe '#settle!' do
     it 'writes the retry flag and the adopted stamp once, then never again' do
       adopted = pipeline_from_fixture('clean_fin', dir: File.join(tmp_dir, 'c'), stamped: false)

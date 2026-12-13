@@ -21,6 +21,11 @@ module SeasonBoard
   # 5. PdfExtractPlanner::Detection: :no_profile, :unreadable, :detection_deferred (a layout profile must read it);
   # 6. :refused: the Scheduler refused it (busy meanwhile).
   #
+  # An extraction by an older version of its layout profile (PdfFolder#outdated_extraction: a profile fixed since) is
+  # extracted again, forced and with rebuild (PdfExtractJob: then DataFix::PdfRebuild), under the same rules and budget
+  # (the file and row rules adapted, see PdfFolder and RowRules; no detection: the profile is known), when no Data-Fix
+  # step of its source holds edits; else :profile_outdated_edited (the operator decides: Inbox::Sources::PdfProfileOutdated).
+  #
   # FOR_GOOD reasons are written once per PDF content to the event log ('board.pdf_extract_skipped',
   # PdfExtractPlanner::Memory); the others are normal or transient (Rails log only). A queued PDF gets its activity log
   # entry (its row's FIN id, kind :extract, origin :auto) from the Scheduler and the event 'board.pdf_extract_queued'.
@@ -87,14 +92,15 @@ module SeasonBoard
     def folder = @folder ||= PdfFolder.new(data_dir: @data_dir, season_id: @season.id)
 
     def verdict_for(path, state)
-      reason = folder.reason(path, state)
+      outdated = folder.outdated_extraction(path)
+      reason = folder.reason(path, state, outdated:)
       return Verdict.new(pdf_path: path.to_s, reason:, detail: { 'outcome' => state&.outcome }.compact) if reason
 
       fin_id = fin_event_id_of(path)
       row = fin_id && @rows[fin_id]
       return Verdict.new(pdf_path: path.to_s, fin_event_id: fin_id, reason: :unlinked) unless row
 
-      row_verdict(path, row)
+      row_verdict(path, row, outdated)
     end
 
     # The FIN event id of the link the extraction would write (PdfResults::SourceLink), or nil.
@@ -106,25 +112,48 @@ module SeasonBoard
       nil
     end
 
-    def row_verdict(path, row)
+    def row_verdict(path, row, outdated = nil)
       verdict = ->(reason, detail = {}) { Verdict.new(pdf_path: path.to_s, fin_event_id: row.fin_event_id, reason:, detail:) }
-      reason = RowRules.reason(row, queued_now: @queued_fins.include?(row.fin_event_id))
+      reason = RowRules.reason(row, queued_now: @queued_fins.include?(row.fin_event_id), replacing: outdated&.lt4_path)
       return verdict.call(reason, { 'state' => row.state.to_s }) if reason
+      return verdict.call(:profile_outdated_edited, outdated_detail(outdated)) if edited?(outdated)
       return verdict.call(:budget) unless @budget.positive?
 
-      profile, reason = @detection.call(path, memory_for(path))
+      profile, reason = profile_for(path, outdated)
       return verdict.call(reason) if reason
 
-      queue(path, row, profile) ? verdict.call(nil, { 'profile' => profile }) : verdict.call(:refused)
+      queue(path, row, profile, outdated) ? verdict.call(nil, { 'profile' => profile }) : verdict.call(:refused)
     end
 
-    def queue(path, row, profile)
+    # [profile id, skip reason]: the known profile of an outdated extraction, else the detection's answer.
+    def profile_for(path, outdated) = outdated ? [outdated.profile, nil] : @detection.call(path, memory_for(path))
+
+    # True when a Data-Fix step of the outdated extraction's source holds edits (an unreadable one counts as edited);
+    # false without an outdated extraction.
+    def edited?(outdated)
+      return false unless outdated
+
+      DataFix::Pipeline.for(outdated.lt4_path, progress: Import::Progress::Null.new, actor: :auto).any_edited?
+    rescue StandardError => e
+      Rails.logger.warn("[SeasonBoard::PdfExtractPlanner] edit check of #{File.basename(outdated.lt4_path)} failed: #{e.class}: #{e.message}")
+      true
+    end
+
+    def outdated_detail(outdated)
+      { 'profile' => outdated.profile, 'from_version' => outdated.from_version, 'to_version' => outdated.to_version }
+    end
+
+    def queue(path, row, profile, outdated = nil)
       @queued_fins << row.fin_event_id
-      queued = @dry_run || Scheduler.pdf_extract!(season_id: @season.id, fin_event_id: row.fin_event_id, pdf_path: path.to_s)
+      queued = @dry_run || Scheduler.pdf_extract!(season_id: @season.id, fin_event_id: row.fin_event_id, pdf_path: path.to_s,
+                                                  **(outdated ? { force: true, rebuild: true } : {}))
       return false unless queued
 
       @budget -= 1
-      record_event(QUEUED_EVENT, 'info', path, { 'fin_event_id' => row.fin_event_id, 'profile' => profile }) unless @dry_run
+      unless @dry_run
+        data = { 'fin_event_id' => row.fin_event_id, 'profile' => profile }.merge(outdated ? outdated_detail(outdated) : {})
+        record_event(QUEUED_EVENT, 'info', path, data)
+      end
       true
     rescue StandardError => e
       # (the Scheduler closed the activity entry as failed; the state is refused: no outcome, a next pass may retry)

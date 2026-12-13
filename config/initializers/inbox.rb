@@ -22,6 +22,7 @@ Rails.application.config.to_prepare do
     Inbox::Sources::ExtractionGaveUp,
     Inbox::Sources::AutomationPaused,
     Inbox::Sources::PdfNeedsProfile, # (result PDFs whose extraction found no layout profile)
+    Inbox::Sources::PdfProfileOutdated, # (0.20.15: sources extracted by an older version of their layout profile)
     Inbox::Sources::StaleGoggleCups # (0.20.10: GoggleCups whose stored ranking the new results change)
   ].each { |source| Inbox::Registry.register(source) }
 

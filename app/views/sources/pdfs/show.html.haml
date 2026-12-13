@@ -23,6 +23,9 @@
             .alert.alert-warning.small#sources-pdf-extract-outdated{ role: 'alert' }
               %i.fa-solid.fa-triangle-exclamation{ 'aria-hidden' => 'true' }
               = t('sources.pdfs.extract.outdated', name: @outdated_lt4.basename)
+          -# (an extraction by an older version of its layout profile: Extract again and rebuild)
+          = render(DataFix::PdfProfileOutdatedComponent.new(source_path: PdfResults::ExtractionPaths.lt4_path_for(@pdf_path),
+                                                            id: 'sources-pdf-profile-outdated'))
           %p.small.text-body-secondary= t('sources.pdfs.extract.intro')
           -# (an outdated source: the one button extracts again, forced, with the confirmation of "Extract again")
           = form_with(url: sources_pdf_extract_path, method: :post, id: 'frm-sources-pdf-extract',

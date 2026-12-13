@@ -20,6 +20,12 @@
 # :extract: running, then done for ok / exists, failed otherwise); and ends by dropping the board summary, pinging the
 # board and enqueuing a PipelinePlannerJob pass (the new LT4 is then prepared like any results source).
 #
+# A forced run with +rebuild+ (an LT4 written by an older version of its layout profile: the Data-Fix button, or the
+# planner for a source without operator edits) then rebuilds, after a successful extraction only, the Data-Fix steps
+# the new extraction changed (DataFix::PdfRebuild, against the backup of the replaced LT4). A failing rebuild leaves
+# the extraction done and records 'datafix.pdf_rebuild_failed' (the steps then show as stale); one refused because
+# another owner holds the build lease is tried again later (DataFixPdfRebuildJob).
+#
 class PdfExtractJob < ApplicationJob
   queue_as :pipeline
   queue_with_priority 10
@@ -32,13 +38,15 @@ class PdfExtractJob < ApplicationJob
   class_attribute :data_dir, default: nil
 
   # - pdf_path: the PDF (a real path in 'pdfs/<season>'); force: replace the LT4 of a previous extraction (backed up);
-  # - origin: 'operator' (default) or 'auto'; fin_event_id / season_id: the board row of an automatic run.
-  def perform(pdf_path:, force: false, origin: nil, fin_event_id: nil, season_id: nil)
+  # - origin: 'operator' (default) or 'auto'; fin_event_id / season_id: the board row of an automatic run;
+  # - rebuild: after a successful forced extraction, rebuild the Data-Fix steps it changed (DataFix::PdfRebuild).
+  def perform(pdf_path:, force: false, origin: nil, fin_event_id: nil, season_id: nil, rebuild: false) # rubocop:disable Metrics/ParameterLists
     setup(origin, fin_event_id, season_id, pdf_path)
     return refuse(pdf_path, 'automation_paused') if auto? && !DataFix::Automation.enabled?(:auto_pdf_extract)
 
     activity(:start)
     result = extract(pdf_path, force)
+    rebuild_data_fix(pdf_path, result) if rebuild && result.ok?
     activity(:finish, status: %i[ok exists].include?(result.status) ? :done : :failed, message: "#{File.basename(pdf_path.to_s)}: #{result.message}")
   rescue StandardError => e
     fail_run(pdf_path, e)
@@ -66,6 +74,18 @@ class PdfExtractJob < ApplicationJob
     PdfResults::ScanState.finish_extraction!(pdf_path, result)
     record_event(pdf_path, result)
     result
+  end
+
+  # The Data-Fix steps the new extraction changed are dropped and rebuilt (never raises: the extraction stays done).
+  def rebuild_data_fix(pdf_path, result)
+    season_id = @season_id || PdfResults::ExtractionPaths.season_folder(Pathname.new(pdf_path.to_s), PdfResults::Extraction::PDF_FOLDER)&.to_i
+    args = { lt4_path: result.lt4_path, old_lt4_path: result.backup_path, origin: @origin, season_id:, fin_event_id: @fin_event_id }
+    outcome = DataFix::PdfRebuild.call(**args)
+    # (another owner holds the build lease: tried again later)
+    DataFixPdfRebuildJob.set(wait: DataFixPdfRebuildJob::RETRY_WAIT).perform_later(**args, attempt: 1) if outcome&.refused == :leased
+  rescue StandardError => e
+    Rails.logger.error("[PdfExtractJob] Data-Fix rebuild of #{File.basename(pdf_path.to_s)} failed: #{e.class}: #{e.message}")
+    write_event(pdf_path, 'datafix.pdf_rebuild_failed', 'error', error: "#{e.class}: #{e.message}".truncate(300))
   end
 
   def setup(origin, fin_event_id, season_id, pdf_path)

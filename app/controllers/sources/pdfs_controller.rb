@@ -44,12 +44,12 @@ module Sources
     # POST /sources/pdfs/extract (path, force): PdfExtractJob, the profile engine (default path of a result PDF)
     def extract
       pdf_path = pdf_path!
-      force = ActiveModel::Type::Boolean.new.cast(params[:force]) || false
+      force, rebuild = extract_flags
       if PdfResults::ScanState.read(pdf_path)&.pending?
         flash[:warning] = I18n.t('sources.pdfs.extract.already_queued')
       else
         PdfResults::ScanState.queue!(pdf_path, { force: }.compact_blank, engine: 'profile')
-        PdfExtractJob.perform_later(pdf_path: pdf_path.to_s, force:)
+        PdfExtractJob.perform_later(pdf_path: pdf_path.to_s, force:, **{ rebuild: (true if rebuild) }.compact)
         flash[:notice] = I18n.t('sources.pdfs.extract.queued', name: pdf_path.basename)
       end
       redirect_to(sources_pdf_path(path: file_guard.relative(pdf_path)), status: :see_other)
@@ -70,6 +70,13 @@ module Sources
     end
 
     private
+
+    # [force, rebuild] of an extraction (rebuild: extract again, then rebuild the Data-Fix steps the new extraction
+    # changed, DataFix::PdfRebuild; always forced).
+    def extract_flags
+      rebuild = ActiveModel::Type::Boolean.new.cast(params[:rebuild]) || false
+      [rebuild || ActiveModel::Type::Boolean.new.cast(params[:force]) || false, rebuild]
+    end
 
     # @state: the stored state of the PDF (either engine); @scan: it when it is a legacy scan; @extraction: it when
     # it is an extraction (each card shows its own, the pending refusal looks at @state).

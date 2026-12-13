@@ -122,6 +122,14 @@ en:
       confirm: 'Extract %{name} again? The Data-Fix source is replaced; the previous file is kept as a backup (.orig) and the phase files become stale and are rebuilt from the new source (a step edited by hand asks first to discard its edits).'
       pdf_page: PDF page
       pdfs_tab: Sources PDFs
+    pdf_profile_outdated:
+      title: 'Extracted with an older version of its layout profile (%{profile} v%{from}, now v%{to}).'
+      text: 'Extract %{name} again with v%{to}: only the steps whose data the new extraction changes are rebuilt, with the steps built on them; the others stay as they are, edits included.'
+      button: 'Extract again with v%{to} and rebuild'
+      confirm: 'Extract %{name} again with v%{to}? The Data-Fix source is replaced (the previous file is kept as a backup, .orig); the steps whose data changes, and the steps built on them, are discarded and rebuilt.'
+      edited: 'Steps with edits that may be discarded: %{phases}.'
+      pending: 'The new extraction is queued or running: the steps are rebuilt when it ends.'
+      missing: '%{name} is not in pdfs/%{season_id} of the Sources data: put it there to extract it again.'
     pipeline:
       phase5_auto_rebuilt: Phase 5 rebuilt automatically (an earlier step changed).
       lease_busy: 'This source is being built by another request or job: retry in a moment.'

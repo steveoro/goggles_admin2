@@ -393,6 +393,15 @@ it:
   inbox:
     sources:
       pdf_needs_profile: 'PDF che richiedono un profilo'
+      pdf_profile_outdated: 'PDF da estrarre di nuovo'
+    pdf_profile_outdated:
+      title: '%{name}: estratto con %{profile} v%{from}, il profilo ora è alla v%{to}'
+      detail_edited: 'I suoi step Data-Fix contengono modifiche, quindi non viene estratto di nuovo da solo: aprili e usa "Estrai di nuovo e ricostruisci".'
+      detail_automation_off: "L'estrazione automatica dei PDF è disattivata: apri i suoi step Data-Fix e usa \"Estrai di nuovo e ricostruisci\"."
+      detail_automatic: "Lo prende l'estrazione automatica dei PDF (al massimo 2 alla volta). Se resta qui, la plancia lo salta per un altro motivo: apri i suoi step Data-Fix e usa \"Estrai di nuovo e ricostruisci\"."
+      detail_pending: 'La sua nuova estrazione è in coda o in corso.'
+      action: 'Apri gli step Data-Fix'
+      pdf: 'Apri il PDF'
     pdf_needs_profile:
       title: '%{name}: nessun profilo di impaginazione corrisponde a questo PDF'
       detail: "L'estrazione non ha scritto nulla. La scansione classica resta disponibile nella pagina del PDF."

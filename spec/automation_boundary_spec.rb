@@ -115,7 +115,8 @@ RSpec.describe 'Automation boundary' do # rubocop:disable RSpec/DescribeClass
       enqueues = code_lines(/\bPdfExtractJob\b.*\.(?:perform_(?:later|now)|set)\b/)
       expect(enqueues.map(&:first).uniq.sort).to eq(%w[app/controllers/sources/pdfs_controller.rb app/services/season_board/scheduler.rb])
       expect(enqueues.select { |path, _code| path.end_with?('scheduler.rb') }.map(&:last))
-        .to eq(["PdfExtractJob.set(priority: AUTO_PRIORITY).perform_later(pdf_path: pdf_path.to_s, origin: 'auto', fin_event_id: fin_event_id.to_s, season_id:)"])
+        .to eq(["PdfExtractJob.set(priority: AUTO_PRIORITY).perform_later(pdf_path: pdf_path.to_s, origin: 'auto', fin_event_id: fin_event_id.to_s, " \
+                'season_id:, **again)'])
       scheduler = Rails.root.join('app/services/season_board/scheduler.rb').read
       expect(scheduler[/def self\.pdf_extract!.*?\n    end\n/m]).to include('PdfExtractJob')
       expect(scheduler.scan('PdfExtractJob.set').size).to eq(1)

@@ -19,6 +19,31 @@ RSpec.describe PdfResults::ProfileRegistry, type: :strategy do
     end
   end
 
+  describe '.current' do
+    let(:dir) { Dir.mktmpdir('profile-registry-') }
+
+    around(:each) do |example|
+      example.run
+    ensure
+      described_class.reload!
+      described_class.instance_variable_set(:@stamp, nil)
+      FileUtils.rm_rf(dir)
+    end
+
+    it 'reloads the profiles when a profile file changed on disk (a version bump made outside this process)' do
+      copy = File.join(dir, 'fin.yml')
+      File.write(copy, File.read(File.join(described_class::DIRECTORY, 'fin.yml')).sub(/^version: \d+$/, 'version: 7'))
+      stub_const("#{described_class}::DIRECTORY", dir)
+      described_class.reload!
+      expect(described_class.current.find('fin').version).to eq(7)
+
+      File.write(copy, File.read(copy).sub('version: 7', 'version: 8'))
+      later = (Time.current + 5).to_time
+      File.utime(later, later, copy)
+      expect(described_class.current.find('fin').version).to eq(8)
+    end
+  end
+
   describe '.detect' do
     %w[calvino_p1 calvino_p7 lazio_p1 lazio_p6 campania_p1 campania_p8 sardinia_p28 flegreo_p6].each do |name|
       it "detects the fin profile on #{name}" do

@@ -25,6 +25,16 @@ module PdfResults
       # Forgets the loaded profiles (tests, or after a profile file changed).
       def reload! = @all = nil
 
+      # The registry, its profiles reloaded first when a profile file changed on disk since the last check (mtime and
+      # size): for the readers that must see a version bump made outside this process (PdfResults::ProfileStaleness:
+      # a YAML edited by hand triggers no code reload).
+      def current
+        stamp = Dir.glob(File.join(DIRECTORY, '*.yml')).map { |path| [path, File.mtime(path).to_f, File.size(path)] }
+        reload! if stamp != @stamp
+        @stamp = stamp
+        self
+      end
+
       # The profile with +id+, or nil.
       def find(id) = all.find { |profile| profile.id == id.to_s }
 

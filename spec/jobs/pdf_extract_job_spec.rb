@@ -101,6 +101,49 @@ RSpec.describe PdfExtractJob do
   end
 
   # P11b: the automatic run queued by SeasonBoard::Scheduler.pdf_extract!.
+  describe 'a re-extraction with rebuild' do
+    let(:backup) { lt4_path.sub_ext('').to_s.sub('-lt4', '-lt4.orig.json') }
+
+    before(:each) { allow(DataFix::PdfRebuild).to receive(:call) }
+
+    it 'rebuilds the Data-Fix steps the new extraction changed, against the backup of the previous one' do
+      allow(PdfResults::Extraction).to receive(:call).and_return(result(:ok, profile_id: 'fin', report:, backup_path: backup))
+      perform(force: true, rebuild: true)
+      expect(DataFix::PdfRebuild).to have_received(:call)
+        .with(lt4_path: lt4_path.to_s, old_lt4_path: backup, origin: 'operator', season_id: 242, fin_event_id: nil)
+    end
+
+    it 'touches nothing when the extraction does not succeed' do
+      allow(PdfResults::Extraction).to receive(:call).and_return(result(:failed, lt4_path: nil))
+      perform(force: true, rebuild: true)
+      allow(PdfResults::Extraction).to receive(:call).and_return(result(:no_profile, lt4_path: nil))
+      perform(force: true, rebuild: true)
+      expect(DataFix::PdfRebuild).not_to have_received(:call)
+    end
+
+    it 'touches nothing without rebuild' do
+      allow(PdfResults::Extraction).to receive(:call).and_return(result(:ok, profile_id: 'fin', report:, backup_path: backup))
+      perform(force: true)
+      expect(DataFix::PdfRebuild).not_to have_received(:call)
+    end
+
+    it 'retries the rebuild later when another owner holds the build lease' do
+      allow(PdfResults::Extraction).to receive(:call).and_return(result(:ok, profile_id: 'fin', report:, backup_path: backup))
+      allow(DataFix::PdfRebuild).to receive(:call).and_return(DataFix::PdfRebuild::Result.new(changed: [2], discarded: [], kept: [1], refused: :leased))
+      expect { perform(force: true, rebuild: true) }
+        .to have_enqueued_job(DataFixPdfRebuildJob).with(lt4_path: lt4_path.to_s, old_lt4_path: backup, origin: 'operator', season_id: 242,
+                                                         fin_event_id: nil, attempt: 1)
+    end
+
+    it 'keeps the extraction done and records the failure when the rebuild fails' do
+      allow(PdfResults::Extraction).to receive(:call).and_return(result(:ok, profile_id: 'fin', report:, backup_path: backup))
+      allow(DataFix::PdfRebuild).to receive(:call).and_raise(RuntimeError, 'boom')
+      perform(force: true, rebuild: true)
+      expect(state).to have_attributes(status: 'done')
+      expect(Ops::Event.where(kind: 'datafix.pdf_rebuild_failed').last&.data).to include('error' => 'RuntimeError: boom')
+    end
+  end
+
   describe 'an automatic run (origin auto)' do
     let(:activity_log) { SeasonBoard::ActivityLog.new }
 

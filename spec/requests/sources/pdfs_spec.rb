@@ -110,6 +110,12 @@ RSpec.describe 'Sources PDFs' do
         .to have_enqueued_job(PdfExtractJob).with(pdf_path: pdf.to_s, force: true)
     end
 
+    it 'passes rebuild=1 through, always forced (extract again with the current profile and rebuild Data-Fix)' do
+      expect { post(sources_pdf_extract_path, params: { path: relative, rebuild: '1' }) }
+        .to have_enqueued_job(PdfExtractJob).with(pdf_path: pdf.to_s, force: true, rebuild: true)
+      expect(response).to redirect_to(sources_pdf_path(path: relative))
+    end
+
     it 'refuses a PDF outside pdfs/<season> and a missing path' do
       expect { post(sources_pdf_extract_path, params: { path: write_data('results.new/242/x.pdf', '%PDF').to_s }) }.not_to have_enqueued_job(PdfExtractJob)
       expect(flash[:warning]).to eq(I18n.t('sources.files.refused.outside'))
@@ -135,6 +141,17 @@ RSpec.describe 'Sources PDFs' do
       expect(form.at_css('#btn-sources-pdf-extract').text).to include(I18n.t('sources.pdfs.extract.again'))
       expect { post(sources_pdf_extract_path, params: { path: relative, force: '1' }) }
         .to have_enqueued_job(PdfExtractJob).with(pdf_path: pdf.to_s, force: true)
+    end
+
+    it 'shows the notice of an extraction by an older version of its layout profile, with Extract again and rebuild' do
+      allow(PdfResults::ProfileRegistry).to receive(:find).and_call_original
+      allow(PdfResults::ProfileRegistry).to receive(:find).with('fin').and_return(instance_double(PdfResults::Profile, id: 'fin', version: 3))
+      lt4.write(JSON.generate('_meta' => { 'source' => 'pdf_profile', 'writer_version' => PdfResults::Lt4Writer::WRITER_VERSION,
+                                           'profile' => 'fin', 'profile_version' => 2 }))
+      get(sources_pdf_path(path: relative))
+      notice = html.at_css('#sources-pdf-profile-outdated')
+      expect(notice.text).to include(I18n.t('data_fix.pdf_profile_outdated.title', profile: 'fin', from: 2, to: 3))
+      expect(notice.at_css('input[name="rebuild"]')['value']).to eq('1')
     end
 
     it 'keeps the plain Extract button for a current source, a crawled one and an unreadable one' do

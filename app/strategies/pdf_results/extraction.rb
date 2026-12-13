@@ -43,7 +43,10 @@ module PdfResults
     PDF_FOLDER = 'pdfs'
     FILE_DATE_RE = /\A(?<date>\d{4}-\d{2}-\d{2})-/
 
-    Result = Data.define(:status, :message, :lt4_path, :profile_id, :report) do
+    # (backup_path: the copy of the output a forced run replaced, nil otherwise; read by DataFix::PdfRebuild)
+    Result = Data.define(:status, :message, :lt4_path, :profile_id, :report, :backup_path) do
+      def initialize(status:, message:, lt4_path:, profile_id:, report:, backup_path: nil) = super # rubocop:disable Metrics/ParameterLists
+
       def ok? = status == :ok
     end
 
@@ -104,7 +107,7 @@ module PdfResults
       profile_id = document.profile_id || profile.id
       report, backup = validate_and_write!(document, pdf, season_id)
       @report = report.merge('profile' => profile_id, 'pdf_sha256' => @sha256, 'lt4_path' => @lt4_path.to_s)
-      result(:ok, ok_message(report, backup), profile_id:)
+      result(:ok, ok_message(report, backup), profile_id:, backup_path: backup&.to_s)
     end
 
     # Validation report and LT4 file (meeting date: link, else printed, else the file name). => [report, backup path]
@@ -197,8 +200,8 @@ module PdfResults
 
     def failed(message) = result(:failed, message.to_s.truncate(300))
 
-    def result(status, message, profile_id: nil)
-      Result.new(status:, message:, lt4_path: @lt4_path&.to_s, profile_id:, report: @report)
+    def result(status, message, profile_id: nil, backup_path: nil)
+      Result.new(status:, message:, lt4_path: @lt4_path&.to_s, profile_id:, report: @report, backup_path:)
     end
   end
 end

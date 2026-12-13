@@ -14,6 +14,8 @@ en:
         purged: "Data-Fix staging data purged"
         rehearsed: "Data-Fix commit rehearsed (rolled back)"
         rehearsal_failed: "Data-Fix commit rehearsal failed"
+        pdf_rebuilt: "Data-Fix steps rebuilt after a new PDF extraction"
+        pdf_rebuild_failed: "Data-Fix rebuild after a new PDF extraction failed"
       push:
         uploaded: "SQL script pushed to the API"
         failed: "SQL script push failed"
