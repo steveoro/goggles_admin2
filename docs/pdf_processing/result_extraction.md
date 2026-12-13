@@ -186,7 +186,7 @@ These apply to every profile; each is documented where it lives (the comments of
   - Ranks printed as `1)`, scores with thousands dots (`75.057,25`), `PATRICK1966` (two words with overlapping boxes), years of two digits.
   - Categories: FICR `A20` is `M20`; `U20` and `U25` stay as printed and the writer resolves a code missing from the season by the age.
 - **Relays**
-  - A relay swimmer row needs a swimmer-field value in its own column; a line of values only completes the last swimmer row; a relay whose header has no relay-name column takes the name printed on its relay row.
+  - A relay swimmer row needs a swimmer-field value in its own column, or one printed at the end of the name (a number inside a team name is not one: FICR "FITNESS CENTER 2021 SSD", the team line under a relay row, read as a swimmer before 0.20.15); a line of values only completes the last swimmer row; a relay whose header has no relay-name column takes the name printed on its relay row.
 - **Ranks**
   - A row with no printed rank, tied on time, category and gender with the row above takes its rank. Only profiles that anchor on the lane can have such rows anchored.
 

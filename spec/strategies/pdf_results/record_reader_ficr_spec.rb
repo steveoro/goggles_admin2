@@ -140,6 +140,36 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     end
   end
 
+  # 9° Trofeo Roma Nuoto Master (Tivoli, 2026; swimmer names from FFaker): before 0.20.15 the team line
+  # "FITNESS CENTER 2021 SSD" was read as the first swimmer row (the "2021" inside the name looked like a year), so the
+  # four swimmers moved down one row and the last one was appended to the team.
+  describe 'Trofeo Roma p58 (4x50 m relays: a team name with a year-like number inside it)' do
+    subject(:document) { tsv_document('roma_p58') }
+
+    let(:fitness) { tsv_result(document, 'FITNESS CENTER 2021 SSD') }
+
+    it 'reads the team line as the team, not as a swimmer row' do
+      expect(fitness.to_h.slice(:rank, :relay_name, :team, :lane, :category, :timing, :score)).to eq(
+        rank: '5', relay_name: 'FITNESS CENTER 2021 SSD (M1', team: 'FITNESS CENTER 2021 SSD', lane: '7',
+        category: 'Master Misti 120 - 159', timing: '2:32.87', score: '644,99'
+      )
+      expect(fitness.swimmers.map { |swimmer| [swimmer.name, swimmer.year, swimmer.nation] }).to eq(
+        [['MASTROGIACOMO ADAMO ADELAIDE', '1993', 'ITA'], ['PATRIZI SABINA', '1991', 'ITA'],
+         ['OLIVETTI BRIGITTA', '1989', 'ITA'], ['MOTTA GENOVEFFA', '1991', 'ITA']]
+      )
+      expect(tsv_laps(fitness)).to eq([[50, '33.37', '33.37', true], [100, '1:17.43', '44.06', true], [150, '1:49.57', '32.14', true]])
+      expect(fitness.flags).to be_empty
+    end
+
+    it 'reads the other relays of the page as before' do
+      expect(tsv_results(document).map { |result| [result.rank, result.team, result.swimmers.size] }).to eq(
+        [['1', 'SSD PARCO DEI PINI A R.L.', 4], ['2', 'NAUTILUS SSD', 4], ['3', 'LE COLLINE SSD', 4],
+         ['4', 'SWIMMING CLUB ASD ETS', 4], ['5', 'FITNESS CENTER 2021 SSD', 4]]
+      )
+      expect(document.pages.first.to_h).to include(words: 267, assigned_words: 267, anchors: 5, records: 5)
+    end
+  end
+
   describe 'Verolanuova p48 (a disqualified relay with no swimmer rows)' do
     it 'reads its time from the full-distance lap and its note' do
       document = tsv_document('verolanuova_p48')

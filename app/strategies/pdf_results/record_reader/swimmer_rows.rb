@@ -10,8 +10,9 @@ module PdfResults
     # - a swimmer row is a continuation line with a name and a value of a swimmer field (+relay.swimmer_rows.fields+
     #   but the name: a year, a category or a nation) in a column of that field, or printed at the end of the name
     #   (peeled as FieldSheet does it: a nation code only when it stands apart, so "FRANCIACORTA ASD", the end of a
-    #   wrapped team, is no swimmer); a DSQ note, a wrapped team or the delta row of the relay (the points under the
-    #   final time) have none;
+    #   wrapped team, is no swimmer; only the last word, so the team line "FITNESS CENTER 2021 SSD" under a FICR relay
+    #   row is none either); a DSQ note, a wrapped team or the delta row of the relay (the points under the final time)
+    #   have none;
     # - a tail line holds no text, only values of swimmer fields the last swimmer row lacks: it completes that row (FICR
     #   prints the year of each relay swimmer on the line below the name);
     # - the values go to the fields of the swimmer by column (the lower label first: NAZ over ANNO); what fits no free
@@ -33,8 +34,7 @@ module PdfResults
       def row?(cells)
         return false if full? || cells.text_cells.empty?
 
-        cells.typed_cells.any? { |cell| swimmer_column?(cells, cell) } ||
-          cells.text_cells.any? { |cell| cell.words.each_cons(2).any? { |previous, word| peelable?(previous, word) } }
+        cells.typed_cells.any? { |cell| swimmer_column?(cells, cell) } || cells.text_cells.any? { |cell| trailing_value?(cell.words) }
       end
 
       # True when +cells+ completes the last swimmer row (see the class notes).
@@ -67,9 +67,12 @@ module PdfResults
 
       def swimmer_column?(cells, cell) = cells.fields(cell.column).intersect?(@fields)
 
-      def peelable?(previous, word)
-        field = FieldSheet.peelable(previous, word)
-        !field.nil? && !Tokens.timing?(word.text)
+      # True when the last of +words+ is a value #read peels off the name (FieldSheet#peel starts there): a year-like
+      # number inside a team name ("FITNESS CENTER 2021 SSD") is none.
+      def trailing_value?(words)
+        return false if words.size < 2
+
+        !FieldSheet.peelable(words[-2], words[-1]).nil? && !Tokens.timing?(words[-1].text)
       end
 
       def take(cell, cells, fields)
