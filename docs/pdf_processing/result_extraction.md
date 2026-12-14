@@ -103,12 +103,12 @@ Keys marked with * are required.
 
 ### Worked example: `fin`
 
-`profiles/fin.yml` (56 lines) reads the FIN regional results software: heat sheets ("Serie N di M", laps on a delta row) and the "riepilogo" summaries (BATT / CRS / POS columns, category sections, three-line records on the 1500 m). Version 2 adds the layout of the Italian Master championships: each category heading carries the category's base time ("MASTER 30F  TEMPO BASE : 25.98") and is followed by the category's Italian record ("RI 27.27"), an ignored line; the winner who sets a new record has "RI" after the points (see *Status, notes, out of race* below). Version 3 (0.20.19) skips the tables many FIN PDFs print after the races (`sections.skip`): the team ranking ("Classifica società": rank, FIN team code, team, individual and relay points; "CLASSIFICA DI SOCIETA'" in some regional ones) and the athletes' FINA points ("Classifica punti FINA"). Each prints a header of its own with POS, SOCIETA' and PUNTI; before, every row was read as one more relay of the last event, the team code before the team name and the points or the event code after it (1° Trofeo Master Fin Plus Ostia, 2026: 75 coded teams; 23 of 107 FIN PDFs print the team ranking, 20 the FINA points).
+`profiles/fin.yml` (57 lines) reads the FIN regional results software: heat sheets ("Serie N di M", laps on a delta row) and the "riepilogo" summaries (BATT / CRS / POS columns, category sections, three-line records on the 1500 m). Version 2 adds the layout of the Italian Master championships: each category heading carries the category's base time ("MASTER 30F  TEMPO BASE : 25.98") and is followed by the category's Italian record ("RI 27.27"), an ignored line; the winner who sets a new record has "RI" after the points (see *Status, notes, out of race* below). Version 3 (0.20.19) skips the tables many FIN PDFs print after the races (`sections.skip`): the team ranking ("Classifica società": rank, FIN team code, team, individual and relay points; "CLASSIFICA DI SOCIETA'" in some regional ones) and the athletes' FINA points ("Classifica punti FINA"). Each prints a header of its own with POS, SOCIETA' and PUNTI; before, every row was read as one more relay of the last event, the team code before the team name and the points or the event code after it (1° Trofeo Master Fin Plus Ostia, 2026: 75 coded teams; 23 of 107 FIN PDFs print the team ranking, 20 the FINA points). Version 4 (0.20.20) changes no key: it marks the FIN extractions to make again after an `EventBook` fix (a swim printed twice whose laps have no known length was kept twice: Ostia prints its 100 m Misti pages twice, the Manifestazione Estiva Piemonte 2026 its 800 m and 1500 m as heats and summary).
 
 ```yaml
 id: fin
 name: "FIN regional results (heats and riepilogo)"
-version: 3
+version: 4
 detect:
   header_labels: [POS, "COGNOME E NOME", NAZ, ARRIVO]
   page_text: ['^Risultati$']
@@ -169,7 +169,7 @@ These apply to every profile; each is documented where it lives (the comments of
 - **Records and pages**
   - A record can span a page break; a reprinted event title or category heading does not close a record split by one (profiles with a lap token only).
   - A line made only of packed lap tokens continues the open record.
-  - Heat sheets and "riepilogo" listings of the same event are merged into one result: the summary's rank wins, the heat-sheet rank becomes `heat_rank`. `EventBook` merges two listings of a swim only when their printed laps agree, and keeps a swim printed twice once.
+  - Heat sheets and "riepilogo" listings of the same event are merged into one result: the summary's rank wins, the heat-sheet rank becomes `heat_rank`. `EventBook` merges two listings of a swim only when their printed laps agree (by length; in order for the laps whose length is unknown, as the two splits of a disqualified 100 m that prints no final time: 0.20.20), and keeps a swim printed twice once.
   - A multi-heat event with no summary gets the document flag `heat_ranks`: its ranks are positions in the heat.
   - Skipping (`sections.skip`) ends at the next header block with a timing column (the header of the skipped table itself, with no time column, only sets the bands: FIN prints one over each ranking table), at a line that reads as an event title and holds no time (a points-table row such as "100 ROSSI … 1500m Stile Libero … 20:25.60" does not end it), or at a `ranking` heading.
 - **Cells and spill**

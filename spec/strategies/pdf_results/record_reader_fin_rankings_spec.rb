@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-# FIN results of the 1° Trofeo Master Fin Plus Ostia (2026, profile 'fin' v3; swimmer names from FFaker): after the last
+# FIN results of the 1° Trofeo Master Fin Plus Ostia (2026, profile 'fin' since v3; swimmer names from FFaker): after the last
 # relay pages, the team ranking ("Classifica società": rank, FIN team code, team, individual and relay points, two pages)
 # and the athletes' FINA points ranking ("Classifica punti FINA": rank, athlete, nation, year, team, event, time,
 # points). Each table prints its own header, with POS, SOCIETA' and PUNTI the profile knows: before 0.20.19 every row
@@ -18,7 +18,7 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
 
   it 'reads the relays of the race page only' do
     expect(document.profile_id).to eq('fin')
-    expect(document.profile_version).to eq(3)
+    expect(document.profile_version).to eq(4)
     expect(document.events.map(&:title)).to eq(['4x50 m Stile Libero - ASSOLUTI MISTA'])
     expect(results.size).to eq(12)
     expect(results.map(&:page).uniq).to eq([61])

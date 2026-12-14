@@ -10,8 +10,9 @@ module PdfResults
     # - An event title printed again (same length, stroke, gender and relay flag: a continuation page, or the
     #   "riepilogo" summary printed after the heat sheets) goes on filling the same Records::Event.
     # - A result of a later listing of an event that matches exactly one result of an earlier listing (same name and
-    #   year, or same relay name, and the same timing or status, and the same lap timings for every length both print:
-    #   two relays of one club may end in the same time) is merged into it rather than added twice: a summary
+    #   year, or same relay name, and the same timing or status, and the same lap timings for every length both print,
+    #   in order for the laps of unknown length: two relays of one club may end in the same time) is merged into it
+    #   rather than added twice: a summary
     #   listing (a header with a heat or heat-position column) gives the rank, heat, lane, heat position and points, the
     #   heat sheet keeps its laps and category (its position in the heat becomes the heat position when the summary
     #   prints none); every other field is filled where empty. A result whose heading tells the swimmer's gender (F or M)
@@ -113,13 +114,23 @@ module PdfResults
         found.first if found.size == 1
       end
 
-      # True when +other+ has the key +key+ (see #key_of) of +result+ and the same lap timings where both print one.
+      # True when +other+ has the key +key+ (see #key_of) of +result+ and the same lap timings where both print one: by
+      # length for the laps whose length is known, in order for the others (a disqualified swimmer of a 100 m prints two
+      # splits and no final time, so neither length is known; FIN Ostia 2026 prints its 100 m Misti pages twice).
       def same_swim?(other, result, key)
         return false unless key_of(other) == key
 
-        laps = Array(result.laps).to_h { |lap| [lap.length, lap.timing] }
-        Array(other.laps).all? { |lap| !laps.key?(lap.length) || laps[lap.length] == lap.timing }
+        known, unknown = Array(result.laps).partition(&:length)
+        other_known, other_unknown = Array(other.laps).partition(&:length)
+        same_known_laps?(known, other_known) && same_unknown_laps?(unknown.map(&:timing), other_unknown.map(&:timing))
       end
+
+      def same_known_laps?(laps, other_laps)
+        timings = laps.to_h { |lap| [lap.length, lap.timing] }
+        other_laps.all? { |lap| !timings.key?(lap.length) || timings[lap.length] == lap.timing }
+      end
+
+      def same_unknown_laps?(timings, other_timings) = timings.empty? || other_timings.empty? || timings == other_timings
 
       # [relay name (or team), outcome] for a relay, [name, year, outcome] for a swimmer; nil when not comparable.
       def key_of(result)

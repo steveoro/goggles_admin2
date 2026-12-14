@@ -27,7 +27,7 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(document.pages.first.to_h).to eq(page: 1, profile_id: 'fin', words: 465, assigned_words: 465, anchors: 24, records: 24)
       expect(results_of(document).size).to eq(24)
       expect(document.profile_id).to eq('fin')
-      expect(document.profile_version).to eq(3)
+      expect(document.profile_version).to eq(4)
     end
 
     it 'reads the first swimmer: stacked name and team, category from NAZ, heat from the section' do
@@ -340,6 +340,25 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       book.add(event, result(relay_name: 'NUOTO CLUB', timing: '2:53.55', laps: [lap(100, '1:41.66')]), summary: false)
       expect(event.results.map(&:category)).to eq(['Master Misti 120 - 159', 'Master Misti 160 - 199'])
       expect(book.finish.flags.map(&:code)).to eq([:repeated])
+    end
+
+    # FIN Ostia 2026 prints its 100 m Misti pages twice; a disqualified swimmer has two splits and no final time, so the
+    # length of neither lap is known.
+    it 'merges a swim printed again whose laps have no known length, comparing those laps in order' do
+      event = book.open('100 m Misti - ASSOLUTI MASCHI', info)
+      laps = -> { [lap(nil, '41.80'), lap(nil, '46.00')] }
+      book.add(event, result(name: 'ROSSI Marco', year: '1966', status: 'DSQ', category: '60M', laps: laps.call), summary: true)
+      book.add(book.open('100 m Misti - ASSOLUTI MASCHI', info),
+               result(name: 'ROSSI Marco', year: '1966', status: 'DSQ', category: '60M', laps: laps.call), summary: true)
+      expect(event.results.size).to eq(1)
+    end
+
+    it 'never merges two swims whose laps of unknown length differ in order' do
+      event = book.open('100 m Misti - ASSOLUTI MASCHI', info)
+      book.add(event, result(name: 'ROSSI Marco', year: '1966', status: 'DSQ', laps: [lap(nil, '41.80'), lap(nil, '46.00')]), summary: true)
+      book.add(book.open('100 m Misti - ASSOLUTI MASCHI', info),
+               result(name: 'ROSSI Marco', year: '1966', status: 'DSQ', laps: [lap(nil, '46.00'), lap(nil, '41.80')]), summary: true)
+      expect(event.results.size).to eq(2)
     end
 
     it 'keeps one copy of a swim printed twice in a listing, preferring the heading that tells the gender' do

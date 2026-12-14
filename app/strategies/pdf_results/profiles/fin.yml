@@ -2,10 +2,11 @@
 # summaries (BATT/CRS/POS columns, category sections, three-line records on the 1500 m). Version 2: the headings of
 # the Italian championships ("MASTER 30F  TEMPO BASE : 25.98") and their record lines ("RI 27.27"). Version 3: the team
 # ranking ("Classifica società", "CLASSIFICA DI SOCIETA'") and the athletes' FINA points ("Classifica punti FINA")
-# hold no results and are skipped.
+# hold no results and are skipped. Version 4: no new key; the reader merges a swim printed again whose laps have no
+# known length (a page block printed twice), so the FIN extractions are made again.
 id: fin
 name: "FIN regional results (heats and riepilogo)"
-version: 3
+version: 4
 detect:
   header_labels: [POS, "COGNOME E NOME", NAZ, ARRIVO]
   page_text: ['^Risultati$']
