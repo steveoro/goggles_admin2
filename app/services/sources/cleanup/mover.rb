@@ -53,13 +53,16 @@ module Sources
 
       # - run_folder: the RunFolder of the run (backup folder, duplicates, MOVES.txt);
       # - allowed_protected: protected-name reasons (Cleanup::PROTECTED_NAMES keys) this mover may move anyway.
-      def initialize(guard:, run_folder:, allowed_protected: [])
+      # +from_done+ (0.20.18, Move back): the source must sit in a '.done' season folder (Cleanup.done_path_refusal)
+      # instead of a working folder (Cleanup.path_refusal).
+      def initialize(guard:, run_folder:, allowed_protected: [], from_done: false)
         unknown = Array(allowed_protected) - PROTECTED_NAMES.keys
         raise ArgumentError, "unknown protected names: #{unknown.inspect}" if unknown.any?
 
         @guard = guard
         @run_folder = run_folder
         @allowed_protected = Array(allowed_protected).freeze
+        @from_done = from_done
       end
 
       # nil when +dir+ holds no file named as +path+; else :identical or :different (SHA-256).
@@ -116,7 +119,7 @@ module Sources
       # refused as such).
       def checked(path)
         source = guard.resolve!(path)
-        refusal = Cleanup.path_refusal(source, guard:)
+        refusal = @from_done ? Cleanup.done_path_refusal(source, guard:) : Cleanup.path_refusal(source, guard:)
         refusal = nil if @allowed_protected.include?(refusal)
         [source, refusal || (:symlink if File.symlink?(path.to_s))]
       rescue FileGuard::Refused => e

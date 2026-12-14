@@ -26,6 +26,21 @@ module Sources
     #                           'results.new', then the one the crawler's downloads.json names, then the oldest), the
     #                           others move with their '.txt' / '.log' to '<run backup folder>/pdfs/'. The copy kept is
     #                           listed as a result PDF, as every PDF that stays.
+    # (f) :duplicate_manifest   (0.20.18) manifest PDF of 'manifests/<season>' identical (size, then SHA-256) to one already
+    #                           archived in 'manifests.done/<season>' under another name (FIN renamed the meeting) => moved
+    #                           with its '.txt' to '<run backup folder>/duplicates/manifests/', linked meeting or not;
+    #                           checked before rule (b);
+    # (g) :committed_leftover   (0.20.18) a log or backup copy a commit left in 'results.new/<season>' (its set's source is
+    #                           in 'results.done', no source or phase file of the base left: Sources::Archive::Group
+    #                           :leftover) => moved next to its set in 'results.done/<season>';
+    # (h) :committed_pdf        (0.20.18) result PDF of 'pdfs/<season>' whose extraction was committed ('<name>-lt4.json'
+    #                           in 'results.done/<season>', none in 'results.new/<season>') from this very content (the
+    #                           LT4's '_meta.pdf_sha256'; a PDF republished with corrections under its name, or an LT4 with
+    #                           no hash, stays listed) => archived with its '.txt' / '.log' to 'pdfs.done/<season>';
+    # (i) :duplicate_archived_pdf (0.20.18) result PDF identical (size, then SHA-256) to one of 'pdfs.done/<season>', any
+    #                           name => moved with its '.txt' / '.log' to '<run backup folder>/pdfs/' (the crawler's
+    #                           ledger is not touched: the crawler knows the archived PDFs itself).
+    # Rules (h) and (i) run on the PDFs rule (e) left, (h) first; the others stay listed as :result_pdf.
     #
     # == Refusals (Refusal#reason, Sources::Cleanup::REASONS)
     # A file a rule selects is kept (and listed with the reason) when Sources::Cleanup::Safety refuses it: an LT4
@@ -42,7 +57,12 @@ module Sources
     # re-plans and refuses when it differs from the one the operator saw.
     #
     class Plan # rubocop:disable Metrics/ClassLength
-      RULES = %i[result_free_source pending_manifest calendar_superseded calendar_selection calendar_leftover duplicate_bases result_pdf duplicate_pdf].freeze
+      RULES = %i[
+        result_free_source pending_manifest calendar_superseded calendar_selection calendar_leftover duplicate_bases result_pdf duplicate_pdf
+        duplicate_manifest committed_leftover committed_pdf duplicate_archived_pdf
+      ].freeze
+      # The protected names a committed leftover may carry (a '.orig' / '.committed' copy, a commit log).
+      LEFTOVER_PROTECTED = %i[backup_copy commit_log].freeze
       ACTIONS = %i[move archive list_only].freeze
       LIST_ONLY_RULES = %i[duplicate_bases result_pdf].freeze
       # Tolerance between the mtime of a crawled LT2 and the end of its crawl entry.
@@ -121,9 +141,11 @@ module Sources
       def build!
         @items = []
         @refusals = []
+        @duplicate_manifests = plan_duplicate_manifests
         disk.entries.each_value { |entry| plan_entry(entry) }
-        disk.unmatched.each { |entry| entry.manifest_pdf_paths.each { |path| refuse(path, :unlinked_meeting, :pending_manifest, nil) } }
+        disk.unmatched.each { |entry| pending_manifests(entry).each { |path| refuse(path, :unlinked_meeting, :pending_manifest, nil) } }
         plan_calendars
+        plan_committed_leftovers
         plan_result_pdfs
       end
 
@@ -149,9 +171,9 @@ module Sources
           entry.sources.select { |src| SeasonBoard::RedundantFiles.result_free_lt2?(src) }.each do |src|
             moved_bases << src.base if plan_result_free(src, fin_event_id, busy)
           end
-          entry.manifest_pdf_paths.each { |path| plan_manifest(path, entry, busy) }
+          pending_manifests(entry).each { |path| plan_manifest(path, entry, busy) }
         else
-          entry.manifest_pdf_paths.each { |path| refuse(path, :unlinked_meeting, :pending_manifest, fin_event_id) }
+          pending_manifests(entry).each { |path| refuse(path, :unlinked_meeting, :pending_manifest, fin_event_id) }
         end
         plan_duplicate_bases(entry, moved_bases)
       end
@@ -223,6 +245,71 @@ module Sources
         add(path, :archive, destination, :pending_manifest, fin_event_id:, duplicate:, companion:)
       end
 
+      # The manifest PDFs of an entry rule (f) did not take.
+      def pending_manifests(entry) = entry.manifest_pdf_paths.reject { |path| @duplicate_manifests.include?(path.to_s) }
+
+      # == Rule (f): the paths it took (Set of Strings, moved or refused)
+
+      def plan_duplicate_manifests
+        archived = data_root.join('manifests.done', season_id.to_s)
+        pending = data_root.join('manifests', season_id.to_s)
+        return Set.new unless archived.directory? && pending.directory?
+
+        done_pdfs = pdf_files(archived)
+        pdf_files(pending).filter_map do |path|
+          keeper = done_pdfs.find { |done| done.basename != path.basename && done.size == path.size && same_pdf?(path, done) }
+          next unless keeper
+
+          plan_duplicate_manifest(path, keeper)
+          path.to_s
+        end.to_set
+      end
+
+      def plan_duplicate_manifest(path, keeper)
+        fin_event_id = disk.fin_event_id_for_base(SeasonBoard::RedundantFiles.manifest_base(path))
+        reason = safety.fin_refusal(fin_event_id) || safety.file_refusal(path)
+        return refuse(path, reason, :duplicate_manifest, fin_event_id) if reason
+
+        txt = path.sub_ext('.txt')
+        add(path.to_s, :move, "#{Cleanup.backup_placeholder(season_id)}/#{Cleanup::DUPLICATES_FOLDER}/manifests/#{path.basename}",
+            :duplicate_manifest, fin_event_id:, companion: (relative(txt) if txt.file?), keep: keeper.basename.to_s)
+      end
+
+      def pdf_files(dir) = dir.children.select { |path| path.file? && path.extname.casecmp?('.pdf') }.sort
+
+      # Same SHA-256 (each file hashed once per plan).
+      def same_pdf?(one, other)
+        @sha256 ||= Hash.new { |hash, path| hash[path] = Mover.sha256(path) }
+        @sha256[one.to_s] == @sha256[other.to_s]
+      end
+
+      # == Rule (g)
+
+      def plan_committed_leftovers
+        dir = disk.results_new_dir
+        return unless dir.directory?
+
+        cache = {}
+        dir.children.select(&:file?).sort.each do |path|
+          group = Sources::Archive::Group.for(relative(path), data_root:, cache:)
+          plan_leftover(path, group.base) if group&.kind == :leftover
+        end
+      end
+
+      def plan_leftover(path, base)
+        fin_event_id = disk.fin_event_id_for_base(base)
+        reason = safety.fin_refusal(fin_event_id) || safety.base_refusal(base) ||
+                 safety.file_refusal(path, allowed_protected: LEFTOVER_PROTECTED)
+        return refuse(path, reason, :committed_leftover, fin_event_id) if reason
+
+        collision = mover.collision(path, data_root.join('results.done', season_id.to_s))
+        return refuse(path, :name_collision, :committed_leftover, fin_event_id) if collision == :different
+
+        duplicate = collision == :identical
+        add(path.to_s, :archive, destination_for(path, "results.done/#{season_id}", duplicate, 'results.new'), :committed_leftover,
+            fin_event_id:, duplicate:)
+      end
+
       # Rule (d), first half: the sources still left for the FIN id once rule (a) moved its own.
       def plan_duplicate_bases(entry, moved_bases)
         remaining = entry.sources.select(&:files?).reject { |src| moved_bases.include?(src.base) }
@@ -249,9 +336,71 @@ module Sources
         dir = data_root.join('pdfs', season_id.to_s)
         return unless dir.directory?
 
-        pdfs = dir.children.select { |path| path.file? && path.extname.casecmp?('.pdf') }.sort
-        moved = plan_duplicate_pdfs(dir, pdfs)
-        (pdfs - moved).each { |path| add(path.to_s, :list_only, nil, :result_pdf) }
+        pdfs = pdf_files(dir)
+        left = pdfs - plan_duplicate_pdfs(dir, pdfs)
+        left -= left.select { |path| committed_pdf?(path) && plan_pdf_move(path, :committed_pdf) }
+        left -= plan_archived_copies(left)
+        left.each { |path| add(path.to_s, :list_only, nil, :result_pdf) }
+      end
+
+      # Rule (i): the PDFs moved (Pathnames).
+      def plan_archived_copies(pdfs)
+        archived = archived_pdfs
+        pdfs.select do |path|
+          keeper = archived.find { |done| done.size == path.size && same_pdf?(path, done) }
+          keeper && plan_pdf_move(path, :duplicate_archived_pdf, keeper:)
+        end
+      end
+
+      # Rule (h): its extraction is in 'results.done', not (or no longer) in 'results.new', and was read from this content.
+      def committed_pdf?(path)
+        name = PdfResults::ExtractionPaths.lt4_path_for(path).basename.to_s
+        done = data_root.join('results.done', season_id.to_s, name)
+        done.file? && !data_root.join('results.new', season_id.to_s, name).file? && extracted_from?(done, path)
+      end
+
+      # True when the LT4 records the SHA-256 of the PDF as it is now (false for an unreadable LT4 or one without it).
+      def extracted_from?(lt4, pdf)
+        recorded = JSON.parse(lt4.read).dig('_meta', 'pdf_sha256')
+        recorded.present? && recorded == Mover.sha256(pdf)
+      rescue JSON::ParserError, SystemCallError
+        false
+      end
+
+      def archived_pdfs
+        dir = data_root.join('pdfs.done', season_id.to_s)
+        dir.directory? ? pdf_files(dir) : []
+      end
+
+      # Rules (h) and (i): adds the move of a PDF with its siblings; true when it moves (else it is refused and stays listed).
+      def plan_pdf_move(path, rule, keeper: nil)
+        siblings = pdf_siblings(path)
+        destination, duplicate = pdf_destination(path, siblings, rule)
+        reason = safety.file_refusal(path) || safety.pdf_scan_refusal(path) || (:name_collision unless destination)
+        return refuse(path, reason, rule, nil) && false if reason
+
+        add(path.to_s, rule == :committed_pdf ? :archive : :move, destination, rule,
+            duplicate:, companions: pdf_companions(siblings, rule), keep: keeper && relative(keeper))
+      end
+
+      # The siblings moving with a PDF (relative); a sibling Safety refuses stays, listed with its reason.
+      def pdf_companions(siblings, rule)
+        siblings.filter_map do |sibling|
+          reason = safety.file_refusal(sibling, check_age: false)
+          reason ? refuse(sibling, reason, rule, nil) && nil : relative(sibling)
+        end
+      end
+
+      # [relative destination, duplicate] of rules (h) / (i); nil destination on a name taken by a different file.
+      def pdf_destination(path, siblings, rule)
+        return ["#{Cleanup.backup_placeholder(season_id)}/#{Cleanup::PDFS_BACKUP_SUBFOLDER}/#{path.basename}", false] if rule == :duplicate_archived_pdf
+
+        done_dir = data_root.join('pdfs.done', season_id.to_s)
+        collisions = [path, *siblings].map { |file| mover.collision(file, done_dir) }
+        return [nil, false] if collisions.include?(:different)
+
+        duplicate = collisions.first == :identical
+        [destination_for(path, "pdfs.done/#{season_id}", duplicate, 'pdfs'), duplicate]
       end
 
       # Rule (e): the PDFs moved (Pathnames).

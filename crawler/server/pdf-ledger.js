@@ -10,11 +10,19 @@
  *   - same name, other content   => the PDF was republished: the file is replaced and the entry updated;
  *   - other name, known content  => the '.part' is dropped and the new name is recorded in the 'aliases' of the entry
  *                                   whose file still exists (no second copy);
+ *   - known content, archived    => (no copy left in the folder) the content equals a PDF archived to
+ *                                   'pdfs.done/<season>' (the admin's Archive button or clean-up): the '.part' is dropped
+ *                                   and the name, when different, is recorded in the 'aliases' of the 'archived' entry;
  *   - new name, new content      => the '.part' becomes the file, a new entry is written.
  *
  * Format (version 1, read by the Rails side, PdfResults::SourceLink):
  *   { "version": 1,
- *     "files": { "<file>.pdf": { "sha256", "url", "meetingURL", "meetingName", "downloadedAt", "aliases": [] } } }
+ *     "files": { "<file>.pdf": { "sha256", "url", "meetingURL", "meetingName", "downloadedAt", "aliases": [] } },
+ *     "archived": { "<file>.pdf": { "sha256", "size", "mtimeMs", "aliases": [] } } }
+ *
+ * 'archived' (0.20.18, optional) mirrors the PDFs of the sibling 'pdfs.done/<season>' folder and is kept by this module
+ * alone (the Rails side never writes it): each PDF there is hashed once and again when its size or mtime changes; an
+ * entry whose file is gone (moved back, removed) is dropped. Only a 'pdfs/<season>' folder has one.
  *
  * The PDFs already in the folder take part in the comparison: the missing entries are built lazily by hashing them
  * (url, meetingURL and meetingName null, downloadedAt = the file mtime). The ledger is written atomically (temp +
@@ -42,9 +50,12 @@ function emptyLedger() {
   return { version: LEDGER_VERSION, files: {} }
 }
 
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
 function isValidLedger(data) {
-  return data && typeof data === 'object' && !Array.isArray(data) &&
-    data.files && typeof data.files === 'object' && !Array.isArray(data.files)
+  return isPlainObject(data) && isPlainObject(data.files) && (data.archived === undefined || isPlainObject(data.archived))
 }
 
 /**
@@ -101,6 +112,51 @@ function syncFolder(dir, ledger) {
 }
 
 /**
+ * @param {String} dir a folder of PDFs
+ * @returns {String|null} its archive folder ('<root>/pdfs.done/<season>' for '<root>/pdfs/<season>'), else null
+ */
+function archivedDir(dir) {
+  const parent = Path.dirname(dir)
+  if (Path.basename(parent) !== 'pdfs') return null
+  return Path.join(Path.dirname(parent), 'pdfs.done', Path.basename(dir))
+}
+
+/**
+ * Brings the 'archived' map in line with the PDFs of the archive folder (hashing only the new or changed ones; an entry
+ * whose file is gone is dropped). Leaves a ledger without the map alone when there is no archive folder.
+ * @returns {boolean} true when the ledger changed
+ */
+function syncArchived(dir, ledger) {
+  const done = archivedDir(dir)
+  const exists = done && Fs.existsSync(done) && Fs.statSync(done).isDirectory()
+  if (!exists && ledger.archived === undefined) return false
+
+  const before = JSON.stringify(ledger.archived || {})
+  const known = ledger.archived || {}
+  const archived = {}
+  if (exists) {
+    Fs.readdirSync(done).filter(name => /\.pdf$/i.test(name)).sort().forEach(name => {
+      const filePath = Path.join(done, name)
+      const stat = Fs.statSync(filePath)
+      if (!stat.isFile()) return
+      const entry = known[name]
+      archived[name] = entry && entry.size === stat.size && entry.mtimeMs === stat.mtimeMs
+        ? entry
+        : { sha256: sha256File(filePath), size: stat.size, mtimeMs: stat.mtimeMs, aliases: (entry && entry.aliases) || [] }
+    })
+  }
+  ledger.archived = archived
+  return JSON.stringify(archived) !== before
+}
+
+/**
+ * @returns {String|null} the name of an archived PDF with the same hash
+ */
+function findArchivedCopy(ledger, hash) {
+  return Object.keys(ledger.archived || {}).find(name => ledger.archived[name].sha256 === hash) || null
+}
+
+/**
  * @returns {String|null} the name of an entry (other than +name+) with the same hash whose file still exists
  */
 function findExistingCopy(dir, ledger, name, hash) {
@@ -123,14 +179,15 @@ function dropPart(partPath) {
  * @param {String} [options.meetingName] the meeting name found on the calendar page
  * @param {Function} options.download async (url, partPath) => any: writes the PDF to partPath (throws on failure)
  * @param {Date} [options.now]
- * @returns {Promise<{action: String, file: String}>} action: 'new' | 'replaced' | 'unchanged' | 'aliased' (file: the
- *          name holding the content)
+ * @returns {Promise<{action: String, file: String}>} action: 'new' | 'replaced' | 'unchanged' | 'aliased' | 'archived'
+ *          (file: the name holding the content; for 'archived', its name in 'pdfs.done/<season>')
  */
 async function saveResultPdf({ dir, fileName, url, meetingURL = null, meetingName = null, download, now = new Date() }) {
   const targetPath = Path.join(dir, fileName)
   const partPath = `${targetPath}.part`
   const { ledger } = readLedger(dir)
   syncFolder(dir, ledger)
+  syncArchived(dir, ledger)
 
   try {
     await download(url, partPath)
@@ -162,6 +219,14 @@ async function saveResultPdf({ dir, fileName, url, meetingURL = null, meetingNam
     if (!keeperEntry.aliases.includes(fileName)) keeperEntry.aliases.push(fileName)
     console.log(`   Result PDF '${fileName}' is identical to '${keeper}': no second copy, recorded as an alias`)
     result = { action: 'aliased', file: keeper }
+  } else if (findArchivedCopy(ledger, hash)) {
+    const archivedName = findArchivedCopy(ledger, hash)
+    dropPart(partPath)
+    const archivedEntry = ledger.archived[archivedName]
+    archivedEntry.aliases = archivedEntry.aliases || []
+    if (archivedName !== fileName && !archivedEntry.aliases.includes(fileName)) archivedEntry.aliases.push(fileName)
+    console.log(`   Result PDF '${fileName}' is identical to the archived '${archivedName}': not downloaded again`)
+    result = { action: 'archived', file: archivedName }
   } else {
     Fs.renameSync(partPath, targetPath)
     // The name may have been an alias of another entry until now: it is a real file from here on.
@@ -176,5 +241,5 @@ async function saveResultPdf({ dir, fileName, url, meetingURL = null, meetingNam
 
 module.exports = {
   LEDGER_FILENAME, LEDGER_VERSION,
-  sha256File, readLedger, writeLedger, syncFolder, saveResultPdf
+  sha256File, readLedger, writeLedger, syncFolder, archivedDir, syncArchived, saveResultPdf
 }

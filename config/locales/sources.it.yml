@@ -346,8 +346,9 @@ it:
         close: "Chiudi"
     files:
       path_label: "Cartella"
-      root_note: "Tutte le cartelle di crawler/data. Le copie di backup e datate (pdfs.done, pdfs.backup, results.backup, results.old, redo, results.done.AAAA) sono in sola lettura, come i file di stato della radice; gli script SQL sono gestiti dalla Outbox."
+      root_note: "Tutte le cartelle di crawler/data. Le copie di backup e datate (pdfs.done, pdfs.backup, results.backup, results.old, redo, results.done.AAAA) sono in sola lettura, come i file di stato della radice (pdfs.done permette solo Riporta indietro); gli script SQL sono gestiti dalla Outbox. Archivia sposta un file già elaborato, con i file che gli appartengono, nella sua cartella .done; Riporta indietro lo riporta al suo posto."
       read_only_folder: "Cartella in sola lettura: i suoi file si leggono dal disco, non si modificano da qui."
+      read_only_move_back: "I suoi PDF archiviati si possono riportare in pdfs (Riporta indietro), per esempio per estrarne di nuovo uno."
       read_only: "sola lettura"
       outside_link: "collegamento fuori da crawler/data (non seguito)"
       empty: "Cartella vuota."
@@ -361,7 +362,34 @@ it:
         edit: "Modifica"
         rename: "Rinomina o sposta"
         delete: "Elimina"
+        archive: "Archivia (sposta in %{folder})"
+        move_back: "Riporta indietro (in %{folder})"
       delete_confirm: "Eliminare %{name}? L'operazione non si può annullare."
+      archive_confirm:
+        one: "Archiviare in %{folder}: %{files}? %{note}"
+        other: "Archiviare questi %{count} file in %{folder}: %{files}? %{note}"
+      archive_notes:
+        results_set: "(I passi vanno insieme alle tue modifiche; le righe di staging di questa sorgente vengono eliminate, una nuova preparazione le rimette. Riporta indietro, in quella cartella, rimette a posto l'insieme.)"
+        leftover: "(Raggiunge l'insieme che il suo commit ha già archiviato: per questo file non c'è Riporta indietro.)"
+        manifest: "(Riporta indietro, in quella cartella, lo rimette a posto.)"
+        result_pdf: "(Riporta indietro, in quella cartella, lo rimette a posto: per estrarlo di nuovo deve stare qui.)"
+        calendar: "(Riporta indietro, in quella cartella, lo rimette a posto.)"
+      move_back_confirm:
+        one: "Riportare indietro in %{folder}: %{files}?"
+        other: "Riportare indietro questi %{count} file in %{folder}: %{files}?"
+      archive_more: "e altri %{count}"
+      archived:
+        one: "%{name} archiviato in %{folder}."
+        other: "%{name} e i file che gli appartengono (%{count}) archiviati in %{folder}."
+      moved_back:
+        one: "%{name} riportato indietro in %{folder}."
+        other: "%{name} e i file che gli appartengono (%{count}) riportati indietro in %{folder}."
+      archive_refused: "Nessuno spostamento per %{name}: %{reason}."
+      archived_duplicates:
+        one: "Una copia identica era già lì: è andata in %{folder}."
+        other: "%{count} copie identiche erano già lì: sono andate in %{folder}."
+      archive_failed: "%{name}: lo spostamento si è fermato (%{error}). Quanto spostato è elencato in %{run_dir}/MOVES.txt."
+      archive_failed_none: "%{name}: nessuno spostamento (%{error})."
       cancel: "Annulla"
       renamed: "%{name} rinominato in %{new_name}."
       saved: "%{name} salvato."

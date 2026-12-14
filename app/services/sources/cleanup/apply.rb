@@ -30,6 +30,8 @@ module Sources
       EVENT_KIND = 'sources.cleanup_applied'
       # Moves listed in the event data (all of them are in the MOVES.txt of the backup folder).
       EVENT_MOVES_LIMIT = 100
+      # The rules whose items a pending PDF scan holds back.
+      PDF_RULES = %i[duplicate_pdf committed_pdf duplicate_archived_pdf].freeze
 
       # - status: :done | :failed (stopped by an error) | :refused (nothing done; +reason+ says why);
       # - outcomes: the Mover outcomes (a refused item: a skipped outcome with the Safety reason); error: the message
@@ -80,7 +82,7 @@ module Sources
       def run(plan)
         @guard = plan.guard
         @run_folder = RunFolder.new(root: @guard.root, season_id:, now: @now)
-        @mover = Mover.new(guard: @guard, run_folder: @run_folder)
+        @moves = ItemMoves.new(guard: @guard, run_folder: @run_folder, season_id:)
         outcomes = []
         error = nil
         plan.move_items.each do |item|
@@ -98,36 +100,22 @@ module Sources
         reason = item_refusal(item)
         return [Mover::Outcome.new(status: :skipped, from: item.path, to: nil, reason:)] if reason
 
-        case item.rule
-        when :result_free_source then [@mover.to_backup(item.path)]
-        when :pending_manifest then @mover.archive_manifest(item.path)
-        when :duplicate_pdf then move_duplicate_pdf(item)
-        else [@mover.call(item.path, dir: @data_root.join('calendar.done', season_id.to_s), duplicate_origin: 'calendar.new')]
-        end
-      end
-
-      # The duplicate PDF, then its '.txt' / '.log' (a sibling the Mover refuses is skipped and reported, the PDF has gone
-      # already), then the ledger of the folder learns the name as an alias of the copy kept.
-      def move_duplicate_pdf(item)
-        outcome = @mover.to_backup(item.path, subfolder: Cleanup::PDFS_BACKUP_SUBFOLDER)
-        return [outcome] unless outcome.done?
-
-        outcomes = [outcome] + item.companions.map { |relative| @mover.to_backup(@data_root.join(relative), subfolder: Cleanup::PDFS_BACKUP_SUBFOLDER) }
-        PdfLedger.new(File.dirname(item.path)).alias!(kept: item.keep, moved: File.basename(item.path))
-        outcomes
+        @moves.call(item)
       end
 
       def item_refusal(item)
         safety = new_safety
         base = item_base(item)
-        safety.run_refusal || safety.fin_refusal(item.fin_event_id) || (base && safety.base_refusal(base)) || safety.file_refusal(item.path) ||
-          (safety.pdf_scan_refusal(item.path) if item.rule == :duplicate_pdf)
+        allowed_protected = item.rule == :committed_leftover ? Plan::LEFTOVER_PROTECTED : []
+        safety.run_refusal || safety.fin_refusal(item.fin_event_id) || (base && safety.base_refusal(base)) ||
+          safety.file_refusal(item.path, allowed_protected:) || (safety.pdf_scan_refusal(item.path) if PDF_RULES.include?(item.rule))
       end
 
       def item_base(item)
         case item.rule
         when :result_free_source then Ops::PipelineSource.base_for(item.path)
         when :pending_manifest then SeasonBoard::RedundantFiles.manifest_base(item.path)
+        when :committed_leftover then Sources::Archive::Group::NAME_RE.match(File.basename(item.path))&.[](:base)
         end
       end
 
@@ -154,6 +142,7 @@ module Sources
       def event_counts(moved, outcomes)
         tally = moved.select(&:moved?).map { |outcome| destination_kind(outcome) }.tally
         { 'moved' => tally.fetch(:backup, 0), 'archived' => tally.fetch(:manifests, 0), 'calendar' => tally.fetch(:calendar, 0),
+          'results_done' => tally.fetch(:results_done, 0), 'pdfs_done' => tally.fetch(:pdfs_done, 0),
           'duplicates' => moved.count(&:duplicate?), 'skipped' => outcomes.count(&:skipped?) }
       end
 
@@ -162,7 +151,10 @@ module Sources
         target = outcome.to.to_s
         return :backup if @run_folder.reserved? && target.start_with?("#{@run_folder.path}/")
 
-        target.include?('/manifests.done/') ? :manifests : :calendar
+        return :manifests if target.include?('/manifests.done/')
+        return :pdfs_done if target.include?('/pdfs.done/')
+
+        target.include?('/results.done/') ? :results_done : :calendar
       end
 
       def refresh_board

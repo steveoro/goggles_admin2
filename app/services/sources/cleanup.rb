@@ -61,6 +61,7 @@ module Sources
       phase_file lt4_working_copy backup_copy commit_log phase_files
       in_review edited leased prepare_busy busy_activity unlinked_meeting too_recent name_collision
       digest_mismatch nothing_to_move unreadable_json pdf_derived modified_after_crawl cleanup_running apply_running exists
+      committing not_archivable committed_set
     ].freeze
 
     module_function
@@ -83,6 +84,18 @@ module Sources
       return pdfs_refusal(relative) if top == PDFS_FOLDER
 
       folder_refusal(top, relative)
+    end
+
+    # Refusal reason for moving the file at +real+ OUT of a '.done' season folder (Move back, Sources::Archive::Run),
+    # else nil: a '.sql' script, anything not right in '<done folder>/<season digits>' (Sources::Archive::PAIRS values;
+    # never 'results.backup', 'results.sent' or a dated copy). The protected names and Sources::FilePolicy (which keeps
+    # 'pdfs.done' read-only for every other action) do not apply: Move back takes a whole archived group back.
+    def done_path_refusal(real, guard:)
+      relative = guard.relative(real)
+      return :sql_file if File.extname(relative).casecmp?('.sql')
+
+      top, = Archive.season_parts(relative)
+      :not_cleanable unless Archive::PAIRS.value?(top)
     end
 
     # :not_cleanable unless the file sits right in a '<source folder>/<season>', else the protected-name reason, or nil.

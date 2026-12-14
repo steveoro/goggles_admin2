@@ -120,18 +120,29 @@ RSpec.describe Sources::Cleanup::Plan do
       expect(refusal_for('manifest-m.pdf')).to have_attributes(reason: :lt4_working_copy)
     end
 
-    it 'keeps a source recording operator edits' do
+    it 'archives the manifest of a source whose review was archived with its edits (0.20.18: no work left in results.new)' do
       result_free!
-      source = FactoryBot.create(:ops_pipeline_source, season_id: 262, base: 'm', stage: 'new')
+      old_file('manifests', 'manifest-m.pdf', '%PDF')
+      source = FactoryBot.create(:ops_pipeline_source, season_id: 262, base: 'm', stage: 'needs_review')
       FactoryBot.create(:ops_phase_verdict, pipeline_source: source, phase: 1, status: 'clean', checked_at: Time.current,
                                             operator_edited_at: Time.current)
-      expect(refusal_for('m.json')).to have_attributes(reason: :edited)
+      expect(item_for('manifest-m.pdf')).to have_attributes(rule: :pending_manifest, action: :archive)
     end
 
-    it 'keeps a source in review' do
+    it 'archives the manifest of a committed meeting whose steps recorded edits (the protection stops at the commit)' do
+      result_free!
+      old_file('manifests', 'manifest-m.pdf', '%PDF')
+      source = FactoryBot.create(:ops_pipeline_source, season_id: 262, base: 'm', stage: 'committed')
+      FactoryBot.create(:ops_phase_verdict, pipeline_source: source, phase: 1, status: 'clean', checked_at: Time.current,
+                                            operator_edited_at: Time.current)
+      expect(refusal_for('manifest-m.pdf')).to be_nil
+      expect(item_for('manifest-m.pdf')).to have_attributes(rule: :pending_manifest, action: :archive)
+    end
+
+    it 'moves the result-free crawl of a source whose review left results.new (0.20.18: no work left to protect)' do
       result_free!
       FactoryBot.create(:ops_pipeline_source, season_id: 262, base: 'm', stage: 'needs_review')
-      expect(refusal_for('m.json')).to have_attributes(reason: :in_review)
+      expect(item_for('m.json')).to have_attributes(rule: :result_free_source)
     end
 
     it 'keeps a leased source' do
@@ -259,6 +270,64 @@ RSpec.describe Sources::Cleanup::Plan do
       old_json('results.new', 'm.json', lt2_hash(fin_id:, results: true))
       expect(refusal_for('manifest-m.pdf')).to have_attributes(reason: :name_collision)
       expect(item_for('manifest-m.pdf')).to be_nil
+    end
+  end
+
+  describe 'the rules of 0.20.18: duplicate manifests and committed leftovers' do
+    it 'sends a manifest identical to one archived under another name to the duplicates folder, linked or not' do
+      old_file('manifests', 'manifest-old_name.pdf', '%PDF same')
+      old_file('manifests', 'manifest-old_name.txt', 'text')
+      old_file('manifests.done', 'manifest-new_name.pdf', '%PDF same')
+      expect(refusal_for('manifest-old_name.pdf')).to be_nil
+      expect(item_for('manifest-old_name.pdf')).to have_attributes(
+        rule: :duplicate_manifest, action: :move, keep: 'manifest-new_name.pdf', companion: 'manifests/262/manifest-old_name.txt',
+        destination: "#{backup}/duplicates/manifests/manifest-old_name.pdf"
+      )
+    end
+
+    it 'leaves a manifest of other content to rule (b), and keeps one being extracted' do
+      old_file('manifests', 'manifest-other.pdf', '%PDF other')
+      old_file('manifests.done', 'manifest-new_name.pdf', '%PDF same')
+      old_file('manifests', 'manifest-busy.pdf', '%PDF same')
+      Ops::PipelineRun.create!(subject_key: 'manifest-busy.pdf', kind: 'extract', origin: 'auto', status: 'queued')
+      expect(item_for('manifest-other.pdf')).to be_nil
+      expect(refusal_for('manifest-other.pdf')).to have_attributes(rule: :pending_manifest, reason: :unlinked_meeting)
+      expect(refusal_for('manifest-busy.pdf')).to have_attributes(rule: :duplicate_manifest, reason: :busy_activity)
+    end
+
+    it 'moves the leftovers of a committed set to results.done, never those of an active one' do
+      old_json('results.done', 'c-lt4.json', lt4_hash(fin_id:))
+      old_file('results.new', 'c-lt4.log', 'log')
+      old_file('results.new', 'c-lt4.orig.json', '{}')
+      old_file('results.new', 'a-lt4.log', 'log')
+      old_json('results.new', 'a-lt4.json', lt4_hash(fin_id:))
+      expect(item_for('c-lt4.log')).to have_attributes(rule: :committed_leftover, action: :archive, destination: 'results.done/262/c-lt4.log')
+      expect(item_for('c-lt4.orig.json')).to have_attributes(rule: :committed_leftover)
+      expect(item_for('a-lt4.log')).to be_nil
+    end
+
+    it 'sends an identical leftover already in results.done to the duplicates folder, and keeps a different one' do
+      old_json('results.done', 'c-lt4.json', lt4_hash(fin_id:))
+      old_file('results.done', 'c-lt4.log', 'log')
+      old_file('results.new', 'c-lt4.log', 'log')
+      old_file('results.done', 'c-lt4.orig.json', '{"a":1}')
+      old_file('results.new', 'c-lt4.orig.json', '{"a":2}')
+      expect(item_for('c-lt4.log')).to have_attributes(duplicate: true, destination: "#{backup}/duplicates/results.new/c-lt4.log")
+      expect(refusal_for('c-lt4.orig.json')).to have_attributes(rule: :committed_leftover, reason: :name_collision)
+    end
+
+    it 'keeps a leftover too recent' do
+      old_json('results.done', 'c-lt4.json', lt4_hash(fin_id:))
+      write_file('results.new', 'c-lt4.log', 'log')
+      expect(refusal_for('c-lt4.log')).to have_attributes(rule: :committed_leftover, reason: :too_recent)
+    end
+
+    it 'keeps a leftover of a leased source' do
+      old_json('results.done', 'c-lt4.json', lt4_hash(fin_id:))
+      old_file('results.new', 'c-lt4.log', 'log')
+      FactoryBot.create(:ops_pipeline_source, season_id: 262, base: 'c', stage: 'needs_review', lease_owner: 'job:1',
+                                              lease_expires_at: 5.minutes.from_now)
+      expect(refusal_for('c-lt4.log')).to have_attributes(rule: :committed_leftover, reason: :leased)
     end
   end
 

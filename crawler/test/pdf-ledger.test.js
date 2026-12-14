@@ -113,4 +113,67 @@ describe('PdfLedger', () => {
     await save('a-res.pdf', 'AAA');
     expect(files().filter(name => name.includes('.tmp-') || name.endsWith('.part'))).to.deep.equal([]);
   });
+  // 0.20.18: the PDFs archived to 'pdfs.done/<season>' (Archive button or clean-up of the admin) are known by content.
+  describe('archived PDFs', () => {
+    let root;
+    let done;
+
+    beforeEach(() => {
+      root = fs.mkdtempSync(path.join(os.tmpdir(), 'pdf-ledger-root-'));
+      dir = path.join(root, 'pdfs', '262');
+      done = path.join(root, 'pdfs.done', '262');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.mkdirSync(done, { recursive: true });
+    });
+    afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
+
+    it('finds the archived folder of a season folder of pdfs, and nothing elsewhere', () => {
+      expect(PdfLedger.archivedDir(dir)).to.equal(done);
+      expect(PdfLedger.archivedDir(path.join(root, 'other', '262'))).to.equal(null);
+    });
+
+    it('drops a download identical to an archived PDF (any name) and records the alias', async () => {
+      fs.writeFileSync(path.join(done, 'a-res.pdf'), 'AAA');
+      expect(await save('a_renamed-res.pdf', 'AAA')).to.deep.equal({ action: 'archived', file: 'a-res.pdf' });
+      expect(files()).to.deep.equal(['downloads.json']);
+      expect(ledger().archived['a-res.pdf']).to.include({ sha256: PdfLedger.sha256File(path.join(done, 'a-res.pdf')), size: 3 });
+      expect(ledger().archived['a-res.pdf'].aliases).to.deep.equal(['a_renamed-res.pdf']);
+      expect(ledger().files).to.deep.equal({});
+    });
+
+    it('drops a download identical to the archived PDF of the same name, without an alias', async () => {
+      fs.writeFileSync(path.join(done, 'a-res.pdf'), 'AAA');
+      expect(await save('a-res.pdf', 'AAA')).to.deep.equal({ action: 'archived', file: 'a-res.pdf' });
+      expect(ledger().archived['a-res.pdf'].aliases).to.deep.equal([]);
+    });
+
+    it('downloads a republished PDF (other content under an archived name)', async () => {
+      fs.writeFileSync(path.join(done, 'a-res.pdf'), 'AAA');
+      expect((await save('a-res.pdf', 'BBB')).action).to.equal('new');
+      expect(files()).to.deep.equal(['a-res.pdf', 'downloads.json']);
+    });
+
+    it('prefers a copy still in the working folder to an archived one', async () => {
+      fs.writeFileSync(path.join(done, 'a-res.pdf'), 'AAA');
+      fs.writeFileSync(path.join(dir, 'b-res.pdf'), 'AAA');
+      expect(await save('c-res.pdf', 'AAA')).to.deep.equal({ action: 'aliased', file: 'b-res.pdf' });
+    });
+
+    it('hashes an archived PDF again when it changes, and forgets one moved back', async () => {
+      fs.writeFileSync(path.join(done, 'a-res.pdf'), 'AAA');
+      await save('x-res.pdf', 'XXX');
+      fs.writeFileSync(path.join(done, 'a-res.pdf'), 'AAAA');
+      expect((await save('y-res.pdf', 'AAAA')).action).to.equal('archived');
+      fs.renameSync(path.join(done, 'a-res.pdf'), path.join(dir, 'a-res.pdf'));
+      expect(await save('a2-res.pdf', 'AAAA')).to.deep.equal({ action: 'aliased', file: 'a-res.pdf' });
+      expect(ledger().archived).to.deep.equal({});
+    });
+
+    it('works without the pdfs.done folder and with a ledger written before the archived map', async () => {
+      fs.rmSync(done, { recursive: true, force: true });
+      fs.writeFileSync(path.join(dir, 'downloads.json'), JSON.stringify({ version: 1, files: {} }));
+      expect((await save('a-res.pdf', 'AAA')).action).to.equal('new');
+      expect(ledger().archived).to.equal(undefined);
+    });
+  });
 });

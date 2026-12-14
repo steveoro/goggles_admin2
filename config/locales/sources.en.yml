@@ -346,8 +346,9 @@ en:
         close: "Close"
     files:
       path_label: "Folder"
-      root_note: "Every folder of crawler/data. The backup and dated copies (pdfs.done, pdfs.backup, results.backup, results.old, redo, results.done.YYYY) are read-only, like the state files of the data root; SQL scripts are managed by the Outbox."
+      root_note: "Every folder of crawler/data. The backup and dated copies (pdfs.done, pdfs.backup, results.backup, results.old, redo, results.done.YYYY) are read-only, like the state files of the data root (pdfs.done allows only Move back); SQL scripts are managed by the Outbox. Archive moves a processed file, with the files that belong to it, to its .done folder; Move back brings it back."
       read_only_folder: "Read-only folder: its files can be read from disk, not changed from here."
+      read_only_move_back: "Its archived PDFs can be moved back to pdfs (Move back), e.g. to extract one again."
       read_only: "read-only"
       outside_link: "link outside crawler/data (not followed)"
       empty: "Empty folder."
@@ -361,7 +362,34 @@ en:
         edit: "Edit"
         rename: "Rename or move"
         delete: "Delete"
+        archive: "Archive (move to %{folder})"
+        move_back: "Move back (to %{folder})"
       delete_confirm: "Delete %{name}? This cannot be undone."
+      archive_confirm:
+        one: "Archive to %{folder}: %{files}? %{note}"
+        other: "Archive these %{count} files to %{folder}: %{files}? %{note}"
+      archive_notes:
+        results_set: "(The steps go along with your edits; the staged rows of this source are dropped, a new prepare stages them again. Move back, in that folder, brings the set back.)"
+        leftover: "(It joins the set its commit already archived: there is no Move back for it.)"
+        manifest: "(Move back, in that folder, brings it back.)"
+        result_pdf: "(Move back, in that folder, brings it back: extracting it again needs it here.)"
+        calendar: "(Move back, in that folder, brings it back.)"
+      move_back_confirm:
+        one: "Move back to %{folder}: %{files}?"
+        other: "Move these %{count} files back to %{folder}: %{files}?"
+      archive_more: "and %{count} more"
+      archived:
+        one: "%{name} archived to %{folder}."
+        other: "%{name} and the files that belong to it (%{count}) archived to %{folder}."
+      moved_back:
+        one: "%{name} moved back to %{folder}."
+        other: "%{name} and the files that belong to it (%{count}) moved back to %{folder}."
+      archive_refused: "Nothing moved for %{name}: %{reason}."
+      archived_duplicates:
+        one: "An identical copy was already there: it went to %{folder}."
+        other: "%{count} identical copies were already there: they went to %{folder}."
+      archive_failed: "%{name}: the move stopped (%{error}). What moved is listed in %{run_dir}/MOVES.txt."
+      archive_failed_none: "%{name}: nothing moved (%{error})."
       cancel: "Cancel"
       renamed: "%{name} renamed to %{new_name}."
       saved: "%{name} saved."

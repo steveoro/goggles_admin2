@@ -154,4 +154,27 @@ RSpec.describe Sources::Cleanup::Apply do
     expect(event).to have_attributes(level: 'error')
     expect(event.data['error']).to include('disk trouble')
   end
+
+  describe 'the rules of 0.20.18' do
+    let!(:leftovers) do
+      old_json('results.done', 'c-lt4.json', lt4_hash(fin_id: '150092'))
+      {
+        log: old_file('results.new', 'c-lt4.log', 'log'), orig: old_file('results.new', 'c-lt4.orig.json', '{}'),
+        manifest: old_file('manifests', 'manifest-old_name.pdf', '%PDF same'), txt: old_file('manifests', 'manifest-old_name.txt', 'text'),
+        archived: old_file('manifests.done', 'manifest-new_name.pdf', '%PDF same')
+      }
+    end
+
+    it 'moves the duplicate manifest with its TXT to the backup folder, the leftovers next to their set, and counts them' do
+      expect(plan.move_items.map(&:rule)).to include(:duplicate_manifest, :committed_leftover)
+      result = apply
+      expect(result).to be_done
+      expect(File).to exist(File.join(data_dir, 'results.done/262/c-lt4.log'))
+      expect(File).to exist(File.join(data_dir, 'results.done/262/c-lt4.orig.json'))
+      expect(File).to exist(File.join(data_dir, folder, 'duplicates/manifests/manifest-old_name.pdf'))
+      expect(File).to exist(File.join(data_dir, folder, 'duplicates/manifests/manifest-old_name.txt'))
+      expect([leftovers[:log], leftovers[:orig], leftovers[:manifest], leftovers[:txt]]).to all(satisfy { |path| !File.exist?(path) })
+      expect(Ops::Event.where(kind: described_class::EVENT_KIND).last.data['results_done']).to eq(2)
+    end
+  end
 end

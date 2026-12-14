@@ -18,6 +18,23 @@ RSpec.describe Sources::Cleanup::Mover do
     described_class.new(guard:, run_folder:, **options.except(:prefix))
   end
 
+  # 0.20.18: Move back (Sources::Archive::Run)
+  it 'moves a file out of a .done folder only when built for it (from_done), never an SQL script' do
+    done = write_file('pdfs.done', 'a-res.pdf', '%PDF')
+    expect(mover.call(done, dir: File.join(data_dir, 'pdfs/262'))).to have_attributes(status: :skipped, reason: :file_policy)
+    back = mover(from_done: true, prefix: 'moveback-')
+    expect(back.call(done, dir: File.join(data_dir, 'pdfs/262'))).to have_attributes(status: :moved, to: File.join(data_dir, 'pdfs/262/a-res.pdf'))
+    expect(File.read(File.join(data_dir, 'results.backup/262/moveback-20261209-101500/MOVES.txt'))).to include('pdfs.done/262/a-res.pdf -> pdfs/262/a-res.pdf')
+    sql = write_file('results.done', '0001-x-lt4.sql', 'SELECT 1;')
+    expect(back.call(sql, dir: File.join(data_dir, 'results.new/262'))).to have_attributes(status: :skipped, reason: :sql_file)
+  end
+
+  it 'moves out of the .done season folders only (never results.backup, a dated copy or a working folder)' do
+    back = mover(from_done: true)
+    files = [write_file('results.backup', 'x.json'), write_file('results.done.2024', 'x.json'), write_file('results.new', 'x.json')]
+    expect(files.map { |path| back.call(path, dir: File.join(data_dir, 'misc')).reason }).to all(eq(:not_cleanable))
+  end
+
   it 'refuses the LT4 working copy, its .orig backups and the phase files by default' do
     paths = [write_json('results.new', 'm-lt4.json', {}), write_json('results.new', 'm-lt4-phase1.orig.json', {}),
              write_json('results.new', 'm-lt4-phase1.json', {})]

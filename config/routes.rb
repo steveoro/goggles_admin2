@@ -99,6 +99,9 @@ Rails.application.routes.draw do
     patch 'files/rename', to: 'files#update_name', as: 'file_update_name'
     get 'files/edit', to: 'files#edit', as: 'file_edit'
     patch 'files/edit', to: 'files#update', as: 'file_update'
+    # (0.20.18: Archive to the '.done' sibling folder / Move back, Sources::Archive::Run)
+    post 'files/archive', to: 'files#archive', as: 'file_archive'
+    post 'files/move_back', to: 'files#move_back', as: 'file_move_back'
     # (0.10.104: the clean-up of the redundant files, dry run then the operator's apply)
     get 'cleanup', to: 'cleanups#show', as: 'cleanup'
     post 'cleanup', to: 'cleanups#create'

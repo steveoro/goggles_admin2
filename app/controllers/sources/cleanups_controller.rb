@@ -20,7 +20,9 @@ module Sources
       @plan = Sources::Cleanup::Plan.new(season_id:, data_root:)
       backup = Sources::Cleanup.backup_placeholder(season_id)
       @folders = { backup:, duplicates: "#{backup}/#{Sources::Cleanup::DUPLICATES_FOLDER}", manifests: "manifests.done/#{season_id}",
-                   calendars: "calendar.done/#{season_id}", pdfs: "#{backup}/#{Sources::Cleanup::PDFS_BACKUP_SUBFOLDER}", moves_file: Sources::Cleanup::MOVES_FILE }
+                   calendars: "calendar.done/#{season_id}", pdfs: "#{backup}/#{Sources::Cleanup::PDFS_BACKUP_SUBFOLDER}", moves_file: Sources::Cleanup::MOVES_FILE,
+                   manifest_duplicates: "#{backup}/#{Sources::Cleanup::DUPLICATES_FOLDER}/manifests", results_done: "results.done/#{season_id}",
+                   pdfs_done: "pdfs.done/#{season_id}" }
     end
 
     # POST /sources/cleanup

@@ -22,6 +22,9 @@
         %li= t('sources.cleanup.intro.calendars', folder: @folders[:calendars])
         %li= t('sources.cleanup.intro.duplicates', folder: @folders[:duplicates])
         %li= t('sources.cleanup.intro.pdfs', folder: @folders[:pdfs])
+        %li= t('sources.cleanup.intro.manifest_duplicates', folder: @folders[:manifest_duplicates])
+        %li= t('sources.cleanup.intro.leftovers', folder: @folders[:results_done])
+        %li= t('sources.cleanup.intro.committed_pdfs', folder: @folders[:pdfs_done], backup: @folders[:pdfs])
       %p.small.mb-1
         %strong= t('sources.cleanup.intro.undo_title')
         = t('sources.cleanup.intro.undo', season: season_id, file: @folders[:moves_file])

@@ -23,7 +23,8 @@ module Sources
     # - #entry_refusal(entry): #fin_refusal, a pending extraction run of one of its manifest PDFs (keyed by the PDF
     #   name), and #base_refusal of each of its bases;
     # - #base_refusal(base): the Ops::PipelineSource row of the base holds a lease (:leased), has a queued/running
-    #   prepare / extract / build run or a pending commit (:prepare_busy), records operator edits (:edited), or is in
+    #   prepare / extract / build run or a pending commit (:prepare_busy), records operator edits (:edited, never for a
+    #   committed source: since 0.20.18 its files are tidied like those of an unedited one), or is in
     #   review (:in_review: preparing, needs review, blocked, ready to commit, committing);
     # - #file_refusal(path): Sources::FileGuard (:outside, :missing...), Cleanup.path_refusal, a symlink, a file younger
     #   than Cleanup::MIN_AGE (:too_recent, unless +check_age+ is false), a file named by a busy activity entry or by a
@@ -76,6 +77,32 @@ module Sources
           entry.bases.lazy.filter_map { |base| base_refusal(base) }.first
       end
 
+      # Narrower check of Archive / Move back (0.20.18, Sources::Archive::Run) for a base: refusal reason only while
+      # something works on it right now (ops DB unreadable, a pending run or commit, a lease, a commit in progress);
+      # never for edits or a review stage (archiving a set in review is the operator's call), else nil.
+      def busy_base_refusal(base)
+        facts = ops_facts
+        return :ops_unavailable unless facts
+        return :prepare_busy if facts[:pending_subjects].include?(base.to_s) || facts[:pending_bases].include?(base.to_s)
+
+        row = facts[:sources][base.to_s]
+        return unless row
+        return :leased if leased?(row)
+        return :prepare_busy if facts[:pending_source_ids].include?(row.id)
+
+        :committing if row.stage == 'committing'
+      end
+
+      # Narrower check of Archive / Move back for one file: :activity_unreadable without the activity log, :busy_activity
+      # while a busy activity entry or a pending run names it (no age or path rule: the caller checks the path), else nil.
+      def busy_file_refusal(path)
+        return :activity_unreadable unless busy_entries
+
+        :busy_activity if busy_file?(guard.resolve!(path))
+      rescue FileGuard::Refused => e
+        e.reason
+      end
+
       def base_refusal(base)
         facts = ops_facts
         return :ops_unavailable unless facts
@@ -85,9 +112,10 @@ module Sources
         row && source_refusal(row, facts)
       end
 
-      def file_refusal(path, check_age: true)
+      # +allowed_protected+ (0.20.18): protected-name reasons (Cleanup::PROTECTED_NAMES keys) lifted for this caller.
+      def file_refusal(path, check_age: true, allowed_protected: [])
         real = guard.resolve!(path)
-        reason = Cleanup.path_refusal(real, guard:) || (:symlink if File.symlink?(path.to_s))
+        reason = path_refusal(real, path, allowed_protected)
         return reason if reason
         return :too_recent if check_age && File.mtime(real) > now - MIN_AGE
 
@@ -137,13 +165,44 @@ module Sources
 
       private
 
+      # Cleanup.path_refusal of a resolved path (minus the +allowed+ protected names), or :symlink, or nil.
+      def path_refusal(real, path, allowed)
+        reason = Cleanup.path_refusal(real, guard:)
+        reason = nil if allowed.include?(reason)
+        reason || (:symlink if File.symlink?(path.to_s))
+      end
+
       # Refusal from the Ops::PipelineSource row of a base (see #base_refusal).
       def source_refusal(row, facts)
-        return :leased if row.lease_owner.present? && row.lease_expires_at.present? && row.lease_expires_at > now
+        return :leased if leased?(row)
         return :prepare_busy if facts[:pending_source_ids].include?(row.id)
-        return :edited if facts[:edited_source_ids].include?(row.id) || row.stage_reason == Ops::PipelineSource::SOURCE_CHANGED_UNDER_EDITS
+        # (0.20.18: a committed source has no work left to protect, its edits stay recorded; nor has a source whose LT4
+        # working copy and step files left results.new: archived from the Files tab, or moved by hand)
+        return nil if row.stage == 'committed' || !working_base?(row.base)
+        return :edited if edited?(row, facts)
 
         :in_review if REVIEW_STAGES.include?(row.stage)
+      end
+
+      # True when 'results.new/<season>' holds the LT4 working copy or a step file of +base+ (folder read once).
+      def working_base?(base)
+        @working_bases ||= begin
+          dir = data_root.join('results.new', season_id.to_s)
+          dir.directory? ? dir.children.filter_map { |path| working_name_base(path.basename.to_s) }.to_set : Set.new
+        end
+        @working_bases.include?(base.to_s)
+      end
+
+      # The base of an LT4 working copy or a step file name (no '.orig' / '.committed' copy, no crawled LT2), else nil.
+      def working_name_base(name)
+        match = Archive::Group::NAME_RE.match(name)
+        match[:base] if match && match[:ext] == 'json' && match[:backup].nil? && (match[:lt4] || match[:phase])
+      end
+
+      def leased?(row) = row.lease_owner.present? && row.lease_expires_at.present? && row.lease_expires_at > now
+
+      def edited?(row, facts)
+        facts[:edited_source_ids].include?(row.id) || row.stage_reason == Ops::PipelineSource::SOURCE_CHANGED_UNDER_EDITS
       end
 
       # True when another crawl entry is busy (inside the crawl slot: running; see the class notes).

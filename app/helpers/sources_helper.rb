@@ -50,6 +50,21 @@ module SourcesHelper
 
   def sources_read_only_folder?(relative_path) = Sources::FilePolicy.read_only_folder?(relative_path)
 
+  # The confirmation of an Archive / Move back button (a Sources::Archive::Buttons::Button): the files (the first ten,
+  # then their count) and the folder.
+  def sources_archive_confirm(button)
+    names = button.group.files.map { |file| File.basename(file) }
+    files = names.first(10).join(', ')
+    files += " #{t('sources.files.archive_more', count: names.size - 10)}" if names.size > 10
+    note = button.direction == :archive ? t("sources.files.archive_notes.#{button.group.kind}") : nil
+    t("sources.files.#{button.direction}_confirm", files:, folder: button.destination, count: names.size, note:)
+  end
+
+  # True for a '.done' folder whose files can only be moved back from here (pdfs.done/<season>).
+  def sources_move_back_only_folder?(relative_path)
+    Sources::Archive.working_folder_for("#{relative_path}/x").present? && sources_read_only_folder?(relative_path)
+  end
+
   # == Crawler tab (Sources::CrawlKinds)
 
   def sources_url_kinds = Sources::CrawlKinds::URL_KINDS

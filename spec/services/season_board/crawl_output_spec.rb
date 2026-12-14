@@ -97,12 +97,35 @@ RSpec.describe SeasonBoard::CrawlOutput do
       Ops::PipelineRun.create!(pipeline_source: source, subject_key: 'm', kind: 'prepare', origin: 'operator', status: 'running')
       expect(skipped_reason).to eq(:prepare_busy)
       Ops::PipelineRun.update_all(status: 'done') # rubocop:disable Rails/SkipsModelValidations
+      write_json('results.new', 'm-lt4-phase1.json', {}) # (a review: its steps are in results.new)
       source.update!(stage: 'needs_review')
       expect(skipped_reason).to eq(:in_review)
       source.update!(stage: 'new')
       FactoryBot.create(:ops_phase_verdict, pipeline_source: source, operator_edited_at: Time.current)
       expect(skipped_reason).to eq(:edited)
       expect(File).to exist(lt2)
+    end
+  end
+
+  describe 'a committed meeting whose steps recorded edits (0.20.18)' do
+    def skipped_reason = output.skipped.to_h["FIN #{fin_id}"]
+
+    it 'tidies its fresh output: the edit protection stops at the commit' do
+      source = FactoryBot.create(:ops_pipeline_source, season_id: 262, base: 'm', stage: 'committed')
+      FactoryBot.create(:ops_phase_verdict, pipeline_source: source, operator_edited_at: Time.current)
+      expect(skipped_reason).to be_nil
+    end
+
+    it 'tidies the fresh output of a meeting whose source in review was archived (its steps are gone from results.new)' do
+      source = FactoryBot.create(:ops_pipeline_source, season_id: 262, base: 'm', stage: 'needs_review')
+      FactoryBot.create(:ops_phase_verdict, pipeline_source: source, operator_edited_at: Time.current)
+      expect(skipped_reason).to be_nil
+    end
+
+    it 'still skips it while it is leased' do
+      FactoryBot.create(:ops_pipeline_source, season_id: 262, base: 'm', stage: 'committed', lease_owner: 'job:1',
+                                              lease_expires_at: 5.minutes.from_now)
+      expect(skipped_reason).to eq(:leased)
     end
   end
 

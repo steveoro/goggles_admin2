@@ -14,7 +14,9 @@
             %li.breadcrumb-item= link_to(label, sources_files_path(dir: dir.presence))
   .card-body
     - if @listing.read_only?
-      .alert.alert-secondary.py-2.small#sources-files-read-only= t('sources.files.read_only_folder')
+      .alert.alert-secondary.py-2.small#sources-files-read-only
+        = t('sources.files.read_only_folder')
+        = t('sources.files.read_only_move_back') if sources_move_back_only_folder?(@listing.relative_dir)
     - elsif @listing.root?
       %p.small.text-body-secondary= t('sources.files.root_note')
     - if @listing.entries.empty?
@@ -57,6 +59,7 @@
                 %td.text-end.text-nowrap.d-none.d-md-table-cell= entry.size ? number_to_human_size(entry.size) : ''
                 %td.text-nowrap.d-none.d-lg-table-cell= entry.mtime ? l(entry.mtime.localtime, format: :short) : ''
                 %td.text-end
-                  = render(partial: 'sources/files/actions', locals: { entry:, return_to: folder_path }) unless entry.directory? || entry.outside_link?
+                  - locals = { entry:, return_to: folder_path, archive_buttons: @archive_buttons }
+                  = render(partial: 'sources/files/actions', locals:) unless entry.directory? || entry.outside_link?
       - if @listing.truncated?
         %p.small.text-body-secondary.mt-2.mb-0= t('sources.files.truncated', count: sources_folder_max_entries)

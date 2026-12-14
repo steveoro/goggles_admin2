@@ -27,8 +27,11 @@ en:
         calendars: "Old calendar files go to %{folder}."
         duplicates: "A file already present at its destination with the same content goes to %{folder} instead; with a different content it stays where it is."
         pdfs: "Identical copies of a result PDF go to %{folder} (with their TXT and LOG files); the copy with scan results, a TXT or a JSON stays."
+        manifest_duplicates: "A manifest PDF identical to one already archived under another name (the FIN renamed the meeting) goes to %{folder}, with its TXT, linked meeting or not."
+        leftovers: "The logs and backup copies a commit left behind go next to their meeting in %{folder}."
+        committed_pdfs: "Result PDFs whose extraction was committed from that very file go to %{folder} (with their TXT and LOG files); copies of a PDF already archived go to %{backup}. The other result PDFs stay, also one republished with other content after its commit: they may still carry corrections."
         undo_title: "To undo:"
-        undo: "move the files back: from results.backup/%{season}/cleanup-<time>/ to results.new/%{season}/, from results.backup/%{season}/cleanup-<time>/pdfs/ to pdfs/%{season}/, from manifests.done/%{season}/ to manifests/%{season}/, from calendar.done/%{season}/ to calendar.new/%{season}/. The %{file} file in the clean-up folder lists every move."
+        undo: "move the files back: from results.backup/%{season}/cleanup-<time>/ to results.new/%{season}/, from results.backup/%{season}/cleanup-<time>/pdfs/ to pdfs/%{season}/, from manifests.done/%{season}/ to manifests/%{season}/, from calendar.done/%{season}/ to calendar.new/%{season}/, from results.done/%{season}/ to results.new/%{season}/ for the logs and backup copies, from pdfs.done/%{season}/ to pdfs/%{season}/ (or the Move back button of the Files tab). The %{file} file in the clean-up folder lists every move."
         automatic: "After every crawl the same rule runs by itself on the files that crawl just wrote (a result-free crawl of a meeting already linked); the calendar folder is tidied after each calendar crawl. This page handles what is already on disk."
       no_ops: "The ops DB is not available: the clean-up cannot check what is in use, so it is off."
       blocked: "The clean-up is paused: %{reason}. Reload this page when it is over."
@@ -65,11 +68,15 @@ en:
         duplicate_bases: "several crawls for the same meeting"
         result_pdf: "result PDF"
         duplicate_pdf: "result PDF identical to another one (the other stays)"
+        duplicate_manifest: "manifest PDF identical to one already archived under another name"
+        committed_leftover: "log or backup copy left by a commit (goes next to its meeting)"
+        committed_pdf: "result PDF of a committed extraction"
+        duplicate_archived_pdf: "result PDF identical to one already archived"
       listed:
         title:
           one: "Listed only (1)"
           other: "Listed only (%{count})"
-        why: "These files are never moved by the clean-up: only you can tell which crawl of a meeting to keep, or whether a result PDF is still needed. Use the Files tab if you want to move them."
+        why: "These files are never moved by the clean-up: only you can tell which crawl of a meeting to keep, or whether a result PDF is still needed. Use the Archive button of the Files tab to move one that was already processed."
         duplicate_bases:
           one: "Several crawls for one meeting (1 file)"
           other: "Several crawls for one meeting (%{count} files)"
@@ -117,6 +124,9 @@ en:
         cleanup_running: "a clean-up of this season is being applied"
         apply_running: "another clean-up of this season is running: try again when it ends"
         exists: "a file with that name appeared at the destination"
+        committing: "a commit of this source is running"
+        not_archivable: "this file has no Archive / Move back here"
+        committed_set: "archived by a commit (its rows are in the database): it never moves back"
         digest_mismatch: "the files changed since the list was shown: check the new list"
         nothing_to_move: "there is nothing to move"
       flash:
@@ -142,3 +152,5 @@ en:
     events:
       sources:
         cleanup_applied: "Redundant files cleaned up"
+        file_archived: "File archived to its .done folder"
+        file_moved_back: "File moved back from its .done folder"

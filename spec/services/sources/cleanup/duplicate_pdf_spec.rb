@@ -130,6 +130,15 @@ RSpec.describe 'Sources::Cleanup :duplicate_pdf rule' do # rubocop:disable RSpec
       expect(files[plain]['aliases']).to contain_exactly('z.pdf', long_name)
     end
 
+    it "keeps the crawler's archived map when it records the alias (0.20.18)" do
+      age!(old_file('pdfs', plain, '%PDF same'), 3.hours.ago)
+      old_file('pdfs', long_name, '%PDF same')
+      archived = { 'x-res.pdf' => { 'sha256' => 'abc', 'size' => 3, 'mtimeMs' => 1.5, 'aliases' => [] } }
+      old_file('pdfs', 'downloads.json', JSON.generate('version' => 1, 'files' => {}, 'archived' => archived))
+      expect(apply).to be_done
+      expect(JSON.parse(File.read(File.join(data_dir, 'pdfs/262/downloads.json')))['archived']).to eq(archived)
+    end
+
     it 'applies without a ledger and leaves a corrupt one untouched' do
       age!(old_file('pdfs', plain, '%PDF same'), 3.hours.ago)
       old_file('pdfs', long_name, '%PDF same')
@@ -137,6 +146,85 @@ RSpec.describe 'Sources::Cleanup :duplicate_pdf rule' do # rubocop:disable RSpec
       expect(apply).to be_done
       expect(File.read(File.join(data_dir, 'pdfs/262/downloads.json'))).to eq('{ broken')
       expect(File).to exist(File.join(data_dir, 'pdfs/262', plain))
+    end
+  end
+
+  describe 'the rules of 0.20.18: committed and archived result PDFs' do
+    def item_for(name) = plan.items.find { |item| File.basename(item.path) == name }
+    def refusal_for(name) = plan.refusals.find { |refusal| File.basename(refusal.path) == name }
+
+    # The committed extraction of a PDF whose content was +pdf_content+ (nil: no hash recorded).
+    def committed_lt4(name, pdf_content)
+      meta = pdf_content ? { 'source' => 'pdf_profile', 'pdf_sha256' => Digest::SHA256.hexdigest(pdf_content) } : {}
+      old_json('results.done', name, lt4_hash(results: true).merge('_meta' => meta))
+    end
+
+    it 'keeps listed a committed PDF republished with other content under its name (it may carry corrections)' do
+      old_file('pdfs', 'fixed-res.pdf', '%PDF corrected')
+      committed_lt4('fixed-res-lt4.json', '%PDF first')
+      expect(item_for('fixed-res.pdf')).to have_attributes(rule: :result_pdf, action: :list_only)
+    end
+
+    it 'keeps listed a committed PDF whose extraction recorded no PDF hash' do
+      old_file('pdfs', 'old-res.pdf', '%PDF 1')
+      committed_lt4('old-res-lt4.json', nil)
+      expect(item_for('old-res.pdf')).to have_attributes(rule: :result_pdf, action: :list_only)
+    end
+
+    it 'archives the PDF of a committed extraction with its siblings, and keeps one whose extraction is still in results.new' do
+      old_file('pdfs', 'done-res.pdf', '%PDF 1')
+      old_file('pdfs', 'done-res.txt', 'txt')
+      committed_lt4('done-res-lt4.json', '%PDF 1')
+      old_file('pdfs', 'open-res.pdf', '%PDF 2')
+      committed_lt4('open-res-lt4.json', '%PDF 2')
+      old_json('results.new', 'open-res-lt4.json', lt4_hash(results: true))
+      expect(item_for('done-res.pdf')).to have_attributes(rule: :committed_pdf, action: :archive, destination: 'pdfs.done/262/done-res.pdf',
+                                                          companions: ['pdfs/262/done-res.txt'])
+      expect(item_for('open-res.pdf')).to have_attributes(rule: :result_pdf, action: :list_only)
+    end
+
+    it 'sends a committed PDF identical to its archived copy to the duplicates folder, and keeps a different one' do
+      old_file('pdfs', 'same-res.pdf', '%PDF 1')
+      old_file('pdfs.done', 'same-res.pdf', '%PDF 1')
+      committed_lt4('same-res-lt4.json', '%PDF 1')
+      old_file('pdfs', 'diff-res.pdf', '%PDF 2')
+      old_file('pdfs.done', 'diff-res.pdf', '%PDF 3')
+      committed_lt4('diff-res-lt4.json', '%PDF 2')
+      expect(item_for('same-res.pdf')).to have_attributes(rule: :committed_pdf, duplicate: true,
+                                                          destination: "#{backup}/duplicates/pdfs/same-res.pdf")
+      expect(refusal_for('diff-res.pdf')).to have_attributes(rule: :committed_pdf, reason: :name_collision)
+    end
+
+    it 'moves a PDF identical to an archived one (other name) to the backup folder' do
+      old_file('pdfs', 'old_name-res.pdf', '%PDF same')
+      old_file('pdfs', 'old_name-res.log', 'log')
+      old_file('pdfs.done', 'new_name-res.pdf', '%PDF same')
+      expect(item_for('old_name-res.pdf')).to have_attributes(rule: :duplicate_archived_pdf, action: :move, keep: 'pdfs.done/262/new_name-res.pdf',
+                                                              destination: "#{backup}/pdfs/old_name-res.pdf", companions: ['pdfs/262/old_name-res.log'])
+    end
+
+    it 'keeps a committed PDF while it is being scanned' do
+      old_file('pdfs', 'done-res.pdf', '%PDF 1')
+      committed_lt4('done-res-lt4.json', '%PDF 1')
+      pending = instance_double(PdfResults::ScanState, pending?: true)
+      allow(PdfResults::ScanState).to receive(:read) { |path| pending if File.basename(path.to_s) == 'done-res.pdf' }
+      expect(refusal_for('done-res.pdf')).to have_attributes(rule: :committed_pdf, reason: :busy_activity)
+    end
+
+    it 'applies both: the committed PDF and its TXT to pdfs.done, the copy to the backup folder, the ledger untouched' do
+      old_file('pdfs', 'done-res.pdf', '%PDF 1')
+      old_file('pdfs', 'done-res.txt', 'txt')
+      committed_lt4('done-res-lt4.json', '%PDF 1')
+      old_file('pdfs', 'old_name-res.pdf', '%PDF same')
+      old_file('pdfs.done', 'new_name-res.pdf', '%PDF same')
+      old_file('pdfs', 'downloads.json', '{"files":{}}')
+      result = Sources::Cleanup::Apply.new(season_id: 262, digest: plan.digest, data_root: data_dir, plan:,
+                                           safety_options: { crawler_status: crawler_idle }).call
+      expect(result).to be_done
+      expect(%w[pdfs.done/262/done-res.pdf pdfs.done/262/done-res.txt].map { |file| File.join(data_dir, file) }).to all(satisfy { |path| File.exist?(path) })
+      expect(Dir.glob(File.join(data_dir, 'results.backup/262/cleanup-*/pdfs/old_name-res.pdf'))).to be_present
+      expect(File.read(File.join(data_dir, 'pdfs/262/downloads.json'))).to eq('{"files":{}}')
+      expect(Ops::Event.where(kind: 'sources.cleanup_applied').last.data['pdfs_done']).to eq(2) # (files: the PDF and its TXT)
     end
   end
 
