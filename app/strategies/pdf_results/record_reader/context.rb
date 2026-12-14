@@ -11,7 +11,7 @@ module PdfResults
     # - <tt>category</tt>: the code of the current category section ("20F"), <tt>heat</tt>: of the heat section ("1");
     # - <tt>unranked</tt>: the canonical status of the current unranked section ("NC" for "NON CLASSIFICATI"), or nil;
     # - <tt>skipping</tt>: true under the heading of a table holding no results (+sections.skip+), until the next
-    #   header block, event title or team ranking title (PageWalker).
+    #   header block of a results table (one with a timing column), event title or team ranking title (PageWalker).
     #
     # A new event clears the category, the heat and the unranked state; a category or heat section clears the unranked
     # state; the title of a team ranking table clears everything (its rows belong to no event). A skip heading leaves

@@ -91,7 +91,7 @@ Keys marked with * are required.
 
 `ignore` reads a column and drops it; `region` (3-letter regional codes) is read so that a note printed over it is not taken for its value, then dropped; `nation_or_category` is the FIN `NAZ` column, which holds a nation or a category.
 
-**`sections`**: each entry is `{match: <regexp>}`; `event` also accepts `{match: event_title}` (any line `PdfResults::Titles.event` reads as an event title). Named group `cat` (category) and `heat` carry the value. The sections are `event`, `category`, `heat`, `unranked` (rows under it are not classified), `ranking` (`{match: <regexp>, table: <labels>}`, a team ranking table; its labels use the fields `rank team score ignore` and are read into `teamRankings`) and `skip` (0.20.13: a table that holds no results, such as an athletes' points table or a team ranking not wanted in `teamRankings`; its lines are taken as read, find no anchor and change no context, until the next header block, the next event title or a `ranking` heading, across pages; each skipped heading is a `skipped` warning).
+**`sections`**: each entry is `{match: <regexp>}`; `event` also accepts `{match: event_title}` (any line `PdfResults::Titles.event` reads as an event title). Named group `cat` (category) and `heat` carry the value. The sections are `event`, `category`, `heat`, `unranked` (rows under it are not classified), `ranking` (`{match: <regexp>, table: <labels>}`, a team ranking table; its labels use the fields `rank team score ignore` and are read into `teamRankings`) and `skip` (0.20.13: a table that holds no results, such as an athletes' points table or a team ranking not wanted in `teamRankings`; its lines are taken as read, find no anchor and change no context, until the next header block of a results table (one with a timing column: the table's own header, as FIN prints one, does not end it; 0.20.19), the next event title or a `ranking` heading, across pages; each skipped heading is a `skipped` warning).
 
 **`ignore`**: list of regexps; a line that matches is skipped.
 
@@ -103,12 +103,12 @@ Keys marked with * are required.
 
 ### Worked example: `fin`
 
-`profiles/fin.yml` (53 lines) reads the FIN regional results software: heat sheets ("Serie N di M", laps on a delta row) and the "riepilogo" summaries (BATT / CRS / POS columns, category sections, three-line records on the 1500 m). Version 2 adds the layout of the Italian Master championships: each category heading carries the category's base time ("MASTER 30F  TEMPO BASE : 25.98") and is followed by the category's Italian record ("RI 27.27"), an ignored line; the winner who sets a new record has "RI" after the points (see *Status, notes, out of race* below).
+`profiles/fin.yml` (56 lines) reads the FIN regional results software: heat sheets ("Serie N di M", laps on a delta row) and the "riepilogo" summaries (BATT / CRS / POS columns, category sections, three-line records on the 1500 m). Version 2 adds the layout of the Italian Master championships: each category heading carries the category's base time ("MASTER 30F  TEMPO BASE : 25.98") and is followed by the category's Italian record ("RI 27.27"), an ignored line; the winner who sets a new record has "RI" after the points (see *Status, notes, out of race* below). Version 3 (0.20.19) skips the tables many FIN PDFs print after the races (`sections.skip`): the team ranking ("Classifica società": rank, FIN team code, team, individual and relay points; "CLASSIFICA DI SOCIETA'" in some regional ones) and the athletes' FINA points ("Classifica punti FINA"). Each prints a header of its own with POS, SOCIETA' and PUNTI; before, every row was read as one more relay of the last event, the team code before the team name and the points or the event code after it (1° Trofeo Master Fin Plus Ostia, 2026: 75 coded teams; 23 of 107 FIN PDFs print the team ranking, 20 the FINA points).
 
 ```yaml
 id: fin
 name: "FIN regional results (heats and riepilogo)"
-version: 2
+version: 3
 detect:
   header_labels: [POS, "COGNOME E NOME", NAZ, ARRIVO]
   page_text: ['^Risultati$']
@@ -138,6 +138,7 @@ sections:
   category: {match: '^MASTER (?<cat>\d{2,3} ?[MFX])(?: TEMPO BASE : \S+)?$'}
   heat:     {match: '^(?:ACCORP\.\S+ )?Serie (?<heat>(?:\d+|unica)(?: [SD]X)?)(?: di \d+)?$'}
   unranked: {match: '^NON CLASSIFICATI$'}
+  skip:     {match: '^(?:Classifica (?:società|punti FINA)|CLASSIFICA DI SOCIETA'')$'}
 ignore: ['^Risultati$', '^Pubblicata: ', '^Stampata il ', '^Elaborazione dati a cura', '^tempo MANUALE', '^R[EIMR] \S+$']
 record:
   anchor: [rank, lane]               # a relay row has only the lane
@@ -170,7 +171,7 @@ These apply to every profile; each is documented where it lives (the comments of
   - A line made only of packed lap tokens continues the open record.
   - Heat sheets and "riepilogo" listings of the same event are merged into one result: the summary's rank wins, the heat-sheet rank becomes `heat_rank`. `EventBook` merges two listings of a swim only when their printed laps agree, and keeps a swim printed twice once.
   - A multi-heat event with no summary gets the document flag `heat_ranks`: its ranks are positions in the heat.
-  - Skipping (`sections.skip`) ends at the next header block, at a line that reads as an event title and holds no time (a points-table row such as "100 ROSSI … 1500m Stile Libero … 20:25.60" does not end it), or at a `ranking` heading.
+  - Skipping (`sections.skip`) ends at the next header block with a timing column (the header of the skipped table itself, with no time column, only sets the bands: FIN prints one over each ranking table), at a line that reads as an event title and holds no time (a points-table row such as "100 ROSSI … 1500m Stile Libero … 20:25.60" does not end it), or at a `ranking` heading.
 - **Cells and spill**
   - A token in a typed band that fails its type goes to the nearest text band on its left, with a `spill` flag.
   - A word of a text column reaching into a typed column moves there only when a label of that column is still free on the line.

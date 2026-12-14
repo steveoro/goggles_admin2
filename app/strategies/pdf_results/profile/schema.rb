@@ -26,9 +26,9 @@ module PdfResults
     # Extension of 0.20.13 (FICR "Punteggio Master", "Classifica per Società"):
     # - 'sections.skip: { match: regexp }': the heading of a table that holds no results (an athletes' points ranking,
     #   a team ranking not read): its lines are taken whole and read as nothing, up to the next header block of the
-    #   profile, the next event title printed without a time, or a 'ranking' heading (RecordReader::SkipRule and
-    #   PageWalker). Without it, the bands of the page before stay in force over such a table and its rows are read as
-    #   results.
+    #   profile with a timing column (0.20.19: FIN prints a header of its own over each ranking table), the next event
+    #   title printed without a time, or a 'ranking' heading (RecordReader::SkipRule and PageWalker). Without it, the
+    #   bands of the page before stay in force over such a table and its rows are read as results.
     #
     # Engine rules of P8, for every profile (no key: each documented where it lives):
     # - the title of the current event or the heading of the current category printed again does not end an open record

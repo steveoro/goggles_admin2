@@ -6,8 +6,10 @@ module PdfResults
     # = PdfResults::RecordReader::SkipRule
     #
     # Which lines are read as nothing under a skip heading (+sections.skip+: a table holding no results, FICR "Punteggio
-    # Master" and "Classifica per Società"; Context#skipping). Every line is, but:
-    # - a header block, an ignored, meeting or place line (taken as usual; a header block ends the skipping);
+    # Master" and "Classifica per Società", FIN "Classifica società" and "Classifica punti FINA"; Context#skipping).
+    # Every line is, but:
+    # - a header block, an ignored, meeting or place line (taken as usual; a header block with a timing column ends the
+    #   skipping, the header of the skipped table itself does not: PageWalker);
     # - another skip heading and a team ranking title (the second ends the skipping);
     # - an event title printed without a time (it ends the skipping). A row of such a table may name its event ("1 ROSSI
     #   Mario 1990 ITA 1500m Stile Libero ... 21:26.84"): with its time it stays skipped.

@@ -1,9 +1,11 @@
 # FIN regional results software: heat sheets ("Serie N di M", laps on a delta row) and the "riepilogo"
 # summaries (BATT/CRS/POS columns, category sections, three-line records on the 1500 m). Version 2: the headings of
-# the Italian championships ("MASTER 30F  TEMPO BASE : 25.98") and their record lines ("RI 27.27").
+# the Italian championships ("MASTER 30F  TEMPO BASE : 25.98") and their record lines ("RI 27.27"). Version 3: the team
+# ranking ("Classifica società", "CLASSIFICA DI SOCIETA'") and the athletes' FINA points ("Classifica punti FINA")
+# hold no results and are skipped.
 id: fin
 name: "FIN regional results (heats and riepilogo)"
-version: 2
+version: 3
 detect:
   header_labels: [POS, "COGNOME E NOME", NAZ, ARRIVO]
   page_text: ['^Risultati$']
@@ -34,6 +36,7 @@ sections:
   category: {match: '^MASTER (?<cat>\d{2,3} ?[MFX])(?: TEMPO BASE : \S+)?$'}
   heat:     {match: '^(?:ACCORP\.\S+ )?Serie (?<heat>(?:\d+|unica)(?: [SD]X)?)(?: di \d+)?$'}
   unranked: {match: '^NON CLASSIFICATI$'}
+  skip:     {match: '^(?:Classifica (?:società|punti FINA)|CLASSIFICA DI SOCIETA'')$'}
 ignore:
   - '^Risultati$'
   - '^Pubblicata: '

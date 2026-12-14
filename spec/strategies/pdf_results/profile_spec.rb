@@ -127,7 +127,7 @@ RSpec.describe PdfResults::Profile, type: :strategy do
     subject(:profile) { described_class.load(fin_path) }
 
     it 'reads the fin profile into typed values' do
-      expect(profile.to_s).to eq('fin v2')
+      expect(profile.to_s).to eq('fin v3')
       expect(profile.labels['ARRIVO']).to eq(field: :timing, align: :right)
       expect(profile.labels['POS#2']).to eq(field: :heat_rank)
       expect(profile.lap_label).to be_a(Regexp).and(match('700 m'))
@@ -138,7 +138,7 @@ RSpec.describe PdfResults::Profile, type: :strategy do
     end
 
     it 'compiles the section rules (the event one is Titles.event) and the ignore patterns' do
-      expect(profile.sections.map(&:kind)).to eq(%i[event category heat unranked])
+      expect(profile.sections.map(&:kind)).to eq(%i[event category heat unranked skip])
       expect(profile.section(:event)).to be_event_title
       expect(described_class.match(profile.section(:heat).pattern, 'Serie 1 di 10')[:heat]).to eq('1')
       expect(described_class.match(profile.section(:category).pattern, 'MASTER 20F')[:cat]).to eq('20F')

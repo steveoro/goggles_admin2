@@ -25,9 +25,11 @@ module PdfResults
     #
     # A record read under the header of a team ranking table (PagePlan#ranking_at?) becomes a Records::TeamRank.
     #
-    # Under a skip heading (+sections.skip+: a table holding no results, FICR "Punteggio Master") the lines SkipRule
-    # names are read as nothing (their words count as read); a header block, an event title or a team ranking title
-    # ends the skipping. Each skip heading is noted with a 'skipped' flag (warning) naming it.
+    # Under a skip heading (+sections.skip+: a table holding no results, FICR "Punteggio Master", FIN "Classifica
+    # società") the lines SkipRule names are read as nothing (their words count as read); the header block of a results
+    # table (one with a timing column), an event title or a team ranking title ends the skipping. The header printed by
+    # the skipped table itself (FIN "POS CODICE SOCIETA' ... PUNTI": no timing column) sets the bands but does not end
+    # it. Each skip heading is noted with a 'skipped' flag (warning) naming it.
     #
     class PageWalker # rubocop:disable Metrics/ClassLength
       CONTINUATION_GAP = 2.5
@@ -96,13 +98,14 @@ module PdfResults
 
       private
 
-      # The column bands of the header block starting at line +index+, if one does (it ends a skipped table).
+      # The column bands of the header block starting at line +index+, if one does (the header of a results table ends
+      # a skipped table).
       def enter_bands(index)
         bands = @plan.bands_at(index)
         return unless bands
 
         @state.bands = bands
-        @state.context.skipping = false
+        @state.context.skipping = false if bands.label_bands.any? { |band| band.field == :timing }
         @state.ranking_bands[bands] = true if @plan.ranking_at?(index)
       end
 
