@@ -4,7 +4,7 @@ module Sources
   #
   # = Sources::Archive
   #
-  # Archive / Move back of the Files tab (0.20.18, docs/plans/files-archive-design.md): a file of a working season
+  # Archive / Move back of the Files tab (0.20.18, docs/plans/done/files-archive-design.md): a file of a working season
   # folder moves to its '.done' sibling (and back), with the files that belong to it (Sources::Archive::Group), through
   # the clean-up's no-clobber move (Sources::Archive::Run). '.done' means "used for an import or a fix, no more work";
   # the sure duplicates go to the backup folder instead.

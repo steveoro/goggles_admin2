@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rails 8.1 / Ruby 3.4, ops SQLite DB (`Ops::*`), RSpec (+ Capybara/Chrome system specs), Stimulus.
 
-**Spec:** `docs/plans/db-restore-terminal-command-design.md` (read it first; this plan argues from it).
+**Spec:** `docs/plans/done/db-restore-terminal-command-design.md` (read it first; this plan argues from it).
 
 ## Global Constraints
 

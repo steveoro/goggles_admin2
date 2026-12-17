@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rails 8.1 / Ruby 3.4, MariaDB window functions (`RANK() OVER`), RSpec with FactoryBot (goggles_db factories).
 
-**Spec:** `docs/plans/ranks-recompute-sql-design.md`
+**Spec:** `docs/plans/done/ranks-recompute-sql-design.md`
 
 ## Global Constraints
 
@@ -160,7 +160,7 @@ Expected: equal sets; season 202 in under 5 s.
 **Files:**
 - Modify: `app/services/maintenance/operations/ranks_recompute.rb` (summary)
 - Modify: `app/strategies/recompute/competition_ranking.rb` (header comment only)
-- Modify: `docs/season_board.md` (Operations section: `ranks.recompute`), `docs/plans/results-sources-backlog.md` (O3, O5), `docs/plans/ranks-recompute-sql-design.md` (status: implemented), `CHANGELOG.md`, `lib/version.rb`
+- Modify: `docs/season_board.md` (Operations section: `ranks.recompute`), `docs/plans/results-sources-backlog.md` (O3, O5), `docs/plans/done/ranks-recompute-sql-design.md` (status: implemented), `CHANGELOG.md`, `lib/version.rb`
 - Test: `spec/services/maintenance/operations/ranks_recompute_spec.rb`
 
 **Interfaces:**

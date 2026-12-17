@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rails 8.1, Solid Queue, DataFix::Pipeline, HAML/ViewComponent, RSpec.
 
-**Spec:** `docs/plans/pdf-profile-reextract-design.md`
+**Spec:** `docs/plans/done/pdf-profile-reextract-design.md`
 
 ## Global Constraints
 

@@ -13,7 +13,7 @@ the files moving together. The clean-up page gets the new rules in `Sources::Cle
 
 **Tech Stack:** Rails 8.1 / Ruby 3.4, RSpec, HAML, i18n en/it; Node + mocha for `crawler/`.
 
-**Spec:** `docs/plans/files-archive-design.md` (approved 2026-12-14).
+**Spec:** `docs/plans/done/files-archive-design.md` (approved 2026-12-14).
 
 ## Global Constraints
 

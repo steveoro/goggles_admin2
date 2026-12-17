@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rails 8.1, Solid Queue, ops SQLite DB (`Ops::Snapshot`), HAML, RSpec.
 
-**Spec:** `docs/plans/db-sync-fetch-dump-design.md`
+**Spec:** `docs/plans/done/db-sync-fetch-dump-design.md`
 
 ## Global Constraints
 

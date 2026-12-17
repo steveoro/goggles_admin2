@@ -1,6 +1,6 @@
 # Ranks recompute from SQL: design
 
-Status: approved by the operator on 2026-12-13; implemented in 0.20.17 (plan: `docs/plans/ranks-recompute-sql-plan.md`). Size: a small change (one strategy rewritten, one SQL query shared, specs and docs).
+Status: approved by the operator on 2026-12-13; implemented in 0.20.17 (plan: `docs/plans/done/ranks-recompute-sql-plan.md`). Size: a small change (one strategy rewritten, one SQL query shared, specs and docs).
 
 ## Intent
 
