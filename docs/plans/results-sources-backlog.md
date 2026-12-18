@@ -7,14 +7,15 @@ State checked again on 2026-12-18 (code at 0.20.20: profiles `fin` v4, `ficr` v2
 | Id | Item | Kind | Status |
 |---|---|---|---|
 | O3, O5 | Operator queue: rank recomputes of seasons 192 and 202 (O3) and of the other FIN seasons (O5) | operator | done 2026-12-14 |
-| O6 | Rank findings left in the seasons of the other federations (67 findings, 27 seasons) | operator | to decide |
+| O6 | Rank findings left in the seasons of the other federations (67 findings, 27 seasons) | operator | decided 2026-12-18: run the recompute |
 | F1 | Niagara 1500 m pages not read | reader fix | todo |
 | F2 | Swims read twice in 8 FIN/FICR PDFs (`duplicate_swim`, 882 flags; 939 in 9 before 0.20.20) | reader fix | todo |
 | F3 | 7° Trofeo Gonzaga PDF read poorly | reader fix | todo |
 | F4 | Small FIN/FICR reader oddities (one of three closed: printed so) | reader fix | to check |
 | F5 | Team keys cut at two widths | Data-Fix | idea |
 | F6 | Coppa FIN Calabria 2ª tappa PDF: a second FICR layout | reader fix | todo |
-| T1 | `rake pdf_results:regress`: read every PDF, compare with a baseline | tooling | todo |
+| F7 | One PDF holding two meetings (Coppa FIN Calabria 1ª + 2ª tappa) | reader fix | later |
+| T1 | `rake pdf_results:regress`: read every PDF, compare with a baseline | tooling | done (0.20.21) |
 | T2 | `rake pdf_results:compare_crawl`: PDF LT4 against a crawl LT4 | tooling | todo |
 | K1-K6 | FICR crawler as a reliable fallback | development | idea |
 | W1-W7 | FICR archive watcher | development | idea |
@@ -25,7 +26,7 @@ State checked again on 2026-12-18 (code at 0.20.20: profiles `fin` v4, `ficr` v2
 
 State on 2026-12-18, from the operation history and the Outbox (nothing waits there: every script is applied remotely or archived).
 
-- **O6. Rank findings of the other federations' seasons (to decide):** the recompute of 2026-12-14 covered the FIN seasons (92-262) and the old seasons 5-15; 21, 22 and 82 had nothing to change. The rank check still has 67 open findings in 27 seasons never recomputed: 6, 8, 10, 12, 14, 34, 43, 54, 91, 101, 111, 114, 121, 123, 131, 134, 141, 144, 151, 153, 161, 165, 171, 175, 181, 191 and 244. They hold 899 results with a wrong rank and 545 rows with a rank where the rule gives 0 (disqualified, out of race or timeless rows; e.g. meeting 77, "4A PROVA REGIONALE CSI": 86). The largest is 244 (428 wrong ranks), then 101 and 111 (about 75 each). These federations may rank another way: sample a few meetings before deciding. The findings were last checked before the recompute (latest 2026-12-14): run the results group of `/health` on these seasons first.
+- **O6. Rank findings of the other federations' seasons (decided 2026-12-18: FIN is the reference for every federation, so these seasons get the same `ranks.recompute`; operator run, no code):** the recompute of 2026-12-14 covered the FIN seasons (92-262) and the old seasons 5-15; 21, 22 and 82 had nothing to change. The rank check still has 67 open findings in 27 seasons never recomputed: 6, 8, 10, 12, 14, 34, 43, 54, 91, 101, 111, 114, 121, 123, 131, 134, 141, 144, 151, 153, 161, 165, 171, 175, 181, 191 and 244. They hold 899 results with a wrong rank and 545 rows with a rank where the rule gives 0 (disqualified, out of race or timeless rows; e.g. meeting 77, "4A PROVA REGIONALE CSI": 86). The largest is 244 (428 wrong ranks), then 101 and 111 (about 75 each). The operator's answer: scoring may differ between federations, but FIN, FINA and LEN rank by the same rules (the base times of the federation records are the main difference), so the FIN rule stands for all. The findings were last checked before the recompute (latest 2026-12-14): run the results group of `/health` on these seasons first, then the recompute per season.
 - **Done:**
   - O3 and O5, ranks recomputed on 2026-12-14 (dry run, apply and push per season; scripts 0561-0582 applied remotely). Rank updates per season: 92 (76), 102 (228), 112 (537), 122 (752), 132 (1,932), 142 (1,940), 152 (1,743), 162 (1,642), 172 (1,985), 192 (2,571), 202 (27), 212 (519), 222 (2,747), 232 (4,896), 242 (11,672), 252 (1,198), and 5, 7, 9, 11, 13, 15 (45-203 each); 182 and 262 had none left. The open question of O5 (232 and 242 with heat ranks?) was settled by applying the rule there too, the 2025 Herbalife championships (meeting 19985, 4,301 updates) included.
   - O1, invernale (meeting 20186): committed and pushed.
@@ -80,6 +81,8 @@ Even with the 0.20.13 skip, the read is poor: 2212 `no_timing` errors, 489 unkno
 
 ### F4. Small oddities to check (pre-existing)
 
+The operator's rule for "Non classificati" rows (2026-12-18) and the section ends are in `docs/plans/pdf-reader-track-design.md` (F4): a section of one category holds its DSQs, a catch-all section its out-of-race swims (with a time) and no-shows (without); the leak also hit the committed Campionato Indoor (meeting 20160: three valid 1500 m swims stored out of race).
+
 - FIN relays with a printed rank and a time read with status `NC` (3° Meeting Albatros SC 2026, p. 114: Aquarius Piscina Canosa, Mediterraneo Sport): probably a "NON CLASSIFICATI" section left open for the next listing. Still so with `fin` v4 (4x50 Misti X: Aquarius 2'59.81 rank 4 and Mediterraneo 3'03.88 rank 5, both `NC` and out of race; p. 114 prints them as 1st and 2nd under their own category, after the "NON CLASSIFICATI" of the listing above).
 - A relay printed under "NON CLASSIFICATI" without marker or time: read as `DSQ` before 0.20.11, `NC` after (Campionato Regionale Master Lazio 2026, Nautilus). Decide the canonical status.
 - ~~A one-decimal time ("9'24.2", Campionato Regionale Master Liguria 2025, 800 m): check it is printed so.~~ Checked 2026-12-18: the PDF prints it so (the whole row, laps included, has one decimal); nothing to fix.
@@ -90,6 +93,10 @@ Found by the corpus read of 0.20.15. From about p. 29 the PDF prints another FIC
 
 2026-12-18: unchanged (`ficr` v2): 627 results, 381 errors (716 `no_timing` flags, 369 `spill`).
 
+### F7. One PDF holding two meetings (later)
+
+Found by the builder check of `docs/plans/pdf-reader-track-design.md` (2026-12-18). `pdfs/252/2026-03-15-Coppa_FIN_Calabria_-_2ª_tappa-res.pdf` holds the 1ª tappa (pages 1-28, "COPPA FIN CALABRIA 2025 - I° TAPPA", Cosenza 07/12/2025, which has its own file in `pdfs/252`) and the 2ª tappa (pages 29-51, Reggio Calabria 15/03/2026, the F6 layout). Read whole, `RecordReader::EventBook` merges the events of the same name of both stages into one LT4, and the meeting lines come from page 1. Fix: a meeting boundary in the reader (keep the stage the file is named for: page title, place and date line, or the linked meeting). Nothing waits on it (the 2ª tappa was imported from its FIN crawl); today `pages=29-51` reads one stage by hand. Moves up if the season-262 Calabria stages come printed cumulatively again.
+
 ### F5. Team keys cut at two widths (*idea*)
 
 0.20.12 handles a swimmer printed under two keys at commit and in Step 3, but the cause is upstream: Phase 2 gets two team keys for one team ("All Round Sport & Wellne" / "All Round Sport & Wellnes", "ASD RARI NANTES Flegrea" / "ASD RN Flegrea": 43 swimmer pairs at the invernale). Idea: Phase 2 proposes to merge a team key into another of the same source when one is a prefix of the other (or they bind to the same team id), and rewrites the swimmer, badge and result keys of the phase files once. Fewer cards to review, no twin keys at all. Needs care with operator edits of the phase files.
@@ -97,6 +104,8 @@ Found by the corpus read of 0.20.15. From about p. 29 the PDF prints another FIC
 ## Tooling
 
 ### T1. `rake pdf_results:regress`
+
+Done in 0.20.21 (2026-12-18). Measured: 289 PDFs of seasons 242, 252 and 262 (both `pdfs/` and `pdfs.done/`; 258 read, 30 without a profile, 1 damaged), about 9 minutes per run. The baseline is in `tmp/pdf_regress/`; save it again whenever the code it reflects is committed.
 
 What caught the 0.20.11 Niagara regression was a one-off script: read every result PDF of `pdfs/<season>` with the current code, save a summary per PDF (profile, events, each result's page, rank, status, name, team, year, category, timing, lap and swimmer counts, report flag counts), and compare it with a baseline saved before the change.
 
@@ -156,4 +165,4 @@ Proposal: a separate page, **Season workspace** (`/seasons/:id/workspace`, sideb
 
 ## Order suggested
 
-T1 first (it guards every reader fix), then F1 and F2 (Buonconsiglio first: 869 of its 882 flags); T2 before K1-K6; O6 whenever the operator has sampled those seasons; W1 and G1 are short spikes that decide whether W2-W7 and G2-G4 are worth building; S1-S6 can start any time and later show the W and G results.
+The reader items (T1, F4, F1, F2, F6 + F3, T2, in this order) are designed in `docs/plans/pdf-reader-track-design.md` and planned in `docs/plans/pdf-reader-track-plan.md`. T1 first (it guards every reader fix), then F1 and F2 (Buonconsiglio first: 869 of its 882 flags); T2 before K1-K6; O6 whenever the operator likes (decided); W1 and G1 are short spikes that decide whether W2-W7 and G2-G4 are worth building; S1-S6 can start any time and later show the W and G results.

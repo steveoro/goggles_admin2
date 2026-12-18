@@ -86,8 +86,8 @@ namespace :pdf_results do # rubocop:disable Metrics/BlockLength
     relay swimmers and legs; rows only in the PDF / only in the DB). Writes nothing to the DB.
     Args: (lt4=<lt4.json> | pdf=<result PDF>) meeting_id=<id> [limit=<n>|all] [out=<file.json>]
       - lt4: an LT4 file written by pdf_results:extract;
-      - pdf: a result PDF in crawler/data/pdfs/<season>/, extracted in memory first (into a temporary folder,
-        never into crawler/data/results.new);
+      - pdf: a result PDF in crawler/data/pdfs/<season>/ or archived in crawler/data/pdfs.done/<season>/,
+        extracted first into a temporary folder (never into crawler/data/results.new);
       - limit: how many rows of each list to print (default 30; 'all' prints every one);
       - out: also write the full report as JSON to this file.
     Prints the summary tables, the differences grouped by field and the rows on one side only; exits with 1 when
@@ -118,7 +118,8 @@ namespace :pdf_results do # rubocop:disable Metrics/BlockLength
       compare.call(File.expand_path(lt4))
     else
       Dir.mktmpdir('pdf_compare_db') do |dir|
-        result = PdfResults::Extraction.call(pdf_path: File.expand_path(pdf), output_dir: dir)
+        path = File.expand_path(pdf)
+        result = PdfResults::Extraction.call(pdf_path: path, output_dir: dir, season_id: PdfResults::ExtractionPaths.pdf_season_id(path))
         puts "Extraction: #{result.status} - #{result.message}#{" (profile #{result.profile_id})" if result.profile_id}", ''
         unless result.ok?
           warn "Extraction failed: #{result.message}"
@@ -169,6 +170,55 @@ namespace :pdf_results do # rubocop:disable Metrics/BlockLength
       puts '', "Gate result written to #{out}"
     end
     exit 1 if result.fail?
+  end
+
+  desc <<~DESC
+    Regression check of the result PDF reader (PdfResults::Regress): reads every result PDF of
+    crawler/data/pdfs/<season>/ and pdfs.done/<season>/ with the current code and compares each with the stored
+    baseline (tmp/pdf_regress/<season>.json): flag counts, report counts, and the result rows paired by event,
+    swimmer, year and time, grouped by the fields that changed, plus the rows removed or added. Read-only: each PDF
+    is extracted into a temporary folder, never into results.new. About 15-20 minutes for three seasons.
+    Run it before committing any change to the reader, the profiles or the tokens.
+    Args: seasons=<id,id> [save=1] [only=<text>] [limit=<n>|all]
+      - save=1: read every PDF and write the baseline of each season (refused with only=);
+      - only: read only the PDFs whose file name contains this text (compares only those);
+      - limit: rows printed per list (default 10; 'all' prints every one).
+    Exits with 1 on a usage error or when a season has no baseline to compare with (nothing read).
+  DESC
+  task regress: :environment do # rubocop:disable Metrics/BlockLength
+    seasons = ENV.fetch('seasons', '').split(',').map(&:strip).reject(&:empty?).map(&:to_i)
+    save = ENV.fetch('save', nil).to_s == '1'
+    only = ENV.fetch('only', nil).presence
+    if seasons.empty? || (save && only)
+      warn 'Usage: pdf_results:regress seasons=<id,id> [save=1] [only=<text>] [limit=<n>|all] (save=1 refuses only=)'
+      exit 1
+    end
+
+    limit = ENV.fetch('limit', nil).to_s
+    limit = limit == 'all' ? nil : (limit.to_i.nonzero? || 10)
+    baseline = PdfResults::Regress::Baseline.new
+    unless save
+      missing = seasons.reject { |season| baseline.exist?(season) }
+      missing.each { |season| warn "No baseline for season #{season}: #{baseline.path(season)} (run with save=1 first)" }
+      exit 1 if missing.any?
+    end
+
+    formatter = PdfResults::Regress::Formatter
+    runner = PdfResults::Regress::Runner.new(seasons:, only:)
+    reports = seasons.map do |season|
+      total = runner.pdfs(season).size
+      index = 0
+      current = runner.summaries(season) { |name, summary| puts formatter.progress_line(index += 1, total, name, summary) }
+      next "Baseline written: #{baseline.write(season, current)}" if save
+
+      stored = baseline.read(season)['pdfs']
+      stored = stored.select { |name, _summary| name.include?(only) } if only
+      results = (stored.keys | current.keys).sort.index_with { |name| PdfResults::Regress::Diff.call(stored[name], current[name]) }
+      blocks = results.reject { |_name, result| result.kind == :unchanged }.map { |name, result| formatter.pdf_block(name, result, limit:) }
+      [formatter.season_line(season, results, current), *blocks].join("\n\n")
+    end
+    puts '', reports.join("\n\n")
+    puts '', 'Notes:', *runner.notes.map { |note| "  #{note}" } if runner.notes.any?
   end
 
   desc <<~DESC

@@ -18,8 +18,18 @@ module PdfResults
   module ExtractionPaths
     LT4_SUFFIX = '-lt4.json'
     SEASON_FOLDER_RE = /\A\d+\z/
+    # Where the Files tab Archive (Sources::Archive) moves a result PDF already processed.
+    ARCHIVE_PDF_FOLDER = 'pdfs.done'
 
     module_function
+
+    # The season id of a result PDF '<root>/pdfs/<season>/<file>' or archived '<root>/pdfs.done/<season>/<file>'
+    # (Integer; nil elsewhere). For the read-only readers of archived PDFs (pdf_results:regress, compare_db), which pass
+    # it to PdfResults::Extraction as +season_id+.
+    def pdf_season_id(path)
+      pdf = Pathname.new(path)
+      (season_folder(pdf, Extraction::PDF_FOLDER) || season_folder(pdf, ARCHIVE_PDF_FOLDER))&.to_i
+    end
 
     # '<root>/pdfs/<season>/<base>.pdf' => '<root>/results.new/<season>/<base>-lt4.json' (Pathname; nil when the PDF is
     # not in a season folder of 'pdfs').

@@ -21,8 +21,8 @@ RSpec.describe PdfResults::Extraction, type: :strategy do
 
   after(:each) { FileUtils.rm_rf(data_root) }
 
-  def write_pdf(name, season: '242')
-    path = File.join(data_root, 'pdfs', season, name)
+  def write_pdf(name, season: '242', folder: 'pdfs')
+    path = File.join(data_root, folder, season, name)
     FileUtils.mkdir_p(File.dirname(path))
     File.binwrite(path, "%PDF-1.4 fake #{name}")
     path
@@ -133,6 +133,26 @@ RSpec.describe PdfResults::Extraction, type: :strategy do
     end
   end
 
+  describe 'an archived PDF (pdfs.done/<season>, read by pdf_results:regress and compare_db)' do
+    let(:archived) { write_pdf(pdf_name, folder: 'pdfs.done', season: '262') }
+    let(:out_dir) { Dir.mktmpdir('pdf-extraction-spec-out-') }
+
+    after(:each) { FileUtils.rm_rf(out_dir) }
+
+    it 'is refused without season_id, as before' do
+      expect(described_class.call(pdf_path: archived, data_root:))
+        .to have_attributes(status: :failed, message: a_string_including('cannot detect the season'))
+    end
+
+    it 'is read with season_id: into the output_dir only', :aggregate_failures do
+      result = described_class.call(pdf_path: archived, data_root:, season_id: 262, output_dir: out_dir)
+      expect(result.status).to eq(:ok)
+      expect(result.lt4_path).to eq(File.join(out_dir, "#{File.basename(pdf_name, '.pdf')}-lt4.json"))
+      expect(JSON.parse(File.read(result.lt4_path))['seasonId']).to eq(262)
+      expect(Dir.exist?(File.join(data_root, 'results.new'))).to be(false)
+    end
+  end
+
   describe 'PdfResults::ExtractionPaths (the naming convention of the output)' do
     let(:paths) { PdfResults::ExtractionPaths }
 
@@ -148,6 +168,14 @@ RSpec.describe PdfResults::Extraction, type: :strategy do
       expect(paths.pdf_path_for(missing).to_s).to eq(File.join(data_root, 'pdfs/242/2025-01-01-Nothing-res.pdf'))
       upper = write_pdf('2025-01-02-Upper-res.PDF')
       expect(paths.pdf_path_for(File.join(data_root, 'results.new/242/2025-01-02-Upper-res-lt4.json')).to_s).to eq(upper)
+    end
+
+    it 'reads the season of a PDF in pdfs/<season> or pdfs.done/<season>' do
+      expect(paths.pdf_season_id('/x/pdfs/242/a-res.pdf')).to eq(242)
+      expect(paths.pdf_season_id('/x/pdfs.done/262/a-res.pdf')).to eq(262)
+      expect(paths.pdf_season_id('/x/results.done/262/a.json')).to be_nil
+      expect(paths.pdf_season_id('/x/pdfs.done/misc/a.pdf')).to be_nil
+      expect(paths.pdf_season_id('/x/a.pdf')).to be_nil
     end
 
     it 'gives nil for a path outside the convention' do

@@ -54,22 +54,25 @@ module PdfResults
     # - profile: a profile id (default: detected); pages: "3-5", 3..5, [3, 5] or 4 (default: every page);
     # - force: replace a previous output of this extraction (backed up first);
     # - output_dir: write there instead of 'results.new/<season>' (dry runs, specs; used as given, no data-root check).
-    def self.call(pdf_path:, data_root: Rails.root.join('crawler/data'), profile: nil, pages: nil, force: false, output_dir: nil) # rubocop:disable Metrics/ParameterLists
-      new(pdf_path:, data_root:, profile:, pages:, force:, output_dir:).call
+    def self.call(pdf_path:, data_root: Rails.root.join('crawler/data'), profile: nil, pages: nil, force: false, output_dir: nil, season_id: nil) # rubocop:disable Metrics/ParameterLists
+      new(pdf_path:, data_root:, profile:, pages:, force:, output_dir:, season_id:).call
     end
 
-    def initialize(pdf_path:, data_root: Rails.root.join('crawler/data'), profile: nil, pages: nil, force: false, output_dir: nil) # rubocop:disable Metrics/ParameterLists
+    # - season_id: the season of a PDF outside 'pdfs/<season>/' (an archived 'pdfs.done/<season>/' one, read by
+    #   pdf_results:regress and compare_db with an +output_dir+; ExtractionPaths.pdf_season_id); default: from the path.
+    def initialize(pdf_path:, data_root: Rails.root.join('crawler/data'), profile: nil, pages: nil, force: false, output_dir: nil, season_id: nil) # rubocop:disable Metrics/ParameterLists
       @pdf_path = pdf_path
       @data_root = data_root
       @profile_id = profile.presence&.to_s
       @pages = pages
       @force = force
       @output_dir = output_dir
+      @season_id = season_id
     end
 
     def call
       pdf = guard.resolve!(@pdf_path)
-      season_id = season_of(pdf)
+      season_id = @season_id&.to_i || season_of(pdf)
       return failed("cannot detect the season from the path (expected '#{PDF_FOLDER}/<season>/'): #{@pdf_path}") unless season_id
 
       @lt4_path = output_path(pdf, season_id)

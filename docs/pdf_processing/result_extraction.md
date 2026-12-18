@@ -49,7 +49,7 @@ Rules about the output file:
 - The PDF must lie in `crawler/data/pdfs/<numeric season>/`; the season is taken from the folder. The output is `results.new/<season>/<pdf base>-lt4.json`.
 - It never overwrites without `force`. With `force`, the old file is first copied to `<base>-lt4.orig.json` (`.orig-2` and so on for the next ones), then replaced; the phase files of that source stay and the pipeline sees them as stale (an edited one blocks the source).
 - It only replaces a file it wrote itself (`_meta.source == 'pdf_profile'`). A crawled or manifest LT4 with the same name, or an unreadable JSON, is never touched, even with `force`.
-- The PDF must sit in `pdfs/<season>`: the season (and the output folder `results.new/<season>`) comes from that folder. A PDF archived to `pdfs.done/<season>` (Files tab **Archive**, or the clean-up once its extraction is committed) is extracted again only after **Move back** (Files tab), from the pages and from `rake pdf_results:extract` alike; `pdf_results:compare_db pdf=...` reads it where it is.
+- The PDF must sit in `pdfs/<season>`: the season (and the output folder `results.new/<season>`) comes from that folder. A PDF archived to `pdfs.done/<season>` (Files tab **Archive**, or the clean-up once its extraction is committed) is extracted again only after **Move back** (Files tab), from the pages and from `rake pdf_results:extract` alike; `pdf_results:compare_db pdf=...` and `pdf_results:regress` read it where it is (since 0.20.21: `Extraction` with `season_id:` and a temporary `output_dir:`, `ExtractionPaths.pdf_season_id`).
 - The meeting header (name, dates, place, URLs) is filled from the crawled data of the same meeting when there is some (`PdfResults::SourceLink`: the `files` of `pdfs/<season>/downloads.json` first (the crawler's `archived` map of `pdfs.done/<season>` is not read), then the JSON with the same base name in `results.new`, `results.done`, `results.backup/<season>/cleanup-*`). The date otherwise comes from the PDF, then from the file name (`YYYY-MM-DD-...`); a PDF that prints no year gives no date of its own.
 
 ## How rows and columns are rebuilt
@@ -274,7 +274,8 @@ An LT4 records the profile that read the PDF and its version (`_meta.profile`, `
 |---|---|
 | `pdf_results:extract pdf=<path> [profile=<id>] [pages=<from>-<to>] [force=1] [out=<dir>]` | extract a PDF; prints the report and the output path; exit 1 on `failed` or `no_profile`. `out=` writes into another folder (dry run). |
 | `pdf_results:score candidate=<lt4.json> truth=<lt4.json> [limit=<n>\|all]` | scores an extracted LT4 against a truth LT4: result recall, final time, laps, names, teams, DSQ, relays, each next to its target |
-| `pdf_results:compare_db (lt4=<lt4.json> \| pdf=<PDF>) meeting_id=<id> [limit=<n>\|all] [out=<file.json>]` | read-only "PDF against DB" report (below) |
+| `pdf_results:compare_db (lt4=<lt4.json> \| pdf=<PDF>) meeting_id=<id> [limit=<n>\|all] [out=<file.json>]` | read-only "PDF against DB" report (below); `pdf=` may be in `pdfs/<season>/` or archived in `pdfs.done/<season>/` |
+| `pdf_results:regress seasons=<id,id> [save=1] [only=<text>] [limit=<n>\|all]` | regression check of the reader: reads every result PDF of `pdfs/<season>/` and `pdfs.done/<season>/` into a temporary folder and compares it with the baseline `tmp/pdf_regress/<season>.json` (flag and report counts, rows paired by event, swimmer, year and time, grouped by the fields that changed, rows removed or added); `save=1` writes the baseline. Read-only; run it before committing a change to the reader, a profile or the tokens |
 | `pdf_results:gate lt4=<lt4.json> meeting_id=<id> [out=<file.json>]` | read-only check of a prepared re-import before its commit (`DataFix::CorrectionGate`, below); exit 1 when the gate fails |
 | `pdf_results:fixture pdf=<path> page=<n> out=<path under spec/fixtures/pdf_results/>` | writes the TSV word boxes of one page as a spec fixture |
 
@@ -283,6 +284,9 @@ bin/rails pdf_results:extract pdf="crawler/data/pdfs/262/2026-11-01-17°_Memoria
 bin/rails pdf_results:extract pdf="crawler/data/pdfs/262/<file>.pdf" pages=3-5 out=tmp/pdf_dry
 bin/rails pdf_results:score candidate=tmp/pdf_dry/<file>-lt4.json truth=crawler/data/results.done/262/<crawled>-lt4.json
 bin/rails pdf_results:compare_db pdf="crawler/data/pdfs/262/<file>.pdf" meeting_id=<id> limit=all out=tmp/report.json
+bin/rails pdf_results:regress seasons=242,252,262 save=1   # baseline, before the change
+bin/rails pdf_results:regress seasons=242,252,262          # after it: what changed
+bin/rails pdf_results:regress seasons=252 only=Buonconsiglio  # quick loop on one PDF
 ```
 
 ### "PDF against DB"
