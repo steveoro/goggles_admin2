@@ -296,11 +296,72 @@ end
 
 ---
 
+## F4. "Non classificati" sections and their rows (0.20.22)
+
+**Diagnosis (2026-12-18, read-only, on the PDFs of the five season-262 meetings and Albatros).**
+- Indoor (`ficr`, `pdfs.done/262/2026-11-22-Campionato_Indoor-res.pdf` p. 6): the heat sheets print "Serie NN" (and "» segue Serie NN" on a continuation page), which `ficr` does not know: the "Non Classificati" closing heat 6 runs on into heat 5, whose two first swimmers are read unranked (and stored out of race). Every page prints the event title again, which already clears the section at a page break.
+- 3° Meeting Albatros (`fin`, `pdfs/252/...Albatros_SC-res.pdf` p. 114): relay heat blocks separated only by an ignored "Pubblicata:" line; after a "NON CLASSIFICATI" the next block's "1  2 Aquarius Piscina Canosa ... 2'59.81" (rank 1, lane 2) is still unranked. A ranked row prints a number under the rank column **and** one under the lane column; an unranked row prints only the lane (under the lane column in a heat sheet, under the rank column in a FIN riepilogo, which has no lane column there).
+- Ostia (`fin` riepilogo): every section sits under a category heading ("2 NAUTILUS SSD", no time, under MASTER 80X, p. 26: a DSQ by the rule); "0 PARCO KOLBE SSD" (p. 27) and Sardinia's "0 COSTA ..." rows: lane 0, no time, no marker (no-shows). Lalla Cecchi (`fin` heat sheets, no riepilogo): sections inside heats, no category heading (catch-all). Flegreo: the relay summary has no category heading and its unranked relay is a women's team in a men's event (catch-all, timed: out of race, as today).
+- "FG" / "Fuori gara" is printed as the row's own marker (Niagara points column, DBMEETING-like rank column, Veneto, Toscana, Livorno); no PDF prints it in a `fin` or `ficr` section without a marker of its own.
+
+**Rulings (ledgered):** "FG" stays in `Tokens::STATUS_MAP` (moving it would drop the "FG" note of committed rows). The lane-0 rule applies to rows without a time only (Lalla Cecchi's pool has lanes 0-9: a timed lane-0 row swam).
+
+**Revision (Task 8, 2026-12-18).** The regress over the corpus showed the one-category DSQ rule wrong for FIN (every FIN PDF prints its real DSQs "SQ"; 1342 of the 1682 unmarked untimed rows it turned into DSQs are swimmers absent from the whole meeting; the timed ones are foreigners and second relays). The operator chose the catch-all handling for every section (design doc, F4): Task 7's section kinds (`UnrankedSection`, `Result#sections`, `Tokens.same_category?`, `Values.section_outcome`) were taken out before the commit; the lane-0 case needs nothing (an untimed `NC` row is a no-show). The same regress found `fin` category headings with the gender in words ("MASTER 20M UOMINI"), which the profile did not read: the `category` pattern takes them (version 5).
+
+**Interfaces (all of F4):**
+- `RecordReader::Context#end_unranked!` (clears `unranked`, keeps event, category and heat).
+- `RecordReader::Anchor#ranked?(line)` → true when the line's rank band holds a rank (`Tokens.rank`) and its lane band a lane (one or two digits).
+- (withdrawn by the revision above: `Records::UnrankedSection`, `Result#sections`, `Context#section`, `Tokens.same_category?`, `Lt4Writer::Values.section_outcome`.)
+
+### Task 6: Where a section ends (`ficr` heat heading, a ranked row)
+
+**Files:** Modify `app/strategies/pdf_results/profiles/ficr.yml` (`heat: {match: '^(?:» segue )?Serie (?<heat>\d+)$'}`, version 3), `record_reader/anchor.rb`, `record_reader/page_walker.rb` (`#start`: after `close`, `context.end_unranked!` when `context.unranked` and `Anchor#ranked?`), `record_reader/context.rb`, `record_reader/event_book.rb` (`:heat_ranks` only for an event no later listing printed again: the FICR riepilogo has no heat column, so its events must not get the flag now that the heat sheets give heats). Create fixtures `spec/fixtures/pdf_results/tsv/indoor_p6.tsv` and `albatros_p114.tsv` (`rake pdf_results:fixture`, then swimmer names replaced with FFaker NameIT names by a scratch script, team names kept). Test: `spec/strategies/pdf_results/record_reader_unranked_spec.rb` (new), `anchor`/`context` examples where those specs exist.
+
+- [ ] **Step 1: failing tests**
+  - Indoor p. 6: the two first rows of heat 5 have rank "1" / "2", status nil, heat "05", no `sections`; the NP row of heat 6's section keeps status 'DNS'.
+  - Albatros p. 114: the "Aquarius Piscina Canosa" and "Mediterraneo Sport ssd" relays of the block after the section have ranks 1 and 2 and status nil; the unranked "Netium ssd" relay before them keeps status 'NC'.
+  - A FIN riepilogo unranked row printing only its lane (Ostia p. 26, "NAUTILUS SSD": lane under the rank column) does not end the section (status 'NC').
+  - `Context#end_unranked!` clears `unranked` and `section`; a category, heat or event clears `section`.
+  - An event of two FICR heats plus its riepilogo gets no `:heat_ranks` flag; heat sheets alone still do.
+- [ ] **Step 2: run, expect FAIL** — `bundle exec rspec spec/strategies/pdf_results/record_reader_unranked_spec.rb`: the heat-5 rows read unranked, the Albatros relays with status 'NC'.
+- [ ] **Step 3: implement** (Interfaces above).
+- [ ] **Step 4: run, expect PASS**, plus `bundle exec rspec spec/strategies/pdf_results` (the existing FICR and FIN specs: any changed expectation is read and justified in the ledger).
+
+### Task 7: What a section's row is (the operator's rule) — withdrawn in Task 8 (see the revision above)
+
+**Files:** Modify `app/strategies/pdf_results/records.rb` (`UnrankedSection`, `Result#sections`), `record_reader/assembler.rb` (attach `context.section` when the status is the section's; set `section.mixed = true` when the row prints a category `Tokens.same_category?` says differs), `record_reader/event_book.rb` (`merge`: `existing.sections += incoming.sections`; `:sections` in `OWN_FIELDS`), `tokens.rb` (`same_category?`), `lt4_writer/values.rb` (`section_outcome`), `lt4_writer/row_builder.rb` (`outcome`), `profiles/fin.yml` (version 5). Create fixtures `ostia_p26.tsv`, `ostia_p27.tsv`, `lalla_p1.tsv` (names replaced as in Task 6). Test: `record_reader_unranked_spec.rb`, `spec/strategies/pdf_results/tokens_spec.rb`, `spec/strategies/pdf_results/lt4_writer_spec.rb` (or the row builder spec where it exists).
+
+- [ ] **Step 1: failing tests** (LT4 rows through `tsv_lt4`):
+  - One-category section (Ostia p. 26, MASTER 80X, "NAUTILUS SSD", no time): `'disqualified' => true`, no `'out_of_race'`, no `'ranking'`; a timed row with no marker in such a section (Albatros p. 114, any unranked relay with a time and no "SQ", or a unit `Result`): disqualified, time and points kept.
+  - Lane 0, no time (Ostia p. 27 "PARCO KOLBE SSD"): not disqualified, no `'out_of_race'`.
+  - Catch-all, heat (Lalla Cecchi p. 1, untimed row): not disqualified, no `'out_of_race'`, `'status' => 'NC'`; a timed catch-all row (unit `Result`): `'out_of_race' => true`, not disqualified.
+  - Own marker wins: an "NP" row in a one-category section stays a no-show (status 'NP', not disqualified); an "FG" row with a time stays out of race (unit `Result` with `status_text: 'FG'`).
+  - A section whose rows print a category other than the heading's is a catch-all (`Tokens.same_category?('120', '160X', relay: true)` is false; `same_category?('45M', '45M', relay: false)` true; unparsable → true).
+  - Merge: the same swim read in a heat's catch-all section and in its category's section is disqualified, whichever listing comes first.
+- [ ] **Step 2: run, expect FAIL** (today every such row is NC: not disqualified).
+- [ ] **Step 3: implement** (Interfaces above). `Import::ResultOutcome` is not changed: it honours the explicit `'disqualified'`.
+- [ ] **Step 4: run, expect PASS**, plus `bundle exec rspec spec/strategies/pdf_results spec/strategies/import/result_outcome_spec.rb`.
+
+### Task 8: Measure, check the committed meetings, ship 0.20.22
+
+- [ ] `bin/rails pdf_results:regress seasons=242,252,262` (baseline of 7a92b99): every change is on a row of an unranked section, on a row a leak had caught, or a `heat` filled on a FICR heat-sheet row; anything else is debugged before going on. Sum the diff up (PDFs, rows by kind) for the CHANGELOG.
+- [ ] `bin/rails pdf_results:compare_db pdf=crawler/data/pdfs.done/262/<file>` for Lalla Cecchi, Flegreo, Sardinia in Water, Campionato Indoor, Ostia: list the meetings that differ (expected: Indoor at least) for the operator's re-import (Files tab **Move back**, then the usual chain).
+- [ ] Docs: `docs/pdf_processing/result_extraction.md` (section ends, the outcomes); backlog F4 done; CHANGELOG 0.20.22 (the rule, the regress diff, the compare_db list); `lib/version.rb` PATCH '22'.
+- [ ] `SKIP_SYSTEM=1 bundle exec rspec`, rubocop on the changed files, one commit on `main`: `Result PDFs: "Non classificati" sections end where they should (0.20.22)`.
+
+**Review Focus (F4):**
+- A FIN riepilogo unranked row with its lane under the rank column and a time: never read as a ranked row ending the section (test in Task 6).
+- A row's own marker inside a one-category section (NP, RT, SQ, FG): its marker's outcome, never the section's (test in Task 7).
+- A timed lane-0 row in a 10-lane pool: never a no-show (Task 7, unit `Result`).
+- The heat-sheet and riepilogo copies of one swim: the category's DSQ wins whichever comes first (test in Task 7).
+- FICR events with heats and a riepilogo: no new `:heat_ranks` warning (test in Task 6).
+
+---
+
 ## Later deliveries (planned when they start)
 
 Each starts with its diagnosis on the real PDFs (read-only), then gets its tasks here, in the shape above:
 
-- **F4** (0.20.22): `ficr` heat heading; the ranked-row engine rule ending an unranked section; the section kind (one category / catch-all) in `RecordReader::Context`; the outcome written by `Lt4Writer::RowBuilder#outcome`; "FG" / "Fuori gara" moved to the out-of-race markers in `Tokens`; the category outcome winning in `EventBook`; `fin` and `ficr` version raised; compare_db on the five season-262 meetings.
 - **F1**: Niagara stacked lap labels (`Geometry::HeaderFinder`, `niagara.yml`).
 - **F2**: Buonconsiglio diagnosis first; `fin` name-cell category and "FC"; `ficr` "A20 Under".
 - **F6 + F3**: the second FICR layout; Gonzaga's empty events.

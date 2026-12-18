@@ -23,7 +23,8 @@ module PdfResults
     #   once more under "M80 Master Misti 80 - 99"): one copy is kept, the first one unless only the later one tells
     #   the swimmer's gender, F or M (a single-gender category heading), the other is left out (flag :repeated).
     # - Flags: :no_event (results before any event title), :heat_ranks (results of several heats with no summary
-    #   listing: their ranks are positions within each heat), :repeated.
+    #   listing and no later listing printing them again: their ranks are positions within each heat; FICR's riepilogo
+    #   prints no heat column, but it ranks the swims its heat sheets list), :repeated.
     #
     class EventBook
       SUMMARY_FIELDS = %i[rank heat lane heat_rank score].freeze
@@ -38,6 +39,7 @@ module PdfResults
         @listing = {}.compare_by_identity
         @merged = {}.compare_by_identity
         @summarised = {}.compare_by_identity
+        @relisted = {}.compare_by_identity
       end
 
       # The event for a title (+info+: Titles.event) printed on +line_text+; starts a new listing of it.
@@ -63,14 +65,17 @@ module PdfResults
         return keep_one(event, repeated, result) if repeated
 
         match = earlier_match(event, result)
-        match ? merge(match, result, summary) : event.results << result
+        return event.results << result unless match
+
+        @relisted[event] = true
+        merge(match, result, summary)
       end
 
       # The :heat_ranks flags (call once, after the last page).
       def finish
         @events.each do |event|
           heats = event.results.filter_map(&:heat).uniq
-          next if heats.size < 2 || @summarised[event]
+          next if heats.size < 2 || @summarised[event] || @relisted[event]
 
           @flags << Records::Flag.new(code: :heat_ranks, message: "#{event.title}: ranks are positions within #{heats.size} heats",
                                       page: event.results.first.page, severity: :warn)

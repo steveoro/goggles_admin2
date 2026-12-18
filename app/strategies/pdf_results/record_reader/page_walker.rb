@@ -17,6 +17,9 @@ module PdfResults
     #    with fewer swimmer rows than the profile says, a record with no timing and no status yet), or when it holds
     #    only packed lap tokens (Profile#lap_token); else it is an unknown line (flagged, its words unassigned).
     #
+    # An unranked section ends at the next category, heat or event heading, and at the first anchor line printing a rank
+    # and a lane (Anchor#ranked?: a ranked row; FIN prints relay heats with no heading between them).
+    #
     # A record ends at the next anchor, section, title or unknown line, or at the end of the document; a header, an
     # ignored line or a footer do not end it, so a record broken by a page break goes on on the next page. Nor does the
     # title of its own event or the heading of its own category printed again, when the first line read after the
@@ -213,6 +216,7 @@ module PdfResults
 
       def start(line)
         close
+        @state.context.end_unranked! if @state.context.unranked && Anchor.new(@state.bands, @profile, @state.context).ranked?(line)
         @stat.anchors += 1
         @interrupted = false
         @state.record = [[line, @state.bands]]

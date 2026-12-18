@@ -27,7 +27,7 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(document.pages.first.to_h).to eq(page: 1, profile_id: 'fin', words: 465, assigned_words: 465, anchors: 24, records: 24)
       expect(results_of(document).size).to eq(24)
       expect(document.profile_id).to eq('fin')
-      expect(document.profile_version).to eq(4)
+      expect(document.profile_version).to eq(5)
     end
 
     it 'reads the first swimmer: stacked name and team, category from NAZ, heat from the section' do
@@ -391,6 +391,16 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       book.add(nil, result(rank: '1', name: 'C', timing: '59.00'), summary: false)
       expect(book.finish.flags.map(&:code)).to eq(%i[no_event heat_ranks])
       expect(book.events.first.title).to be_nil
+    end
+
+    it 'does not flag the heats of an event a later listing prints again (FICR heat sheets, then a riepilogo with no heat column)' do
+      event = book.open('100 m Stile Libero - Master Maschi', info)
+      book.add(event, result(rank: '1', name: 'A', year: '1990', timing: '58.00', heat: '1'), summary: false)
+      book.add(event, result(rank: '1', name: 'B', year: '1991', timing: '59.00', heat: '2'), summary: false)
+      again = book.open('100 m Stile Libero - Master Maschi', info)
+      book.add(again, result(rank: '1', name: 'A', year: '1990', timing: '58.00', category: 'M30'), summary: false)
+      book.add(again, result(rank: '2', name: 'B', year: '1991', timing: '59.00', category: 'M30'), summary: false)
+      expect(book.finish.flags).to be_empty
     end
   end
 end

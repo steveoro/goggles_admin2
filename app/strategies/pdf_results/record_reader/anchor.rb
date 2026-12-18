@@ -11,7 +11,13 @@ module PdfResults
     # lane), or whose first word overlaps no band, lies left of the first text band and is such a value (the FIN
     # riepilogo prints the lane of an unranked row where its header has no column).
     #
+    # #ranked?: a line printing a rank under the rank column and a lane under the lane column is a ranked row, which ends
+    # an unranked section (PageWalker): an unranked row prints only its lane (under the lane column of a heat sheet,
+    # under the rank column of a FIN riepilogo, whose header has no lane column).
+    #
     class Anchor
+      LANE_RE = /\A\d{1,2}\z/
+
       def initialize(bands, profile, context)
         @bands = bands
         @profile = profile
@@ -23,6 +29,12 @@ module PdfResults
 
         cells = @bands.assign(line)
         banded?(cells) || loose?(line.words.first)
+      end
+
+      def ranked?(line)
+        cells = @bands.assign(line)
+        printed = ->(field) { @bands.bands.select { |band| band.field == field }.flat_map { |band| cells[band] }.map(&:text).join(' ') }
+        !Tokens.rank(printed.call(:rank)).nil? && printed.call(:lane).match?(LANE_RE)
       end
 
       # The anchor field a leading word (see #loose?) holds: the lane in an unranked section, else the first anchor

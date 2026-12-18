@@ -1,6 +1,6 @@
 # PDF reader track: design
 
-Status: approved by the operator on 2026-12-18 (order, scope, the "Non classificati" rule and its lane-0 case); builder check done the same day (its questions answered in the F4 and F6 sections and under "Calls made while writing"). Size: a project of six independent deliveries, one version each. Evidence, counts and PDF names stay in `docs/plans/results-sources-backlog.md` (items T1, T2, F1-F4, F6); this document says what to build, in which order and how each delivery is judged done.
+Status: approved by the operator on 2026-12-18 (order, scope, the "Non classificati" rule, revised the same day after the corpus read); builder check done the same day (its questions answered in the F4 and F6 sections and under "Calls made while writing"). Size: a project of six independent deliveries, one version each. Evidence, counts and PDF names stay in `docs/plans/results-sources-backlog.md` (items T1, T2, F1-F4, F6); this document says what to build, in which order and how each delivery is judged done.
 
 ## Intent
 
@@ -11,7 +11,7 @@ One reader bug is already in production data: on the Campionato Indoor (meeting 
 ## Goals
 
 - A regression tool (T1) that reads every result PDF on disk with the current code and compares it with a stored baseline, so each fix shows exactly which PDFs and rows it changes.
-- The operator's rule for "Non classificati" rows (F4, below) applied by the reader, and its sections closed at the next heading.
+- "Non classificati" sections closed where they end (F4, below), their unmarked rows kept as the reader stores them (the operator's rule).
 - The Niagara 1500 m pages read (F1); the swims read twice gone (F2); the two FICR layouts of Gonzaga and Calabria read (F3, F6).
 - A PDF against crawl comparison (T2), the measure the later FICR fallback (K1-K6) needs.
 
@@ -65,20 +65,17 @@ One reader bug is already in production data: on the Campionato Indoor (meeting 
 - `ficr`: no `heat` section today, so "Serie 05" does not end the "Non classificati" of heat 4 (the Indoor). Add the heat heading. This also fills the heat of FICR heat-sheet rows: expected in the regress diff, said in the CHANGELOG.
 - `fin`: on the 3° Meeting Albatros SC p. 114 no heading follows the section: under "MASTER 160X" the relays are printed in heat blocks, each ranked from 1, separated only by a "Pubblicata: … ore 13:xx" line (ignored). The next block's "1 2 Aquarius Piscina Canosa … 2'59.81" prints a rank and a lane: the engine rule above ends the section there. In an unranked section of `fin` a single number in the rank column is the lane (`RecordBuilder`): the rule needs the row to print a rank as well as its lane, or a rank and a time (builder's call, checked with the regress). If the regress shows the engine rule changing rows it should not, fall back to a `fin`-only section break on "Pubblicata:" (a new schema key that only ends a section).
 
-**The rule** (the operator's, 2026-12-18). A row's own marker always wins: "SQ" and its reasons are a DSQ, "NP" / "Assente" a no-show (not disqualified, since 0.20.0), "RT" retired, "FC" / "Fuori gara" out of race. A row of a "Non classificati" section with no marker of its own depends on what the section holds (the operator's words: DSQs "grouped together and shown at the bottom of the same category", against a section that "contains swimmers or relays from different categories"):
-- **section of one category**: a category heading is in force and the section's rows are of that category, wherever the section sits (also the last category of an event, also a heat block inside a category as at Albatros). The category's disqualified rows: stored as disqualified (`'disqualified' => true`), time and points kept as printed, rank 0 (the rank rule).
-- **catch-all section**: no category heading in force (a heat-sheet heat, the end of an event) or rows of several categories or genders: the grouping FIN uses for any swim that gets no points, e.g. the old U25, demo or "propaganda" races, whole heats. A row with a time is out of race (time kept, no rank, as today); a row without a time is a swimmer entered who did not show up: not disqualified, rank 0, the "NC" marker kept as the note (as today).
-- a row printed with lane 0 (never given a lane in any heat, so never swum: 1° Trofeo Ostia, "0 PARCO KOLBE SSD"): a no-show, not disqualified, rank 0, in any section, unless its own marker says otherwise (the operator, 2026-12-18).
+**The rule** (the operator's, 2026-12-18, as revised the same day after the corpus read of Task 8). A row's own marker always wins: "SQ" and its reasons are a DSQ, "NP" / "Assente" a no-show (not disqualified, since 0.20.0), "RT" retired, "FC" / "Fuori gara" out of race. A row of a "Non classificati" section with no marker of its own takes the section's `NC`, whatever the section holds: with a time it is out of race (time kept, no rank), without a time a swimmer entered who did not swim (not disqualified, rank 0, the "NC" marker kept as the note). This is what the reader already stored; F4 changes where a section ends, not what its rows are.
+- *First version, withdrawn.* The first rule split the sections by what they hold: a section of one category held the category's DSQs (disqualified, time and points kept), a catch-all section (no category heading, or rows of several categories) its out-of-race swims and no-shows; lane 0 without a time was a no-show anywhere. The regress over the 289 PDFs of seasons 242-262 showed it wrong for FIN: every FIN PDF read prints its real disqualifications "SQ" (in the timing column, with the reason on the next line: 12 in the XV° Memorial Brunelleschi against 209 unmarked rows the first rule made DSQs); of 1682 unmarked rows without a time 1342 belong to swimmers with no timed swim anywhere in the meeting (absent, not disqualified); the timed unmarked rows are foreign swimmers ("HARVEY Isabel Danielle FC CAN") or a team's second relay (Quattro Star, 2'01.93, while its first relay ranks 3rd). The operator chose the catch-all handling for every section.
 - a non-scoring class printed as its own category with ranks (U20, the old U25) is an ordinary category: no change.
-- when one swim is read both from a heat's catch-all section and from its category's section (heat sheet and summary merged by `RecordReader::EventBook`), the category's outcome wins.
 
-**Where.** Only the reader knows the sections, so it writes the outcome explicitly in the LT4 row (`disqualified`, `out_of_race`); `Import::ResultOutcome` stays as it is (it honours an explicit flag), so crawled files keep today's handling. Today `Tokens::STATUS_MAP` files "FG" / "Fuori gara" under `NC`: move them to the out-of-race markers (`Tokens::OUT_OF_RACE_RE` already lists them), so that a "Fuori gara" row inside a category section is never made a DSQ. "NT" stays `NC` (builder's call, to revisit if the regress shows otherwise).
+**Where.** The section ends are the reader's (`RecordReader::Context#end_unranked!`, `PageWalker`, `Anchor#ranked?`, the `ficr` heat heading, the `fin` category headings with the gender in words); the outcome stays with `Lt4Writer::RowBuilder` and `Import::ResultOutcome` as they are. "FG" / "Fuori gara" stay in `Tokens::STATUS_MAP` under `NC` (no crawled file carries "FG"; a timed `NC` row is out of race anyway); "NT" stays `NC`.
 
 **Committed data.** After the fix: `rake pdf_results:compare_db` (or the correction gate) on the five season-262 meetings imported from a PDF with such rows: Trofeo Lalla Cecchi, 11° Trofeo Flegreo, 9° Sardinia in Water, Campionato Indoor (20160), 1° Trofeo Master Fin Plus Ostia. Each meeting that differs is listed for the operator's re-import; the Indoor certainly does. Their five PDFs are archived in `pdfs.done/262`, which `compare_db pdf=` refuses today: it learns to read `pdfs.done` the same way T1 does (still extracting into a temporary folder). A re-import itself starts from the PDF moved back to `pdfs/262` (Files tab **Move back**): the operator's step.
 
 **Versions.** `fin` and `ficr` versions raised (only `results.new` sources are marked outdated; 262 has none today).
 
-Done when: the Indoor reads its three heat-5 swims ranked and not out of race; the Albatros relays (Aquarius Piscina Canosa, Mediterraneo Sport) are ranked; a fixture page of each section kind (one category, heat, event catch-all, a "Fuori gara" row) gives the outcome above; the regress diff shows only outcome changes on rows of "Non classificati" sections and the rows the leaks had caught; the compare_db list is in the CHANGELOG entry.
+Done when: the Indoor reads its three heat-5 swims ranked and not out of race; the Albatros relays (Aquarius Piscina Canosa, Mediterraneo Sport) are ranked; fixture pages of a one-category section, a heat section and a lane-0 row give the outcome above; the regress diff shows only the rows the leaks had caught, the heat of FICR heat-sheet rows and the rows under the headings `fin` did not read; the compare_db list is in the CHANGELOG entry.
 
 ### F1. Niagara 1500 m pages
 
@@ -112,8 +109,8 @@ As the backlog says: the header block takes the two rows of lap labels below it 
 
 ## Calls made while writing (for the operator to check)
 
-- F4: what decides a section's kind is what it holds (the categories of its rows, a category heading in force), not where it sits; a ranked row ends a section (engine rule), with a `fin`-only break on "Pubblicata:" as the fallback.
-- F4: "FG" / "Fuori gara" leave `Tokens::STATUS_MAP` for the out-of-race markers (no crawled file on disk carries "FG"; `Import::ResultOutcome` reads the same tokens); "NT" stays `NC`; DBMEETING's "nc" row marker keeps today's handling.
+- F4: a ranked row ends a section (engine rule: a rank and a lane), with a `fin`-only break on "Pubblicata:" as the fallback (not needed).
+- F4: "FG" / "Fuori gara" stay in `Tokens::STATUS_MAP` (see F4); "NT" stays `NC`; DBMEETING's "nc" row marker keeps today's handling.
 - F6: the two-meetings-in-one-PDF split is deferred to the new backlog item F7.
 - T1 and `compare_db` read `pdfs.done/<season>` too.
 
@@ -121,5 +118,4 @@ As the backlog says: the header block takes the two rows of lap labels below it 
 
 - How regress reads the PDFs of `pdfs.done` (season override or temporary data root), the summary file format and the pairing details.
 - Whether F6 is a new profile or a `ficr` variant.
-- How the reader tells a one-category section from a catch-all one in each profile (heading in force when the section opens, categories and genders of its rows), within the rule above.
 - Fixture pages and spec layout.

@@ -4,9 +4,12 @@
 # rank column under "Non Classificati"; relays: the relay row, then one row per swimmer with the year on its own line.
 # Version 2: the athletes' points table ("Punteggio Master") and the team ranking ("Classifica per Società") hold no
 # results and are skipped.
+# Version 3: the heat headings of the heat sheets ("Serie 05", "» segue Serie 06"): a heat ends the "Non Classificati"
+# section of the heat before it, and gives its rows their heat; the heat sheets' page title "Risultati" is ignored (it
+# went into the team of the last row of the page before, as "Riepilogo" did before it was ignored).
 id: ficr
 name: "FICR results (Federazione Italiana Cronometristi)"
-version: 2
+version: 3
 detect:
   header_labels: [Nominativo, Crs, Arrivo]
   page_text: ['^Riepilogo$']
@@ -30,11 +33,13 @@ header:
 sections:
   event:    {match: event_title}
   category: {match: '^(?:» segue )?(?<cat>(?:[AM]\d{2} )?(?:Master|Under) (?:Femmine|Maschi|Misti)(?: \d{2,3} ?- ?\d{2,3})?)$'}
+  heat:     {match: '^(?:» segue )?Serie (?<heat>\d+)$'}
   unranked: {match: '^Non Classificati$'}
   skip:     {match: '^(?:Punteggio Master|Classifica per Società)$'}
 ignore:
   - '^Risultati su https?://'
   - '^Riepilogo$'
+  - '^Risultati$'
   - '^Elaborazione dati a cura della Federazione Italiana Cronometristi'
   - '^\d+ corsie \d+m Pagina \d+ di \d+$'
   - '^Orario Ufficializzazione'

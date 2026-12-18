@@ -127,7 +127,7 @@ RSpec.describe PdfResults::Profile, type: :strategy do
     subject(:profile) { described_class.load(fin_path) }
 
     it 'reads the fin profile into typed values' do
-      expect(profile.to_s).to eq('fin v4')
+      expect(profile.to_s).to eq('fin v5')
       expect(profile.labels['ARRIVO']).to eq(field: :timing, align: :right)
       expect(profile.labels['POS#2']).to eq(field: :heat_rank)
       expect(profile.lap_label).to be_a(Regexp).and(match('700 m'))
@@ -146,6 +146,24 @@ RSpec.describe PdfResults::Profile, type: :strategy do
       expect(profile.ignore.map { |pattern| pattern.match?('RI 46.03') }).to include(true)
       expect(profile.ignore.map { |pattern| pattern.match?('Pubblicata: 01/11/2026 ore 10:45') }).to include(true)
       expect(profile.ignore).to all(satisfy { |pattern| pattern.timeout == described_class::REGEXP_TIMEOUT })
+    end
+
+    it 'reads a category heading ending with its gender in words, or with a timing note (fin v5)', :aggregate_failures do
+      { 'MASTER 20M UOMINI' => '20M', 'MASTER 65F DONNE' => '65F', 'MASTER 100X MISTA' => '100X',
+        'MASTER 120M MISTI' => '120M', 'MASTER 20M UOMINI CRONOMETRAGGIOO' => '20M',
+        'master 240X' => '240X', 'master 240x' => '240x', 'MASTER 80 MISTA' => '80', 'master 80 mista' => '80',
+        "MASTER 120-159 TEMPO BASE : 2'03.40" => '120-159' }.each do |heading, cat|
+        expect(described_class.match(profile.section(:category).pattern, heading)&.[](:cat)).to eq(cat), heading
+      end
+      ['MASTER 20M UOMINI Rari Nantes', 'master 80 maschi'].each do |line|
+        expect(described_class.match(profile.section(:category).pattern, line)).to be_nil, line
+      end
+    end
+
+    it 'ignores the page titles of the ficr heat sheets and riepilogo, not a team (ficr v3)', :aggregate_failures do
+      ficr = described_class.load(Rails.root.join('app/strategies/pdf_results/profiles/ficr.yml'))
+      expect(%w[Risultati Riepilogo].map { |title| ficr.ignore.any? { |pattern| pattern.match?(title) } }).to eq([true, true])
+      expect(ficr.ignore.any? { |pattern| pattern.match?('Risultati Nuoto ssd') }).to be(false)
     end
 
     it 'raises Invalid on a file that is not YAML' do

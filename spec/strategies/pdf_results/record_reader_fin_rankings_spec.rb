@@ -18,7 +18,7 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
 
   it 'reads the relays of the race page only' do
     expect(document.profile_id).to eq('fin')
-    expect(document.profile_version).to eq(4)
+    expect(document.profile_version).to eq(5)
     expect(document.events.map(&:title)).to eq(['4x50 m Stile Libero - ASSOLUTI MISTA'])
     expect(results.size).to eq(12)
     expect(results.map(&:page).uniq).to eq([61])
