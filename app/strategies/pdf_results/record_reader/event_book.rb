@@ -9,8 +9,9 @@ module PdfResults
     #
     # - An event title printed again (same length, stroke, gender and relay flag: a continuation page, or the
     #   "riepilogo" summary printed after the heat sheets) goes on filling the same Records::Event.
-    # - A result of a later listing of an event that matches exactly one result of an earlier listing (same name and
-    #   year, or same relay name, and the same timing or status, and the same lap timings for every length both print,
+    # - A result of a later listing of an event that matches exactly one result of an earlier listing (same name, or
+    #   the name cut short as FICR heat sheets print it, Tokens.same_or_cut_name?, the whole name kept, and same year;
+    #   or same relay name, possibly cut short too, and the same timing or status, and the same lap timings for every length both print,
     #   in order for the laps of unknown length: two relays of one club may end in the same time) is merged into it
     #   rather than added twice: a summary
     #   listing (a header with a heat or heat-position column; or a later listing printing without a heat a swim an
@@ -40,6 +41,7 @@ module PdfResults
         @listing = {}.compare_by_identity
         @merged = {}.compare_by_identity
         @summarised = {}.compare_by_identity
+        @from_summary = {}.compare_by_identity
       end
 
       # The event for a title (+info+: Titles.event) printed on +line_text+; starts a new listing of it.
@@ -65,11 +67,8 @@ module PdfResults
         return keep_one(event, repeated, result) if repeated
 
         match = earlier_match(event, result)
-        return event.results << result unless match
-
-        summary ||= summary_of_heats?(match, result)
-        @summarised[event] = true if summary
-        merge(match, result, summary)
+        @from_summary[match || result] = true if summary
+        match ? merge_listing(event, match, result, summary) : event.results << result
       end
 
       # The :heat_ranks flags (call once, after the last page).
@@ -95,8 +94,8 @@ module PdfResults
 
       # The result of the current listing of +event+ that +result+ repeats, or nil.
       def repeat_of(event, result)
-        key = key_of(result)
-        key && event.results.drop(@listing.fetch(event, 0)).find { |other| same_swim?(other, result, key) }
+        key = SwimKey.key_of(result)
+        key && event.results.drop(@listing.fetch(event, 0)).find { |other| SwimKey.same_swim?(other, result, key) }
       end
 
       # Keeps +existing+, or +incoming+ in its place when only the latter tells the gender (F or M); flags the copy left
@@ -112,54 +111,59 @@ module PdfResults
                                     page: dropped.page, severity: :warn)
       end
 
+      # The one result of an earlier listing +result+ repeats: the one not merged yet, else the only one when they share a
+      # time (a swim printed in three listings: Lombardia 2026 prints its relay riepilogo twice, then the heat sheets; two
+      # no-show relays of one club, Lazio 2026, have no time to tell them apart).
       def earlier_match(event, result)
-        key = key_of(result)
+        key = SwimKey.key_of(result)
         return unless key
 
-        found = event.results.first(@listing.fetch(event, 0)).select { |other| !@merged[other] && same_swim?(other, result, key) }
-        found.first if found.size == 1
+        found = event.results.first(@listing.fetch(event, 0)).select { |other| SwimKey.same_swim?(other, result, key) }
+        fresh = found.reject { |other| @merged[other] }
+        return fresh.first if fresh.size == 1
+
+        found.first if found.size == 1 && SwimKey.timed?(key)
       end
 
-      # True when +other+ has the key +key+ (see #key_of) of +result+ and the same lap timings where both print one: by
-      # length for the laps whose length is known, in order for the others (a disqualified swimmer of a 100 m prints two
-      # splits and no final time, so neither length is known; FIN Ostia 2026 prints its 100 m Misti pages twice).
-      def same_swim?(other, result, key)
-        return false unless key_of(other) == key
-
-        known, unknown = Array(result.laps).partition(&:length)
-        other_known, other_unknown = Array(other.laps).partition(&:length)
-        same_known_laps?(known, other_known) && same_unknown_laps?(unknown.map(&:timing), other_unknown.map(&:timing))
+      # Merges +incoming+ into +existing+, its copy in an earlier listing of +event+.
+      def merge_listing(event, existing, incoming, summary)
+        summary ||= summary_of_heats?(existing, incoming)
+        @summarised[event] = true if summary
+        merge(existing, incoming, summary)
       end
 
-      def same_known_laps?(laps, other_laps)
-        timings = laps.to_h { |lap| [lap.length, lap.timing] }
-        other_laps.all? { |lap| !timings.key?(lap.length) || timings[lap.length] == lap.timing }
-      end
-
-      def same_unknown_laps?(timings, other_timings) = timings.empty? || other_timings.empty? || timings == other_timings
-
-      # [relay name (or team), outcome] for a relay, [name, year, outcome] for a swimmer; nil when not comparable.
-      def key_of(result)
-        outcome = result.timing || result.status
-        return unless outcome
-
-        relay = result.relay_name || (result.team if result.swimmers.present?)
-        return [relay, outcome] if relay
-
-        [result.name, result.year, outcome] if result.name
-      end
-
-      # +incoming+ prints without a heat the swim +existing+ has in a heat: its listing ranks the swims across the heats.
-      def summary_of_heats?(existing, incoming) = existing.heat.present? && incoming.heat.nil?
+      # +incoming+ prints without a heat the swim +existing+ has in a heat: its listing ranks the swims across the heats
+      # (never when +existing+ comes from a summary listing itself: a heat sheet printed after it).
+      def summary_of_heats?(existing, incoming) = !@from_summary[existing] && existing.heat.present? && incoming.heat.nil?
 
       def merge(existing, incoming, summary)
         @merged[existing] = true
+        whole_name(existing, incoming)
         gendered_heading(existing, incoming)
         summary ? take_summary(existing, incoming) : existing.heat_rank ||= incoming.rank
         (Records::Result.members - OWN_FIELDS).each { |field| existing[field] = incoming[field] if existing[field].nil? }
         %i[laps swimmers].each { |field| existing[field] = incoming[field] if existing[field].blank? }
         existing.words += incoming.words
         existing.flags += incoming.flags
+      end
+
+      # The whole names (swimmer, relay, team) where one copy prints them cut short (see the class notes); the shorter
+      # form when the longer one only adds something glued to the cell (a category code "81M", an "FC" marker, a heading).
+      def whole_name(existing, incoming)
+        %i[name relay_name team].each do |field|
+          mine = existing[field].to_s.squish
+          theirs = incoming[field].to_s.squish
+          next if mine.empty? || theirs.empty? || mine == theirs || !Tokens.same_or_cut_name?(mine, theirs)
+
+          shorter, longer = [mine, theirs].sort_by(&:size)
+          existing[field] = name_tail?(longer[shorter.size..]) ? longer : shorter
+        end
+      end
+
+      # True when +tail+ (what a longer name adds) is made of letters only (dots, apostrophes and hyphens allowed), with
+      # no out-of-race marker or status in it.
+      def name_tail?(tail)
+        tail.split.all? { |word| word.match?(/\A[[:alpha:]'’.-]+\z/) && !Tokens.out_of_race?(word) && Tokens.status(word).nil? }
       end
 
       # The category and gender of +incoming+ when only its heading tells the gender (see the class notes).

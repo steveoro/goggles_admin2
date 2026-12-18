@@ -9,11 +9,11 @@ State checked again on 2026-12-18 (code at 0.20.20: profiles `fin` v4, `ficr` v2
 | O3, O5 | Operator queue: rank recomputes of seasons 192 and 202 (O3) and of the other FIN seasons (O5) | operator | done 2026-12-14 |
 | O6 | Rank findings left in the seasons of the other federations (67 findings, 27 seasons) | operator | decided 2026-12-18: run the recompute |
 | F1 | Niagara 1500 m pages not read | reader fix | todo |
-| F2 | Swims read twice in 8 FIN/FICR PDFs (`duplicate_swim`, 882 flags; 939 in 9 before 0.20.20) | reader fix | todo |
-| F3 | 7° Trofeo Gonzaga PDF read poorly | reader fix | todo |
+| F2 | Swims read twice in 8 FIN/FICR PDFs (`duplicate_swim`, 882 flags; 939 in 9 before 0.20.20) | reader fix | flags gone in 0.20.23 (with F6); the `fin` name-cell category and "FC" left |
+| F3 | 7° Trofeo Gonzaga PDF read poorly | reader fix | done (0.20.23, with F6) |
 | F4 | Small FIN/FICR reader oddities | reader fix | done (0.20.22); four new oddities left (see F4) |
 | F5 | Team keys cut at two widths | Data-Fix | idea |
-| F6 | Coppa FIN Calabria 2ª tappa PDF: a second FICR layout | reader fix | todo |
+| F6 | Coppa FIN Calabria 2ª tappa PDF: a second FICR layout | reader fix | done (0.20.23): the layout is in most FICR PDFs |
 | F7 | One PDF holding two meetings (Coppa FIN Calabria 1ª + 2ª tappa) | reader fix | later |
 | T1 | `rake pdf_results:regress`: read every PDF, compare with a baseline | tooling | done (0.20.21) |
 | T2 | `rake pdf_results:compare_crawl`: PDF LT4 against a crawl LT4 | tooling | todo |
@@ -71,6 +71,7 @@ The 0.20.13 check shows swims kept twice by the reader. These are older-season P
 - Where: `RecordReader::EventBook`, the `fin` profile (a trailing category code or `FC` in the name cell), the `ficr` profile ("Under" categories).
 - Buonconsiglio: the merge rule the plan first suspected ("one side without laps should count as agreeing") is already how `EventBook#same_known_laps?` / `#same_unknown_laps?` work, and 0.20.20 changed none of its flags: the two listings differ in something else (the merge key, the category, the name?). Diagnose on a page pair before changing the rule; these two PDFs are 869 of the 882 flags.
 - Done when: the 8 PDFs report no `duplicate_swim`, and T1 shows no other change.
+- 0.20.23 (F6): every `duplicate_swim` of the corpus is gone (881 → 0). Buonconsiglio was the cut names: FICR heat sheets cut them at about 20 characters, its riepilogo prints them whole, so the two copies did not merge; Sicilia 2026 and Friuli 2025 merge too, the clean name kept ("81M", "FC" left out). Still open from this item: the `fin` name cell keeping a trailing category code or "FC" where no second copy exists (Lazio 2025, 15 rows, see F4).
 
 ### F3. 7° Trofeo Gonzaga-Memorial Rascaroli (FICR, season 262)
 
@@ -78,6 +79,7 @@ Even with the 0.20.13 skip, the read is poor: 2212 `no_timing` errors, 489 unkno
 
 - To check: which page layout gives the rows without time (a second FICR listing type?) and why the five events stay empty.
 - 2026-12-18: unchanged (2212 `no_timing`, 489 unknown lines, 1122 errors in 1147 results).
+- Done in 0.20.23 (F6): the whole PDF prints the second FICR layout; read now, its five events have their results (1596 results, 0 errors).
 
 ### F4. Small oddities (done in 0.20.22)
 
@@ -96,6 +98,11 @@ Done in 0.20.22 (`docs/plans/pdf-reader-track-design.md`, F4): a "Non classifica
 Found by the corpus read of 0.20.15. From about p. 29 the PDF prints another FICR layout: columns "Nominativo / Naz / Anno / Società / Ser. / Cor / Pos / Tempo / Pti. SC / Master", no lap columns. The `ficr` profile reads it with the bands of the first layout. The final time lands in a lap, so 19 rows have no time. The title line printed at the top of each page, "COPPA FIN CALABRIA 2026 - 2° TAPPA", is added to the team of the record carried over the page break (18 individual rows and one relay). The PDF also starts with the 1ª tappa (Cosenza, 07/12/2025). The meeting was imported from its FIN crawl, so nothing waits on this. Fix: a second FICR profile, or a variant detected by its header labels, plus the title line as a page-top line.
 
 2026-12-18: unchanged (`ficr` v2): 627 results, 381 errors (716 `no_timing` flags, 369 `spill`).
+
+Done in 0.20.23 (`ficr` version 5, `docs/plans/pdf-reader-track-plan.md` Tasks 9-10), pulled forward by the 4° Trofeo Christmas Swim 2026 (first names glued to teams). The second layout turned out to be printed by most FICR PDFs of the corpus (the whole riepilogo, or some events of it), and its header was never read: 5 known labels of its 12 words. Read now, with its "M20 Femmine" and "20F master Femmine" headings, the status printed again under "Pos", and two more fixes it needed: a swimmer or relay name the heat sheets cut at about 20 characters merges with the riepilogo's whole name, and a swim printed in three listings (Lombardia 2026 prints its relay riepilogo twice) merges once. Calabria: 0 errors left but one, no title in a team; its 78 `rank_order` warnings are the two stages read as one (F7).
+
+Left from it:
+- The 3° Trofeo Christmas Swim 2025 heat sheets hold a hidden copy of the first layout's header under their one-line header: the two fuse, and every heat-sheet row gets a `spill` warning (574) although it is read right.
 
 ### F7. One PDF holding two meetings (later)
 

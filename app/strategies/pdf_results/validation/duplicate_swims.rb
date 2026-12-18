@@ -14,9 +14,6 @@ module PdfResults
     # Results without a time or a name are left out. The flag goes to the later result.
     #
     class DuplicateSwims
-      # A name shorter than this is never matched as a prefix (only as an equal name).
-      MIN_PREFIX = 8
-
       def initialize(document)
         @document = document
       end
@@ -34,16 +31,9 @@ module PdfResults
           name = normalize(result.name)
           next if time.nil? || name.empty?
 
-          earlier = Array(seen[time]).find { |other| same_name?(name, normalize(other.name)) }
+          earlier = Array(seen[time]).find { |other| Tokens.same_or_cut_name?(name, other.name) }
           earlier ? flag(result, earlier) : (seen[time] ||= []) << result
         end
-      end
-
-      def same_name?(name, other)
-        return true if name == other
-
-        shorter, longer = [name, other].sort_by(&:size)
-        shorter.size >= MIN_PREFIX && longer.start_with?(shorter)
       end
 
       def flag(result, earlier)

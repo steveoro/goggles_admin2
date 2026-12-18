@@ -16,7 +16,7 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
 
   it 'reads the results of the race page only' do
     expect(document.profile_id).to eq('ficr')
-    expect(document.profile_version).to eq(4)
+    expect(document.profile_version).to eq(5)
     expect(results.size).to eq(4)
     expect(results.map(&:page).uniq).to eq([24])
     expect(document.pages.map { |page| page.to_h.slice(:page, :anchors, :records) })

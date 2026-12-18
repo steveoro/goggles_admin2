@@ -7,7 +7,8 @@ module PdfResults
     #
     # Which printed values a profile field accepts (built on Tokens: profiles hold no cell-content regexps), and the
     # "strong" type of a token (one that can never be part of a name or a team: a timing, a 4-digit year, a category
-    # code, a 3-letter nation code).
+    # code, a 3-letter nation code). A rank, timing or heat-position cell may hold a status (FICR's second layout prints
+    # "NP" / "SQ" again under "Pos": Assembler keeps no heat position for it).
     #
     module FieldTypes
       TEXT_FIELDS = %i[name relay_name team].freeze
@@ -58,7 +59,7 @@ module PdfResults
 
       TYPED = {
         rank: ->(text) { rank?(text) },
-        heat_rank: ->(text) { !Tokens.rank(text).nil? },
+        heat_rank: ->(text) { !Tokens.rank(text).nil? || !Tokens.status(text).nil? },
         lane: ->(text) { LANE_RE.match?(text) },
         heat: ->(text) { HEAT_RE.match?(text) },
         year: ->(text) { YEAR_RE.match?(text) || (text.match?(/\A'?\d{2}\z/) && !Tokens.year(text).nil?) },

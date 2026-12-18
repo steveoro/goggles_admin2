@@ -358,11 +358,46 @@ end
 
 ---
 
+## F6 + F3. The second FICR layout (0.20.23)
+
+Pulled forward on 2026-12-18: the 4° Trofeo Christmas Swim 2026, prepared by the background jobs, has swimmers' first names glued to their teams ("ANTONIA MASTER VALENZANO SSD") and "NP" or headings in teams.
+
+**Diagnosis (2026-12-18, read-only):**
+- The second FICR layout prints the header "Pos. / Nominativo / Naz / Anno / Società / Ser. / Cor / Pos / Tempo / Pti. SC / Master" (or "FINA" for the points column; relay pages end at "Pti. SC"). `ficr` knows 5 of its 12 words: coverage 0.42, under `HeaderFinder::MIN_COVERAGE` 0.5, so the line is no header and the bands of the page before stay in force. On the Christmas Swim those are the heat-sheet bands: a third name word falls into the old `Crs` column, fails as a lane and moves to the team. Christmas Swim pp. 68-72, 84-86, 92-94, 100-102 (the other riepilogo events print the first layout), Calabria from p. 29, Gonzaga everywhere.
+- Headings of that layout `ficr` does not read: "M20 Femmine" (no "Master"), and the Christmas Swim's own "20F master Femmine" / "20M Master Maschi". `Tokens` already parses all three (M20 F, M20 F, M20 M).
+- The status is printed a second time under "Pos" ("NP", "SQ"): a heat-position band takes only a rank, so the word spills to the team.
+- The relay pages of that layout print no swimmer rows; the Calabria page title is no longer glued once the header is read (no ignore pattern needed).
+- A scratch profile (labels + headings) forced on the three PDFs: Calabria 358 rows without a time → 0, Gonzaga 1106 → 0 and its five empty events filled, Christmas Swim 1644 → 1177 results (the 466 riepilogo copies without a time now merge with their heat-sheet rows); the only teams left wrong carry the "NP" / "SQ" of the heat-position column.
+
+### Task 9: Read the second layout (`ficr` version 5)
+
+**Files:** Modify `app/strategies/pdf_results/profiles/ficr.yml` (labels `Ser.` heat, `Cor` lane, `Pos` heat_rank, `Tempo` timing right-aligned, `Pti. SC` ignore, `Master` score; the category pattern also takes `[AM]\d{2} (Femmine|Maschi|Misti)` and `\d{2}[MF] (Master|master) ...`; version 5), `record_reader/field_types.rb` (a heat-position cell takes a status), `record_reader/assembler.rb` (the heat position is kept only when it is a rank). Test: new `spec/strategies/pdf_results/record_reader_ficr_summary_spec.rb` (fixtures `xmas_p71`, `xmas_p84`, `gonzaga_p1`, `calabria_p29`, anonymised), `profile_spec.rb` (heading forms), `record_reader_ficr_skip_spec.rb` (version 5).
+
+- [ ] Tests first, RED:
+  - `xmas_p71`: the header is read (rank, name, nation, year, team, heat, lane, heat position, time, points); the swimmer with three name words keeps them and the team "MASTER VALENZANO SSD"; the first M45 row has rank 11, heat 18, lane 2, heat position 2, time 40.12, points 583,99, team "ALBATROS S.C. SSD"; the "NP" rows have status DNS, team "NETIUM SSD" (no "NP"), no heat position, no `:spill`; the "SQ" row has DSQ, the reason "Falsa Partenza", team "ALBATROS S.C. SSD".
+  - `xmas_p84`: "20F master Femmine" gives M20 F, "20M Master Maschi" M20 M; no team holds a heading.
+  - `gonzaga_p1`: "A20 Under Femmine" gives M20 F; the points are the "Master" column (715,14), not "Pti. SC" (11).
+  - `calabria_p29`: "M20 Femmine" gives M20 F; no team holds "COPPA".
+  - `FieldTypes.accepts?(:heat_rank, 'NP')` true; a result read with "NP" under "Pos" has no heat position.
+- [ ] Implement; the PDF specs and rubocop green.
+
+**Grown during Task 9 (rulings in the ledger):** the first regress showed the second layout in about 50 FICR PDFs, not three, and three more causes once the riepilogo copies had their times: the heat sheets cut swimmer and relay names at about 20 characters, so the two copies of a swim did not merge (new `duplicate_swim` errors: `Tokens.same_or_cut_name?`, shared with `DuplicateSwims`; `RecordReader::SwimKey`; the whole name kept, or the shorter one when the longer only adds something glued to the cell: "81M", "FC", a heading, a note, the meeting's place and dates); Lombardia 2026 prints its relay riepilogo twice, so the heat-sheet copy found its riepilogo copy merged already (`EventBook#earlier_match`: the only candidate, merged or not, for a timed swim only: two no-show relays of one club stay apart); the 3° Trofeo Christmas Swim 2025 heat sheets print a third, one-line header ("Pos. Crs. Nominativo ... Tempo Pit Cat Pit SC FINA": labels `Crs.`, `Pit Cat`, `Pit SC`). Fixtures `xmas25_p1`; tests in `record_reader_spec.rb` (EventBook) and `record_reader_ficr_summary_spec.rb`.
+
+### Task 10: Measure, check the committed meetings, ship 0.20.23
+
+- [x] Regress against the 0.20.22 baseline: the three PDFs change as the diagnosis says; any other FICR change is read and explained (the `Pos` label next to the first layout's "Pos." printed as "Pos" over ".").
+- [x] `compare_db` for the committed meetings among them (Gonzaga, from its FICR crawl; Calabria 2ª tappa with `pages=29-51` if the task takes a page range, else noted). Done: `compare_db` takes no page range, so Calabria went through `extract pages=29-51` then `compare_db lt4=`; both all equal on the rows they share.
+- [x] Docs (`result_extraction.md`: `ficr` version 5), backlog F6 and F3 done, CHANGELOG, version 0.20.23, full suite, commit on `main`.
+
+**Done when** (design): Calabria reads with 0 `no_timing` errors on the second layout and no title in a team; Gonzaga's five events have results and its errors fall to the level of the other FICR PDFs; the regress shows no other FICR change (or each one explained).
+
+---
+
 ## Later deliveries (planned when they start)
 
 Each starts with its diagnosis on the real PDFs (read-only), then gets its tasks here, in the shape above:
 
 - **F1**: Niagara stacked lap labels (`Geometry::HeaderFinder`, `niagara.yml`).
 - **F2**: Buonconsiglio diagnosis first; `fin` name-cell category and "FC"; `ficr` "A20 Under".
-- **F6 + F3**: the second FICR layout; Gonzaga's empty events.
+- **F6 + F3**: planned above (Tasks 9-10).
 - **T2**: `pdf_results:compare_crawl` on `PdfResults::Scoring`.

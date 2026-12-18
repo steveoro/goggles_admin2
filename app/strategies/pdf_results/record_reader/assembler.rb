@@ -46,7 +46,7 @@ module PdfResults
         Records::Result.new(
           page:, rank:, status:, status_text:, dsq_reason: @sheet[:dsq_reason], name: (@sheet[:name] unless @relay), relay_name:,
           year: @sheet[:year], gender:, nation:, category:, team: @sheet[:team], timing:, score: @sheet[:score],
-          lane: @sheet[:lane], heat: @sheet[:heat] || @context.heat, heat_rank: @sheet[:heat_rank], badge_code: @sheet[:badge_code],
+          lane: @sheet[:lane], heat: @sheet[:heat] || @context.heat, heat_rank:, badge_code: @sheet[:badge_code],
           laps: laps.laps, swimmers: @relay ? swimmers : [], words:, flags: flags(laps.flags, spills, page)
         )
       end
@@ -70,6 +70,12 @@ module PdfResults
 
       def rank
         text = @sheet[:rank]
+        text if text && Tokens.rank(text)
+      end
+
+      # The heat position, nil for the status FICR's second layout prints again under "Pos" ("NP", "SQ").
+      def heat_rank
+        text = @sheet[:heat_rank]
         text if text && Tokens.rank(text)
       end
 

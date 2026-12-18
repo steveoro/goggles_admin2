@@ -148,6 +148,22 @@ module PdfResults
     # True when +text+ is an out-of-race marker (see OUT_OF_RACE_RE): "FC", "F.C.", "Fuori Concorso".
     def out_of_race?(text) = OUT_OF_RACE_RE.match?(text.to_s.upcase.gsub(/[.\s]/, ''))
 
+    # A name shorter than this is never taken for a cut name (see #same_or_cut_name?).
+    CUT_NAME_MIN = 8
+
+    # True when the swimmer names +name+ and +other+ are equal (case and spacing ignored) or one is the other cut short,
+    # keeping at least CUT_NAME_MIN characters (FICR heat sheets cut the names at about 20 characters: "MONDINELLI
+    # ALESSAND"; its riepilogo prints them whole).
+    def same_or_cut_name?(name, other)
+      name = name.to_s.squish.upcase
+      other = other.to_s.squish.upcase
+      return false if name.empty? || other.empty?
+      return true if name == other
+
+      shorter, longer = [name, other].sort_by(&:size)
+      shorter.size >= CUT_NAME_MIN && longer.start_with?(shorter)
+    end
+
     # True when +text+ is a record mark (see RECORD_MARK_RE), as printed: "RI", "RR", "RE", "RM" (upper case only).
     def record_mark?(text) = RECORD_MARK_RE.match?(text.to_s.strip)
 

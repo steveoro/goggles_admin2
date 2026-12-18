@@ -2,6 +2,8 @@
 
 Status: approved by the operator on 2026-12-18 (order, scope, the "Non classificati" rule, revised the same day after the corpus read); builder check done the same day (its questions answered in the F4 and F6 sections and under "Calls made while writing"). Size: a project of six independent deliveries, one version each. Evidence, counts and PDF names stay in `docs/plans/results-sources-backlog.md` (items T1, T2, F1-F4, F6); this document says what to build, in which order and how each delivery is judged done.
 
+Delivered: T1 (0.20.21), F4 (0.20.22), F6 + F3 (0.20.23, pulled ahead of F1 by the 4° Trofeo Christmas Swim 2026; it also cleared every `duplicate_swim` of F2). Left: F1, the `fin` name-cell part of F2, T2.
+
 ## Intent
 
 The rest of season 262 brings the layouts the backlog items are about: the regional championships from late January to March 2027 (Veneto on the `niagara` profile, Sicilia, Friuli, Sardegna and Liguria on `fin`, Coppa FIN Calabria on `ficr`). The operator wants the result PDF reader to read them without hand fixes, because the PDF is the source of truth (it wins over a crawled file). Every reader change must prove, before it is committed, that it changes only the PDFs it was meant to change: that is what T1 is for.
@@ -88,6 +90,7 @@ As the backlog says: the header block takes the two rows of lap labels below it 
 - `ficr`: the same swim under "A20 Under" (NC) and under the Master category (13° Trofeo Estivo Puglia): check which listing is the swimmer's category before merging; under the F4 rule a non-scoring class printed as its own category is an ordinary category.
 - Sardegna 2025 (3), Cultura 2026 (1), Piemonte 2026 (1): to check.
 - Done when the eight PDFs report no `duplicate_swim` and the regress shows no other change.
+- 0.20.23: the eight PDFs report no `duplicate_swim` (F6 read the FICR riepilogo copies and merged the names its heat sheets cut short; the Sicilia "81M" and Friuli "FC" copies merge, the clean name kept). Still open: the `fin` name cell itself keeps a trailing category code or "FC" where no second copy exists.
 
 ### F6 + F3. The FICR layouts of Calabria and Gonzaga
 
