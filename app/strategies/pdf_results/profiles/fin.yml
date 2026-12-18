@@ -6,9 +6,11 @@
 # known length (a page block printed twice), so the FIN extractions are made again. Version 5: no new key; a
 # "NON CLASSIFICATI" section ends at a row printing a rank and a lane (relay heats with no heading between them); a
 # category heading may end with its gender in words ("MASTER 20M UOMINI", "MASTER 65F DONNE", "MASTER 100X MISTA") and,
-# once, with a timing note ("CRONOMETRAGGIOO"); a relay one may be lowercase ("master 240X"), an age range ("MASTER
-# 120-159  TEMPO BASE : 2'03.40") or a sum with the gender in words ("MASTER 80 MISTA"): before, such a heading was not
-# read, so the "NON CLASSIFICATI" before it ran on over the next category (its ranked swimmers stored out of race), or
+# once, with a timing note ("CRONOMETRAGGIOO"), or print an "M" before the age ("MASTER M25 DONNE  TEMPO BASE :
+# 25.17"); the words stay in the category, which tells the gender ("80M DONNE" is M80, F); a relay one may be lowercase
+# ("master 240X"), an age range ("MASTER 120-159  TEMPO BASE : 2'03.40") or a sum with the gender in words ("MASTER 80
+# MISTA", "master 120 maschi"; not "master 80 maschi", a second listing of the M80 swimmers): before, such a heading was
+# not read, so the "NON CLASSIFICATI" before it ran on over the next category (its ranked swimmers stored out of race), or
 # the heading became a team or a note.
 id: fin
 name: "FIN regional results (heats and riepilogo)"
@@ -40,7 +42,7 @@ header:
   lap_labels: '^(?<len>\d{2,4}) ?m$'
 sections:
   event:    {match: event_title}
-  category: {match: '^(?:MASTER|master) (?<cat>\d{2,3}(?: ?- ?\d{2,3}| ?[MFXx])?)(?: (?:DONNE|UOMINI|MISTI|MISTA|mista))?(?: TEMPO BASE : \S+| CRONOMETRAGGIO\w*)?$'}
+  category: {match: '^(?:MASTER|master) (?<cat>M?\d{2,3}(?: ?- ?\d{2,3}| ?[MFXx])?(?: (?:DONNE|UOMINI|MISTI|MISTA|mista))?|\d{3} (?:MASCHI|FEMMINE|maschi|femmine))(?: TEMPO BASE : \S+| CRONOMETRAGGIO\w*)?$'}
   heat:     {match: '^(?:ACCORP\.\S+ )?Serie (?<heat>(?:\d+|unica)(?: [SD]X)?)(?: di \d+)?$'}
   unranked: {match: '^NON CLASSIFICATI$'}
   skip:     {match: '^(?:Classifica (?:società|punti FINA)|CLASSIFICA DI SOCIETA'')$'}

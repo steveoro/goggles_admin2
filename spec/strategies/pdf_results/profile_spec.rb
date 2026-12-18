@@ -148,13 +148,17 @@ RSpec.describe PdfResults::Profile, type: :strategy do
       expect(profile.ignore).to all(satisfy { |pattern| pattern.timeout == described_class::REGEXP_TIMEOUT })
     end
 
-    it 'reads a category heading ending with its gender in words, or with a timing note (fin v5)', :aggregate_failures do
-      { 'MASTER 20M UOMINI' => '20M', 'MASTER 65F DONNE' => '65F', 'MASTER 100X MISTA' => '100X',
-        'MASTER 120M MISTI' => '120M', 'MASTER 20M UOMINI CRONOMETRAGGIOO' => '20M',
-        'master 240X' => '240X', 'master 240x' => '240x', 'MASTER 80 MISTA' => '80', 'master 80 mista' => '80',
-        "MASTER 120-159 TEMPO BASE : 2'03.40" => '120-159' }.each do |heading, cat|
+    it 'reads a category heading with its gender in words (kept in the category), or with a timing note (fin v5)', :aggregate_failures do
+      { 'MASTER 20M UOMINI' => '20M UOMINI', 'MASTER 65F DONNE' => '65F DONNE', 'MASTER 100X MISTA' => '100X MISTA',
+        'MASTER 120M MISTI' => '120M MISTI', 'MASTER 20M UOMINI CRONOMETRAGGIOO' => '20M UOMINI',
+        'MASTER M25 DONNE TEMPO BASE : 25.17' => 'M25 DONNE', 'MASTER 80M DONNE' => '80M DONNE',
+        'master 240X' => '240X', 'master 240x' => '240x', 'MASTER 80 MISTA' => '80 MISTA', 'master 80 mista' => '80 mista',
+        "MASTER 120-159 TEMPO BASE : 2'03.40" => '120-159', 'master 120 maschi' => '120 maschi',
+        'master 200 femmine' => '200 femmine' }.each do |heading, cat|
         expect(described_class.match(profile.section(:category).pattern, heading)&.[](:cat)).to eq(cat), heading
       end
+      expect(['M25 DONNE', '80M DONNE', '20M UOMINI'].map { |cat| PdfResults::Tokens.category_and_gender(cat) })
+        .to eq([%w[M25 F], %w[M80 F], %w[M20 M]])
       ['MASTER 20M UOMINI Rari Nantes', 'master 80 maschi'].each do |line|
         expect(described_class.match(profile.section(:category).pattern, line)).to be_nil, line
       end

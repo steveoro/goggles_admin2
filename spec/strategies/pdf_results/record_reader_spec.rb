@@ -393,14 +393,26 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(book.events.first.title).to be_nil
     end
 
-    it 'does not flag the heats of an event a later listing prints again (FICR heat sheets, then a riepilogo with no heat column)' do
+    it 'takes a later listing printing without heats the swims of its heat sheets for their summary (FICR riepilogo)', :aggregate_failures do
+      event = book.open('100 m Stile Libero - Master Maschi', info)
+      book.add(event, result(rank: '1', name: 'A', year: '1990', timing: '58.00', heat: '1', lane: '4'), summary: false)
+      book.add(event, result(rank: '1', name: 'B', year: '1991', timing: '59.00', heat: '2', lane: '5'), summary: false)
+      again = book.open('100 m Stile Libero - Master Maschi', info)
+      book.add(again, result(rank: '1', name: 'A', year: '1990', timing: '58.00', lane: '4', category: 'M30'), summary: false)
+      book.add(again, result(rank: '2', name: 'B', year: '1991', timing: '59.00', lane: '5', category: 'M30'), summary: false)
+      expect(event.results.map { |swim| swim.to_h.slice(:name, :rank, :heat, :heat_rank) }).to eq(
+        [{ name: 'A', rank: '1', heat: '1', heat_rank: '1' }, { name: 'B', rank: '2', heat: '2', heat_rank: '1' }]
+      )
+      expect(book.finish.flags).to be_empty
+    end
+
+    it 'keeps flagging a heat sheet printed twice (both copies with their heat)' do
       event = book.open('100 m Stile Libero - Master Maschi', info)
       book.add(event, result(rank: '1', name: 'A', year: '1990', timing: '58.00', heat: '1'), summary: false)
       book.add(event, result(rank: '1', name: 'B', year: '1991', timing: '59.00', heat: '2'), summary: false)
       again = book.open('100 m Stile Libero - Master Maschi', info)
-      book.add(again, result(rank: '1', name: 'A', year: '1990', timing: '58.00', category: 'M30'), summary: false)
-      book.add(again, result(rank: '2', name: 'B', year: '1991', timing: '59.00', category: 'M30'), summary: false)
-      expect(book.finish.flags).to be_empty
+      book.add(again, result(rank: '1', name: 'A', year: '1990', timing: '58.00', heat: '1'), summary: false)
+      expect(book.finish.flags.map(&:code)).to eq(%i[heat_ranks])
     end
   end
 end

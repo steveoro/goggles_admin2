@@ -7,9 +7,11 @@
 # Version 3: the heat headings of the heat sheets ("Serie 05", "» segue Serie 06"): a heat ends the "Non Classificati"
 # section of the heat before it, and gives its rows their heat; the heat sheets' page title "Risultati" is ignored (it
 # went into the team of the last row of the page before, as "Riepilogo" did before it was ignored).
+# Version 4 (same profile, reader change): the riepilogo after the heat sheets is their summary (its rank is the
+# category rank, the heat sheet's position becomes the heat position: they were swapped).
 id: ficr
 name: "FICR results (Federazione Italiana Cronometristi)"
-version: 3
+version: 4
 detect:
   header_labels: [Nominativo, Crs, Arrivo]
   page_text: ['^Riepilogo$']

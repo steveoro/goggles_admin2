@@ -11,7 +11,7 @@ State checked again on 2026-12-18 (code at 0.20.20: profiles `fin` v4, `ficr` v2
 | F1 | Niagara 1500 m pages not read | reader fix | todo |
 | F2 | Swims read twice in 8 FIN/FICR PDFs (`duplicate_swim`, 882 flags; 939 in 9 before 0.20.20) | reader fix | todo |
 | F3 | 7° Trofeo Gonzaga PDF read poorly | reader fix | todo |
-| F4 | Small FIN/FICR reader oddities | reader fix | done (0.20.22); one new oddity left: "FC" glued to the name |
+| F4 | Small FIN/FICR reader oddities | reader fix | done (0.20.22); four new oddities left (see F4) |
 | F5 | Team keys cut at two widths | Data-Fix | idea |
 | F6 | Coppa FIN Calabria 2ª tappa PDF: a second FICR layout | reader fix | todo |
 | F7 | One PDF holding two meetings (Coppa FIN Calabria 1ª + 2ª tappa) | reader fix | later |
@@ -87,6 +87,7 @@ Done in 0.20.22 (`docs/plans/pdf-reader-track-design.md`, F4): a "Non classifica
 - ~~A relay printed under "NON CLASSIFICATI" without marker or time: read as `DSQ` before 0.20.11, `NC` after (Campionato Regionale Master Lazio 2026, Nautilus). Decide the canonical status.~~ Decided 2026-12-18: a no-show (`NC`, not disqualified), like every unmarked untimed row of such a section.
 - Foreign swimmers printed "FC" between name and nation ("HARVEY Isabel Danielle FC CAN", Campionato Regionale Master Lazio 2025, 15 rows): the reader keeps "FC" in the name. The outcome is right (timed `NC`: out of race), but the name does not match the swimmer's. Found by the 0.20.22 regress; pre-existing.
 - The meeting title read as a swimmer row on the 10° Barbarossa detail pages (FICR, 2026, "Trofeo Del Barbarossa - 3 Memorial Guido Ciardi" with "Lodi, dal 06/06/2026 al 07/06/2026" as the team or a DSQ note): one row per heat block. Pre-existing; 0.20.22 splits it by heat.
+- FICR heat headings with the gender ("Serie 02 Femmine", "Serie 01 Maschi": 12° Trofeo Nuoto Master Canottieri Baldesio 2026, 166 lines): not read by the `ficr` `heat` section, so those rows get no heat and the lines stay unknown (the sections there still end at ranked rows). Found by the 0.20.22 final review.
 - A second listing of the over-80 swimmers under "master 80 maschi" / "master 80 femmine" (Campionato Regionale Invernale Master Sardegna 2025, 8 headings): not read as a heading (a bare "80" is no individual category), so the line stays an unknown line and the swims keep the category of the "MASTER 80M" listing before. Found by the 0.20.22 regress; pre-existing.
 - ~~A one-decimal time ("9'24.2", Campionato Regionale Master Liguria 2025, 800 m): check it is printed so.~~ Checked 2026-12-18: the PDF prints it so (the whole row, laps included, has one decimal); nothing to fix.
 

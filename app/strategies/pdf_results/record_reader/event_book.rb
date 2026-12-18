@@ -13,7 +13,9 @@ module PdfResults
     #   year, or same relay name, and the same timing or status, and the same lap timings for every length both print,
     #   in order for the laps of unknown length: two relays of one club may end in the same time) is merged into it
     #   rather than added twice: a summary
-    #   listing (a header with a heat or heat-position column) gives the rank, heat, lane, heat position and points, the
+    #   listing (a header with a heat or heat-position column; or a later listing printing without a heat a swim an
+    #   earlier one placed in a heat, as FICR's riepilogo, whose header has the lane and no heat column like its heat
+    #   sheets) gives the rank, heat, lane, heat position and points, the
     #   heat sheet keeps its laps and category (its position in the heat becomes the heat position when the summary
     #   prints none); every other field is filled where empty. A result whose heading tells the swimmer's gender (F or M)
     #   gives its category and gender to a match whose heading does not (a mixed group: FICR's "M80 Master Misti 80 -
@@ -23,8 +25,7 @@ module PdfResults
     #   once more under "M80 Master Misti 80 - 99"): one copy is kept, the first one unless only the later one tells
     #   the swimmer's gender, F or M (a single-gender category heading), the other is left out (flag :repeated).
     # - Flags: :no_event (results before any event title), :heat_ranks (results of several heats with no summary
-    #   listing and no later listing printing them again: their ranks are positions within each heat; FICR's riepilogo
-    #   prints no heat column, but it ranks the swims its heat sheets list), :repeated.
+    #   listing: their ranks are positions within each heat), :repeated.
     #
     class EventBook
       SUMMARY_FIELDS = %i[rank heat lane heat_rank score].freeze
@@ -39,7 +40,6 @@ module PdfResults
         @listing = {}.compare_by_identity
         @merged = {}.compare_by_identity
         @summarised = {}.compare_by_identity
-        @relisted = {}.compare_by_identity
       end
 
       # The event for a title (+info+: Titles.event) printed on +line_text+; starts a new listing of it.
@@ -67,7 +67,8 @@ module PdfResults
         match = earlier_match(event, result)
         return event.results << result unless match
 
-        @relisted[event] = true
+        summary ||= summary_of_heats?(match, result)
+        @summarised[event] = true if summary
         merge(match, result, summary)
       end
 
@@ -75,7 +76,7 @@ module PdfResults
       def finish
         @events.each do |event|
           heats = event.results.filter_map(&:heat).uniq
-          next if heats.size < 2 || @summarised[event] || @relisted[event]
+          next if heats.size < 2 || @summarised[event]
 
           @flags << Records::Flag.new(code: :heat_ranks, message: "#{event.title}: ranks are positions within #{heats.size} heats",
                                       page: event.results.first.page, severity: :warn)
@@ -147,6 +148,9 @@ module PdfResults
 
         [result.name, result.year, outcome] if result.name
       end
+
+      # +incoming+ prints without a heat the swim +existing+ has in a heat: its listing ranks the swims across the heats.
+      def summary_of_heats?(existing, incoming) = existing.heat.present? && incoming.heat.nil?
 
       def merge(existing, incoming, summary)
         @merged[existing] = true

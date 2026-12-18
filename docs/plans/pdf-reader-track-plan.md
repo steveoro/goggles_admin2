@@ -301,7 +301,7 @@ end
 **Diagnosis (2026-12-18, read-only, on the PDFs of the five season-262 meetings and Albatros).**
 - Indoor (`ficr`, `pdfs.done/262/2026-11-22-Campionato_Indoor-res.pdf` p. 6): the heat sheets print "Serie NN" (and "» segue Serie NN" on a continuation page), which `ficr` does not know: the "Non Classificati" closing heat 6 runs on into heat 5, whose two first swimmers are read unranked (and stored out of race). Every page prints the event title again, which already clears the section at a page break.
 - 3° Meeting Albatros (`fin`, `pdfs/252/...Albatros_SC-res.pdf` p. 114): relay heat blocks separated only by an ignored "Pubblicata:" line; after a "NON CLASSIFICATI" the next block's "1  2 Aquarius Piscina Canosa ... 2'59.81" (rank 1, lane 2) is still unranked. A ranked row prints a number under the rank column **and** one under the lane column; an unranked row prints only the lane (under the lane column in a heat sheet, under the rank column in a FIN riepilogo, which has no lane column there).
-- Ostia (`fin` riepilogo): every section sits under a category heading ("2 NAUTILUS SSD", no time, under MASTER 80X, p. 26: a DSQ by the rule); "0 PARCO KOLBE SSD" (p. 27) and Sardinia's "0 COSTA ..." rows: lane 0, no time, no marker (no-shows). Lalla Cecchi (`fin` heat sheets, no riepilogo): sections inside heats, no category heading (catch-all). Flegreo: the relay summary has no category heading and its unranked relay is a women's team in a men's event (catch-all, timed: out of race, as today).
+- Ostia (`fin` riepilogo): every section sits under a category heading ("2 NAUTILUS SSD", no time, under MASTER 80X, p. 26: a DSQ by the first rule, a no-show by the revised one); "0 PARCO KOLBE SSD" (p. 27) and Sardinia's "0 COSTA ..." rows: lane 0, no time, no marker (no-shows). Lalla Cecchi (`fin` heat sheets, no riepilogo): sections inside heats, no category heading (catch-all). Flegreo: the relay summary has no category heading and its unranked relay is a women's team in a men's event (catch-all, timed: out of race, as today).
 - "FG" / "Fuori gara" is printed as the row's own marker (Niagara points column, DBMEETING-like rank column, Veneto, Toscana, Livorno); no PDF prints it in a `fin` or `ficr` section without a marker of its own.
 
 **Rulings (ledgered):** "FG" stays in `Tokens::STATUS_MAP` (moving it would drop the "FG" note of committed rows). The lane-0 rule applies to rows without a time only (Lalla Cecchi's pool has lanes 0-9: a timed lane-0 row swam).
@@ -318,10 +318,10 @@ end
 **Files:** Modify `app/strategies/pdf_results/profiles/ficr.yml` (`heat: {match: '^(?:» segue )?Serie (?<heat>\d+)$'}`, version 3), `record_reader/anchor.rb`, `record_reader/page_walker.rb` (`#start`: after `close`, `context.end_unranked!` when `context.unranked` and `Anchor#ranked?`), `record_reader/context.rb`, `record_reader/event_book.rb` (`:heat_ranks` only for an event no later listing printed again: the FICR riepilogo has no heat column, so its events must not get the flag now that the heat sheets give heats). Create fixtures `spec/fixtures/pdf_results/tsv/indoor_p6.tsv` and `albatros_p114.tsv` (`rake pdf_results:fixture`, then swimmer names replaced with FFaker NameIT names by a scratch script, team names kept). Test: `spec/strategies/pdf_results/record_reader_unranked_spec.rb` (new), `anchor`/`context` examples where those specs exist.
 
 - [ ] **Step 1: failing tests**
-  - Indoor p. 6: the two first rows of heat 5 have rank "1" / "2", status nil, heat "05", no `sections`; the NP row of heat 6's section keeps status 'DNS'.
+  - Indoor p. 6: the two first rows of heat 5 have rank "1" / "2", status nil, heat "05"; the NP row of heat 6's section keeps status 'DNS'.
   - Albatros p. 114: the "Aquarius Piscina Canosa" and "Mediterraneo Sport ssd" relays of the block after the section have ranks 1 and 2 and status nil; the unranked "Netium ssd" relay before them keeps status 'NC'.
   - A FIN riepilogo unranked row printing only its lane (Ostia p. 26, "NAUTILUS SSD": lane under the rank column) does not end the section (status 'NC').
-  - `Context#end_unranked!` clears `unranked` and `section`; a category, heat or event clears `section`.
+  - `Context#end_unranked!` clears `unranked`, keeping event, category and heat.
   - An event of two FICR heats plus its riepilogo gets no `:heat_ranks` flag; heat sheets alone still do.
 - [ ] **Step 2: run, expect FAIL** — `bundle exec rspec spec/strategies/pdf_results/record_reader_unranked_spec.rb`: the heat-5 rows read unranked, the Albatros relays with status 'NC'.
 - [ ] **Step 3: implement** (Interfaces above).
@@ -349,7 +349,7 @@ end
 - [ ] Docs: `docs/pdf_processing/result_extraction.md` (section ends, the outcomes); backlog F4 done; CHANGELOG 0.20.22 (the rule, the regress diff, the compare_db list); `lib/version.rb` PATCH '22'.
 - [ ] `SKIP_SYSTEM=1 bundle exec rspec`, rubocop on the changed files, one commit on `main`: `Result PDFs: "Non classificati" sections end where they should (0.20.22)`.
 
-**Review Focus (F4):**
+**Review Focus (F4)** (the three Task 7 lines were withdrawn with the first rule; the final review, 2026-12-18, also found the "MASTER M25 DONNE" headings of Sicilia 2025 and FICR's riepilogo not taken for a summary: fixed in the same version):
 - A FIN riepilogo unranked row with its lane under the rank column and a time: never read as a ranked row ending the section (test in Task 6).
 - A row's own marker inside a one-category section (NP, RT, SQ, FG): its marker's outcome, never the section's (test in Task 7).
 - A timed lane-0 row in a 10-lane pool: never a no-show (Task 7, unit `Result`).
