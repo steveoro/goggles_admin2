@@ -389,6 +389,8 @@ Pulled forward on 2026-12-18: the 4° Trofeo Christmas Swim 2026, prepared by th
 - [x] `compare_db` for the committed meetings among them (Gonzaga, from its FICR crawl; Calabria 2ª tappa with `pages=29-51` if the task takes a page range, else noted). Done: `compare_db` takes no page range, so Calabria went through `extract pages=29-51` then `compare_db lt4=`; both all equal on the rows they share.
 - [x] Docs (`result_extraction.md`: `ficr` version 5), backlog F6 and F3 done, CHANGELOG, version 0.20.23, full suite, commit on `main`.
 
+**Final review (fresh reviewer, fixes in a second 0.20.23 commit):** a relay merged into a no-show relay of its club printed in another lane with the same splits (Christmas Swim 2026, NETIUM: its 2nd place read as a no-show) — two copies printing different lanes are never one swim; no-shows take a cut name or an already merged copy only in the same lane, and two relays of one club without a time in one lane are told apart by their category (Lazio 2026); `fin` raised to version 6 (the reader changes alter FIN reads); a name cut inside a word is completed, not dropped ("... NUOTO 200" / "... 2006 S.S.D."); plus, found while checking those: a status copy without a time merges with the same status copy with its time in the same lane (78 swims kept twice, FICR riepilogo "SQ" rows), and a lower-case word after a name in capitals is a glued label. Rulings in the ledger.
+
 **Done when** (design): Calabria reads with 0 `no_timing` errors on the second layout and no title in a team; Gonzaga's five events have results and its errors fall to the level of the other FICR PDFs; the regress shows no other FICR change (or each one explained).
 
 ---

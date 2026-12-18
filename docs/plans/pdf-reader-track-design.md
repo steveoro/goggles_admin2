@@ -90,7 +90,7 @@ As the backlog says: the header block takes the two rows of lap labels below it 
 - `ficr`: the same swim under "A20 Under" (NC) and under the Master category (13° Trofeo Estivo Puglia): check which listing is the swimmer's category before merging; under the F4 rule a non-scoring class printed as its own category is an ordinary category.
 - Sardegna 2025 (3), Cultura 2026 (1), Piemonte 2026 (1): to check.
 - Done when the eight PDFs report no `duplicate_swim` and the regress shows no other change.
-- 0.20.23: the eight PDFs report no `duplicate_swim` (F6 read the FICR riepilogo copies and merged the names its heat sheets cut short; the Sicilia "81M" and Friuli "FC" copies merge, the clean name kept). Still open: the `fin` name cell itself keeps a trailing category code or "FC" where no second copy exists.
+- 0.20.23: the eight PDFs report no `duplicate_swim` (Buonconsiglio prints every swim four times: the later copies now merge into the copy merged already, a rule F6 added for Lombardia 2026; the Sicilia "81M" and Friuli "FC" copies merge, the clean name kept). Still open: the `fin` name cell itself keeps a trailing category code or "FC" where no second copy exists.
 
 ### F6 + F3. The FICR layouts of Calabria and Gonzaga
 

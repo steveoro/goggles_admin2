@@ -112,8 +112,8 @@ module PdfResults
       end
 
       # The one result of an earlier listing +result+ repeats: the one not merged yet, else the only one when they share a
-      # time (a swim printed in three listings: Lombardia 2026 prints its relay riepilogo twice, then the heat sheets; two
-      # no-show relays of one club, Lazio 2026, have no time to tell them apart).
+      # time or a lane (a swim printed in three listings: Lombardia 2026 prints its relay riepilogo twice, then the heat
+      # sheets; two no-show relays of one club, Lazio 2026, have only their lanes to tell them apart).
       def earlier_match(event, result)
         key = SwimKey.key_of(result)
         return unless key
@@ -122,7 +122,7 @@ module PdfResults
         fresh = found.reject { |other| @merged[other] }
         return fresh.first if fresh.size == 1
 
-        found.first if found.size == 1 && SwimKey.timed?(key)
+        found.first if found.size == 1 && (SwimKey.timed?(key) || SwimKey.same_lane?(found.first, result))
       end
 
       # Merges +incoming+ into +existing+, its copy in an earlier listing of +event+.
@@ -147,22 +147,39 @@ module PdfResults
         existing.flags += incoming.flags
       end
 
-      # The whole names (swimmer, relay, team) where one copy prints them cut short (see the class notes); the shorter
-      # form when the longer one only adds something glued to the cell (a category code "81M", an "FC" marker, a heading).
+      # The whole names (swimmer, relay, team) where one copy prints them cut short (see the class notes): what the longer
+      # form adds inside the last word of the shorter is the rest of a cut word ("... NUOTO 200" / "... NUOTO 2006 S.S.D.",
+      # "... SPO" / "... SPORT"); after a space, it is the rest of the name only when made of words (#name_tail?), else
+      # something glued to the cell and the shorter form is kept (a category code "81M", an "FC" marker, a heading).
       def whole_name(existing, incoming)
         %i[name relay_name team].each do |field|
           mine = existing[field].to_s.squish
           theirs = incoming[field].to_s.squish
           next if mine.empty? || theirs.empty? || mine == theirs || !Tokens.same_or_cut_name?(mine, theirs)
 
-          shorter, longer = [mine, theirs].sort_by(&:size)
-          existing[field] = name_tail?(longer[shorter.size..]) ? longer : shorter
+          existing[field] = whole_of(mine, theirs)
         end
       end
 
+      # The whole form of two names of one swim, one the start of the other (see #whole_name): after a cut inside a word,
+      # the rest of that word and the words after it that read as a name ("... MG" / "... MGM S frazionista" give
+      # "... MGM S").
+      def whole_of(name, other)
+        shorter, longer = [name, other].sort_by(&:size)
+        tail = longer[shorter.size..]
+        upper = !shorter.match?(/[[:lower:]]/)
+        return (name_tail?(tail, upper:) ? longer : shorter) if tail.start_with?(' ')
+
+        rest, *words = tail.split
+        [shorter + rest.to_s, *words.take_while { |word| name_tail?(word, upper:) }].join(' ')
+      end
+
       # True when +tail+ (what a longer name adds) is made of letters only (dots, apostrophes and hyphens allowed), with
-      # no out-of-race marker or status in it.
-      def name_tail?(tail)
+      # no out-of-race marker or status in it, and in capitals after a name in capitals (+upper+: a lower-case word
+      # there is a label glued to the cell, "... SSD frazionista").
+      def name_tail?(tail, upper:)
+        return false if upper && tail.match?(/[[:lower:]]/)
+
         tail.split.all? { |word| word.match?(/\A[[:alpha:]'’.-]+\z/) && !Tokens.out_of_race?(word) && Tokens.status(word).nil? }
       end
 

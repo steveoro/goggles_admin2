@@ -11,10 +11,12 @@
 # ("master 240X"), an age range ("MASTER 120-159  TEMPO BASE : 2'03.40") or a sum with the gender in words ("MASTER 80
 # MISTA", "master 120 maschi"; not "master 80 maschi", a second listing of the M80 swimmers): before, such a heading was
 # not read, so the "NON CLASSIFICATI" before it ran on over the next category (its ranked swimmers stored out of race), or
-# the heading became a team or a note.
+# the heading became a team or a note. Version 6: no new key; the reader (0.20.23) merges the copies of a swim printed
+# in three listings or with a cut or glued name, keeps the clean name ("... 81M", "... FC" left out), and tells two
+# swims of one key apart by their lanes, so the FIN extractions are made again.
 id: fin
 name: "FIN regional results (heats and riepilogo)"
-version: 5
+version: 6
 detect:
   header_labels: [POS, "COGNOME E NOME", NAZ, ARRIVO]
   page_text: ['^Risultati$']

@@ -27,7 +27,7 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(document.pages.first.to_h).to eq(page: 1, profile_id: 'fin', words: 465, assigned_words: 465, anchors: 24, records: 24)
       expect(results_of(document).size).to eq(24)
       expect(document.profile_id).to eq('fin')
-      expect(document.profile_version).to eq(5)
+      expect(document.profile_version).to eq(6)
     end
 
     it 'reads the first swimmer: stacked name and team, category from NAZ, heat from the section' do
@@ -366,6 +366,122 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
         heat_five = book.open('4X50m Stile Libero Master Misti', relay_info)
         book.add(heat_five, result(relay_name: team, team:, status: 'NC', heat: '5', lane: '6'), summary: false)
         expect(summary.results.map(&:heat)).to eq(%w[2 5])
+      end
+
+      it 'keeps a relay apart from a no-show relay of its club printed in another lane with its splits (Christmas Swim 2026)' do
+        relay_info = { length: '200', stroke: 'SL', gender: 'F', relay: true }
+        team = "#{FFaker::NameIT.last_name} SSD".upcase
+        heats = book.open('4X50m Stile Libero Master Femminili', relay_info)
+        book.add(heats, result(rank: '1', relay_name: team, team:, timing: '3:18.60', heat: '02', lane: '5'), summary: false)
+        book.add(heats, result(relay_name: team, team:, status: 'DNS', timing: '3:18.60', heat: '02', lane: '4'), summary: false)
+        summary = book.open('4X50m Stile Libero Master Femminili', relay_info)
+        book.add(summary, result(relay_name: team, team:, status: 'DNS', timing: '3:18.60', heat: '2', lane: '4', category: '120-159'), summary: true)
+        book.add(summary, result(rank: '2', relay_name: team, team:, timing: '3:18.60', heat: '2', lane: '5', category: '160-199'), summary: true)
+        expect(heats.results.map { |relay| relay.to_h.slice(:rank, :status, :lane, :category) }).to eq(
+          [{ rank: '2', status: nil, lane: '5', category: '160-199' }, { rank: nil, status: 'DNS', lane: '4', category: '120-159' }]
+        )
+      end
+
+      it 'keeps two no-show relays of one club printed in one listing in two lanes (Lombardia 2026)' do
+        relay_info = { length: '200', stroke: 'MI', gender: 'X', relay: true }
+        team = "#{FFaker::NameIT.last_name} NUOTO".upcase
+        heats = book.open('4X50m Misti Master Misti', relay_info)
+        book.add(heats, result(relay_name: team, team:, status: 'DNS', heat: '1', lane: '5'), summary: false)
+        book.add(heats, result(relay_name: team, team:, status: 'DNS', heat: '14', lane: '6'), summary: false)
+        expect(heats.results.map { |relay| [relay.heat, relay.lane] }).to eq([%w[1 5], %w[14 6]])
+      end
+
+      it 'keeps apart two no-show relays of one club in the same lane of two categories (Lazio 2026, riepilogo printed twice)' do
+        relay_info = { length: '200', stroke: 'SL', gender: 'M', relay: true }
+        team = "#{FFaker::NameIT.last_name} SSD".upcase
+        first = book.open('4x50 m Stile Libero - ASSOLUTI MASCHI', relay_info)
+        book.add(first, result(relay_name: team, team:, status: 'NC', lane: '6', category: '100'), summary: true)
+        book.add(first, result(relay_name: team, team:, status: 'NC', lane: '6', category: '160'), summary: true)
+        again = book.open('4x50 m Stile Libero - ASSOLUTI MASCHI', relay_info)
+        book.add(again, result(relay_name: team, team:, status: 'NC', lane: '6', category: '100'), summary: true)
+        book.add(again, result(relay_name: team, team:, status: 'NC', lane: '6', category: '160'), summary: true)
+        expect(first.results.map(&:category)).to eq(%w[100 160])
+      end
+
+      it 'keeps a timed relay printed again under another category once (Piemonte 2026 "ASSOLUTA" ranking)' do
+        relay_info = { length: '200', stroke: 'SL', gender: 'F', relay: true }
+        team = "#{FFaker::NameIT.last_name} NUOTO".upcase
+        listing = book.open('4x50 m Stile Libero - Master Femmine', relay_info)
+        book.add(listing, result(rank: '1', relay_name: team, team:, timing: '2:02.00', category: '100F'), summary: true)
+        book.add(listing, result(relay_name: team, team:, timing: '2:02.00', status: 'NC', lane: '2', category: '80F'), summary: true)
+        expect(listing.results.map { |relay| [relay.rank, relay.category] }).to eq([%w[1 100F]])
+      end
+
+      it 'merges a disqualified swim printed with its time in the heat sheet and without it in the riepilogo' do
+        event = book.open('100 m Rana - Master Misti', info)
+        book.add(event, result(name: whole, year: '1985', timing: '1:53.34', status: 'DSQ', heat: '3', lane: '4'), summary: false)
+        again = book.open('100 m Rana - Master Misti', info)
+        book.add(again, result(name: whole, year: '1985', status: 'DSQ', heat: '3', lane: '4', category: 'M40'), summary: true)
+        expect(event.results.map { |swim| swim.to_h.slice(:timing, :status, :category) }).to eq([{ timing: '1:53.34', status: 'DSQ', category: 'M40' }])
+      end
+
+      it 'merges a disqualified relay printed without its time in the riepilogo and with it in the heat sheet (Lombardia 2026)' do
+        relay_info = { length: '200', stroke: 'MI', gender: 'X', relay: true }
+        team = "#{FFaker::NameIT.last_name} NUOTO".upcase
+        summary = book.open('4X50m Misti Master Misti', relay_info)
+        book.add(summary, result(relay_name: team, team:, status: 'DSQ', heat: '2', lane: '0', category: '80-99'), summary: true)
+        heats = book.open('4X50m Misti Master Misti', relay_info)
+        book.add(heats, result(relay_name: team, team:, timing: '2:01.66', status: 'DSQ', heat: '02', lane: '0'), summary: false)
+        expect(summary.results.map { |relay| [relay.timing, relay.status, relay.category] }).to eq([['2:01.66', 'DSQ', '80-99']])
+      end
+
+      it 'keeps apart a disqualified swim printed with and without a time when no lane confirms it' do
+        event = book.open('100 m Rana - Master Misti', info)
+        book.add(event, result(name: whole, year: '1985', timing: '1:53.34', status: 'DSQ', heat: '3'), summary: false)
+        again = book.open('100 m Rana - Master Misti', info)
+        book.add(again, result(name: whole, year: '1985', status: 'DSQ', category: 'M40'), summary: true)
+        expect(event.results.size).to eq(2)
+      end
+
+      it 'takes a cut name for a no-show printed in the same lane of both listings' do
+        event = book.open('100 m Stile Libero - Master Maschi', info)
+        book.add(event, result(name: cut, year: '1980', status: 'DNS', heat: '3', lane: '4'), summary: false)
+        again = book.open('100 m Stile Libero - Master Maschi', info)
+        book.add(again, result(name: whole, year: '1980', status: 'DNS', heat: '3', lane: '4', category: 'M45'), summary: true)
+        expect(event.results.map(&:name)).to eq([whole])
+      end
+
+      it 'keeps an upper-case team without a lower-case label glued to one copy (Pavia 2026: "... SSD frazionista")' do
+        relay_info = { length: '200', stroke: 'MI', gender: 'X', relay: true }
+        team = "#{FFaker::NameIT.last_name} SPORT CLUB SSD".upcase
+        summary = book.open('4X50m Misti Master Misti', relay_info)
+        book.add(summary, result(relay_name: team, team:, status: 'DSQ', lane: '3', category: '240-279'), summary: true)
+        heats = book.open('4X50m Misti Master Misti', relay_info)
+        book.add(heats, result(relay_name: team, team: "#{team} frazionista", timing: '2:31.20', status: 'DSQ', lane: '3'), summary: false)
+        expect(summary.results.map(&:team)).to eq([team])
+      end
+
+      it 'completes a team cut inside a word without the label glued to the longer copy (SNEF 2026: "... MGM S frazionista")' do
+        relay_info = { length: '200', stroke: 'MI', gender: 'M', relay: true }
+        team = "#{FFaker::NameIT.last_name} NUOTO MGM".upcase
+        summary = book.open('4X50m Misti Master Maschi', relay_info)
+        book.add(summary, result(relay_name: "#{team} SPORT", team: "#{team} S frazionista", status: 'DSQ', lane: '8', category: '200-239'), summary: true)
+        heats = book.open('4X50m Misti Master Maschi', relay_info)
+        book.add(heats, result(relay_name: team[0..-2], team: team[0..-2], timing: '2:36.56', status: 'DSQ', lane: '8'), summary: false)
+        expect(summary.results.map { |relay| [relay.relay_name, relay.team] }).to eq([["#{team} SPORT", "#{team} S"]])
+      end
+
+      it 'keeps the whole team when the heat sheets cut it inside a number' do
+        team = 'RHODIUGIUM NUOTO 2006 S.S.D.'
+        event = book.open('100 m Stile Libero - Master Maschi', info)
+        book.add(event, result(rank: '2', name: whole, year: '1980', timing: '1:05.30', team:, category: 'M45'), summary: true)
+        again = book.open('100 m Stile Libero - Master Maschi', info)
+        book.add(again, result(rank: '1', name: whole, year: '1980', timing: '1:05.30', team: team[0, 20], heat: '3'), summary: false)
+        expect(event.results.map(&:team)).to eq([team])
+      end
+
+      it 'keeps the whole team when what the heat sheets cut off reads as a status ("SPO" + "RT")' do
+        team = 'NUOTATORI MASTER SPORT'
+        event = book.open('100 m Stile Libero - Master Maschi', info)
+        book.add(event, result(rank: '2', name: whole, year: '1980', timing: '1:05.30', team:, category: 'M45'), summary: true)
+        again = book.open('100 m Stile Libero - Master Maschi', info)
+        book.add(again, result(rank: '1', name: whole, year: '1980', timing: '1:05.30', team: team[0, 20], heat: '3'), summary: false)
+        expect(event.results.map(&:team)).to eq([team])
       end
 
       it 'does not take a cut name for a no-show (no time to confirm it)' do
