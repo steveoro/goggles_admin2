@@ -469,12 +469,12 @@ Pulled forward on 2026-12-18: the 4° Trofeo Christmas Swim 2026, prepared by th
 - `CrawlComparison::Formatter.call(report, limit: 30)` → text: rows table, fields table, notes, differences grouped by field (times as m'ss.hh), only in the PDF, only in the crawl; each list cut to `limit` (nil: all).
 - `bin/rails pdf_results:compare_crawl pdf=<result PDF | PDF LT4> crawl=<crawl LT4> [limit=<n>|all] [out=<file.json>]`, read-only: a `.pdf` is extracted into a temporary folder with the season of its `pdfs/` or `pdfs.done/` folder, as `compare_db` does; exit 1 on a missing file or a failed extraction.
 
-- [ ] Tests first, RED: `no_truth` counted (crawl without rank, PDF with one) and `score` output unchanged; `CrawlComparison` on two small LT4s gives the rows, fields, a category difference, the rank note, the gender note, one row only in the PDF; the rake task extracts a `pdfs.done/<season>` PDF into a temporary folder with its season, and reads a `.json` as it is.
-- [ ] Implement; specs and rubocop green.
+- [x] Tests first, RED: `no_truth` counted (crawl without rank, PDF with one) and `score` output unchanged; `CrawlComparison` on two small LT4s gives the rows, fields, a category difference, the rank note, the gender note, one row only in the PDF; the rake task extracts a `pdfs.done/<season>` PDF into a temporary folder with its season, and reads a `.json` as it is.
+- [x] Implement; specs and rubocop green.
 
 ### Task 16: Measure on the Indoor, ship 0.20.26
 
-- [ ] `bin/rails pdf_results:compare_crawl pdf=crawler/data/results.done/262/2026-11-22-Campionato_Indoor-res-lt4.json crawl=…` and with `pdf=` the PDF itself: SICA ANNA MARIA only in the PDF; rank empty in the crawl in all 72 pairs; 10 category differences; 1500SL PDF F, M / crawl X.
+- [x] `bin/rails pdf_results:compare_crawl pdf=crawler/data/results.done/262/2026-11-22-Campionato_Indoor-res-lt4.json crawl=…` and with `pdf=` the PDF itself: SICA ANNA MARIA only in the PDF; no crawl rank in any of the 72 pairs (68 PDF ranks); 10 category differences; 1500SL PDF F, M / crawl X.
 - [ ] Docs (`result_extraction.md` next to `compare_db`), backlog T2 done, CHANGELOG, version 0.20.26, full suite, commit on `main`; fresh review, one fix pass.
 
 **Done when** (design): the Indoor shows the differences the backlog lists for K1-K4 (one swimmer missing from the crawl, every crawl rank empty, ten categories one band younger, one mixed crawl event against one per gender).

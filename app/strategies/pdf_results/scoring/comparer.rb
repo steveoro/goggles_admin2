@@ -123,16 +123,20 @@ module PdfResults
 
       def room?(list) = @limit.nil? || @report[list].size < @limit
 
-      # Scores one measure of the pair being scored (+@who+ names it) unless the truth side has no value (nil); +pass+
-      # overrides equality.
+      # Scores one measure of the pair being scored (+@who+ names it) unless the truth side has no value (nil: counted as
+      # +:no_truth+ when the candidate has one); +pass+ overrides equality.
       def compare(measure, field, truth_value, cand_value, pass: nil)
-        return if truth_value.nil?
-
         stat = @report[:measures][measure]
+        return no_truth(stat, cand_value) if truth_value.nil?
+
         stat[:total] += 1
         return stat[:matched] += 1 if pass.nil? ? truth_value == cand_value : pass
 
         @report[:mismatches] << { measure:, who: @who, field:, truth: truth_value, candidate: cand_value } if room?(:mismatches)
+      end
+
+      def no_truth(stat, cand_value)
+        stat[:no_truth] += 1 unless cand_value.nil? || cand_value == ''
       end
     end
   end

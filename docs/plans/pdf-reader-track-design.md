@@ -2,7 +2,7 @@
 
 Status: approved by the operator on 2026-12-18 (order, scope, the "Non classificati" rule, revised the same day after the corpus read); builder check done the same day (its questions answered in the F4 and F6 sections and under "Calls made while writing"). Size: a project of six independent deliveries, one version each. Evidence, counts and PDF names stay in `docs/plans/results-sources-backlog.md` (items T1, T2, F1-F4, F6); this document says what to build, in which order and how each delivery is judged done.
 
-Delivered: T1 (0.20.21), F4 (0.20.22), F6 + F3 (0.20.23, pulled ahead of F1 by the 4° Trofeo Christmas Swim 2026; it also cleared every `duplicate_swim` of F2), F1 (0.20.24, with the 400 m lap of the 800 m), the `fin` name-cell "FC" of F2 (0.20.25). Left: T2.
+Delivered: T1 (0.20.21), F4 (0.20.22), F6 + F3 (0.20.23, pulled ahead of F1 by the 4° Trofeo Christmas Swim 2026; it also cleared every `duplicate_swim` of F2), F1 (0.20.24, with the 400 m lap of the 800 m), the `fin` name-cell "FC" of F2 (0.20.25), T2 (0.20.26). The reader track is done.
 
 ## Intent
 

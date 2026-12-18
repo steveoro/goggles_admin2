@@ -12,10 +12,11 @@ module PdfResults
   # - Individual results pair by swimmer name prefix + year of birth (Scoring::Comparer), relays by team; gender
   #   agreement is measured on its own.
   #
-  # The report is a plain Hash: +:measures+ (name => { matched:, total:, pct:, status: }), +:missing+, +:extra+ and
+  # The report is a plain Hash: +:measures+ (name => { matched:, total:, no_truth:, pct:, status: }), +:missing+, +:extra+ and
   # +:mismatches+ (the first +limit+ of each; nil keeps them all; a mismatch names its +:measure+). A measure whose
   # truth side has no data has status +:not_scored+ (pct nil). For +:extra_results+ and +:relay_extra+ the 'matched'
-  # count is the number of extra results and 'total' the candidate results (0% is good).
+  # count is the number of extra results and 'total' the candidate results (0% is good). A measure's +:no_truth+ counts
+  # the pairs whose truth side has no value where the candidate has one (not compared: a crawl without ranks).
   #
   # Measures: result recall, extra results, final time, category, rank, gender, swimmer name (prefix, exact), team
   # (case and whitespace ignored), laps (cumulative times printed on both sides), laps recall (truth laps the candidate
@@ -45,7 +46,7 @@ module PdfResults
     # Scores +candidate+ against +truth+ (both parsed LT4 hashes with string keys). Returns the report Hash.
     # +limit+: how many missing / extra / mismatch samples to keep (nil: all).
     def call(candidate, truth, limit: SAMPLE_LIMIT)
-      report = { measures: MEASURES.index_with { { matched: 0, total: 0 } }, missing: [], extra: [], mismatches: [] }
+      report = { measures: MEASURES.index_with { { matched: 0, total: 0, no_truth: 0 } }, missing: [], extra: [], mismatches: [] }
       cand_events = Entries.by_code(candidate)
       truth_events = Entries.by_code(truth)
       (truth_events.keys | cand_events.keys).each do |code|

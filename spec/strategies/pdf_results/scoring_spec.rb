@@ -100,6 +100,17 @@ RSpec.describe PdfResults::Scoring do
     expect(measures(report)[:result_recall]).to include(matched: 0, total: 1)
   end
 
+  # pdf_results:compare_crawl (T2): a value the truth leaves empty is not compared, but counted where the candidate has
+  # one (a crawl without ranks).
+  it 'counts the pairs whose truth has no value where the candidate has one', :aggregate_failures do
+    unranked = lt4(rossi.merge('ranking' => nil), bianchi.merge('ranking' => nil, 'timing' => nil))
+    report = described_class.call(truth, unranked)
+    expect(measures(report)[:rank]).to include(matched: 0, total: 0, no_truth: 2, status: :not_scored)
+    expect(measures(report)[:final_time]).to include(matched: 1, total: 1, no_truth: 1)
+    expect(measures(report)[:category]).to include(no_truth: 0)
+    expect(described_class.format(report)).not_to include('no_truth')
+  end
+
   it 'marks laps as not scored when the truth has none' do
     bare = lt4(result('ROSSI MARIO ALBERTO', 1990, '30.10', rank: 1))
     report = described_class.call(truth, bare)

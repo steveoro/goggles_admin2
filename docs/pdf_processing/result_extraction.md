@@ -277,6 +277,7 @@ An LT4 records the profile that read the PDF and its version (`_meta.profile`, `
 | `pdf_results:extract pdf=<path> [profile=<id>] [pages=<from>-<to>] [force=1] [out=<dir>]` | extract a PDF; prints the report and the output path; exit 1 on `failed` or `no_profile`. `out=` writes into another folder (dry run). |
 | `pdf_results:score candidate=<lt4.json> truth=<lt4.json> [limit=<n>\|all]` | scores an extracted LT4 against a truth LT4: result recall, final time, laps, names, teams, DSQ, relays, each next to its target |
 | `pdf_results:compare_db (lt4=<lt4.json> \| pdf=<PDF>) meeting_id=<id> [limit=<n>\|all] [out=<file.json>]` | read-only "PDF against DB" report (below); `pdf=` may be in `pdfs/<season>/` or archived in `pdfs.done/<season>/` |
+| `pdf_results:compare_crawl pdf=<PDF \| lt4.json> crawl=<lt4.json> [limit=<n>\|all] [out=<file.json>]` | read-only "PDF against crawl" report (below): the PDF LT4 against a crawl LT4 of the same meeting |
 | `pdf_results:regress seasons=<id,id> [save=1] [only=<text>] [limit=<n>\|all]` | regression check of the reader: reads every result PDF of `pdfs/<season>/` and `pdfs.done/<season>/` into a temporary folder and compares it with the baseline `tmp/pdf_regress/<season>.json` (flag and report counts, rows paired by event, swimmer, year and time, grouped by the fields that changed, rows removed or added); `save=1` writes the baseline. Read-only; run it before committing a change to the reader, a profile or the tokens |
 | `pdf_results:gate lt4=<lt4.json> meeting_id=<id> [out=<file.json>]` | read-only check of a prepared re-import before its commit (`DataFix::CorrectionGate`, below); exit 1 when the gate fails |
 | `pdf_results:fixture pdf=<path> page=<n> out=<path under spec/fixtures/pdf_results/>` | writes the TSV word boxes of one page as a spec fixture |
@@ -286,6 +287,7 @@ bin/rails pdf_results:extract pdf="crawler/data/pdfs/262/2026-11-01-17°_Memoria
 bin/rails pdf_results:extract pdf="crawler/data/pdfs/262/<file>.pdf" pages=3-5 out=tmp/pdf_dry
 bin/rails pdf_results:score candidate=tmp/pdf_dry/<file>-lt4.json truth=crawler/data/results.done/262/<crawled>-lt4.json
 bin/rails pdf_results:compare_db pdf="crawler/data/pdfs/262/<file>.pdf" meeting_id=<id> limit=all out=tmp/report.json
+bin/rails pdf_results:compare_crawl pdf="crawler/data/pdfs/262/<file>.pdf" crawl=crawler/data/results.done/262/<crawled>-lt4.json
 bin/rails pdf_results:regress seasons=242,252,262 save=1   # baseline, before the change
 bin/rails pdf_results:regress seasons=242,252,262          # after it: what changed
 bin/rails pdf_results:regress seasons=252 only=Buonconsiglio  # quick loop on one PDF
@@ -298,6 +300,10 @@ bin/rails pdf_results:regress seasons=252 only=Buonconsiglio  # quick loop on on
 The JSON report (`out=`) also lists its `pairs`: one entry per paired row with the DB id it is paired with (result id, or relay id), how it was paired (name, time, relay team) and the fields that differ. It is the last key of the report and is what the correction gate reads.
 
 The report is a console check and writes nothing. Correcting an imported meeting from its PDF is a re-import through Data-Fix (see `docs/operator_guide.md`, *Re-importing a meeting from its result PDF to correct stored data*).
+
+### "PDF against crawl"
+
+`rake pdf_results:compare_crawl` (0.20.26) compares the results of a PDF (extracted into a temporary folder, as `compare_db` does, or an LT4 written from it) with a crawl LT4 of the same meeting, and writes nothing. It runs on `PdfResults::Scoring` (`PdfResults::CrawlComparison`): the PDF is the candidate, the crawl the truth; events pair by code alone, results by swimmer name prefix and year, relays by relay name or team. The output follows `compare_db`: the rows of each side (paired, only in the PDF, only in the crawl), the fields over the pairs (time, category, rank, gender, team, name, DSQ, laps, relay time) with a **Crawl empty** column (the crawl has no value where the PDF has one: not compared), the notes (a field the crawl leaves empty in every pair; an event code whose genders differ, the FICR crawl filing a mixed event as `X`), the differences by field (times as printed) and the rows of one side only. It is the measure the FICR crawler items need (backlog K1-K6). On the Indoor 2026 (FICR): SICA ANNA MARIA only in the PDF, every crawl rank empty, ten categories one band younger in the crawl, 1500SL as F and M in the PDF and X in the crawl.
 
 ### The correction gate
 

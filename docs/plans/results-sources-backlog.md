@@ -16,7 +16,7 @@ State checked again on 2026-12-18 (code at 0.20.20: profiles `fin` v4, `ficr` v2
 | F6 | Coppa FIN Calabria 2ª tappa PDF: a second FICR layout | reader fix | done (0.20.23): the layout is in most FICR PDFs |
 | F7 | One PDF holding two meetings (Coppa FIN Calabria 1ª + 2ª tappa) | reader fix | later |
 | T1 | `rake pdf_results:regress`: read every PDF, compare with a baseline | tooling | done (0.20.21) |
-| T2 | `rake pdf_results:compare_crawl`: PDF LT4 against a crawl LT4 | tooling | todo |
+| T2 | `rake pdf_results:compare_crawl`: PDF LT4 against a crawl LT4 | tooling | done (0.20.26) |
 | K1-K6 | FICR crawler as a reliable fallback | development | idea |
 | W1-W7 | FICR archive watcher | development | idea |
 | G1-G4 | Go&Swim archive watcher | development | idea |
@@ -131,6 +131,8 @@ What caught the 0.20.11 Niagara regression was a one-off script: read every resu
 ### T2. `rake pdf_results:compare_crawl`
 
 Compare a PDF LT4 with a crawl LT4 of the same meeting (done by hand for the Indoor): rows paired by swimmer (name, year; cut names by prefix as `DbComparison::Names` does), then field by field (team, time, category, rank, DSQ, laps); rows on one side only. Same output style as `compare_db`. It is the measure K1 needs, and the input of the fallback rule (K6).
+
+- Done in 0.20.26 (`PdfResults::CrawlComparison` on `PdfResults::Scoring`, plan Tasks 15-16): `bin/rails pdf_results:compare_crawl pdf=<PDF or PDF LT4> crawl=<crawl LT4> [limit=] [out=]`. On the Indoor it shows the K1-K4 findings: SICA ANNA MARIA only in the PDF, every crawl rank empty (68 PDF ranks), ten categories one band younger in the crawl, 1500SL as F, M in the PDF and X in the crawl.
 
 ## 1. FICR crawler as a reliable fallback (*idea*)
 

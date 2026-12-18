@@ -134,6 +134,55 @@ namespace :pdf_results do # rubocop:disable Metrics/BlockLength
   end
 
   desc <<~DESC
+    Read-only report "PDF against crawl": compares the results of a PDF extraction with a crawl LT4 of the same meeting
+    (PdfResults::CrawlComparison on PdfResults::Scoring: results paired by swimmer name and year, relays by name or
+    team; time, category, rank, gender, team, name, DSQ, laps; rows only in the PDF / only in the crawl; event genders).
+    Args: pdf=<result PDF | PDF LT4> crawl=<crawl LT4> [limit=<n>|all] [out=<file.json>]
+      - pdf: a result PDF in crawler/data/pdfs/<season>/ or archived in crawler/data/pdfs.done/<season>/, extracted
+        first into a temporary folder (never into crawler/data/results.new), or an LT4 file written from one;
+      - crawl: the LT4 file of the crawl (results.new/<season>/ or results.done/<season>/);
+      - limit: how many rows of each list to print (default 30; 'all' prints every one);
+      - out: also write the full report as JSON to this file.
+  DESC
+  task compare_crawl: :environment do
+    pdf = ENV.fetch('pdf', nil).presence
+    crawl = ENV.fetch('crawl', nil).presence
+    extract = pdf.to_s.downcase.end_with?('.pdf')
+    unless pdf && crawl && File.file?(crawl) && (extract || File.file?(pdf))
+      warn 'Usage: pdf_results:compare_crawl pdf=<result PDF | PDF LT4> crawl=<crawl LT4> [limit=<n>|all] [out=<file.json>] ' \
+           '(the LT4 files must exist)'
+      exit 1
+    end
+
+    limit = ENV.fetch('limit', nil).to_s
+    limit = limit == 'all' ? nil : (limit.to_i.nonzero? || 30)
+    out = ENV.fetch('out', nil).presence
+    compare = lambda do |pdf_lt4|
+      report = PdfResults::CrawlComparison.call(JSON.parse(File.read(pdf_lt4)), JSON.parse(File.read(crawl)))
+      puts "PDF LT4: #{pdf_lt4}", "Crawl:   #{File.expand_path(crawl)}", PdfResults::CrawlComparison::Formatter.call(report, limit:)
+      if out
+        File.write(out, JSON.pretty_generate(report.to_h))
+        puts '', "Full report written to #{out}"
+      end
+    end
+
+    if extract
+      Dir.mktmpdir('pdf_compare_crawl') do |dir|
+        path = File.expand_path(pdf)
+        result = PdfResults::Extraction.call(pdf_path: path, output_dir: dir, season_id: PdfResults::ExtractionPaths.pdf_season_id(path))
+        puts "Extraction: #{result.status} - #{result.message}#{" (profile #{result.profile_id})" if result.profile_id}", ''
+        unless result.ok?
+          warn "Extraction failed: #{result.message}"
+          exit 1
+        end
+        compare.call(result.lt4_path)
+      end
+    else
+      compare.call(File.expand_path(pdf))
+    end
+  end
+
+  desc <<~DESC
     Checks a prepared re-import from a result PDF against the meeting in the DB before its commit
     (DataFix::CorrectionGate): every DB row the PDF pairs targeted by exactly one staged row, creates only for the
     rows only in the PDF, no deletion without purge mode, moves only where the category or gender differs, no team
