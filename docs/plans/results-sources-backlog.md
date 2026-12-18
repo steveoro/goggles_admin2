@@ -2,13 +2,16 @@
 
 Open work found while fixing the 4° Campionato Italiano Master invernale and the Campionato Indoor (0.20.11-0.20.13, 2026-12-12), plus four development ideas: a FICR crawler that can stand in for the PDF, watchers for the FICR and Go&Swim result archives, and a season workspace for past or other seasons. Nothing here is scheduled yet; each item says what is known, where it lives and what is still to check. Items marked *idea* need a design pass with the operator before any code.
 
+State checked again on 2026-12-18 (code at 0.20.20: profiles `fin` v4, `ficr` v2, `niagara` v1): the PDFs of F1-F6 read again with the current code (output outside `crawler/data`), the operation history and the Outbox. Only the operator queue moved; no reader, tooling or development item has started.
+
 | Id | Item | Kind | Status |
 |---|---|---|---|
-| O3, O5 | Operator queue: rank recomputes of seasons 192 and 202, ready since 0.20.17 (O3); rank findings of other seasons to decide (O5) | operator | open |
+| O3, O5 | Operator queue: rank recomputes of seasons 192 and 202 (O3) and of the other FIN seasons (O5) | operator | done 2026-12-14 |
+| O6 | Rank findings left in the seasons of the other federations (67 findings, 27 seasons) | operator | to decide |
 | F1 | Niagara 1500 m pages not read | reader fix | todo |
-| F2 | Swims read twice in 9 FIN/FICR PDFs (`duplicate_swim`) | reader fix | todo |
+| F2 | Swims read twice in 8 FIN/FICR PDFs (`duplicate_swim`, 882 flags; 939 in 9 before 0.20.20) | reader fix | todo |
 | F3 | 7° Trofeo Gonzaga PDF read poorly | reader fix | todo |
-| F4 | Small FIN/FICR reader oddities | reader fix | to check |
+| F4 | Small FIN/FICR reader oddities (one of three closed: printed so) | reader fix | to check |
 | F5 | Team keys cut at two widths | Data-Fix | idea |
 | F6 | Coppa FIN Calabria 2ª tappa PDF: a second FICR layout | reader fix | todo |
 | T1 | `rake pdf_results:regress`: read every PDF, compare with a baseline | tooling | todo |
@@ -20,17 +23,15 @@ Open work found while fixing the 4° Campionato Italiano Master invernale and th
 
 ## Operator queue (no code)
 
-State on 2026-12-13, from the operation history and the Outbox (nothing waits there: every script is applied remotely or archived).
+State on 2026-12-18, from the operation history and the Outbox (nothing waits there: every script is applied remotely or archived).
 
-- **O3. Recompute ranks (left from earlier sessions):** `ranks.recompute` on `/operations`, or the **Fix** button of the Data health finding; dry run, apply, push.
-  - Season 192: 60 meetings, 2571 results with a wrong rank; season 202: 18 meetings, 27 results (counted again on 2026-12-13).
-  - Ready since 0.20.17: the recompute reads the wrong ranks with the check's query, so a season dry run takes seconds (season 182 took 35 minutes for the dry run and 22 for the apply). One run per season: the dry run of 192 should show 2,571 rank updates, the one of 202 27.
-- **O5. Rank findings of the other seasons (to decide):** the rank check also has open findings in seasons that were never on the list: about 120-130 meetings each in 132-172, 222 (78), 242 (99), 252 (74), fewer in others. Counted again on 2026-12-13 (read-only, 7.5 s for every season): 36,612 results with a wrong rank in about 45 seasons. The largest are 242 (11,672), 232 (4,896), 222 (2,747) and 192 (2,571). In 232 and 242 nearly all have a time and no DSQ, so they may follow another rule (heat ranks?): sample them before deciding. Since 0.20.17 the run time is no obstacle (a season in seconds, 242 included): this is a review decision only. In the 2025 Herbalife championships (meeting 19985) 4,301 of 8,747 results have another rank than the rule gives; the stored ranks skip numbers, like official ranks counting results no longer in the program.
+- **O6. Rank findings of the other federations' seasons (to decide):** the recompute of 2026-12-14 covered the FIN seasons (92-262) and the old seasons 5-15; 21, 22 and 82 had nothing to change. The rank check still has 67 open findings in 27 seasons never recomputed: 6, 8, 10, 12, 14, 34, 43, 54, 91, 101, 111, 114, 121, 123, 131, 134, 141, 144, 151, 153, 161, 165, 171, 175, 181, 191 and 244. They hold 899 results with a wrong rank and 545 rows with a rank where the rule gives 0 (disqualified, out of race or timeless rows; e.g. meeting 77, "4A PROVA REGIONALE CSI": 86). The largest is 244 (428 wrong ranks), then 101 and 111 (about 75 each). These federations may rank another way: sample a few meetings before deciding. The findings were last checked before the recompute (latest 2026-12-14): run the results group of `/health` on these seasons first.
 - **Done:**
+  - O3 and O5, ranks recomputed on 2026-12-14 (dry run, apply and push per season; scripts 0561-0582 applied remotely). Rank updates per season: 92 (76), 102 (228), 112 (537), 122 (752), 132 (1,932), 142 (1,940), 152 (1,743), 162 (1,642), 172 (1,985), 192 (2,571), 202 (27), 212 (519), 222 (2,747), 232 (4,896), 242 (11,672), 252 (1,198), and 5, 7, 9, 11, 13, 15 (45-203 each); 182 and 262 had none left. The open question of O5 (232 and 242 with heat ranks?) was settled by applying the rule there too, the 2025 Herbalife championships (meeting 19985, 4,301 updates) included.
   - O1, invernale (meeting 20186): committed and pushed.
   - O2, Campionato Indoor: extracted again and committed.
   - O4, 9° Trofeo Roma Nuoto Master: extracted again after 0.20.15 and fixed (the FITNESS CENTER 2021 SSD relays have their team back).
-  - Every other Data-Fix source of season 262: processed; `results.new/262` holds no source left.
+  - Every other Data-Fix source of season 262: processed, the 1° Trofeo Master Fin Plus Ostia included (extracted again after 0.20.19 and 0.20.20, committed); `results.new/262` holds no source left.
   - From O3:
     - Calvino and Sardinia.
     - Empty programs deleted in the 10 prefilled seasons and in 172, 182 and 192 (pushed 2026-12-07).
@@ -48,41 +49,46 @@ The header of a Niagara 1500 m page has two more rows of lap labels a little bel
 - Where: `Geometry::HeaderFinder` (`new_labels?` keeps lap label lines out), `profiles/niagara.yml`, the record continuation of the lap rows.
 - Needed: the header block takes the lap label rows as lap bands of the 2nd and 3rd record rows (stacked laps), while the name, team and year bands keep the two first header rows. Fixture: one page of each of the two Veneto and Verona layouts (FFaker names).
 - Done when: the four PDFs give their 1500 m results with names, teams, times and laps, and the other Niagara pages read as today (T1).
+- 2026-12-18: unchanged. The five files (the two Veneto copies included) still give 0 results in the 1500 m; `Geometry` and `niagara.yml` untouched since 0.20.11.
 
-### F2. Swims read twice (`duplicate_swim`, 939 flags in 9 PDFs, none of season 262)
+### F2. Swims read twice (`duplicate_swim`, 882 flags in 8 PDFs, none of season 262)
 
-The 0.20.13 check shows swims kept twice by the reader. These are older-season PDFs, imported from crawler files, so nothing is wrong in the DB because of them; they matter for a re-import or a `compare_db`.
+The 0.20.13 check shows swims kept twice by the reader. These are older-season PDFs, imported from crawler files, so nothing is wrong in the DB because of them; they matter for a re-import or a `compare_db`. Counts as first seen (0.20.13) and read again on 2026-12-18 (0.20.20):
 
-| PDF | Flags | Cause seen |
-|---|---|---|
-| 14° Trofeo Buonconsiglio Nuoto (2025) | 509 | heat sheet (with laps) and summary (no laps) not merged by `EventBook` |
-| 15° Trofeo Buonconsiglio (2026) | 360 | same |
-| Manifestazione Estiva Piemonte (2026) | 57 | heat sheet and category ranking, sometimes with two categories (55M / 70M for the same swim) |
-| Campionato Regionale Invernale Master Sardegna (2025) | 3 | to check |
-| 13° Trofeo Estivo Puglia (FICR, 2026) | 3 | the same swim listed under "A20 Under" (NC) and under the Master category |
-| Campionato Regionale Master Sicilia (2026) | 3 | category glued to the name ("CRISTAUDO Bruto Armando 81M") in one listing |
-| Campionato Regionale Master Friuli V.G. (2025) | 2 | "FC" glued to the name in the out-of-race listing |
-| Campionato Regionale Master Liguria (2026) | 1 | to check |
-| 2° Trofeo Cultura dello Sport (2026) | 1 | to check |
+| PDF | Flags 0.20.13 | Flags 0.20.20 | Cause seen |
+|---|---|---|---|
+| 14° Trofeo Buonconsiglio Nuoto (2025) | 509 | 509 | heat sheet (with laps) and summary (no laps) not merged by `EventBook` |
+| 15° Trofeo Buonconsiglio (2026) | 360 | 360 | same |
+| Manifestazione Estiva Piemonte (2026) | 57 | 1 | heat sheet and category ranking, sometimes with two categories (55M / 70M for the same swim); the 800 m and 1500 m copies merged by 0.20.20, one flag left to check |
+| Campionato Regionale Invernale Master Sardegna (2025) | 3 | 3 | to check |
+| 13° Trofeo Estivo Puglia (FICR, 2026) | 3 | 3 | the same swim listed under "A20 Under" (NC) and under the Master category |
+| Campionato Regionale Master Sicilia (2026) | 3 | 3 | category glued to the name ("CRISTAUDO Bruto Armando 81M") in one listing |
+| Campionato Regionale Master Friuli V.G. (2025) | 2 | 2 | "FC" glued to the name in the out-of-race listing |
+| Campionato Regionale Master Liguria (2026) | 1 | 0 | gone after 0.20.19 / 0.20.20 |
+| 2° Trofeo Cultura dello Sport (2026) | 1 | 1 | to check |
 
-- Where: `RecordReader::EventBook` (merge rule: two listings merge only when their printed laps agree; one side without laps should count as agreeing), the `fin` profile (a trailing category code or `FC` in the name cell), the `ficr` profile ("Under" categories).
-- Done when: the 9 PDFs report no `duplicate_swim`, and T1 shows no other change.
+- Where: `RecordReader::EventBook`, the `fin` profile (a trailing category code or `FC` in the name cell), the `ficr` profile ("Under" categories).
+- Buonconsiglio: the merge rule the plan first suspected ("one side without laps should count as agreeing") is already how `EventBook#same_known_laps?` / `#same_unknown_laps?` work, and 0.20.20 changed none of its flags: the two listings differ in something else (the merge key, the category, the name?). Diagnose on a page pair before changing the rule; these two PDFs are 869 of the 882 flags.
+- Done when: the 8 PDFs report no `duplicate_swim`, and T1 shows no other change.
 
 ### F3. 7° Trofeo Gonzaga-Memorial Rascaroli (FICR, season 262)
 
 Even with the 0.20.13 skip, the read is poor: 2212 `no_timing` errors, 489 unknown lines, and five events with no result at all (50/100/200 Farfalla, 100/200 Misti). One record takes the team "IL CIGNO COOP.SPORT DIL. 7 4 2 4:21.65 11" (the line before the team ranking page). The meeting is already committed from its FICR crawl (`results.done/262`, script 0537), so this matters for a `compare_db` or a correction run only.
 
 - To check: which page layout gives the rows without time (a second FICR listing type?) and why the five events stay empty.
+- 2026-12-18: unchanged (2212 `no_timing`, 489 unknown lines, 1122 errors in 1147 results).
 
 ### F4. Small oddities to check (pre-existing)
 
-- FIN relays with a printed rank and a time read with status `NC` (3° Meeting Albatros SC 2026, p. 114: Aquarius Piscina Canosa, Mediterraneo Sport): probably a "NON CLASSIFICATI" section left open for the next listing.
+- FIN relays with a printed rank and a time read with status `NC` (3° Meeting Albatros SC 2026, p. 114: Aquarius Piscina Canosa, Mediterraneo Sport): probably a "NON CLASSIFICATI" section left open for the next listing. Still so with `fin` v4 (4x50 Misti X: Aquarius 2'59.81 rank 4 and Mediterraneo 3'03.88 rank 5, both `NC` and out of race; p. 114 prints them as 1st and 2nd under their own category, after the "NON CLASSIFICATI" of the listing above).
 - A relay printed under "NON CLASSIFICATI" without marker or time: read as `DSQ` before 0.20.11, `NC` after (Campionato Regionale Master Lazio 2026, Nautilus). Decide the canonical status.
-- A one-decimal time ("9'24.2", Campionato Regionale Master Liguria 2025, 800 m): check it is printed so.
+- ~~A one-decimal time ("9'24.2", Campionato Regionale Master Liguria 2025, 800 m): check it is printed so.~~ Checked 2026-12-18: the PDF prints it so (the whole row, laps included, has one decimal); nothing to fix.
 
 ### F6. Coppa FIN Calabria 2ª tappa (FICR, season 252)
 
 Found by the corpus read of 0.20.15. From about p. 29 the PDF prints another FICR layout: columns "Nominativo / Naz / Anno / Società / Ser. / Cor / Pos / Tempo / Pti. SC / Master", no lap columns. The `ficr` profile reads it with the bands of the first layout. The final time lands in a lap, so 19 rows have no time. The title line printed at the top of each page, "COPPA FIN CALABRIA 2026 - 2° TAPPA", is added to the team of the record carried over the page break (18 individual rows and one relay). The PDF also starts with the 1ª tappa (Cosenza, 07/12/2025). The meeting was imported from its FIN crawl, so nothing waits on this. Fix: a second FICR profile, or a variant detected by its header labels, plus the title line as a page-top line.
+
+2026-12-18: unchanged (`ficr` v2): 627 results, 381 errors (716 `no_timing` flags, 369 `spill`).
 
 ### F5. Team keys cut at two widths (*idea*)
 
@@ -150,4 +156,4 @@ Proposal: a separate page, **Season workspace** (`/seasons/:id/workspace`, sideb
 
 ## Order suggested
 
-T1 first (it guards every reader fix), then F1 and F2; T2 before K1-K6; W1 and G1 are short spikes that decide whether W2-W7 and G2-G4 are worth building; S1-S6 can start any time and later show the W and G results.
+T1 first (it guards every reader fix), then F1 and F2 (Buonconsiglio first: 869 of its 882 flags); T2 before K1-K6; O6 whenever the operator has sampled those seasons; W1 and G1 are short spikes that decide whether W2-W7 and G2-G4 are worth building; S1-S6 can start any time and later show the W and G results.
