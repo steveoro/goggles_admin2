@@ -48,6 +48,8 @@ module PdfResults
         target if target && overlap(target, found).positive?
       end
 
+      # The overlap (points, 0.0 when none) of +found+ with the extent of +column+ (Arrays of things with left and
+      # right edges: labels, bands).
       def overlap(column, found)
         [[column.map(&:right).max, found.right].min - [column.map(&:left).min, found.left].max, 0.0].max
       end
@@ -132,7 +134,7 @@ module PdfResults
         (following_edges[0] + overlap_end) / 2.0
       end
 
-      private_class_method :stack_target, :overlap, :widen, :alignment, :varying, :cut!, :extend_text!, :cut_point
+      private_class_method :stack_target, :widen, :alignment, :varying, :cut!, :extend_text!, :cut_point
     end
   end
 end

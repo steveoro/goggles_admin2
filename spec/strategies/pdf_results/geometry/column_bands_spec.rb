@@ -250,6 +250,58 @@ RSpec.describe PdfResults::Geometry::ColumnBands, type: :strategy do
     end
   end
 
+  # Niagara 1500 m (3° Trofeo Città di Verona, p26): two lines of lap labels under the header, starting under the name;
+  # the 800 m (p22) prints one, its 400m label under the year.
+  describe 'Niagara lap rows (Verona 2026)' do
+    let(:bands) { refined(lines_of('verona26_p26'), niagara_labels, niagara_lap) }
+    let(:bands800) { refined(lines_of('verona26_p22'), niagara_labels, niagara_lap) }
+
+    def lap_keys(column_bands) = column_bands.bands.select(&:lap?).map(&:key)
+
+    it 'reads the four header lines, the columns from the first two: no lap label cuts the name or the year column' do
+      expect(bands.header_lines.size).to eq(4)
+      expect(bands.bands.map(&:key)).to eq(['Pos', 'Cognome e nome', 'Anno', '50m', '100m', '150m', '200m', '250m', '300m', '350m', 'FINALE', 'Punti'])
+      name, year = bands.bands.values_at(1, 2)
+      expect([name.left, name.right, year.left, year.right]).to match([be_within(0.15).of(59.5), be_within(0.15).of(187.1),
+                                                                       be_within(0.15).of(187.1), be_within(0.15).of(204.9)])
+      expect(bands.stack(name).map(&:field)).to eq(%i[name team])
+      expect(bands.stack(year).map(&:field)).to eq(%i[year nation])
+      expect(bands.stack(bands.bands[3]).map(&:key)).to eq(['50m'])
+    end
+
+    it 'gives one lap row per line of lap labels, with the final time and the points' do
+      expect(bands.lap_rows).to eq(2)
+      expect(lap_keys(bands.lap_row(1))).to eq(%w[400m 450m 500m 550m 600m 650m 700m 750m 800m 850m 900m])
+      expect(lap_keys(bands.lap_row(2))).to eq(%w[950m 1000m 1050m 1100m 1150m 1200m 1250m 1300m 1350m 1400m 1450m])
+      expect(bands.lap_row(2).bands.map(&:field)).to include(:timing, :score)
+      expect([bands.lap_row(0), bands.lap_row(3)]).to eq([nil, nil])
+    end
+
+    it 'gives the lap length of a band at a level: its own on a lap row, the stacked label otherwise' do
+      row = bands.lap_row(2)
+      expect(row.bands.select(&:lap?).map { |band| row.lap_length(band, 2) }.values_at(0, -1)).to eq([950, 1450])
+      expect(bands.lap_length(bands.bands[3], 0)).to eq(50)
+      expect(bands.lap_length(bands.bands[3], 1)).to be_nil
+    end
+
+    it 'reads the timings of a lap row under its lap labels, the first one under 400m (not under Pos)' do
+      line = lines_of('verona26_p26').find { |candidate| candidate.text.start_with?('04:11.63') }
+      expect(texts(bands.lap_row(1).assign(line)).values_at('400m', '900m')).to eq(['04:11.63', '09:35.36'])
+    end
+
+    it 'gives the 800 m one lap row, its 400m label out of the year column' do
+      expect(bands800.lap_rows).to eq(1)
+      expect(lap_keys(bands800.lap_row(1))).to eq(%w[400m 450m 500m 550m 600m 650m 700m 750m])
+      year = bands800.bands.find { |band| band.field == :year }
+      expect(bands800.stack(year).map(&:field)).to eq(%i[year nation])
+    end
+
+    it 'finds no lap row where the lower lap labels sit under the lap columns (FIN Campania, FICR indoor 1500 m)' do
+      expect(refined(lines_of('campania_p8'), fin_labels, fin_lap).lap_rows).to eq(0)
+      expect(refined(lines_of('indoor_p6'), ficr_labels, fin_lap).lap_rows).to eq(0)
+    end
+  end
+
   describe 'FICR (Verolanuova p3)' do
     let(:lines) { lines_of('verolanuova_p3') }
     let(:bands) { refined(lines, ficr_labels, fin_lap) }
@@ -277,7 +329,8 @@ RSpec.describe PdfResults::Geometry::ColumnBands, type: :strategy do
   describe 'band layout on every fixture' do
     {
       'calvino_p1' => :fin, 'calvino_p7' => :fin, 'lazio_p1' => :fin, 'lazio_p6' => :fin, 'firenze_p1' => :dbmeeting,
-      'belluno_p1' => :niagara, 'belluno_p32' => :niagara, 'verolanuova_p3' => :ficr
+      'belluno_p1' => :niagara, 'belluno_p32' => :niagara, 'verona26_p26' => :niagara, 'verona26_p22' => :niagara,
+      'veneto25_p7' => :niagara, 'verolanuova_p3' => :ficr
     }.each do |name, family|
       it "never overlaps, before and after refinement (#{name})" do
         labels = send(:"#{family}_labels")
@@ -286,6 +339,9 @@ RSpec.describe PdfResults::Geometry::ColumnBands, type: :strategy do
         [described_class.detect(lines, labels:, lap_label: lap), refined(lines, labels, lap)].each do |column_bands|
           column_bands.bands.each_cons(2) { |band, following| expect(band.right).to be <= following.left + 0.001 }
           expect(column_bands.bands).to all(satisfy { |band| band.right >= band.left })
+          (1..column_bands.lap_rows).map { |level| column_bands.lap_row(level).bands }.each do |row|
+            row.each_cons(2) { |band, following| expect(band.right).to be <= following.left + 0.001 }
+          end
         end
       end
     end

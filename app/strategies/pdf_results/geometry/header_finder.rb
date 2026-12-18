@@ -11,10 +11,11 @@ module PdfResults
     # A header block starts on a line with at least MIN_MATCHES labels (one of them not a lap label) covering at least
     # MIN_COVERAGE of its words. It goes on with the following lines of the same page, each within LINE_GAP median word
     # heights of the previous one and covered as much by the labels of the whole block; one line covered less in between
-    # is kept when the line after it qualifies. A line made only of labels the block does not hold yet, none of them a
-    # lap label, goes on with it up to LABEL_LINE_GAP median word heights below (FIN prints SOCIETA' alone under the
-    # header, farther down on the pages that start with the header; the lap label rows Niagara prints under the header
-    # of its 1500 m pages stay out: the bands they give read the first name into the team).
+    # is kept when the line after it qualifies. A line made only of labels the block does not hold yet goes on with it up
+    # to LABEL_LINE_GAP median word heights below (FIN prints SOCIETA' alone under the header, farther down on the pages
+    # that start with the header); lap labels among them only when the block holds lap labels already (Niagara prints
+    # the later lap labels of its 800 and 1500 m under the header, in lines of their own, the last one 2.7 word heights
+    # down: ColumnBands reads them as lap rows).
     #
     class HeaderFinder
       MIN_MATCHES = 2
@@ -73,7 +74,7 @@ module PdfResults
       end
 
       # True when +line+ lies within LABEL_LINE_GAP of the block and each of its words belongs to a label of its own that
-      # the block does not hold yet (a label printed again, 'POS#2', is held already) and that is not a lap label.
+      # the block does not hold yet (a label printed again, 'POS#2', is held already; see #new_labels? for lap labels).
       def new_labels_line?(block, line)
         return false unless continues?(block.last, line, LABEL_LINE_GAP)
 
@@ -81,10 +82,12 @@ module PdfResults
         own.any? && coverage(line, own) >= 1.0 && new_labels?(block, own)
       end
 
-      # True when none of +matches+ is a lap label or a label +block+ holds already.
+      # True when none of +matches+ is a label +block+ holds already, nor a lap label unless the block holds lap labels.
       def new_labels?(block, matches)
-        held = @matcher.call(block).map { |match| base_key(match) }
-        matches.none? { |match| match.lap? || held.include?(base_key(match)) }
+        held = @matcher.call(block)
+        keys = held.map { |match| base_key(match) }
+        laps = held.any?(&:lap?)
+        matches.none? { |match| keys.include?(base_key(match)) || (match.lap? && !laps) }
       end
 
       def base_key(match) = match.key.to_s.sub(/#\d+\z/, '')

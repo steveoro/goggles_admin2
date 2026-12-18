@@ -12,10 +12,13 @@ module PdfResults
     # 3. an anchor line (a value of the right type in an anchor band: a rank, a lane, a status, '-'; or a lane printed
     #    left of the first text band where the header has no column for it) starts a record;
     # 4. a line that is not an anchor is an event title when Titles.event reads it (+sections.event+);
-    # 5. any other line continues the open record when it follows it closely (CONTINUATION_GAP median word heights)
-    #    with no other line in between, or when it is the first line of a page and the record is incomplete (a relay
-    #    with fewer swimmer rows than the profile says, a record with no timing and no status yet), or when it holds
-    #    only packed lap tokens (Profile#lap_token); else it is an unknown line (flagged, its words unassigned).
+    # 5. any other line continues the open record when it follows it closely (CONTINUATION_GAP median word heights,
+    #    one more per lap row of the header while the record has no timing nor status: Niagara prints the final time of
+    #    a 1500 m without laps on the line of the FINALE label, the lap rows above it left blank; see
+    #    Geometry::ColumnBands#lap_row) with no other line in between, or when it is the first line of a page and the
+    #    record is incomplete (a relay with fewer swimmer rows than the profile says, a record with no timing and no
+    #    status yet), or when it holds only packed lap tokens (Profile#lap_token); else it is an unknown line (flagged,
+    #    its words unassigned).
     #
     # An unranked section ends at the next category, heat or event heading, and at the first anchor line printing a rank
     # and a lane (Anchor#ranked?: a ranked row; FIN prints relay heats with no heading between them).
@@ -176,9 +179,19 @@ module PdfResults
         record = @state.record
         return false unless record
         return true if packed_laps?(line)
-        return line.center_y - record.last.first.center_y <= @gap unless @interrupted
+        return within_gap?(record, line) unless @interrupted
 
         record.last.first.page != @page && incomplete?(record)
+      end
+
+      # True when +line+ lies within the continuation gap of the last line of +record+: one gap, one more per lap row of
+      # the header while the record has no timing nor status.
+      def within_gap?(record, line)
+        distance = line.center_y - record.last.first.center_y
+        return true if distance <= @gap
+
+        rows = record.first.last.lap_rows
+        rows.positive? && distance <= @gap * (rows + 1) && incomplete?(record)
       end
 
       def continue(line)

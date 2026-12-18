@@ -2,7 +2,8 @@
 
 require 'rails_helper'
 
-# The header block rule of 0.20.11: a line made only of labels the block lacks joins it up to LABEL_LINE_GAP below.
+# The header block rule of 0.20.11: a line made only of labels the block lacks joins it up to LABEL_LINE_GAP below;
+# since 0.20.24 a line of lap labels too, under a header holding lap labels.
 RSpec.describe PdfResults::Geometry::HeaderFinder, type: :strategy do
   # One line of words at +top+ (8 pt high): +cells+ = [[left, text], ...].
   def line(top, cells)
@@ -21,17 +22,29 @@ RSpec.describe PdfResults::Geometry::HeaderFinder, type: :strategy do
     expect(header.matches.map(&:field)).to include(:team)
   end
 
-  it 'leaves out the lap label rows printed under the header of a Niagara 1500 m page' do
+  # Niagara 1500 m: the lap labels run on under the header in two lines of their own, the second one 2.6 line heights
+  # below the first (ColumnBands keeps them out of the columns: see its lap rows).
+  it 'takes the lines of lap labels printed under the header of a Niagara 1500 m page, the farther one too' do
     labels = { 'Pos' => :rank, 'Cognome e nome' => :name, 'Anno' => :year, 'Naz' => :nation, 'Società' => :team, 'FINALE' => :timing,
                'Punti' => :score }
     lines = [line(100, [[50, 'Pos'], [90, 'Cognome'], [130, 'e'], [140, 'nome'], [250, 'Anno'], [300, '50m'], [350, '100m']]),
              line(112, [[90, 'Società'], [250, 'Naz']]),
-             line(136, [[300, '400m'], [350, '450m']]),
-             line(160, [[300, '950m'], [350, '1000m'], [400, 'FINALE'], [450, 'Punti']])]
+             line(121, [[90, '400m'], [130, '450m'], [250, '500m'], [300, '550m'], [350, '600m']]),
+             line(142, [[90, '950m'], [130, '1000m'], [250, '1050m'], [300, '1100m'], [350, '1150m'], [400, 'FINALE'], [450, 'Punti']])]
 
     header = described_class.new(labels:, lap_label: '^(?<len>\d{2,4})m$').call(lines).first
 
-    expect(header.lines).to eq(lines.first(2))
-    expect(header.matches.map(&:field)).not_to include(:timing)
+    expect(header.lines).to eq(lines)
+    expect(header.matches.map(&:field)).to include(:timing, :score)
+  end
+
+  it 'leaves out a line of lap labels the header holds already (the next header printed close below)' do
+    labels = { 'Pos' => :rank, 'Cognome e nome' => :name, 'FINALE' => :timing }
+    lines = [line(100, [[50, 'Pos'], [90, 'Cognome'], [130, 'e'], [140, 'nome'], [300, '50m'], [350, '100m'], [400, 'FINALE']]),
+             line(124, [[300, '50m'], [350, '100m']])]
+
+    header = described_class.new(labels:, lap_label: '^(?<len>\d{2,4})m$').call(lines).first
+
+    expect(header.lines).to eq(lines.first(1))
   end
 end

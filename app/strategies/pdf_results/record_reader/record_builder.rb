@@ -12,7 +12,9 @@ module PdfResults
     # - Laps (<tt>continuation.laps: delta_row</tt>): the anchor line is a cumulative row; each following line with lap
     #   timings (or with a timing under the final time once the record has one) alternates delta row, cumulative row...
     #   The lengths come from the lap band labels (the label stacked at the row's level for the second pair of rows of a
-    #   1500 m); timings with no band go to the LapSolver as unassigned.
+    #   1500 m); timings with no band go to the LapSolver as unassigned. A continuation line without a letter is read
+    #   under the bands of the lap row of its level when the header prints one (Geometry::ColumnBands#lap_row: the
+    #   Niagara 800 and 1500 m, whose later lap labels start under the year or the name).
     # - The timing band gives the final time (or a status) the first time it holds a value, then the final delta.
     # - A time printed under the lap label of the event's full distance is the final time when the timing column prints
     #   none (FICR: a disqualified row keeps its time in the last lap column, the crawlers keep it as the result time).
@@ -50,6 +52,7 @@ module PdfResults
           line = take_packed_laps(line)
           next unless line
 
+          bands = lap_row_bands(line, bands)
           cells = LineCells.new(line, bands:, fields_of: @fields_of[bands] ||= LineCells.fields_of(bands))
           next read_note(cells) if index.positive? && note_row?(cells)
 
@@ -74,6 +77,10 @@ module PdfResults
         @sheet.unused.concat(cells.unused)
         @sheet.markers.concat(cells.markers)
       end
+
+      # The bands of the lap row of the next lap level for a line without a letter (lap timings, the final time, the
+      # points), when the header prints that level as a lap row (never level 0: the anchor line); else +bands+.
+      def lap_row_bands(line, bands) = (bands.lap_row(@laps.next_level) unless line.text.match?(/[[:alpha:]]/)) || bands
 
       # An unranked row prints no rank: a number in the rank column is its lane (FIN riepilogo, NON CLASSIFICATI).
       def read_anchor(cells)

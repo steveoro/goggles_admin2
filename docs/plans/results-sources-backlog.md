@@ -8,7 +8,7 @@ State checked again on 2026-12-18 (code at 0.20.20: profiles `fin` v4, `ficr` v2
 |---|---|---|---|
 | O3, O5 | Operator queue: rank recomputes of seasons 192 and 202 (O3) and of the other FIN seasons (O5) | operator | done 2026-12-14 |
 | O6 | Rank findings left in the seasons of the other federations (67 findings, 27 seasons) | operator | decided 2026-12-18: run the recompute |
-| F1 | Niagara 1500 m pages not read | reader fix | todo |
+| F1 | Niagara 1500 m pages not read | reader fix | done (0.20.24); with it the 400 m lap of the 800 m |
 | F2 | Swims read twice in 8 FIN/FICR PDFs (`duplicate_swim`, 882 flags; 939 in 9 before 0.20.20) | reader fix | flags gone in 0.20.23 (with F6); the `fin` name-cell category and "FC" left |
 | F3 | 7° Trofeo Gonzaga PDF read poorly | reader fix | done (0.20.23, with F6) |
 | F4 | Small FIN/FICR reader oddities | reader fix | done (0.20.22); four new oddities left (see F4) |
@@ -51,6 +51,8 @@ The header of a Niagara 1500 m page has two more rows of lap labels a little bel
 - Needed: the header block takes the lap label rows as lap bands of the 2nd and 3rd record rows (stacked laps), while the name, team and year bands keep the two first header rows. Fixture: one page of each of the two Veneto and Verona layouts (FFaker names).
 - Done when: the four PDFs give their 1500 m results with names, teams, times and laps, and the other Niagara pages read as today (T1).
 - 2026-12-18: unchanged. The five files (the two Veneto copies included) still give 0 results in the 1500 m; `Geometry` and `niagara.yml` untouched since 0.20.11.
+- Done in 0.20.24 (`niagara` version 2, `docs/plans/pdf-reader-track-plan.md` Tasks 11-12): the lines of lap labels under the header are lap rows (`Geometry::LapRows`, `ColumnBands#lap_row`), out of the columns, and the record lines of their level are read under them; a record without a time may run one gap farther per lap row (the Veneto layout prints the final time on the FINALE line, two blank lines below the team). The five files give their 1500 m (Veneto 100 in each copy, Bettiol 87, Verona 2° 32, Verona 3° 38), and the 800 m swims of the two Verona PDFs their 400 m lap (34 and 50 swims: the "400m" label sat third under Anno / Naz). Their new flags are the PDF's own: cumulative times printed out of order with a "00.00" split (Verona 2° and 3°, 7 swims).
+- Left from it: a swimmer name or a team too long for its cell, wrapped onto a second line, is read with the wrapped part in the team ("GIUSEPPE NUOTO VENEZIA SSD", "BRUN A.S.D. PDNTRI", "CSS COORDINAMENTO SERVIZI ITA LO SPORT SSD", flagged `spill`; the four PDFs of F1 report 36, 21, 56 and 80 `spill` flags, not all of them such wraps): on the 400, 800 and 1500 m pages, older than F1. Where: `RecordReader::FieldSheet` (the second text value of the name column goes to the team).
 
 ### F2. Swims read twice (`duplicate_swim`, 882 flags in 8 PDFs, none of season 262)
 

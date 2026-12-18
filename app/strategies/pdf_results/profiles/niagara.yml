@@ -2,9 +2,11 @@
 # to event; name over team on the lap pages (cumulative row, then delta row; the last delta in an unlabelled column);
 # '-' as the rank of a disqualified row, the reason on a line of its own; relays: the relay row, then one row per
 # swimmer (name, year, cumulative time, leg time). No category column: the writer computes it from the year.
+# Version 2: no new key; the reader (0.20.24) reads the lines of lap labels under the header of the 800 and 1500 m as
+# lap rows (the 1500 m pages are read, the 800 m swims get their 400 m lap), so the Niagara extractions are made again.
 id: niagara
 name: "NIAGARA results (Siteland)"
-version: 1
+version: 2
 detect:
   page_text: ['^Risultati completi$']
   footer_text: ['^Foglio n\. \d+$']

@@ -108,4 +108,61 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(relay.flags.map { |flag| [flag.code, flag.message] }).to eq([[:unused_words, 'unused: (02:24.28)']])
     end
   end
+
+  # F1 (0.20.24): the 800 and 1500 m headers print their later lap labels on lines of their own (lap rows), moved left
+  # under the year (800 m) or the name (1500 m). Values as printed.
+  describe 'Verona 2026 p26 (1500 m: six lines per swim, three pairs of cumulative and delta rows)' do
+    subject(:document) { tsv_document('verona26_p26') }
+
+    it 'reads every swim of the page with the niagara profile version 2, every word assigned' do
+      page = document.pages.first.to_h
+      expect([document.profile_version, *page.values_at(:profile_id, :anchors, :records)]).to eq([2, 'niagara', 9, 9])
+      expect(page[:assigned_words]).to eq(page[:words])
+      expect(tsv_results(document).size).to eq(9)
+      expect(tsv_results(document).flat_map(&:flags)).to be_empty
+    end
+
+    it 'reads the name over the team, the final time with the points, and the 29 laps from 50 to 1450 m' do
+      first = tsv_results(document).first
+      expect(row_of(first)).to eq(
+        rank: '1', status: nil, dsq_reason: nil, name: 'LOLLI GIULIETTA', year: '1986', nation: 'ITA', team: 'H. SPORT SSD - FIRENZE',
+        timing: '16:04.55', score: '1013.69'
+      )
+      laps = tsv_laps(first)
+      expect(laps.map(&:first)).to eq((1..29).map { |index| index * 50 })
+      expect(laps.values_at(0, 7, 8, 18, -1)).to eq([[50, '29.15', '29.15', true], [400, '04:11.63', '31.92', true], [450, '04:43.85', '32.22', true],
+                                                     [950, '10:08.03', '32.67', true], [1450, '15:34.60', '32.53', true]])
+      expect(laps.map(&:last)).to all(be(true))
+    end
+  end
+
+  describe 'Veneto 2025 p7 (1500 m without laps: the final time on the line of the FINALE label, two lines below the team)' do
+    subject(:document) { tsv_document('veneto25_p7') }
+
+    it 'reads every swim with its team, final time and points' do
+      results = tsv_results(document)
+      expect(results.size).to eq(9)
+      expect(row_of(results.first)).to eq(
+        rank: '1', status: nil, dsq_reason: nil, name: 'LOLLI GIULIETTA', year: '1978', nation: 'ITA', team: 'DLF NUOTO LIVORNO',
+        timing: '17:06.50', score: '999.50'
+      )
+      expect(row_of(results.last)).to include(rank: '9', nation: 'ITA', team: 'RIVIERA NUOTO - DOLO', timing: '19:14.00', score: '872.25')
+      expect(results.map { |result| Array(result.laps) }).to all(be_empty)
+      expect(results.flat_map(&:flags)).to be_empty
+      page = document.pages.first.to_h
+      expect(page[:assigned_words]).to eq(page[:words])
+    end
+  end
+
+  describe 'Verona 2026 p22 (800 m: the 400m label printed under the year)' do
+    subject(:document) { tsv_document('verona26_p22') }
+
+    it 'gives every swim its 400 m lap' do
+      first = tsv_results(document).first
+      expect(tsv_laps(first).map(&:first)).to eq((1..15).map { |index| index * 50 })
+      expect(tsv_laps(first).values_at(6, 7, 8)).to eq([[350, '04:01.46', '35.24', true], [400, '04:36.77', '35.31', true],
+                                                        [450, '05:11.03', '34.26', true]])
+      expect(tsv_results(document).flat_map(&:flags).map(&:code)).not_to include(:lap_missing, :lap_unplaced)
+    end
+  end
 end

@@ -8,8 +8,10 @@ module PdfResults
     # Collects the lap timings of one record row by row and hands them to the LapSolver (used by RecordBuilder).
     #
     # Row 0 is the anchor line (cumulative); each later lap row alternates delta, cumulative (FIN 1500 m: four lines per
-    # record). A token in a lap band takes the length of the label stacked at the row's level (row / 2); one with no
-    # band is unassigned. A relay leg (swimmer row n) passes its timings as unassigned with the length n x leg.
+    # record). A token in a lap band takes the length the bands give it at the row's level, row / 2
+    # (Geometry::ColumnBands#lap_length: the label stacked at that level, or the band's own on the bands of a lap row,
+    # which RecordBuilder reads the lines of that level under: #next_level); one with no band is unassigned. A relay leg
+    # (swimmer row n) passes its timings as unassigned with the length n x leg.
     #
     # Packed lap tokens (#packed: DBMEETING's '-50m00.35.21(35,21)', one word per lap) give the length, the cumulative
     # time and its delta at once: the solver then checks each delta against its own lap only (LapSolver::Paired).
@@ -51,6 +53,9 @@ module PdfResults
           @full_distance_word ||= lap.word if lap.band && length && length == event_length
         end
       end
+
+      # The lap level of the next lap row (the anchor line and the delta row under it are level 0).
+      def next_level = (@row + 1) / 2
 
       # Moves to the next lap row; true when it is a delta row (its tokens are then deltas).
       def next_row(cells)
@@ -104,7 +109,7 @@ module PdfResults
         length && @deltas.any? { |delta| delta.length == length && Tokens.timing_hundredths(delta.text) == Tokens.timing_hundredths(text) }
       end
 
-      def length_at(bands, band) = band && bands.stack(band)[@row / 2]&.lap_length
+      def length_at(bands, band) = band && bands.lap_length(band, @row / 2)
 
       # Metres of the event ("4x50" => 200), or nil.
       def event_length

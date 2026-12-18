@@ -393,13 +393,50 @@ Pulled forward on 2026-12-18: the 4° Trofeo Christmas Swim 2026, prepared by th
 
 **Done when** (design): Calabria reads with 0 `no_timing` errors on the second layout and no title in a team; Gonzaga's five events have results and its errors fall to the level of the other FICR PDFs; the regress shows no other FICR change (or each one explained).
 
+## F1. Niagara lap rows: the 1500 m pages, the 400 m lap of the 800 m (0.20.24)
+
+**Diagnosis (2026-12-18, read-only):**
+- A Niagara 1500 m header has four lines: "Pos / Cognome e nome / Anno / 50m … 350m", "Società / Naz", "400m … 900m", "950m … 1450m / FINALE / Punti". The two lines of lap labels run right-aligned on the lap grid, so they start at the left edge of the name column (the 400 m and 950 m labels at x 48-68). The fourth line stands 2.7 word heights below the third: over `HeaderFinder::LINE_GAP` (2.5), and a line of lap labels never joins under `LABEL_LINE_GAP`, so it seeds a header of its own with no Pos column; every record line is then an unknown line (0 anchors on the page). Taken into the block as they are (0.20.11), the lap labels cut the name column (48-90, "450m" 90-110 …): the first name went to the team.
+- The Verona layout (2° and 3° Trofeo Città di Verona) prints six lines per swim: name, year, cumulative 50-350; team, nation, deltas; cumulative 400-900; deltas; cumulative 950-1450 with the final time and the points; deltas, the last one under FINALE. The first timing of the third and fifth lines (x 36.9-68) overlaps the Pos band more than the name band.
+- The Veneto layout (Veneto 2025, two copies; 25° Memorial Bettiol) prints no laps: name and year, team and nation, then the final time and the points on the line of the FINALE label, 3.9 word heights below the team, past `PageWalker::CONTINUATION_GAP` (2.5): the time is lost.
+- The 800 m pages print the same shape with three lines ("400m … 750m FINALE Punti" third, "400m" under Anno) and read, but every swim loses its 400 m lap (`lap_missing` + `lap_unplaced`): `Laps` takes the length by position in the column stack, and the 400 m label sits third under Anno / Naz. Seven Niagara PDFs have an 800 m (Veneto 2025 and 2026, two copies each, Casa di Caccia 8° and 9°, Verona 2° and 3°, Bettiol 25°); the ones printing laps lose that lap on every swim.
+- Not touched: FIN (Campania 1500 m: the second lap level on the team line, under the lap columns), FICR (indoor 1500 m: lap-only lines straight under the lap columns), Veneto 2026 (one-line 1500 m without laps).
+
+### Task 11: Lap rows (`niagara` version 2)
+
+**Files:** Modify `app/strategies/pdf_results/geometry/header_finder.rb` (a line of lap labels the block does not hold joins a block that holds lap labels, within `LABEL_LINE_GAP`), `geometry/column_bands.rb` (lap rows), `record_reader/record_builder.rb`, `record_reader/laps.rb`, `record_reader/page_walker.rb`, `profiles/niagara.yml` (version 2). Tests: `spec/strategies/pdf_results/geometry/header_finder_spec.rb` (the 0.20.11 example reversed), `geometry/column_bands_spec.rb`, `record_reader_niagara_spec.rb` (fixtures `verona26_p26`, `veneto25_p7`, `verona26_p22`, anonymised), `profile_spec.rb` (version 2).
+
+**Interfaces:**
+- A *lap row* of a header: a line below its first line of lap labels whose labels are lap labels (the final time's and the score's may close it), one of them under no lap label of that first line. Its lap labels stay out of the columns; its other labels stay in.
+- `ColumnBands#lap_row(level)` → the ColumnBands a lap row's timings are read under (its lap labels, one column each, plus the columns overlapping none of them), or nil; `level` = position of the lap row's line among the header lines holding lap labels (Niagara 1500 m: 1 and 2). `ColumnBands#lap_rows` → their count. `ColumnBands#lap_length(band, level)` → the lap length of `band` at `level` (the band's own on a lap row; the label stacked at `level` otherwise, as today).
+- `Laps#next_level` → `(row + 1) / 2`; `Laps#length_at` goes through `ColumnBands#lap_length`.
+- `RecordBuilder`: a continuation line without a letter is read under `bands.lap_row(laps.next_level)` when there is one.
+- `ColumnBands#refine`: a line counts as a data row only through a first-band word that overlaps that band more than any lap row label.
+- `PageWalker#continues?`: while the record has no timing nor status, the gap is `CONTINUATION_GAP × (1 + lap_rows)`.
+
+- [x] Tests first, RED:
+  - `HeaderFinder`: the four lines of a Niagara 1500 m header form one block (FINALE read).
+  - `ColumnBands` on `verona26_p26`: the name column keeps the first two header lines (no lap label stacked; its left edge where the names start); `lap_row(1)` holds 400m-900m, FINALE and Punti; `lap_row(2)` 950m-1450m; `lap_rows` 2; Campania (`fin`) and indoor (`ficr`) have none.
+  - `verona26_p26`: 9 anchors, 9 records, every word assigned; the first swim reads rank 1, name, year 1986, ITA, "H. SPORT SSD - FIRENZE", 16:04.55, 1013.69, laps 50-1450 all solved (400 m 04:11.63 / 31.92; 1450 m 15:34.60 / 32.53), no flag.
+  - `veneto25_p7`: every swim has its team, final time and points (first: 1978, "DLF NUOTO LIVORNO", 17:06.50, 999.50), no laps, no flag.
+  - `verona26_p22` (800 m): the first swim has laps 50-750 (400 m 04:36.77 / 35.31), no `lap_missing`, no `lap_unplaced`.
+- [x] Implement; the PDF specs and rubocop green (the lap row test moved to `Geometry::LapRows` for the metrics; `BandLayout.overlap` made public).
+
+### Task 12: Measure, check the committed meetings, ship 0.20.24
+
+- [x] Regress against the 0.20.23 baseline (saved at 67b7672): the 1500 m of the four PDFs (five files) appear; the 800 m swims of the seven PDFs gain their 400 m lap; any other change is read and explained.
+- [x] `compare_db` for the committed meetings among them (Veneto 2025, Bettiol 25°, Verona 2° and 3°; Casa di Caccia 8° and 9° and Veneto 2026 change their profile version only): every DB row paired, times, categories, DSQs and points equal; the teams that differ are names wrapped into the team (older than F1, backlog) and one team named otherwise in the DB. The DB holds no relay of these four meetings.
+- [ ] Docs (`result_extraction.md`: lap rows, `niagara` version 2), backlog F1 done, CHANGELOG, version 0.20.24, full suite, commit on `main`; fresh review, one fix pass.
+
+**Done when** (design): the four PDFs give their 1500 m results with names, teams, times and laps (Veneto 100, Bettiol 87, Verona 2° 32, Verona 3° 38) and the regress shows no other Niagara change than the 800 m 400 m laps.
+
 ---
 
 ## Later deliveries (planned when they start)
 
 Each starts with its diagnosis on the real PDFs (read-only), then gets its tasks here, in the shape above:
 
-- **F1**: Niagara stacked lap labels (`Geometry::HeaderFinder`, `niagara.yml`).
+- **F1**: planned above (Tasks 11-12).
 - **F2**: Buonconsiglio diagnosis first; `fin` name-cell category and "FC"; `ficr` "A20 Under".
 - **F6 + F3**: planned above (Tasks 9-10).
 - **T2**: `pdf_results:compare_crawl` on `PdfResults::Scoring`.
