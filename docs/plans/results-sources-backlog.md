@@ -9,7 +9,7 @@ State checked again on 2026-12-18 (code at 0.20.20: profiles `fin` v4, `ficr` v2
 | O3, O5 | Operator queue: rank recomputes of seasons 192 and 202 (O3) and of the other FIN seasons (O5) | operator | done 2026-12-14 |
 | O6 | Rank findings left in the seasons of the other federations (67 findings, 27 seasons) | operator | decided 2026-12-18: run the recompute |
 | F1 | Niagara 1500 m pages not read | reader fix | done (0.20.24); with it the 400 m lap of the 800 m |
-| F2 | Swims read twice in 8 FIN/FICR PDFs (`duplicate_swim`, 882 flags; 939 in 9 before 0.20.20) | reader fix | flags gone in 0.20.23 (with F6); the `fin` name-cell category and "FC" left |
+| F2 | Swims read twice in 8 FIN/FICR PDFs (`duplicate_swim`, 882 flags; 939 in 9 before 0.20.20) | reader fix | done: flags gone in 0.20.23 (with F6), the `fin` name-cell "FC" in 0.20.25 |
 | F3 | 7° Trofeo Gonzaga PDF read poorly | reader fix | done (0.20.23, with F6) |
 | F4 | Small FIN/FICR reader oddities | reader fix | done (0.20.22); four new oddities left (see F4) |
 | F5 | Team keys cut at two widths | Data-Fix | idea |
@@ -73,6 +73,7 @@ The 0.20.13 check shows swims kept twice by the reader. These are older-season P
 - Where: `RecordReader::EventBook`, the `fin` profile (a trailing category code or `FC` in the name cell), the `ficr` profile ("Under" categories).
 - Buonconsiglio: the merge rule the plan first suspected ("one side without laps should count as agreeing") is already how `EventBook#same_known_laps?` / `#same_unknown_laps?` work, and 0.20.20 changed none of its flags: the two listings differ in something else (the merge key, the category, the name?). Diagnose on a page pair before changing the rule; these two PDFs are 869 of the 882 flags.
 - Done when: the 8 PDFs report no `duplicate_swim`, and T1 shows no other change.
+- Done in 0.20.25 (`fin` version 7, plan Tasks 13-14): the "FC" FIN prints right after a swimmer name is the out-of-race marker, not a part of the name (10 rows in 5 PDFs: Lazio 2025 5, Friuli 2025 2, 9° Flegreo, Liguria 2025, 8° Donato Paradiso; Flegreo's heat-sheet swim is now out of race, the others were already, in a "NON CLASSIFICATI" section). The other name-cell cases were gone with 0.20.23: the Sicilia "81M" copies merge into the clean one, the Puglia "A20 Under" swims into their M20 copy; no name of the corpus ends in a category code.
 - 0.20.23 (F6): every `duplicate_swim` of the corpus is gone (881 → 0). Buonconsiglio (`fin`) prints every swim four times under the same name (each listing twice): the third and fourth copies found the first two merged already and stayed apart; they now merge into the merged copy (the rule F6 added for Lombardia 2026, which prints its relay riepilogo twice). Sicilia 2026 and Friuli 2025 merge too, the clean name kept ("81M", "FC" left out). Still open from this item: the `fin` name cell keeping a trailing category code or "FC" where no second copy exists (Lazio 2025, 15 rows, see F4).
 
 ### F3. 7° Trofeo Gonzaga-Memorial Rascaroli (FICR, season 262)

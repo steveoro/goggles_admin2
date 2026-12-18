@@ -8,6 +8,10 @@ require 'rails_helper'
 # - indoor_p6 (ficr heat sheets): heat 6 ends with a "Non Classificati" section, then "Serie 05" starts heat 5;
 # - albatros_p114 (fin heat sheets of a relay): heat blocks separated by an ignored "Pubblicata:" line only;
 # - ostia_p26 / ostia_p27 (fin riepilogo of relays): sections under category headings, a lane-0 row on p. 27.
+# The "FC" FIN prints between the name and the nation or the year (F2 of the plan, 0.20.25): an out-of-race marker, not a
+# part of the name.
+# - lazio25_p3 (fin riepilogo): a "NON CLASSIFICATI" row "BERTOLA Carlotta Elisa  FC USA 1961";
+# - flegreo_p76 (fin heat sheet, "Serie unica"): a ranked row "BIANCHI Michela  FC 1985".
 RSpec.describe PdfResults::RecordReader, type: :strategy do
   include PdfTsvFixtures
 
@@ -65,6 +69,43 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       row = lt4_rows(tsv_document('lalla_p1')).find { |written| written['swimmer'].to_s.include?('|LICASTRO|Alfredo|') }
       expect_no_show(row)
       expect(row['heat']).to eq(3)
+    end
+  end
+
+  describe 'an "FC" printed after the swimmer name (out of race)' do
+    def lt4_row(document, surname) = tsv_lt4(document)['events'].flat_map { |event| event['results'] }.find { |row| row['swimmer'].include?("|#{surname}") }
+
+    def flag_notes(result) = result.flags.map { |flag| [flag.code, flag.message] }
+
+    it 'reads the name without it and marks the row out of race (Lazio 2025 p. 3, NON CLASSIFICATI)', :aggregate_failures do
+      document = tsv_document('lazio25_p3')
+      bertola = tsv_result(document, 'BERTOLA Carlotta Elisa')
+      expect(bertola.to_h.slice(:status, :nation, :year, :team, :timing)).to eq(
+        status: 'NC', nation: 'USA', year: '1961', team: 'Flaminio Sporting Club', timing: "3'17.15"
+      )
+      expect(flag_notes(bertola)).to include([:out_of_race, 'out of race: FC'])
+      expect(bertola.words.map(&:text)).to include('FC')
+      expect(lt4_row(document, 'BERTOLA')).to include('swimmer' => 'F|BERTOLA|Carlotta Elisa|1961|Flaminio Sporting Club', 'out_of_race' => true)
+    end
+
+    it 'reads the name without it and marks the ranked row of a heat sheet out of race (Flegreo p. 76)', :aggregate_failures do
+      document = tsv_document('flegreo_p76')
+      bianchi = tsv_result(document, 'BIANCHI Michela')
+      expect(bianchi.to_h.slice(:rank, :lane, :year, :team, :timing)).to eq(rank: '1', lane: '2', year: '1985', team: 'CUS Bari asd', timing: "3'04.36")
+      expect(flag_notes(bianchi)).to eq([[:out_of_race, 'out of race: FC']])
+      expect(lt4_row(document, 'BIANCHI|')).to include('swimmer' => 'F|BIANCHI|Michela|1985|CUS Bari asd', 'out_of_race' => true)
+      expect(tsv_results(document).map(&:name)).to eq(['BIANCHI Michela', 'BIANCHI MASTROGIACOMO Natalina', 'GRASSINI Caterina'])
+      words, assigned = document.pages.first.to_h.values_at(:words, :assigned_words)
+      expect(assigned).to eq(words)
+    end
+
+    it 'keeps an "FC" ending a team name (Flegreo p. 76, "Caravaggio S.V. Aqua FC")', :aggregate_failures do
+      pages = tsv_pages('flegreo_p76').map do |words|
+        words.map { |word| word.text == 'ssd' && words.any? { |other| other.text == 'Caravaggio' && (other.top - word.top).abs < 1 } ? word.with(text: 'FC') : word }
+      end
+      second = tsv_results(described_class.call(pages))[1]
+      expect(second.team).to eq('Caravaggio S.V. Aqua FC')
+      expect(second.flags.map(&:code)).not_to include(:out_of_race)
     end
   end
 

@@ -430,6 +430,55 @@ Pulled forward on 2026-12-18: the 4° Trofeo Christmas Swim 2026, prepared by th
 
 **Done when** (design): the four PDFs give their 1500 m results with names, teams, times and laps (Veneto 100, Bettiol 87, Verona 2° 32, Verona 3° 38) and the regress shows no other Niagara change than the 800 m 400 m laps.
 
+## F2 (rest). The "FC" in a `fin` name cell (0.20.25)
+
+**Diagnosis (2026-12-18, read-only, on the 0.20.24 regress baseline):**
+- Since 0.20.23 none of the eight PDFs reports a `duplicate_swim`. Of the name-cell cases the design lists, two are gone: the Sicilia "81M" copies merge into the clean copy (`EventBook#whole_name` keeps the shorter name), and the 13° Trofeo Estivo Puglia "A20 Under" swims merge into their M20 copy (category M20 kept, as the F4 rule wants for a class printed as its own category). No individual name of any PDF ends in a category code any more.
+- Left: 10 rows in 5 FIN PDFs whose name ends in "FC" (Lazio 2025 5, Friuli 2025 2, 9° Trofeo Flegreo 1, Liguria 2025 1, 8° Trofeo Donato Paradiso 1). FIN prints the out-of-race marker between the name and the nation or year ("O'BRIEN Cathleen Erin  FC USA 1961"); it falls inside the name band, so `LineCells#text_words` keeps it in the name. Inside a "NON CLASSIFICATI" section the row is out of race anyway (status NC with a time); on a heat sheet (Flegreo "Serie unica", Donato Paradiso) nothing else says so, and the swim reads as an ordinary ranked one. When "FC" falls in a typed band it is already taken as a marker (`Spilling#spill_word`).
+- The Data-Fix import matches swimmers by name: "ROSATI Valentina FC" is not the swimmer "ROSATI Valentina".
+
+### Task 13: An out-of-race marker at the end of a name cell (`fin` version 7)
+
+**Files:** Modify `app/strategies/pdf_results/record_reader/line_cells.rb` (`text_words`), `profiles/fin.yml` (version 7). Tests: `spec/strategies/pdf_results/record_reader/line_cells_spec.rb`, `record_reader_fin_spec.rb` (an anonymised fixture of a Lazio 2025 or Flegreo page), `profile_spec.rb` if it pins the version.
+
+**Interfaces:**
+- `LineCells`: in the column whose top field is `:name`, a last word that `Tokens.out_of_race?` takes, after at least one other word, is a marker (`#markers`, used), not part of the cell. A team or relay-name cell keeps its words (a club may end in "FC").
+- Nothing else changes: `Assembler#flags` already turns the markers into the `:out_of_race` flag, `Lt4Writer::RowBuilder#outcome` into `out_of_race: true`, and `EventBook#merge` carries the flags of a merged copy.
+
+- [x] Tests first, RED: the Lazio NON CLASSIFICATI row reads the name without "FC", the `:out_of_race` flag and out of race in the LT4 row; the Flegreo heat-sheet row the same; a team ending in "FC" keeps it (unit spec on `LineCells`).
+- [x] Implement; the PDF specs and rubocop green.
+
+### Task 14: Measure, check the committed meetings, ship 0.20.25
+
+- [x] Regress against the 0.20.24 baseline: the 10 names lose their "FC" and are out of race (Flegreo's ROSATI newly; the 9 others were already, in a NON CLASSIFICATI section); 5 merged copies elsewhere gain the `out_of_race` warning only (Friuli 4, Cultura dello Sport 2026 1); nothing else changes.
+- [x] `compare_db` for the committed meetings among the five PDFs (all five committed): every paired row equal in identity, category, time and team; out of race differs where the DB stores the swim as a ranked one (Flegreo, Lazio ×4, Liguria ×1), FREGOLI and BROIDO are not in the DB. Seen, older than F2: the Liguria 2025 PDF holds the 8 March day only (the DB meeting both days).
+- [ ] Docs, backlog F2 done, CHANGELOG, version 0.20.25, full suite, commit on `main`; fresh review, one fix pass.
+
+**Done when:** no individual name of any PDF of seasons 242, 252 and 262 ends in "FC" or a category code, the 10 rows are out of race in their LT4, and the regress shows no other change.
+
+## T2. `rake pdf_results:compare_crawl` (0.20.26)
+
+**Diagnosis (2026-12-18, read-only):** `PdfResults::Scoring.call(pdf_lt4, crawl_lt4, limit: nil)` on the Indoor (`results.done/262/2026-11-22-Campionato_Indoor-res-lt4.json` against the FICR crawl `…_Campionato_indoor_open_nuoto_master_-_distanze_speciali_1500mt-lt4.json`) already finds three of the four K items: SICA ANNA MARIA 1952 only in the PDF (K1, `:extra`), 10 categories that differ, the crawl one band younger (K3, `:mismatches`), 72 pairs with names, teams, times and 1972 laps equal. What it cannot say: the crawl has no rank in any pair (K2: a truth value nil is not compared, the rank measure reads "n/s"; the same hides 4 pairs whose crawl has no time), and the event genders (K4: the PDF files 1500SL as M (55) and F (18), the crawl as X (72); Scoring keys events by code alone, the bucket kept on each entry). `score` prints the measures for an extraction against a truth; the operator needs the `compare_db` shape instead.
+
+### Task 15: `PdfResults::CrawlComparison` and the rake task
+
+**Files:** Modify `app/strategies/pdf_results/scoring.rb` (each measure's stat gets `no_truth: 0`), `scoring/comparer.rb` (`compare`: a truth value nil with a candidate value counts `no_truth`), `lib/tasks/pdf_results.rake` (task `compare_crawl`). Create `app/strategies/pdf_results/crawl_comparison.rb`, `crawl_comparison/formatter.rb`. Tests: `spec/strategies/pdf_results/scoring_spec.rb`, `crawl_comparison_spec.rb` (small LT4 hashes), `spec/tasks/pdf_results_compare_crawl_rake_spec.rb` (the extraction stubbed, as the `compare_db` one).
+
+**Interfaces:**
+- `PdfResults::CrawlComparison.call(pdf_lt4, crawl_lt4)` (parsed LT4 hashes) → `Report` (Data: `rows` { 'Individual results' / 'Relays' => { pdf:, crawl:, paired:, only_pdf:, only_crawl: } }, `fields` { label => { compared:, equal:, different:, crawl_empty: } } for time, category, rank, gender, team, name, DSQ, laps, relay time, `differences` [{ field:, who:, pdf:, crawl: }] (Scoring's mismatches but the duplicated `dsq_recall`), `only_pdf`, `only_crawl` (labels), `notes` (a field the crawl leaves empty in every pair; event codes whose genders differ: "1500SL: PDF F, M / crawl X"); `#to_h` for `out=`.
+- `CrawlComparison::Formatter.call(report, limit: 30)` → text: rows table, fields table, notes, differences grouped by field (times as m'ss.hh), only in the PDF, only in the crawl; each list cut to `limit` (nil: all).
+- `bin/rails pdf_results:compare_crawl pdf=<result PDF | PDF LT4> crawl=<crawl LT4> [limit=<n>|all] [out=<file.json>]`, read-only: a `.pdf` is extracted into a temporary folder with the season of its `pdfs/` or `pdfs.done/` folder, as `compare_db` does; exit 1 on a missing file or a failed extraction.
+
+- [ ] Tests first, RED: `no_truth` counted (crawl without rank, PDF with one) and `score` output unchanged; `CrawlComparison` on two small LT4s gives the rows, fields, a category difference, the rank note, the gender note, one row only in the PDF; the rake task extracts a `pdfs.done/<season>` PDF into a temporary folder with its season, and reads a `.json` as it is.
+- [ ] Implement; specs and rubocop green.
+
+### Task 16: Measure on the Indoor, ship 0.20.26
+
+- [ ] `bin/rails pdf_results:compare_crawl pdf=crawler/data/results.done/262/2026-11-22-Campionato_Indoor-res-lt4.json crawl=…` and with `pdf=` the PDF itself: SICA ANNA MARIA only in the PDF; rank empty in the crawl in all 72 pairs; 10 category differences; 1500SL PDF F, M / crawl X.
+- [ ] Docs (`result_extraction.md` next to `compare_db`), backlog T2 done, CHANGELOG, version 0.20.26, full suite, commit on `main`; fresh review, one fix pass.
+
+**Done when** (design): the Indoor shows the differences the backlog lists for K1-K4 (one swimmer missing from the crawl, every crawl rank empty, ten categories one band younger, one mixed crawl event against one per gender).
+
 ---
 
 ## Later deliveries (planned when they start)
@@ -437,6 +486,6 @@ Pulled forward on 2026-12-18: the 4° Trofeo Christmas Swim 2026, prepared by th
 Each starts with its diagnosis on the real PDFs (read-only), then gets its tasks here, in the shape above:
 
 - **F1**: planned above (Tasks 11-12).
-- **F2**: Buonconsiglio diagnosis first; `fin` name-cell category and "FC"; `ficr` "A20 Under".
+- **F2**: duplicate swims cleared with F6 (0.20.23); the rest planned above (Tasks 13-14).
 - **F6 + F3**: planned above (Tasks 9-10).
-- **T2**: `pdf_results:compare_crawl` on `PdfResults::Scoring`.
+- **T2**: planned above (Tasks 15-16).
