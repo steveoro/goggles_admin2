@@ -60,21 +60,40 @@ RSpec.describe PdfResults::Regress::Summary, type: :strategy do
   end
 
   it 'summarises an individual row with its swimmer from the dictionary, leaving out the empty keys' do
-    expect(summary['rows'].first).to eq('event' => '100SL', 'gender' => 'M', 'category' => 'M45', 'rank' => 1,
-                                        'name' => "#{last} #{first}", 'year' => 1978, 'team' => 'Team A',
-                                        'timing' => "1'02.34", 'disqualified' => false, 'points' => 812.5, 'laps' => 2)
+    expect(summary['rows'].first).to match('event' => '100SL', 'gender' => 'M', 'category' => 'M45', 'rank' => 1,
+                                           'name' => "#{last} #{first}", 'year' => 1978, 'team' => 'Team A',
+                                           'timing' => "1'02.34", 'disqualified' => false, 'points' => 812.5, 'laps' => 2,
+                                           'lap_digest' => match(/\A\h{10}\z/))
+  end
+
+  it 'keeps a digest of the laps that changes with a lap time and with the swimmer of a relay leg', :aggregate_failures do
+    digests = lambda do |data|
+      path = File.join(dir, "#{SecureRandom.hex(4)}-lt4.json").tap { |file| File.write(file, JSON.generate(data)) }
+      described_class.call(result.with(lt4_path: path))['rows'].pluck('lap_digest')
+    end
+    before = digests.call(lt4)
+    faster = lt4.deep_dup.tap { |data| data['events'][0]['results'][0]['laps'][0]['timing'] = '29.70' }
+    swapped = lt4.deep_dup.tap { |data| data['events'][1]['results'][0]['laps'][3]['swimmer'] = 'X|OTHER|B|1971|Team B' }
+    expect(before).to match([be_present, nil, be_present])
+    expect(digests.call(lt4)).to eq(before)
+    faster_digests = digests.call(faster)
+    expect(faster_digests[0]).not_to eq(before[0])
+    expect(faster_digests.drop(1)).to eq(before.drop(1))
+    swapped_digests = digests.call(swapped)
+    expect(swapped_digests[2]).not_to eq(before[2])
+    expect(swapped_digests.first(2)).to eq(before.first(2))
   end
 
   it "takes the event's gender for a row without one, and keeps the outcome" do
     expect(summary['rows'][1]).to include('gender' => 'M', 'name' => "#{other_last} Ugo", 'status' => 'SQ', 'disqualified' => true,
-                                          'timing' => "1'05.10")
+                                          'timing' => "1'05.10", 'notes' => 'Partenza anticipata')
     expect(summary['rows'][1]).not_to have_key('rank')
   end
 
   it 'summarises a relay by its team, with its swimmer count' do
-    expect(summary['rows'].last).to eq('event' => '4X50SL', 'gender' => 'X', 'category' => '160-199', 'rank' => 1, 'heat' => 2,
-                                       'name' => 'Team B', 'team' => 'Team B', 'timing' => "2'01.00", 'disqualified' => false,
-                                       'laps' => 4, 'swimmers' => 4)
+    expect(summary['rows'].last).to match('event' => '4X50SL', 'gender' => 'X', 'category' => '160-199', 'rank' => 1, 'heat' => 2,
+                                          'name' => 'Team B', 'team' => 'Team B', 'timing' => "2'01.00", 'disqualified' => false,
+                                          'laps' => 4, 'swimmers' => 4, 'lap_digest' => match(/\A\h{10}\z/))
   end
 
   it 'keeps the status and the message of an extraction that failed, with no rows' do
