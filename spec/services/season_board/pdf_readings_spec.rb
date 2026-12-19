@@ -32,11 +32,11 @@ RSpec.describe SeasonBoard::PdfReadings do
 
   def statuses(fin = '150091') = readings.for(fin).to_h { |reading| [File.basename(reading.pdf_path), [reading.status, reading.errors]] }
 
-  it 'lists the PDFs of a FIN event, found by name or alias in the download ledger' do
+  it 'lists the PDFs of a FIN event found in the download ledger, without the aliases still on disk (never extracted)' do
     pdf!('a-res.pdf', aliases: ['a-res-copy.pdf'])
     write_file('pdfs', 'a-res-copy.pdf')
     pdf!('b-res.pdf', fin: '150092')
-    expect(statuses.keys).to contain_exactly('a-res.pdf', 'a-res-copy.pdf')
+    expect(statuses.keys).to eq(['a-res.pdf'])
     expect(statuses('150092').keys).to eq(['b-res.pdf'])
     expect(readings.for('150999')).to eq([])
   end
@@ -62,6 +62,21 @@ RSpec.describe SeasonBoard::PdfReadings do
     write_json('results.new', 'rake-res-lt4.json', lt4_hash(fin_id: '150091', results: true))
     expect(statuses).to eq('rake-res.pdf' => [:ok, nil])
     expect(readings.for('150091').sole).to be_good
+  end
+
+  it 'takes a legacy scan for not read yet, even with the LT4 of an earlier extraction on disk (final review I1)' do
+    path = pdf!('l-res.pdf')
+    write_json('results.new', 'l-res-lt4.json', lt4_hash(fin_id: '150091', results: true))
+    extracted!(path, errors: 3)
+    PdfResults::ScanState.queue!(path, {})
+    expect(statuses).to eq('l-res.pdf' => [:unread, nil])
+  end
+
+  it 'takes the outcome of a PDF replaced since its extraction (same name, other size or time) for not read yet (final review I2)' do
+    path = pdf!('n-res.pdf')
+    extracted!(path, status: :no_profile)
+    File.write(path, 'a corrected copy of the PDF, longer than the first one')
+    expect(statuses).to eq('n-res.pdf' => [:unread, nil])
   end
 
   it 'takes a queued, running, refused or legacy state for not read yet' do

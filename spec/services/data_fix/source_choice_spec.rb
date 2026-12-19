@@ -22,13 +22,14 @@ RSpec.describe DataFix::SourceChoice do
 
   it 'keeps a good PDF reading (no validation error), whatever else is there' do
     choice = choose([reading(:no_profile, name: 'a.pdf'), reading(:ok, name: 'b.pdf')])
-    expect(choice).to have_attributes(source: :pdf, reason: :pdf_ok, pdf_path: '/d/pdfs/262/b.pdf', crawl_path: '/d/results.new/262/ficr-lt4.json')
+    expect(choice).to have_attributes(source: :pdf, reason: :pdf_ok, pdf_path: '/d/pdfs/262/b.pdf', crawl_path: '/d/results.new/262/ficr-lt4.json',
+                                      pdf_checked: true)
     expect(choice).to be_pdf
     expect(choice.results_path).to eq('/d/results.new/262/b-lt4.json')
   end
 
   it 'takes a reading whose error count is unknown for a good one (the PDF stays first)' do
-    expect(choose([reading(:ok, errors: nil)])).to have_attributes(source: :pdf, reason: :pdf_ok)
+    expect(choose([reading(:ok, errors: nil)])).to have_attributes(source: :pdf, reason: :pdf_ok, pdf_checked: false)
   end
 
   it 'prepares nothing while a PDF of the row is not read yet' do

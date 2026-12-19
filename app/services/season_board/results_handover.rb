@@ -83,9 +83,10 @@ module SeasonBoard
         meeting.nil? || (!meeting.results_acquired && meeting.mir_count.to_i.zero? && meeting.mrr_count.to_i.zero?)
       end
 
-      # (0.20.31) True when the review is a provider crawl and the source rule now chooses the result PDF (read well).
+      # (0.20.31) True when the review is a provider crawl and the source rule now chooses the result PDF (read well,
+      # with a known error count: an LT4 without its extraction never switches a crawl in review by itself).
       def pdf_turned_good?(entry, review)
-        chosen = entry.source_choice&.pdf? && entry.results_source
+        chosen = entry.source_choice&.pdf? && entry.source_choice.pdf_checked && entry.results_source
         review.provider_crawl? && chosen.present? && chosen.base != review.base
       end
 

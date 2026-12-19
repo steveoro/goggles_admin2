@@ -26,9 +26,10 @@ module DataFix
       def good? = status == :ok && errors.to_i.zero?
     end
 
-    # pdf_lt4_path: the LT4 of the good reading (:pdf only).
-    Choice = Data.define(:source, :reason, :pdf_path, :crawl_path, :provider, :pdf_lt4_path) do
-      def initialize(pdf_lt4_path: nil, **) = super
+    # pdf_lt4_path: the LT4 of the good reading (:pdf only); pdf_checked: its error count is known (false for an LT4
+    # on disk without its extraction: the PDF stays first, but a crawl in review is not switched to it by itself).
+    Choice = Data.define(:source, :reason, :pdf_path, :crawl_path, :provider, :pdf_lt4_path, :pdf_checked) do
+      def initialize(pdf_lt4_path: nil, pdf_checked: false, **) = super
 
       def pdf? = source == :pdf
       def crawl? = source == :crawl
@@ -57,7 +58,7 @@ module DataFix
       readings = Array(readings)
       crawl_path = crawl.lt4_path || crawl.lt2_path
       choice = ->(source, reason, reading = nil) { Choice.new(source:, reason:, pdf_path: reading&.pdf_path, crawl_path:, provider: crawl.provider) }
-      if (good = readings.find(&:good?)) then choice.call(:pdf, :pdf_ok, good).with(pdf_lt4_path: good.lt4_path)
+      if (good = readings.find(&:good?)) then choice.call(:pdf, :pdf_ok, good).with(pdf_lt4_path: good.lt4_path, pdf_checked: !good.errors.nil?)
       elsif (unread = readings.find { |reading| reading.status == :unread }) then choice.call(:none, :pdf_unread, unread)
       else
         reason, bad = bad_reason(readings)

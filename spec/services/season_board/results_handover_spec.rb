@@ -185,6 +185,15 @@ RSpec.describe SeasonBoard::ResultsHandover do
         .to have_attributes(kind: :pdf_good, review: have_attributes(base: 'ficr'), results: have_attributes(base: 'm-res'))
     end
 
+    it 'is no candidate while the PDF reading has an unknown error count (an LT4 without its extraction: final review I1)' do
+      crawl_review!
+      write_file('pdfs', 'm-res.pdf')
+      write_json('pdfs', 'downloads.json', { 'version' => 1, 'files' => { 'm-res.pdf' => { 'meetingURL' => results_url(fin_id) } } })
+      write_json('results.new', 'm-res-lt4.json', lt4_hash(fin_id:, results: true))
+      expect(board_row.disk_entry.source_choice).to have_attributes(source: :pdf, pdf_checked: false)
+      expect(described_class.candidate(board_row.disk_entry, board_row)).to be_nil
+    end
+
     it 'discards the steps of the crawl and keeps the crawl itself, as the fallback' do
       crawl_review!
       pdf_read_well!
