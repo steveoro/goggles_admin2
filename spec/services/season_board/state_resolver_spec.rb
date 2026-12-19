@@ -45,6 +45,14 @@ RSpec.describe SeasonBoard::StateResolver do
     expect(outcome.next_action.params).to eq(fin_event_id: '150091', url:, meeting_id: 5)
   end
 
+  it 'leaves a committed meeting committed when only its linked provider crawl is left on disk (0.20.30)' do
+    crawl = SeasonBoard::DiskIndex::Source.new(base: 'ficr', lt2_path: nil, lt4_path: '/x/ficr-lt4.json', has_results: true, meeting_only: false,
+                                               phase: nil, phase_paths: {}, mtime: Time.current, provider: 'ficr')
+    entry = SeasonBoard::DiskIndex::Entry.new('150091').tap { |disk| disk.sources << crawl }
+    expect(resolver.call(facts(meeting: meeting(mir_count: 1), disk: entry)).state).to eq(:committed_with_results)
+    expect(resolver.call(facts(disk: entry)).state).to eq(:results_ready)
+  end
+
   it 'never suggests :check_results for a meeting with results' do
     expect(resolver.call(facts(meeting: meeting(mir_count: 1))).state).to eq(:committed_with_results)
     expect(resolver.call(facts(meeting: meeting(results_acquired: true))).next_action).to be_nil

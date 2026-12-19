@@ -105,6 +105,13 @@ RSpec.describe 'Sources crawler tab' do
       expect(html.at_css('#sources-crawl-links form')).to be_nil
     end
 
+    it 'rebuilds the board summary when none is stored (dropped by a link or a crawl), so the rows stay offered' do
+      allow(SeasonBoard::Snapshot).to receive_messages(read: nil, fetch: instance_double(SeasonBoard::Snapshot::Summary, rows:))
+      get(sources_crawler_path(season_id: 262))
+      expect(html.css("form#frm-sources-crawl-ficr select[name='fin_event_id'] option").map { |option| option['value'].to_s }).to eq(['', '150096', '150097'])
+      expect(html.at_css('#sources-crawl-links select[name="fin_event_id"] option[selected]')['value']).to eq('150096')
+    end
+
     it 'refuses a link with a message, writing nothing' do
       post(sources_crawl_links_path, params: { season_id: 262, path: crawl_file, fin_event_id: 'x' })
       expect(flash[:alert]).to include(I18n.t('sources.crawl_link.refused.not_fin_event_id'))

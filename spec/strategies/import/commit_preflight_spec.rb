@@ -97,6 +97,17 @@ RSpec.describe Import::CommitPreflight do
     expect(codes(described_class.new(pipeline:).call.errors)).to eq(['fin_link_conflict'])
   end
 
+  it 'reports the FIN event of a linked provider crawl (Phase 1 fin_event_id, 0.20.30) already linked to another meeting' do
+    write_later_phases(programs: [program])
+    phase1 = JSON.parse(File.read(pipeline.phase_path(1)))
+    phase1['data'] = phase1['data'].merge('meetingURL' => 'https://nuoto.ficr.it/#/NUO/x', 'results_link' => nil, 'manifestURL' => nil,
+                                          'manifest_link' => nil, 'fin_event_id' => '990003')
+    File.write(pipeline.phase_path(1), JSON.generate(phase1))
+    calendar = FactoryBot.create(:calendar, season_id: 242)
+    calendar.update_columns(results_code: '990003', meeting_id: 1) # rubocop:disable Rails/SkipsModelValidations
+    expect(codes(described_class.new(pipeline: pipeline.reload!).call.errors)).to include('fin_link_conflict')
+  end
+
   describe 'the exact-name check' do
     before(:each) { write_later_phases(programs: [program]) }
 

@@ -15,12 +15,12 @@ module Sources
   #   first date and whose name shares the most distinctive words with the crawl's (one more point for the same place);
   #   no row when two rows tie or none shares anything. The rows are those of the stored board summary
   #   (SeasonBoard::Snapshot.read), unless given.
-  # - #link!(path:, fin_event_id:, user_id:): writes the link (atomically) and leaves step 1 stale (it reads the link:
-  #   meeting and calendar of the FIN event), rebasing the other built steps on the new file (DataFix::SourceResolver
-  #   #rebase_unaffected_phases!); invalidates the board snapshot, pings the board and records the event
-  #   'sources.crawl_linked'. Raises Refused (i18n message) for a file that is not a provider crawl of the season folder,
-  #   an id that is not a FIN event id or a source being built; Sources::FileGuard::Refused for a path outside the data
-  #   root.
+  # - #link!(path:, fin_event_id:, user_id:): writes the link (atomically) and leaves the steps reading it stale (1: the
+  #   meeting and calendar of the FIN event; 3: the swimmers bound to that meeting's roster), rebasing the other built
+  #   steps on the new file (DataFix::SourceResolver#rebase_unaffected_phases!; 4 and 5 follow step 1); invalidates the
+  #   board snapshot, pings the board and records the event 'sources.crawl_linked'. Raises Refused (i18n message) for a
+  #   file that is not a provider crawl of the season folder, an id that is not a FIN event id or a source being built;
+  #   Sources::FileGuard::Refused for a path outside the data root.
   #
   class CrawlLink
     class Refused < StandardError; end
@@ -60,7 +60,7 @@ module Sources
       refuse!(:busy) if leased?(real)
 
       atomic_write(real, JSON.pretty_generate(linked(JSON.parse(File.read(real)), id, user_id)))
-      DataFix::SourceResolver.new.rebase_unaffected_phases!(real.to_s, targets: [1])
+      DataFix::SourceResolver.new.rebase_unaffected_phases!(real.to_s, targets: [1, 3])
       announce!(real, id, user_id)
       Outcome.new(path: real.to_s, fin_event_id: id)
     end

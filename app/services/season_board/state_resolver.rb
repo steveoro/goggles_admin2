@@ -144,6 +144,8 @@ module SeasonBoard
     def rule_results_ready(facts)
       source = facts.disk&.results_source
       return unless source
+      # (0.20.30) a linked provider crawl left on disk after the meeting was committed from another source
+      return if source.provider_crawl? && facts.meeting&.results?
 
       [{}, :review_results, { file_path: source.review_path }]
     end

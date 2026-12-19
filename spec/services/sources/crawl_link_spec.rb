@@ -77,15 +77,16 @@ RSpec.describe Sources::CrawlLink do
       expect(I18n.t('ops.events.sources.crawl_linked')).not_to include('translation missing')
     end
 
-    it 'leaves step 1 stale (it reads the link: meeting and calendar of the FIN event) and rebases the other built steps' do
+    it 'leaves the steps reading the link stale (1: meeting and calendar of the FIN event; 3: the roster of that meeting) and rebases step 2' do
       path = crawl!('2026-11-08-saronno-lt4.json', meeting_name: 'Saronno')
-      [1, 2].each { |phase| PhaseFileManager.new(path.to_s.sub('.json', "-phase#{phase}.json")).write!(data: { 'name' => 'Saronno' }, meta: {}) }
+      [1, 2, 3].each { |phase| PhaseFileManager.new(path.to_s.sub('.json', "-phase#{phase}.json")).write!(data: { 'name' => 'Saronno' }, meta: {}) }
       pipeline = DataFix::Pipeline.for(path.to_s, progress: Import::Progress::Null.new, actor: :auto)
-      [1, 2].each { |phase| pipeline.send(:stamp_built!, phase) }
+      [1, 2, 3].each { |phase| pipeline.send(:stamp_built!, phase) }
 
       link.link!(path: link.relative(path), fin_event_id: '150096', user_id: 1)
       linked = DataFix::Pipeline.for(path.to_s, progress: Import::Progress::Null.new)
       expect(linked.stale?(1)).not_to be_empty
+      expect(linked.stale?(3)).not_to be_empty
       expect(linked.stale?(2)).to eq([])
     end
 

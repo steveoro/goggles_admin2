@@ -42,8 +42,8 @@ module Sources
     # (0.20.30) The board rows with a FIN id of the season (stored board summary, by date) and the unlinked provider
     # crawls of its folder with their proposed row (Sources::CrawlLink).
     def load_board_links
-      @board_rows = Array(SeasonBoard::Snapshot.read(season_id)&.rows).select { |row| row.fin_event_id.present? }
-                                                                      .sort_by { |row| [row.first_date || Date.new(9999), row.name.to_s] }
+      @board_rows = Array(board_summary&.rows).select { |row| row.fin_event_id.present? }
+                                              .sort_by { |row| [row.first_date || Date.new(9999), row.name.to_s] }
       @crawl_links = Sources::CrawlLink.new(season_id:, data_root:, rows: @board_rows).proposals
     rescue StandardError => e
       Rails.logger.warn("[Sources::CrawlerController] board links unreadable: #{e.class}: #{e.message}")
@@ -62,6 +62,11 @@ module Sources
     end
 
     # The FIN Master seasons with an online calendar (from 2012 on), newest first: [label, id, year text] rows.
+    # The stored board summary of the season, rebuilt when none is stored (a link or a crawl drops it).
+    def board_summary
+      SeasonBoard::Snapshot.read(season_id) || (@season && SeasonBoard::Snapshot.fetch(@season))
+    end
+
     def calendar_seasons
       GogglesDb::Season.joins(:season_type).for_season_type(GogglesDb::SeasonType.mas_fin)
                        .where("begin_date > '2012-01-01'").by_begin_date(:desc)

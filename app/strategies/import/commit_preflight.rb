@@ -98,8 +98,8 @@ module Import
     def phase4 = pipeline.phase_data(4)
     def phase5 = pipeline.phase_data(5)
 
-    def check_fin_link # rubocop:disable Metrics/AbcSize
-      fin_event_id = FINEventId.parse_any(phase1['meetingURL'], phase1['results_link'], phase1['manifestURL'], phase1['manifest_link'])
+    def check_fin_link
+      fin_event_id = FINEventId.of_source(phase1) # (FIN URLs, else the 'fin_event_id' of a linked provider crawl, 0.20.30)
       return if fin_event_id.blank? || phase1['season_id'].blank?
 
       row = GogglesDb::Calendar.where(season_id: phase1['season_id'], results_code: fin_event_id).first
