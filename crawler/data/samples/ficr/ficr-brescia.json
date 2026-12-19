@@ -95,6 +95,34 @@
         "staffetta": false
       }
     },
+    "AAF/4/*": {
+      "code": 200,
+      "status": true,
+      "data": {
+        "results": [
+          {
+            "Conc": 1001,
+            "Nome": "CHRISTIN",
+            "Cognome": "BARTON",
+            "Codice": "396545",
+            "Naz": "ITA",
+            "Sex": "F",
+            "Anno": 1997,
+            "Numero": 49,
+            "Soc": "NUOTO MASTER BRESCIA ASD",
+            "Sq": "NUOTO MASTER BRESCIA ASD",
+            "Tempo": "29.83",
+            "PuntiAss": 812,
+            "PuntiSottoCat": 3,
+            "PuntiP": 7,
+            "Corsia": 5,
+            "Batteria": 5,
+            "Causa": null
+          }
+        ],
+        "staffetta": false
+      }
+    },
     "AAF/4/UNF": {
       "code": 200,
       "status": true,

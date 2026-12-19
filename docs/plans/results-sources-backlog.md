@@ -17,7 +17,7 @@ State checked again on 2026-12-18 (code at 0.20.20: profiles `fin` v4, `ficr` v2
 | F7 | One PDF holding two meetings (Coppa FIN Calabria 1ª + 2ª tappa) | reader fix | later |
 | T1 | `rake pdf_results:regress`: read every PDF, compare with a baseline | tooling | done (0.20.21) |
 | T2 | `rake pdf_results:compare_crawl`: PDF LT4 against a crawl LT4 | tooling | done (0.20.26) |
-| K1-K6 | FICR crawler as a reliable fallback | development | in progress: K3 done (0.20.27), K2 and K4 already done by Data-Fix; plan `docs/plans/crawl-fallback-plan.md` |
+| K1-K6 | FICR crawler as a reliable fallback | development | in progress: K3 done (0.20.27), K2 and K4 already done by Data-Fix, K1 and K5 for FICR done (0.20.28: passed for individual results, relays without category); plan `docs/plans/crawl-fallback-plan.md` |
 | W1-W7 | FICR archive watcher | development | idea |
 | G1-G4 | Go&Swim archive watcher | development | idea |
 | S1-S6 | Season workspace (other and past seasons) | development | idea |
@@ -145,11 +145,11 @@ The operator decision stays: the PDF is the source of truth. The aim is a FICR c
 
 What the Indoor showed (PDF 73 results, crawl 72):
 
-- **K1. Missing rows**: SICA Anna Maria (F, 1952, M75, 34'01.67, 4th) is printed twice in the PDF and absent from the crawl. Check whether a subcategory is never requested (`requestedCategories` built from `loadSubcategories`) or a results call is cut; compare each event's per-category row count with the summary call (`'*'`) and fall back to the summary rows when they are fewer.
+- **K1. Missing rows** (done in 0.20.28: an event's summary is the row set, the subcategories only label it; six of the seven rows were swimmers born in a band's boundary year, which FICR lists by the age at the season's end but filters by the age in the meeting's year; the seventh, a swimmer listed in two overlapping bands, is now one result per entry): SICA Anna Maria (F, 1952, M75, 34'01.67, 4th) is in the PDF and absent from the crawl. Check whether a subcategory is never requested (`requestedCategories` built from `loadSubcategories`) or a results call is cut; compare each event's per-category row count with the summary call (`'*'`) and fall back to the summary rows when they are fewer.
 - **K2. Ranks**: "68 valid rows have no position; ranking left empty". The PDF prints ranks per category; the crawler can compute them from the times per event, gender and category (the `Recompute::CompetitionRanking` rule) and mark them as computed.
 - **K3. Categories**: ten rows one band younger than printed (CAGNETTA 1962: crawl M60, PDF "M65 Master Maschi 65 - 69"), and `source_category` "30F" on a male swimmer. Check the subcategory-to-row mapping and the age reference year (FIN uses the year the season ends); keep FICR's raw value in `source_category` and let Phase 3 compute the category.
 - **K4. Event gender**: the crawl gives one mixed event (`X`) where the PDF has one event per gender. Check how Data-Fix splits it, or split it in the crawler from the swimmers' gender.
-- **K5. Parity suite**: recorded FICR API payloads of the reference meetings (Indoor, Verolanuova, Saronno, Sporting, Solidarietà, Gonzaga) as mocha fixtures under `crawler/test`, and the T2 report as the acceptance measure: 0 rows on one side only, and differences only in fields the PDF does not print.
+- **K5. Parity suite** (FICR done in 0.20.28, `docs/crawler/ficr_parity.md`: five meetings re-crawled and compared with `compare_crawl imported=1`, no row on one side only, every individual difference explained; the relays come without category, the site no longer answers per category; mocha fixtures `ficr-boundary.json`, `ficr-overlap.json` from the recorded payloads): recorded FICR API payloads of the reference meetings (Indoor, Verolanuova, Saronno, Sporting, Solidarietà, Gonzaga) as mocha fixtures under `crawler/test`, and the T2 report as the acceptance measure: 0 rows on one side only, and differences only in fields the PDF does not print.
 - **K6. Fallback rule**: in the canonical source resolution (where "the PDF wins over a crawled file"), use the crawl when the PDF extraction is `no_profile` or `failed` or its report has errors, and the crawl's site has passed K5. Step 1 shows which source was used and why.
 
 ## 2. FICR archive watcher (*idea*)

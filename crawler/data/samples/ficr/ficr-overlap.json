@@ -1,0 +1,211 @@
+{
+  "description": {
+    "code": 200,
+    "status": true,
+    "data": [
+      {
+        "ma_Descrizione": "25° TROFEO MASTER CITTA' DI VEROLANUOVA",
+        "ma_LuogoData": "VEROLANUOVA, Dal 25/10/2026 al 25/10/2026",
+        "ma_DataRiferimento": "2026-10-25T00:00:00.000Z"
+      }
+    ]
+  },
+  "categories": {
+    "code": 200,
+    "status": true,
+    "data": [
+      {
+        "ct_Anno": 2026,
+        "ct_CodiceEquipe": 29,
+        "ct_Manifestazione": 27,
+        "ct_Categoria": "AAX",
+        "ct_Descrizione": "Master Misti",
+        "ct_Sesso": "X",
+        "ct_TipoCategoria": "MA",
+        "ct_EtaMin": 0,
+        "ct_EtaMax": 400,
+        "ct_Sottocategoria": false,
+        "ct_CategoriaAssoluta": false,
+        "ct_DecodificaFIN": "A",
+        "ct_ImportaPerIdCategoria": false,
+        "ct_ImportaPerAnnoNascita": true,
+        "ct_TabellaIndividuale": "",
+        "ct_TabellaStaffetta": "",
+        "ct_DescrizioneTabelloneAres": "                                                  "
+      }
+    ]
+  },
+  "events": {
+    "AAX": {
+      "code": 200,
+      "status": true,
+      "data": [
+        {
+          "tg_Anno": 2026,
+          "tg_CodiceEquipe": 29,
+          "tg_Manifestazione": 27,
+          "tg_TipoGara": 1,
+          "tg_Descrizione": "200m Dorso",
+          "tg_Sigla": "200DO",
+          "tg_AStaffetta": false,
+          "tg_Distanza": 200,
+          "tg_Stile": "D",
+          "tg_MappaturaImportazione": "200DO",
+          "tg_NumeroFrazionisti": 0,
+          "tg_DecodificaFIN": "22"
+        }
+      ]
+    }
+  },
+  "subcategories": {
+    "AAX/1": {
+      "code": 200,
+      "status": true,
+      "data": [
+        {
+          "ct_Descrizione": "M80 Master Misti 80 - 99",
+          "ct_Categoria": "80X"
+        },
+        {
+          "ct_Descrizione": "M85 Master Maschi 85 - 89",
+          "ct_Categoria": "85M"
+        }
+      ]
+    }
+  },
+  "results": {
+    "AAX/1/80X": {
+      "code": 200,
+      "status": true,
+      "data": {
+        "results": [
+          {
+            "Conc": 646,
+            "Nome": "SILVIA",
+            "Cognome": "LOLLI",
+            "Codice": "385988",
+            "Naz": "ITA",
+            "Sex": "M",
+            "Anno": 1946,
+            "Numero": 306,
+            "Soc": "SPORT PLUS S.S.D. S.R.L.",
+            "Sq": "SPORT PLUS S.S.D. S.R.L.",
+            "Tempo": "4'59.15",
+            "PuntiAss": 0,
+            "PuntiSottoCat": 0,
+            "PuntiP": 0,
+            "Corsia": 2,
+            "Batteria": 3,
+            "Causa": null,
+            "sigla": "CL",
+            "EsisteTempo": 1
+          },
+          {
+            "Conc": 469,
+            "Nome": "EUGENIO",
+            "Cognome": "VERDI",
+            "Codice": "571086",
+            "Naz": "ITA",
+            "Sex": "M",
+            "Anno": 1939,
+            "Numero": 262,
+            "Soc": "MASTER MELZO NUOTO",
+            "Sq": "MASTER MELZO NUOTO",
+            "Tempo": "6'57.52",
+            "PuntiAss": 0,
+            "PuntiSottoCat": 0,
+            "PuntiP": 0,
+            "Corsia": 1,
+            "Batteria": 3,
+            "Causa": null,
+            "sigla": "CL",
+            "EsisteTempo": 1
+          }
+        ],
+        "staffetta": false
+      }
+    },
+    "AAX/1/85M": {
+      "code": 200,
+      "status": true,
+      "data": {
+        "results": [
+          {
+            "Conc": 469,
+            "Nome": "EUGENIO",
+            "Cognome": "VERDI",
+            "Codice": "571086",
+            "Naz": "ITA",
+            "Sex": "M",
+            "Anno": 1939,
+            "Numero": 262,
+            "Soc": "MASTER MELZO NUOTO",
+            "Sq": "MASTER MELZO NUOTO",
+            "Tempo": "6'57.52",
+            "PuntiAss": 0,
+            "PuntiSottoCat": 0,
+            "PuntiP": 0,
+            "Corsia": 1,
+            "Batteria": 3,
+            "Causa": null,
+            "sigla": "CL",
+            "EsisteTempo": 1
+          }
+        ],
+        "staffetta": false
+      }
+    },
+    "AAX/1/*": {
+      "code": 200,
+      "status": true,
+      "data": {
+        "results": [
+          {
+            "Conc": 646,
+            "Nome": "SILVIA",
+            "Cognome": "LOLLI",
+            "Codice": "385988",
+            "Naz": "ITA",
+            "Sex": "M",
+            "Anno": 1946,
+            "Numero": 306,
+            "Soc": "SPORT PLUS S.S.D. S.R.L.",
+            "Sq": "SPORT PLUS S.S.D. S.R.L.",
+            "Tempo": "4'59.15",
+            "PuntiAss": 0,
+            "PuntiSottoCat": 0,
+            "PuntiP": 0,
+            "Corsia": 2,
+            "Batteria": 3,
+            "Causa": null,
+            "sigla": "CL",
+            "EsisteTempo": 1
+          },
+          {
+            "Conc": 469,
+            "Nome": "EUGENIO",
+            "Cognome": "VERDI",
+            "Codice": "571086",
+            "Naz": "ITA",
+            "Sex": "M",
+            "Anno": 1939,
+            "Numero": 262,
+            "Soc": "MASTER MELZO NUOTO",
+            "Sq": "MASTER MELZO NUOTO",
+            "Tempo": "6'57.52",
+            "PuntiAss": 0,
+            "PuntiSottoCat": 0,
+            "PuntiP": 0,
+            "Corsia": 1,
+            "Batteria": 3,
+            "Causa": null,
+            "sigla": "CL",
+            "EsisteTempo": 1
+          }
+        ],
+        "staffetta": false
+      }
+    }
+  },
+  "athletes": {}
+}

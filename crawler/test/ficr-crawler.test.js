@@ -15,25 +15,32 @@ function response(body) {
   return { ok: true, status: 200, json: async () => body };
 }
 
-function fixtureFetch(url) {
-  const pathname = new URL(url).pathname;
-  const parts = pathname.split('/').filter(Boolean);
-  const endpoint = parts.slice(2).join('/');
-  const values = endpoint.split('/');
-  const marker = values.indexOf('get');
-  const type = values[marker + 1];
+// A fetch answering from a fixture in the ficr-brescia.json shape; a result or athlete it does not hold answers
+// empty (as the site does for an empty subcategory).
+function fixtureFetchFor(data) {
+  return (url) => {
+    const values = new URL(url).pathname.split('/').filter(Boolean).slice(2);
+    const type = values[values.indexOf('get') + 1];
 
-  if (type === 'descrizione') return response(fixture.description);
-  if (type === 'categorie') return response(fixture.categories);
-  if (type === 'gare') return response(fixture.events[values.at(-1)]);
-  if (type === 'sottocategorie') {
-    return response(fixture.subcategories[`${values.at(-2)}/${values.at(-1)}`]);
-  }
-  if (type === 'result') {
-    return response(fixture.results[`${values.at(-5)}/${values.at(-4)}/${values.at(-1)}`]);
-  }
-  if (type === 'atleta') return response(fixture.athletes[values.at(-1)]);
-  throw new Error(`No fixture for ${url}`);
+    if (type === 'descrizione') return response(data.description);
+    if (type === 'categorie') return response(data.categories);
+    if (type === 'gare') return response(data.events[values.at(-1)]);
+    if (type === 'sottocategorie') return response(data.subcategories[`${values.at(-2)}/${values.at(-1)}`]);
+    if (type === 'result') {
+      return response(data.results[`${values.at(-5)}/${values.at(-4)}/${values.at(-1)}`] ||
+        { code: 200, status: true, data: { results: [], staffetta: false } });
+    }
+    if (type === 'atleta') {
+      return response(data.athletes[values.at(-1)] || { code: 200, status: true, data: { atleta: {}, tempi: [] } });
+    }
+    throw new Error(`No fixture for ${url}`);
+  };
+}
+
+const fixtureFetch = fixtureFetchFor(fixture);
+
+function loadSample(name) {
+  return JSON.parse(fs.readFileSync(path.resolve(__dirname, `../data/samples/ficr/${name}`), 'utf8'));
 }
 
 describe('FicrCrawler', () => {
@@ -155,7 +162,6 @@ describe('FicrCrawler', () => {
     };
 
     crawler.eventDefinitions.set(crawler.eventKey(definition), definition);
-    crawler.rankIndex.set(crawler.rankKey(definition, 'M25', 1, 'AAF'), 1);
     crawler.mergeAthlete(output, swimmerKey, {
       atleta: { Nome: 'ANON', Cognome: 'SWIMMER', Sex: 'F', Anno: 1990 },
       tempi: [{ TipoGara: 3, Categoria: 'AAF', Metri: 50, Tempo: '29.83', Batteria: 1, Corsia: 1 }]
@@ -223,13 +229,15 @@ describe('FicrCrawler', () => {
       Conc: n, Nome: `N${n}`, Cognome: `C${n}`, Sex: 'F', Anno: 1990 + n, Numero: null,
       Soc: 'TEAM A', Sq: 'TEAM A', Corsia: n, Batteria: 1, Causa: null, ...extra
     });
+    const labelled = [
+      person(1, { Tempo: '30.00', Pos: 2, Causa: 'Falsa partenza' }),
+      person(2, { Tempo: null }),
+      person(3, { Tempo: '31.00', Pos: 1 }),
+      person(4, { Tempo: '32.00' })
+    ];
     const results = {
-      '25F': { staffetta: false, results: [
-        person(1, { Tempo: '30.00', Pos: 2, Causa: 'Falsa partenza' }),
-        person(2, { Tempo: null }),
-        person(3, { Tempo: '31.00', Pos: 1 }),
-        person(4, { Tempo: '32.00' })
-      ] }
+      '25F': { staffetta: false, results: labelled },
+      '*': { staffetta: false, results: labelled.map(({ Pos, ...row }) => row) } // (the summary gives no position)
     };
     const crawler = new FicrCrawler(242, meetingUrl, { fetchImpl: customFetch(results, subcategories, event), maxRetries: 0 });
     const output = await crawler.crawlFromApi(crawler.parseMeetingUrl());
@@ -237,8 +245,70 @@ describe('FicrCrawler', () => {
     const rows = output.events[0].results;
     expect(rows.map((row) => row.ranking)).to.deep.equal([null, null, 1, null]);
     expect(rows[0].disqualified).to.equal(true);
-    expect(output.crawlerWarnings).to.have.lengthOf(1);
-    expect(output.crawlerWarnings[0]).to.match(/50SL.*1 valid rows have no position/);
+    // (a valid row without a position is no warning: Data-Fix ranks every program)
+    expect(output.crawlerWarnings).to.equal(undefined);
+  });
+
+  describe('an individual event: the event summary is the row set', () => {
+    // FICR lists an event's subcategories by the age in the year the season ends, but filters each subcategory's
+    // rows by the age in the meeting's year: a swimmer born in a band's boundary year can be in no subcategory
+    // answer (backlog K1). Both fixtures are recorded answers, trimmed, with fake names.
+    const boundary = loadSample('ficr-boundary.json');
+    const overlap = loadSample('ficr-overlap.json');
+    const boundaryUrl = 'https://nuoto.ficr.it/#/NUO/tempi/Indoor/2026/22/2000/AAX/21';
+    const overlapUrl = 'https://nuoto.ficr.it/#/NUO/tempi/Verolanuova/2026/29/27/AAX/1';
+
+    async function crawl(data, url) {
+      const crawler = new FicrCrawler(262, url, { fetchImpl: fixtureFetchFor(data), maxRetries: 0 });
+      return crawler.crawlFromApi(crawler.parseMeetingUrl());
+    }
+
+    it('keeps a swimmer that only the event summary returns, with no category', async () => {
+      const output = await crawl(boundary, boundaryUrl);
+      const results = output.events[0].results;
+
+      expect(results).to.have.lengthOf(4);
+      expect(results.find((result) => result.source_competitor_id === 49))
+        .to.include({ category: null, source_category: null, timing: "34'01.67" });
+      expect(results.find((result) => result.source_competitor_id === 14))
+        .to.include({ category: 'M25', source_category: '25M' });
+      expect(output.crawlerWarnings.join(' ')).to.match(/1500SL \(X\): 2 rows only in the event summary/);
+    });
+
+    it('gives a no-show its marker', async () => {
+      const output = await crawl(boundary, boundaryUrl);
+      const noShow = output.events[0].results.find((result) => result.source_competitor_id === 12);
+
+      expect(noShow).to.include({ status: 'NP', timing: null, disqualified: false, ranking: null });
+      expect(output.events[0].results.find((result) => result.source_competitor_id === 14)).not.to.have.property('status');
+    });
+
+    it('never copies the heat into heat_position', async () => {
+      const results = (await crawl(boundary, boundaryUrl)).events[0].results;
+      const brescia = new FicrCrawler(242, meetingUrl, { fetchImpl: fixtureFetch, maxRetries: 0 });
+      const relays = (await brescia.crawlFromApi(brescia.parseMeetingUrl())).events.find((event) => event.relay).results;
+
+      [...results, ...relays].forEach((result) => expect(result.heat_position).to.equal(null));
+      expect(results.find((result) => result.source_competitor_id === 49).heat).to.equal(10);
+    });
+
+    it('keeps one result per competitor when two subcategories return it', async () => {
+      const results = (await crawl(overlap, overlapUrl)).events[0].results;
+
+      expect(results).to.have.lengthOf(2);
+      expect(results.filter((result) => result.source_competitor_id === 469)).to.have.lengthOf(1);
+      expect(results.find((result) => result.source_competitor_id === 469))
+        .to.include({ category: 'M80', source_category: '80X' });
+    });
+
+    it('attaches the history laps to the result of the same competitor and adds no result', async () => {
+      const results = (await crawl(boundary, boundaryUrl)).events[0].results;
+      const laps = results.find((result) => result.source_competitor_id === 49).laps;
+
+      expect(results).to.have.lengthOf(4);
+      expect(laps).to.have.lengthOf(29);
+      expect(laps[0]).to.include({ distance: '50m', timing: "1'03.82" });
+    });
   });
 
   it('computes cumulative lap deltas', () => {

@@ -106,8 +106,9 @@ apiRouter.get("/pull_results_ficr", (req, res) => {
     return res.status(400).json({ error: 'Missing season_id or meeting_url' });
   }
 
+  // Fire-and-forget: run() already records the failure in the status file (an uncaught rejection would stop the server).
   const crawler = new FicrCrawler(seasonId, meetingUrl);
-  crawler.run();
+  crawler.run().catch((error) => console.error(`[ficr-crawler] ${error.message}`));
   res.json(CrawlUtil.readStatus());
 });
 

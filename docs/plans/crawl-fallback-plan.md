@@ -123,9 +123,67 @@ Commit the D1 files by path.
 
 ---
 
+## D2. FICR crawler fixes and FICR parity (0.20.28)
+
+From the K1 spike (design, K1 "Spike findings"; raw answers in `.superpowers/sdd/crawl-fallback-plan/k1-spike/cache/`): FICR's subcategory list bands by the age in the year the season ends, its per-subcategory result filter by the age in the meeting's year, so boundary-year swimmers are lost or filed one band low; the event summary (`'*'`) has every row; overlapping bands return one competitor twice (same `Conc`); result rows carry no `Pos`; `sigla` holds the no-show marker; `heat_position` copies the heat. Relays: FICR gives neither members nor (any longer) per-category relay rows: unchanged here, a question for D5.
+
+Rulings taken for D2 (ledgered): the mocha fixtures are small recorded worlds (one event each) built from the spike's answers, names replaced with FFaker NameIT names, not whole meetings (a whole meeting is ~1,000 calls and the fixes are per event); the parity measure is a live re-crawl of the five reference meetings into a scratch folder (never `results.new`), compared with `compare_crawl imported=1`; Gonzaga drops out (no FICR crawl); the passed-providers list is a constant (passing parity is a fact about the code, not an operator setting).
+
+### Task 3: Recorded fixtures for the fixes
+
+**Files:**
+- Create: `crawler/data/samples/ficr/ficr-boundary.json` (Indoor 1500 SL: a swimmer only the summary returns, a no-show `NP` row, one athlete history), `crawler/data/samples/ficr/ficr-overlap.json` (Verolanuova 200 DO: one competitor returned by two overlapping subcategories, `80X` and `85M`)
+- (The build script stays in the scratchpad: only the JSON fixtures are committed.)
+
+- [ ] **Step 1:** From the cached answers, build each fixture in the `ficr-brescia.json` shape (`description`, `categories`, `events[cat]`, `subcategories["cat/event"]`, `results["cat/event/sub"]` with `'*'` for the summary, `athletes[id]`); keep one event; trim every answer consistently to the rows a test needs (≤ 8 per answer); fetch a missing answer live only if the trimmed world needs it (≤ 20 calls, 1 s apart); replace `Nome`/`Cognome` (rows, histories) with FFaker NameIT names, the same person keeping the same name across answers.
+Expected: two fixtures under 20 KB each; `grep` for the real surnames of the spike (SICA, MERCATI) finds nothing.
+
+### Task 4: The crawler fixes
+
+**Files:**
+- Modify: `crawler/server/ficr-crawler.js`, `crawler/server/api.js`
+- Test: `crawler/test/ficr-crawler.test.js` (extend the `fixtureFetch` helper to take a fixture and to answer `'*'`)
+
+**Interfaces:**
+- Produces (LT4 of an individual event): one result per competitor (`source_competitor_id` = `Conc`) from the event summary; `category` / `source_category` from the first subcategory whose answer holds that `Conc`, else `null` / `null`; `status` = the row's `sigla` when it is not `CL`; `heat_position` `null`; `ranking` `null` when the row has no `Pos`; laps from the athlete history row with the same `NumConc` (else the same swimmer) in that event; a history row never adds a result.
+
+- [ ] **Step 1: Write the failing tests** (mocha, each on a fixture):
+  - `'keeps a swimmer that only the event summary returns, with no category'` (boundary fixture: the row present, `category` and `source_category` null, one `crawlerWarnings` line naming the event and the count);
+  - `'gives a no-show its marker'` (`status: 'NP'`, no time, not disqualified);
+  - `'never copies the heat into heat_position'` (every individual and relay result: `heat_position` null, `heat` kept);
+  - `'keeps one result per competitor when two subcategories return it'` (overlap fixture: one result, labelled by the first subcategory listed);
+  - `'attaches the history laps to the result of the same competitor and adds no result'` (laps present on the row, `results.length` equal to the summary's rows);
+  - the existing Brescia tests stay green, updated only where the old behaviour is the bug (heat_position, the "no position" warning).
+- [ ] **Step 2:** `cd crawler && npx mocha test/ficr-crawler.test.js` — Expected: the new tests FAIL for the missing behaviour.
+- [ ] **Step 3: Implement** in `crawlFromApi`: per individual event, one `'*'` call is the row set; the subcategory calls (unchanged list) only label rows by `Conc`; relays keep today's path (summary only when every subcategory answer is empty) with `heat_position` null; drop the per-event "no position" warning (Data-Fix recomputes ranks: `docs/data_fix/PHASES.md`); `mergeAthlete` matches by `NumConc`, then swimmer, and warns instead of adding. `api.js`: `crawler.run().catch(...)` as for Go&Swim.
+- [ ] **Step 4:** `cd crawler && npm test` — Expected: all green.
+
+### Task 5: Data-Fix fills a blank FICR category; `compare_crawl imported=1`
+
+**Files:**
+- Modify: `app/services/data_fix/category_recomputer.rb` (`fill_blank:`), `app/services/data_fix/source_resolver.rb` (passes it with the FICR mark)
+- Create: `app/strategies/pdf_results/crawl_comparison/imported.rb`
+- Modify: `lib/tasks/pdf_results.rake` (`compare_crawl`: `imported=1`, `season=` when the crawl path has no season folder)
+- Test: `spec/services/data_fix/category_recomputer_spec.rb`, `spec/services/data_fix/source_resolver_spec.rb`, `spec/strategies/pdf_results/crawl_comparison_spec.rb`
+
+**Interfaces:**
+- Produces: `DataFix::CategoryRecomputer.new(..., fill_blank: false)` (when true, an individual result with no category gets the computed one); `PdfResults::CrawlComparison::Imported.call(crawl_hash, season:) -> Hash` (a copy: individual categories as `normalize_lt4_result_categories` would write them for a FICR crawl, ranks per event, category and gender by `Recompute::CompetitionRanking`, disqualified / out-of-race / no-show rows rank 0).
+
+- [ ] **Step 1: Write the failing tests:** `'fills a blank individual category when asked'` (and leaves it blank when not); resolver: `'fills the blank categories of a FICR crawl'`; `Imported`: `'computes the categories and ranks Data-Fix would store'` (two swimmers of one band and gender, times 31.00 / 30.50 => ranks 2 / 1; a no-show => 0; a 1962 swimmer in season 262 => M65).
+- [ ] **Step 2:** run them — Expected: FAIL.
+- [ ] **Step 3:** implement; `imported=1` prints "Crawl side: as Data-Fix would store it" above the report.
+- [ ] **Step 4:** run them, rubocop — Expected: PASS.
+
+### Task 6: Measure on the five reference meetings, ship 0.20.28
+
+- [ ] **Step 1:** Re-crawl Verolanuova, Saronno, Sporting, Solidarietà and the Indoor 1500 live with the fixed crawler through a scratch script calling `crawlFromApi` (never `run()`: it writes into `results.new`), `requestDelayMs` 100, output in the scratchpad; then `bin/rails pdf_results:compare_crawl pdf=<PDF> crawl=<new crawl> imported=1 season=262` for each.
+Expected: 0 rows on one side only (the 7 of the design gone), category and rank differences 0 or each one explained, time differences only the two FICR site errors, laps equal.
+- [ ] **Step 2:** If FICR passes: `DataFix::CrawlParity::PASSED_PROVIDERS = %w[ficr]` (new `app/services/data_fix/crawl_parity.rb`, read by D5) and `docs/crawler/ficr_parity.md` (the five meetings, the table, the explained differences, how to re-run). If not: the note says what fails, nothing passes, D5 offers the FICR crawl without choosing it.
+- [ ] **Step 3:** Docs (`crawler/README.md` FICR section: the known issue becomes the fix; `docs/plans/results-sources-backlog.md` K1, K5), CHANGELOG 0.20.28, `lib/version.rb` PATCH '28'; `cd crawler && npm test`; full suite alone; commit by path.
+- [ ] **Step 4:** Final review of D2 (fresh opus reviewer), one fix pass, ledger.
+
 ## Later deliveries (planned when they start)
 
-- **D2 (0.20.28). FICR parity and crawler fixes (K1, K5 for FICR).** Planned from the K1 spike's findings (the 7 one-side rows, relay members, the two crawler bugs). Expected tasks: the crawler fixes with mocha tests on recorded payloads; a record script and one fixture per reference meeting (Indoor, Verolanuova, Saronno, Sporting, Solidarietà) with the expected LT4; `compare_crawl imported=1` (categories as D1's rule, ranks as `ProgramRanks`); the parity note and the passed-providers list.
 - **D3 (0.20.29). The `goandswim` profile and Go&Swim parity (K5 for Go&Swim).** A layout profile drafted from the Coopernuoto and De Akker PDFs on the profile review page, read with `pdf_results:regress`; `compare_crawl imported=1` on the two pairs; Go&Swim added to the passed-providers list if it passes.
 - **D4 (0.20.30). The link (K6, first half).** Calendar row picker for a provider crawl on the Sources crawler tab (`_meta.fin_event_id` in the crawl request and the LT4), `SeasonBoard::DiskIndex` reading it, the name-match proposal for an unlinked crawl, the `auto_crawl_fallback` switch (off) gating `auto_prepare` for linked provider crawls.
 - **D5 (0.20.31). The rule (K6, second half).** `DataFix::SourceChoice` with its reason codes, `RowRules` and the planner, Phase 1 `_meta.source_choice`, the Step 1 card, the board flag, the commit summary line, a PDF turning good before the commit.

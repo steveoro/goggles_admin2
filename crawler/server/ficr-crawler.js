@@ -29,6 +29,11 @@ const {
   strokeCode
 } = FicrUtil;
 
+// The rows of a result answer (an empty list when it has none).
+function rowsOf(payload) {
+  return Array.isArray(payload?.results) ? payload.results : [];
+}
+
 class FicrCrawler {
   constructor(seasonId = 242, meetingUrl, options = {}) {
     this.seasonId = seasonId;
@@ -48,7 +53,6 @@ class FicrCrawler {
     this.warnings = [];
     this.eventDefinitions = new Map();
     this.categoryDefinitions = new Map();
-    this.rankIndex = new Map();
     this.resultIndex = new Map();
     this.athleteIds = new Set();
   }
@@ -81,7 +85,6 @@ class FicrCrawler {
     this.warnings = [];
     this.eventDefinitions.clear();
     this.categoryDefinitions.clear();
-    this.rankIndex.clear();
     this.resultIndex.clear();
     this.athleteIds.clear();
   }
@@ -142,61 +145,101 @@ class FicrCrawler {
         const definition = this.buildEventDefinition(event, category, source);
         this.eventDefinitions.set(this.eventKey(definition), definition);
         const subcategories = await this.loadSubcategories(source, categoryId, event.tg_TipoGara);
-        const requestedCategories = subcategories.length
-          ? subcategories.map((item) => item.ct_Categoria).filter(Boolean)
-          : ['*'];
-
-        let resultCount = 0;
-        const rankStats = { missingPosition: 0 };
-        // categoryUnknown: summary rows of a relay event; the site did not say
-        // which category each relay belongs to and none is invented.
-        const appendRows = (resultPayload, rawCategory, { categoryUnknown = false } = {}) => {
-          const rows = Array.isArray(resultPayload.results) ? resultPayload.results : [];
-          const isRelay = definition.relay || resultPayload.staffetta === true;
-          const normalizedCategory = categoryUnknown
-            ? null
-            : this.normalizeCategory(rawCategory, subcategories, definition.relay);
-          const eventOutput = this.ensureEvent(output, definition);
-
-          rows.forEach((row, index) => {
-            const result = this.normalizeResultRow({
-              row,
-              index,
-              definition: { ...definition, relay: isRelay },
-              category: normalizedCategory,
-              rawCategory,
-              sourceCategory: categoryId,
-              output,
-              athleteQueue,
-              rankStats
-            });
-            if (result) this.addResult(eventOutput, result);
-          });
-          resultCount += rows.length;
-        };
-
-        for (const rawCategory of requestedCategories) {
-          appendRows(await this.loadResults(source, categoryId, event.tg_TipoGara, rawCategory), rawCategory);
-        }
-        if (definition.relay && resultCount === 0 && requestedCategories[0] !== '*') {
-          const summary = await this.loadResults(source, categoryId, event.tg_TipoGara, '*');
-          appendRows(summary, null, { categoryUnknown: true });
-          const relayCount = Array.isArray(summary.results) ? summary.results.length : 0;
-          if (relayCount > 0) {
-            this.warn(`FICR relay categories of event ${definition.eventCode} (${definition.eventGender}) are unknown: ` +
-              `the site returned no per-category rows, so its ${relayCount} relays come from the summary without category.`);
-          }
-        }
-        if (rankStats.missingPosition > 0) {
-          this.warn(`FICR event ${definition.eventCode} (${definition.eventGender}): ` +
-            `${rankStats.missingPosition} valid rows have no position; ranking left empty.`);
-        }
+        const context = { source, categoryId, event, definition, subcategories, output, athleteQueue };
+        if (definition.relay) await this.crawlRelayEvent(context);
+        else await this.crawlIndividualEvent(context);
       }
     }
 
     await this.enrichAthletes(output, source, athleteQueue);
     this.stripInternalFields(output);
     return output;
+  }
+
+  // An individual event. FICR lists an event's subcategories by the age in the year the season ends, but filters
+  // each subcategory's rows by the age in the meeting's year: a swimmer born in a band's boundary year can be in
+  // no subcategory answer, or in the band below (backlog K1). So the event summary ('*') is the row set, one row
+  // per competitor ('Conc'); the subcategory answers only label the rows (category, and the position when the site
+  // gives one). A row no subcategory returns gets no category: Data-Fix computes it from the year of birth.
+  async crawlIndividualEvent(context) {
+    const { source, categoryId, event, definition, subcategories, output, athleteQueue } = context;
+    const summary = await this.loadResults(source, categoryId, event.tg_TipoGara, '*');
+    if (summary.staffetta === true) return this.crawlRelayEvent(context);
+
+    const labels = new Map();
+    for (const item of subcategories) {
+      const rawCategory = item.ct_Categoria;
+      if (!rawCategory) continue;
+      const payload = await this.loadResults(source, categoryId, event.tg_TipoGara, rawCategory);
+      rowsOf(payload).forEach((row) => {
+        const key = this.competitorKey(row);
+        if (!labels.has(key)) labels.set(key, { rawCategory, row });
+      });
+    }
+
+    const summaryRows = rowsOf(summary);
+    const rows = summaryRows.length ? summaryRows : [...labels.values()].map((label) => label.row);
+    const eventOutput = this.ensureEvent(output, definition);
+    let unlabelled = 0;
+    rows.forEach((row) => {
+      const label = labels.get(this.competitorKey(row));
+      if (!label) unlabelled += 1;
+      const result = this.normalizeResultRow({
+        row: { ...row, Pos: label ? label.row.Pos : undefined },
+        definition,
+        category: label ? this.normalizeCategory(label.rawCategory, subcategories, false) : null,
+        rawCategory: label ? label.rawCategory : null,
+        output,
+        athleteQueue
+      });
+      if (result) this.addResult(eventOutput, result);
+    });
+    if (unlabelled > 0) {
+      this.warn(`FICR event ${definition.eventCode} (${definition.eventGender}): ${unlabelled} rows only in the event summary ` +
+        '(no subcategory returned them): their category is left to Data-Fix.');
+    }
+    return eventOutput;
+  }
+
+  // A relay event: the subcategory answers, else (all empty) the summary rows without category.
+  async crawlRelayEvent({ source, categoryId, event, definition, subcategories, output, athleteQueue }) {
+    const requestedCategories = subcategories.length
+      ? subcategories.map((item) => item.ct_Categoria).filter(Boolean)
+      : ['*'];
+    let resultCount = 0;
+    // categoryUnknown: summary rows of a relay event; the site did not say
+    // which category each relay belongs to and none is invented.
+    const appendRows = (resultPayload, rawCategory, { categoryUnknown = false } = {}) => {
+      const rows = rowsOf(resultPayload);
+      const normalizedCategory = categoryUnknown ? null : this.normalizeCategory(rawCategory, subcategories, true);
+      const eventOutput = this.ensureEvent(output, definition);
+      rows.forEach((row) => {
+        const result = this.normalizeResultRow({
+          row, definition: { ...definition, relay: true }, category: normalizedCategory, rawCategory, output, athleteQueue
+        });
+        if (result) this.addResult(eventOutput, result);
+      });
+      resultCount += rows.length;
+    };
+
+    for (const rawCategory of requestedCategories) {
+      appendRows(await this.loadResults(source, categoryId, event.tg_TipoGara, rawCategory), rawCategory);
+    }
+    if (resultCount === 0 && requestedCategories[0] !== '*') {
+      const summary = await this.loadResults(source, categoryId, event.tg_TipoGara, '*');
+      appendRows(summary, null, { categoryUnknown: true });
+      const relayCount = rowsOf(summary).length;
+      if (relayCount > 0) {
+        this.warn(`FICR relay categories of event ${definition.eventCode} (${definition.eventGender}) are unknown: ` +
+          `the site returned no per-category rows, so its ${relayCount} relays come from the summary without category.`);
+      }
+    }
+  }
+
+  // The competitor of a result row: its 'Conc' (one per entry in the event), else its name and year.
+  competitorKey(row) {
+    const conc = nullable(row.Conc);
+    return conc !== null ? `conc|${conc}` : `name|${clean(row.Cognome)}|${clean(row.Nome)}|${clean(row.Anno)}`;
   }
 
   async crawlWithBrowser(source) {
@@ -285,32 +328,33 @@ class FicrCrawler {
     };
   }
 
-  normalizeResultRow({ row, index, definition, category, rawCategory, sourceCategory, output, athleteQueue, rankStats }) {
+  normalizeResultRow({ row, definition, category, rawCategory, output, athleteQueue }) {
     const teamName = clean(row.Sq || row.Soc);
     const timing = cleanNullable(row.Tempo);
     const disqualified = row.Causa !== null && row.Causa !== undefined && row.Causa !== '';
     // Only a valid timed row is ranked; DSQ / absent / not classified rows get no rank.
-    // The rank is the site's own: never computed here.
+    // The rank is the site's own (most rows give none): never computed here, Data-Fix ranks every program.
     const hasTime = !!timing && /^\d/.test(timing);
     const hasPosition = row.Pos !== undefined && row.Pos !== null && row.Pos !== '';
-    let ranking = null;
-    if (!disqualified && hasTime) {
-      if (hasPosition) ranking = row.Pos;
-      else if (rankStats) rankStats.missingPosition += 1;
-    }
+    const ranking = !disqualified && hasTime && hasPosition ? row.Pos : null;
+    // The site's row state ('sigla'): CL classified; anything else (NP: did not start...) is kept as the row's
+    // printed marker, read by Data-Fix (Import::ResultOutcome).
+    const status = clean(row.sigla).toUpperCase();
     const common = {
       ranking,
       team: this.addTeam(output, teamName),
       timing,
       category,
       heat: nullable(row.Batteria),
-      heat_position: nullable(row.Batteria),
+      // (the rows give no place in the heat: never the heat number)
+      heat_position: null,
       lane: nullable(row.Corsia),
       standard_points: positiveOrNull(row.PuntiAss),
       team_points: positiveOrNull(row.PuntiSottoCat),
       meeting_points: positiveOrNull(row.PuntiP),
       disqualified
     };
+    if (status && status !== 'CL') common.status = status;
 
     if (definition.relay) {
       return {
@@ -347,7 +391,6 @@ class FicrCrawler {
       source_competitor_id: nullable(row.Conc),
       source_badge: nullable(row.Codice)
     };
-    this.rankIndex.set(this.rankKey(definition, category, athleteId, sourceCategory), result.ranking);
     return result;
   }
 
@@ -383,12 +426,17 @@ class FicrCrawler {
       const first = rows[0];
       const definition = this.findEventDefinition(first.TipoGara, swimmer?.gender);
       if (!definition || definition.relay) return;
-      const sourceCategory = clean(first.Categoria);
-      const category = this.findCategoryForHistory(definition, sourceCategory, athleteId);
-      const eventOutput = this.ensureEvent(output, definition);
-      const existing = eventOutput.results.find((result) =>
-        result.swimmer === swimmerKey && result.category === category
-      );
+      const eventOutput = output.events.find((item) => this.eventKey(item) === this.eventKey(definition));
+      const competitor = nullable(first.NumConc);
+      const results = eventOutput ? eventOutput.results : [];
+      // The history gives laps to the result of the same entry ('NumConc' = the row's 'Conc'), else of the same
+      // swimmer; it never adds a result (every swim is in the event summary).
+      const existing = (competitor !== null && results.find((result) => result.source_competitor_id === competitor)) ||
+        results.find((result) => result.swimmer === swimmerKey);
+      if (!existing) {
+        this.warn(`FICR athlete ${athleteId}: the history of event ${definition.eventCode} matches no result; its laps are skipped.`);
+        return;
+      }
       const orderedRows = rows
         .filter((row) => Number(row.Metri) > 0)
         .sort((a, b) => Number(a.Metri) - Number(b.Metri));
@@ -396,47 +444,19 @@ class FicrCrawler {
       const intermediateRows = eventLength > 50
         ? orderedRows.filter((row) => Number(row.Metri) < eventLength)
         : [];
-      const laps = intermediateRows.map((row, index, all) => ({
+      existing.laps = intermediateRows.map((row, index, all) => ({
         distance: `${Number(row.Metri)}m`,
         timing: cleanNullable(row.Tempo),
         delta: deltaTiming(cleanNullable(row.Tempo), index > 0 ? all[index - 1].Tempo : null),
         position: nullable(row.Pos)
       }));
-      const finalTiming = cleanNullable(orderedRows[orderedRows.length - 1]?.Tempo);
-      const result = existing || {
-        ranking: this.rankIndex.get(this.rankKey(definition, category, athleteId, sourceCategory)) ?? null,
-        swimmer: swimmerKey,
-        team: this.addTeam(output, clean(first.Squadra)),
-        timing: finalTiming,
-        category,
-        gender: swimmer?.gender || normalizeGender(athlete.Sex) || '',
-        heat: nullable(first.Batteria),
-        heat_position: nullable(first.Batteria),
-        lane: nullable(first.Corsia),
-        nation: null,
-        source_category: sourceCategory,
-        source_athlete_id: athleteId
-      };
-      result.laps = laps;
-      result.timing = result.timing || finalTiming;
-      if (!existing) this.addResult(eventOutput, result);
+      existing.timing = existing.timing || cleanNullable(orderedRows[orderedRows.length - 1]?.Tempo);
     });
   }
 
   findEventDefinition(eventId, gender) {
     const candidates = [...this.eventDefinitions.values()].filter((definition) => definition.sourceEventId === String(eventId));
     return candidates.find((definition) => !gender || definition.eventGender === gender) || candidates[0];
-  }
-
-  findCategoryForHistory(definition, sourceCategory, athleteId) {
-    const prefix = `${this.eventKey(definition)}|`;
-    const candidates = [...this.rankIndex.entries()]
-      .filter(([key]) => key.startsWith(prefix))
-      .filter(([key]) => key.endsWith(`|${sourceCategory || ''}`))
-      .filter(([key]) => key.includes(`|${athleteId}|`));
-    const candidate = candidates[0]?.[0];
-    if (candidate) return candidate.slice(prefix.length).split('|')[0];
-    return this.normalizeCategory(sourceCategory, [], false);
   }
 
   ensureEvent(output, definition) {
@@ -460,7 +480,9 @@ class FicrCrawler {
   addResult(event, result) {
     const key = result.relay
       ? `relay|${result.team}|${result.category}|${result.timing}|${result.lane || ''}|${result.heat || ''}|${result.source_competitor_id || ''}`
-      : `${result.swimmer}|${result.category}`;
+      : (result.source_competitor_id !== null && result.source_competitor_id !== undefined
+        ? `conc|${result.source_competitor_id}|${result.heat || ''}`
+        : `${result.swimmer}|${result.category}`);
     if (!event.results.some((item) => item.__key === key)) {
       result.__key = key;
       event.results.push(result);
@@ -513,10 +535,6 @@ class FicrCrawler {
 
   eventKey(event) {
     return `${event.eventCode}|${event.eventGender}|${event.relay ? 'R' : 'I'}`;
-  }
-
-  rankKey(definition, category, athleteId, sourceCategory) {
-    return `${this.eventKey(definition)}|${category}|${athleteId}|${sourceCategory || ''}`;
   }
 
   stripInternalFields(output) {

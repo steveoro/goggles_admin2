@@ -296,6 +296,17 @@ RSpec.describe DataFix::SourceResolver, type: :service do
       expect(backups.size).to eq(1)
     end
 
+    it 'fills the blank categories of a FICR crawl (rows no FICR subcategory returned)' do
+      data = ficr_crawl(year: 1962, category: nil)
+      data['events'][0]['results'][0]['source_category'] = nil
+      write_json(ficr_path, data)
+
+      resolver.resolve_working_source_path(ficr_path)
+
+      expect(resolved_data.dig('events', 0, 'results', 0, 'category')).to eq('M65')
+      expect(resolved_data['_meta']).to include(mark)
+    end
+
     it 'keeps a category the operator edited after the mark' do
       write_json(ficr_path, ficr_crawl(year: 1962, category: 'M60', meta: mark))
       before_content = File.read(ficr_path)

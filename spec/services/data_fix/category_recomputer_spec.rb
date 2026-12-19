@@ -272,6 +272,21 @@ RSpec.describe DataFix::CategoryRecomputer do
       expect(JSON.parse(File.read(result[:backup_path])).dig('_meta', 'category_rule')).to be_nil
     end
 
+    # (0.20.28: a FICR crawl row no subcategory returned has no category: Data-Fix computes it)
+    it 'fills a blank individual category when asked, and leaves it blank when not' do
+      payload = recompute_payload.merge('events' => [{ 'relay' => false, 'results' => [{ 'swimmer' => 'F|DOE|JANE|1956|TEAM', 'category' => nil }] }])
+      allow(Import::CategoryComputer).to receive(:compute_category).and_return([70, 'M70'])
+
+      write_source(payload)
+      described_class.new(source_path:, season:, meeting_date: '2026-11-08', categories_cache:).call
+      expect(JSON.parse(File.read(source_path)).dig('events', 0, 'results', 0, 'category')).to be_nil
+
+      write_source(payload)
+      result = described_class.new(source_path:, season:, meeting_date: '2026-11-08', categories_cache:, fill_blank: true).call
+      expect(JSON.parse(File.read(source_path)).dig('events', 0, 'results', 0, 'category')).to eq('M70')
+      expect(result[:result_categories_changed]).to eq(1)
+    end
+
     it 'writes nothing when the meta is already there and no category changes' do
       write_source(recompute_payload.except('events').merge('_meta' => mark))
       before_content = File.read(source_path)

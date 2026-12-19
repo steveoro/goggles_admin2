@@ -258,9 +258,7 @@ class DataFixPrepareJob < ApplicationJob # rubocop:disable Metrics/ClassLength
     season = GogglesDb::Season.find_by(id: Ops::PipelineSource.season_id_for(@working_path))
     return false unless season # (the resolver skips it too)
 
-    data = @resolver.parsed_source_json(@working_path)
-    @resolver.ficr_crawl_to_mark?(data) ||
-      @resolver.lt4_result_categories_need_normalization?(data, PdfResults::CategoriesCache.cached_for(season))
+    @resolver.category_recompute_options(@resolver.parsed_source_json(@working_path), PdfResults::CategoriesCache.cached_for(season)).present?
   end
 
   # A commit of the source is queued or running (an unreadable check counts as pending: fail closed).

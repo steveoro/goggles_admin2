@@ -137,10 +137,13 @@ namespace :pdf_results do # rubocop:disable Metrics/BlockLength
     Read-only report "PDF against crawl": compares the results of a PDF extraction with a crawl LT4 of the same meeting
     (PdfResults::CrawlComparison on PdfResults::Scoring: results paired by swimmer name and year, relays by name or
     team; time, category, rank, gender, team, name, DSQ, laps; rows only in the PDF / only in the crawl; event genders).
-    Args: pdf=<result PDF | PDF LT4> crawl=<crawl LT4> [limit=<n>|all] [out=<file.json>]
+    Args: pdf=<result PDF | PDF LT4> crawl=<crawl LT4> [imported=1 [season=<id>]] [limit=<n>|all] [out=<file.json>]
       - pdf: a result PDF in crawler/data/pdfs/<season>/ or archived in crawler/data/pdfs.done/<season>/, extracted
         first into a temporary folder (never into crawler/data/results.new), or an LT4 file written from one;
       - crawl: the LT4 file of the crawl (results.new/<season>/ or results.done/<season>/);
+      - imported=1: compare the crawl as Data-Fix would store it (PdfResults::CrawlComparison::Imported: categories
+        by Data-Fix's rule, e.g. a FICR crawl's from the year of birth; individual ranks per event, category and
+        gender); season: the crawl's season (default: the name of the crawl's folder);
       - limit: how many rows of each list to print (default 30; 'all' prints every one);
       - out: also write the full report as JSON to this file.
   DESC
@@ -149,7 +152,8 @@ namespace :pdf_results do # rubocop:disable Metrics/BlockLength
     crawl = ENV.fetch('crawl', nil).presence
     extract = pdf.to_s.downcase.end_with?('.pdf')
     unless pdf && crawl && File.file?(crawl) && (extract || File.file?(pdf))
-      warn 'Usage: pdf_results:compare_crawl pdf=<result PDF | PDF LT4> crawl=<crawl LT4> [limit=<n>|all] [out=<file.json>] ' \
+      warn 'Usage: pdf_results:compare_crawl pdf=<result PDF | PDF LT4> crawl=<crawl LT4> [imported=1 [season=<id>]] ' \
+           '[limit=<n>|all] [out=<file.json>] ' \
            '(the LT4 files must exist)'
       exit 1
     end
@@ -157,9 +161,15 @@ namespace :pdf_results do # rubocop:disable Metrics/BlockLength
     limit = ENV.fetch('limit', nil).to_s
     limit = limit == 'all' ? nil : (limit.to_i.nonzero? || 30)
     out = ENV.fetch('out', nil).presence
+    crawl_lt4 = JSON.parse(File.read(crawl))
+    season = PdfResults::CrawlComparison::Imported.season_for(crawl, ENV.fetch('season', nil)) if ENV['imported'] == '1'
+    abort 'imported=1 needs the season: season=<id>, or the crawl in a <season id> folder' if ENV['imported'] == '1' && !season
+    crawl_lt4 = PdfResults::CrawlComparison::Imported.call(crawl_lt4, season:) if season
     compare = lambda do |pdf_lt4|
-      report = PdfResults::CrawlComparison.call(JSON.parse(File.read(pdf_lt4)), JSON.parse(File.read(crawl)))
-      puts "PDF LT4: #{pdf_lt4}", "Crawl:   #{File.expand_path(crawl)}", PdfResults::CrawlComparison::Formatter.call(report, limit:)
+      report = PdfResults::CrawlComparison.call(JSON.parse(File.read(pdf_lt4)), crawl_lt4)
+      puts "PDF LT4: #{pdf_lt4}", "Crawl:   #{File.expand_path(crawl)}"
+      puts "Crawl side: as Data-Fix would store it (season #{season.id}: categories by its rule, ranks per program)" if season
+      puts PdfResults::CrawlComparison::Formatter.call(report, limit:)
       if out
         File.write(out, JSON.pretty_generate(report.to_h))
         puts '', "Full report written to #{out}"

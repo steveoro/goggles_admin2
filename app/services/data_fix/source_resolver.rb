@@ -213,8 +213,10 @@ module DataFix
 
       data_hash = parsed_source_json(source_path)
       categories_cache = PdfResults::CategoriesCache.cached_for(season)
-      ficr = ficr_crawl_to_mark?(data_hash)
-      return unless ficr || lt4_result_categories_need_normalization?(data_hash, categories_cache)
+      options = category_recompute_options(data_hash, categories_cache)
+      return unless options
+
+      ficr = options[:meta].present?
 
       raw_date = data_hash['dates'].to_s.split(',').first.presence || data_hash['meeting_date']
       meeting_date = raw_date.present? ? Date.parse(raw_date.to_s) : nil
@@ -225,7 +227,7 @@ module DataFix
         season: season,
         meeting_date: meeting_date,
         categories_cache: categories_cache,
-        meta: (FICR_CATEGORY_RULE if ficr)
+        **options
       ).call
       return if result[:backup_path].blank?
 
@@ -255,6 +257,16 @@ module DataFix
       pipeline.hold_lease! { phases.each { |phase| pipeline.rebase_source!(phase) } }
     rescue DataFix::Pipeline::LeaseBusyError => e
       Rails.logger.info("[DataFix::SourceResolver] phases of #{source_path} left stale: #{e.message}")
+    end
+
+    # The DataFix::CategoryRecomputer options of the automatic category rewrite of an LT4 source (#normalize_lt4_result_categories),
+    # nil when none is due: an unmarked FICR crawl gets the mark and its blank categories filled; a source with a
+    # category that is not a season code gets its categories normalised. (Also used by PdfResults::CrawlComparison::Imported.)
+    def category_recompute_options(data_hash, categories_cache)
+      return { meta: FICR_CATEGORY_RULE, fill_blank: true } if ficr_crawl_to_mark?(data_hash)
+      return { meta: nil, fill_blank: false } if lt4_result_categories_need_normalization?(data_hash, categories_cache)
+
+      nil
     end
 
     # TRUE for a FICR crawl (`meetingURL` on the FICR site) not yet marked with FICR_CATEGORY_RULE.

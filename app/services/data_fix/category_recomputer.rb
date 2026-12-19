@@ -13,13 +13,16 @@ module DataFix
 
     # - meta: a Hash merged into the source's `_meta` (e.g. DataFix::SourceResolver::FICR_CATEGORY_RULE); the file
     #   is written when a category changes or when a key of +meta+ is not already there with the same value.
-    def initialize(source_path:, season:, meeting_date:, categories_cache:, progress: nil, meta: nil)
+    # - fill_blank: true to give an individual result without a category the computed one (a FICR crawl row no
+    #   FICR subcategory returned); by default such a result is left as it is.
+    def initialize(source_path:, season:, meeting_date:, categories_cache:, progress: nil, meta: nil, fill_blank: false)
       @source_path = source_path
       @season = season
       @meeting_date = meeting_date
       @categories_cache = categories_cache
       @progress = progress || ->(_message, _current, _total) {}
       @meta = meta.presence
+      @fill_blank = fill_blank == true
     end
 
     def call
@@ -151,7 +154,7 @@ module DataFix
       when Hash
         relay_event = node if node['relay'] == true && node.key?('results')
         if relay_event.nil? && node['relay'] != true
-          update_result_category(node, swimmer_index, stats) if node['category'].present? && node['swimmer'].present?
+          update_result_category(node, swimmer_index, stats) if node['swimmer'].present? && (@fill_blank || node['category'].present?)
         elsif relay_result_row?(node)
           update_relay_result_category(node, relay_event || {}, swimmer_index, stats)
         end

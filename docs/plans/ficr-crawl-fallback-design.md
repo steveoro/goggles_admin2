@@ -25,7 +25,7 @@ Season 262 results sources on disk: 43 FIN crawls, 6 FICR crawls (the five below
 | Event gender | individual events are `X` in the crawl, one per gender in the PDF; each result's own gender is equal wherever the PDF prints one (K4) |
 | Names | the crawl has the whole name where the FICR PDF cuts it (49 at Saronno, 76 at Verolanuova): the crawl is the better side |
 
-The rows only on one side: SICA Anna Maria (Indoor 1500 SL, printed twice in the PDF), LANDANESI Mattia and RITARDO Veronica (Verolanuova), CAPITANO Adele (Sporting), DAMIANI Valeria ×2 (Solidarietà); MERCATI Gherardo only in the crawl (Verolanuova 200 DO).
+The rows only on one side: SICA Anna Maria (Indoor 1500 SL, in the PDF and in no subcategory answer), LANDANESI Mattia and RITARDO Veronica (Verolanuova), CAPITANO Adele (Sporting), DAMIANI Valeria ×2 (Solidarietà); MERCATI Gherardo only in the crawl (Verolanuova 200 DO).
 
 In the DB, the eight FICR and Go&Swim meetings of season 262 (6,466 individual results) hold no category outside the swimmer's age at 2027, but for the FICR ones only because each was re-imported afterwards from its FIN crawl or its PDF: the committed FICR crawl files still hold FICR's bands (Sporting 115, Saronno 289, Solidarietà 82, Verolanuova 142 rows one band younger), and Phase 5 keeps a printed category that is a season code, so **a FICR crawl committed by itself stores the wrong band** (one swimmer checked: SANFELICI Monica, 1962, M60 in the crawl, M65 in the DB after the PDF re-import). The three Go&Swim crawls already carry the right band (0 of 3,397 rows off; the Go&Swim site groups by the FIN rule) and hold their relay swimmers. The Go&Swim crawls cannot be measured against their PDFs until a profile reads them.
 
