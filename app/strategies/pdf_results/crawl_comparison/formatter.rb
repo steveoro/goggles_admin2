@@ -11,7 +11,7 @@ module PdfResults
     #
     module Formatter
       ROW_COLUMNS = { pdf: 'PDF', crawl: 'Crawl', paired: 'Paired', only_pdf: 'Only PDF', only_crawl: 'Only crawl' }.freeze
-      FIELD_COLUMNS = { compared: 'Compared', equal: 'Equal', different: 'Different', crawl_empty: 'Crawl empty' }.freeze
+      FIELD_COLUMNS = { compared: 'Compared', equal: 'Equal', different: 'Different', pdf_empty: 'PDF empty', crawl_empty: 'Crawl empty' }.freeze
 
       module_function
 

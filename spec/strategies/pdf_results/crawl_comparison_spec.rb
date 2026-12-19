@@ -39,10 +39,10 @@ RSpec.describe PdfResults::CrawlComparison do
   end
 
   it 'compares each field of the pairs, counting the values the crawl leaves empty', :aggregate_failures do
-    expect(report.fields['category']).to eq(compared: 2, equal: 1, different: 1, crawl_empty: 0)
-    expect(report.fields['time']).to eq(compared: 2, equal: 1, different: 1, crawl_empty: 0)
-    expect(report.fields['rank']).to eq(compared: 0, equal: 0, different: 0, crawl_empty: 2)
-    expect(report.fields['laps']).to eq(compared: 1, equal: 1, different: 0, crawl_empty: 0)
+    expect(report.fields['category']).to eq(compared: 2, equal: 1, different: 1, pdf_empty: 0, crawl_empty: 0)
+    expect(report.fields['time']).to eq(compared: 2, equal: 1, different: 1, pdf_empty: 0, crawl_empty: 0)
+    expect(report.fields['rank']).to eq(compared: 0, equal: 0, different: 0, pdf_empty: 0, crawl_empty: 2)
+    expect(report.fields['laps']).to eq(compared: 1, equal: 1, different: 0, pdf_empty: 0, crawl_empty: 0)
   end
 
   it 'lists the differences by field, times as printed', :aggregate_failures do
@@ -55,6 +55,19 @@ RSpec.describe PdfResults::CrawlComparison do
 
   it 'notes a field the crawl leaves empty in every pair and the event genders that differ' do
     expect(report.notes).to contain_exactly('rank: the crawl has none in any pair (the PDF has one in 2)', '1500SL: PDF F, M / crawl X')
+  end
+
+  # A FICR riepilogo prints no category rank and no gender: the pairs where only the crawl has a value are no
+  # differences.
+  it 'counts apart the values the PDF leaves empty, out of the differences', :aggregate_failures do
+    pdf_lt4['events'].each { |event| event['results'].each { |result| result['ranking'] = nil } }
+    crawl_lt4['events'].first['results'].each_with_index { |result, index| result['ranking'] = index + 1 }
+    pdf_lt4['events'].last['results'].first['laps'] = []
+    expect(report.fields['rank']).to eq(compared: 0, equal: 0, different: 0, pdf_empty: 2, crawl_empty: 0)
+    expect(report.fields['laps']).to eq(compared: 0, equal: 0, different: 0, pdf_empty: 1, crawl_empty: 0)
+    expect(report.differences.pluck(:field)).to contain_exactly('category', 'time')
+    expect(report.notes).to include('rank: the PDF has none in any pair (the crawl has one in 2)')
+    expect(described_class::Formatter.call(report)).to include('PDF empty')
   end
 
   it 'formats the report in the compare_db style', :aggregate_failures do

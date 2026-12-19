@@ -12,7 +12,7 @@ module PdfResults
     #
     # Entry keys: +:raw+, +:relay+, +:name+ (normalised "last first"), +:year+, +:gender+ ('F' | 'M' | nil), +:team+,
     # +:relay_key+ (a relay: its relay name, else its team; normalised as the team), +:category+, +:time+ (hundredths),
-    # +:rank+, +:dsq+, +:laps+ ({ metres => hundredths }), +:bucket+, +:label+.
+    # +:rank+ (an Integer when printed as digits), +:dsq+, +:laps+ ({ metres => hundredths }), +:bucket+, +:label+.
     #
     # The normalisers are local, deliberately independent of PdfResults::Tokens (the scoring must not share the
     # extractor's reading of a value).
@@ -48,7 +48,7 @@ module PdfResults
         team = result['team'].to_s.presence || result['relay_name'].to_s
         identity(result, info, relay).merge(
           raw: result, relay:, bucket:, team: norm_team(team), category: result['category'].to_s.strip.upcase,
-          relay_key: (relay_key(result, team) if relay), time: norm_timing(result['timing']), rank: result['ranking'],
+          relay_key: (relay_key(result, team) if relay), time: norm_timing(result['timing']), rank: norm_rank(result['ranking']),
           dsq: result['disqualified'] == true, laps: laps_of(result), label: label_for(result, info, team, relay)
         )
       end
@@ -66,11 +66,12 @@ module PdfResults
       end
 
       # { last:, first:, year:, gender: } from the dictionary entry or, failing that, from the key 'G|LAST|FIRST|YEAR|TEAM'
-      # (the gender part may be empty or missing altogether on the candidate side).
+      # (the gender part may be empty or missing altogether on the candidate side; an LT2 dictionary converted to LT4,
+      # the FIN crawl working copies, has no 'lastName': 'complete_name', 'year_of_birth', 'gender_type').
       def swimmer_info(key, dict)
         entry = dict[key]
         key_gender = key.to_s.split('|', -1).first if key.to_s.count('|') >= 4
-        return key_info(key, key_gender) unless entry.is_a?(Hash)
+        return key_info(key, key_gender) unless entry.is_a?(Hash) && entry.key?('lastName')
 
         { last: entry['lastName'], first: entry['firstName'], year: entry['year']&.to_i, gender: entry['gender'] || key_gender }
       end
@@ -97,6 +98,9 @@ module PdfResults
       def norm_name(text)
         text.to_s.unicode_normalize(:nfd).gsub(/\p{Mn}/, '').downcase.gsub(/[^a-z0-9]+/, ' ').strip
       end
+
+      # A rank printed as a string ("1": the FIN crawl working copies) as an Integer; any other value as it is.
+      def norm_rank(value) = value.is_a?(String) && value.strip.match?(/\A\d+\z/) ? value.strip.to_i : value
 
       # Case and whitespace only (the PDF prints teams in capitals, the site in its own casing).
       def norm_team(text)

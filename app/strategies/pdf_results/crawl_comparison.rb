@@ -10,11 +10,13 @@ module PdfResults
   #
   # Report:
   # - +rows+: { 'Individual results' / 'Relays' => { pdf:, crawl:, paired:, only_pdf:, only_crawl: } };
-  # - +fields+: { label => { compared:, equal:, different:, crawl_empty: } } over the pairs (+crawl_empty+: the crawl has
-  #   no value where the PDF has one: not compared);
-  # - +differences+: [{ field:, who:, item:, pdf:, crawl: }] (+item+: the lap, "lap 100", for a lap; times as printed);
+  # - +fields+: { label => { compared:, equal:, different:, pdf_empty:, crawl_empty: } } over the pairs (+compared+: both
+  #   sides have a value; +pdf_empty+ / +crawl_empty+: only the other side has one, not compared: a FICR riepilogo prints
+  #   no category rank, a FICR crawl no rank at all; laps count laps, not pairs);
+  # - +differences+: [{ field:, who:, item:, pdf:, crawl: }], the pairs compared that differ (+item+: the lap, "lap 100",
+  #   for a lap; times as m'ss.hh);
   # - +only_pdf+, +only_crawl+: the labels of the rows of one side only;
-  # - +notes+: a field the crawl leaves empty in every pair, the event codes whose genders differ (the FICR crawl files
+  # - +notes+: a field one side leaves empty in every pair, the event codes whose genders differ (the FICR crawl files
   #   a mixed event as 'X' where the PDF prints one event per gender).
   #
   class CrawlComparison
@@ -22,8 +24,8 @@ module PdfResults
     # out).
     FIELDS = { final_time: 'time', category: 'category', rank: 'rank', gender: 'gender', team: 'team', name_exact: 'name',
                dsq: 'DSQ', laps: 'laps', relay_time: 'relay time' }.freeze
-    # A crawl lap the PDF lacks (laps recall) is a lap difference.
-    DIFFERENCE_FIELDS = FIELDS.merge(laps_recall: 'laps').freeze
+    # A crawl lap the PDF lacks (laps recall: never in the laps measure) counts as a lap the PDF leaves empty.
+    PDF_EMPTY_ALSO = { laps: :laps_recall }.freeze
     ROWS = { 'Individual results' => %i[result_recall extra_results], 'Relays' => %i[relay_recall relay_extra] }.freeze
 
     Report = Data.define(:rows, :fields, :differences, :only_pdf, :only_crawl, :notes)
@@ -38,8 +40,10 @@ module PdfResults
 
     def call
       scoring = Scoring.call(@pdf, @crawl, limit: nil)
-      fields = FIELDS.to_h { |measure, label| [label, field_stat(scoring[:measures][measure])] }
-      Report.new(rows: rows(scoring[:measures]), fields:, differences: differences(scoring[:mismatches]),
+      blank, compared = scoring[:mismatches].partition { |mismatch| blank?(mismatch[:candidate]) }
+      @pdf_empty = blank.pluck(:measure).tally
+      fields = FIELDS.to_h { |measure, label| [label, field_stat(measure, scoring[:measures][measure])] }
+      Report.new(rows: rows(scoring[:measures]), fields:, differences: differences(compared),
                  only_pdf: scoring[:extra], only_crawl: scoring[:missing], notes: empty_notes(fields) + gender_notes)
     end
 
@@ -53,13 +57,19 @@ module PdfResults
       end
     end
 
-    def field_stat(stat)
-      { compared: stat[:total], equal: stat[:matched], different: stat[:total] - stat[:matched], crawl_empty: stat[:no_truth] }
+    def blank?(value) = value.nil? || value == ''
+
+    # The stat of a field; the pairs whose PDF side is empty (Scoring counts them as mismatches) are taken out of it.
+    def field_stat(measure, stat)
+      own = @pdf_empty.fetch(measure, 0)
+      compared = stat[:total] - own
+      { compared:, equal: stat[:matched], different: compared - stat[:matched],
+        pdf_empty: own + @pdf_empty.fetch(PDF_EMPTY_ALSO[measure], 0), crawl_empty: stat[:no_truth] }
     end
 
     def differences(mismatches)
       mismatches.filter_map do |mismatch|
-        field = DIFFERENCE_FIELDS[mismatch[:measure]]
+        field = FIELDS[mismatch[:measure]]
         next unless field
 
         item = mismatch[:field] if mismatch[:field].start_with?('lap ')
@@ -80,8 +90,10 @@ module PdfResults
     end
 
     def empty_notes(fields)
-      fields.filter_map do |label, stat|
-        "#{label}: the crawl has none in any pair (the PDF has one in #{stat[:crawl_empty]})" if stat[:compared].zero? && stat[:crawl_empty].positive?
+      fields.select { |_label, stat| stat[:compared].zero? }.flat_map do |label, stat|
+        { 'crawl' => [stat[:crawl_empty], 'PDF'], 'PDF' => [stat[:pdf_empty], 'crawl'] }.filter_map do |side, (count, other)|
+          "#{label}: the #{side} has none in any pair (the #{other} has one in #{count})" if count.positive?
+        end
       end
     end
 

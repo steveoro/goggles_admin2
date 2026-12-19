@@ -476,7 +476,7 @@ Pulled forward on 2026-12-18: the 4° Trofeo Christmas Swim 2026, prepared by th
 ### Task 16: Measure on the Indoor, ship 0.20.26
 
 - [x] `bin/rails pdf_results:compare_crawl pdf=crawler/data/results.done/262/2026-11-22-Campionato_Indoor-res-lt4.json crawl=…` and with `pdf=` the PDF itself: SICA ANNA MARIA only in the PDF; no crawl rank in any of the 72 pairs (68 PDF ranks); 10 category differences; 1500SL PDF F, M / crawl X.
-- [ ] Docs (`result_extraction.md` next to `compare_db`), backlog T2 done, CHANGELOG, version 0.20.26, full suite, commit on `main`; fresh review, one fix pass.
+- [x] Docs (`result_extraction.md` next to `compare_db`), backlog T2 done, CHANGELOG, version 0.20.26, full suite, commit on `main`; fresh review, one fix pass (FIN crawl working copies read, a "PDF empty" column).
 
 **Done when** (design): the Indoor shows the differences the backlog lists for K1-K4 (one swimmer missing from the crawl, every crawl rank empty, ten categories one band younger, one mixed crawl event against one per gender).
 

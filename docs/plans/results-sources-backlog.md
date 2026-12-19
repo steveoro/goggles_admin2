@@ -135,6 +135,8 @@ Compare a PDF LT4 with a crawl LT4 of the same meeting (done by hand for the Ind
 
 - Done in 0.20.26 (`PdfResults::CrawlComparison` on `PdfResults::Scoring`, plan Tasks 15-16): `bin/rails pdf_results:compare_crawl pdf=<PDF or PDF LT4> crawl=<crawl LT4> [limit=] [out=]`. On the Indoor it shows the K1-K4 findings: SICA ANNA MARIA only in the PDF, every crawl rank empty (68 PDF ranks), ten categories one band younger in the crawl, 1500SL as F, M in the PDF and X in the crawl.
 
+- Final review of 0.20.26: the FIN crawl working copies (LT2 converted to LT4, 100 of the 110 crawl LT4s on disk: a swimmer dictionary without `lastName`, ranks as strings) paired nothing; they are read now (Lalla Cecchi 2026: 465 of 465 paired), and a value only the crawl has counts under "PDF empty", not as a difference (989 of 1085 "differences" on XXI Solidarietà were FICR riepilogo ranks and genders). Left for K1: a crawl file without results (the manifest LT4 next to the crawl, the LT2 `.json`) gives an all-zero report with no warning; the gender note prints an empty PDF gender as nothing ("50SL: PDF  / crawl F, M"); names the PDF cuts short count as name differences (Saronno 49, Verolanuova 76; compare by prefix as `DbComparison::Names`); a PDF lap the crawl lacks is not counted; `out=` into a missing folder and `limit=-1` end in a backtrace (as `compare_db`).
+
 ## 1. FICR crawler as a reliable fallback (*idea*)
 
 The operator decision stays: the PDF is the source of truth. The aim is a FICR crawl close enough to the PDF to replace it when the PDF is missing, has no profile, or its report has errors.

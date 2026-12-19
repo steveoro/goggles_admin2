@@ -111,6 +111,19 @@ RSpec.describe PdfResults::Scoring do
     expect(described_class.format(report)).not_to include('no_truth')
   end
 
+  # The FIN crawl working copies (LT2 converted to LT4) keep a dictionary without 'lastName' / 'firstName' / 'year'
+  # ('complete_name', 'year_of_birth', 'gender_type') and their ranks as strings.
+  it 'reads a truth whose swimmer dictionary is an LT2 one from its keys, and its ranks printed as strings', :aggregate_failures do
+    lt2 = lt4(rossi.merge('ranking' => '1'), bianchi.merge('ranking' => '2'))
+    lt2['swimmers'] = lt2['swimmers'].to_h do |key, entry|
+      [key, { 'complete_name' => "#{entry['lastName']} #{entry['firstName']}", 'year_of_birth' => entry['year'].to_s, 'gender_type' => 'M' }]
+    end
+    report = described_class.call(lt4(rossi, bianchi), lt2)
+    expect(measures(report)[:result_recall]).to include(matched: 2, total: 2)
+    expect(measures(report)[:rank]).to include(matched: 2, total: 2)
+    expect(measures(report)[:name_exact]).to include(matched: 2, total: 2)
+  end
+
   it 'marks laps as not scored when the truth has none' do
     bare = lt4(result('ROSSI MARIO ALBERTO', 1990, '30.10', rank: 1))
     report = described_class.call(truth, bare)
