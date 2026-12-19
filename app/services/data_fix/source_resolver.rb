@@ -11,6 +11,9 @@ module DataFix
   # would otherwise leak stale JSON across writes performed by other requests.
   class SourceResolver
     MEETING_ONLY_RE = /"meeting_only"\s*:\s*true/
+    # Mark of a FICR crawl whose individual categories were computed by Data-Fix's rule (#normalize_lt4_result_categories).
+    FICR_CATEGORY_RULE = { 'category_rule' => 'year_of_birth' }.freeze
+
     def detect_season_from_pathname(file_path)
       season_id = File.dirname(file_path).split('/').last.to_i
       return GogglesDb::Season.find(season_id) if season_id.positive?
@@ -191,9 +194,13 @@ module DataFix
     # Rewrites LT4 result categories that don't resolve to a CategoryType defined
     # for the season encoded in the file path (e.g., FICR 'UNF'/'*' codes), using
     # the same CategoryComputer-backed logic as the manual recompute action.
-    # Dependent phase files and temp rows are invalidated when the file changes.
+    # A FICR crawl is rewritten whatever its codes, once (0.20.27): FICR groups by the
+    # age in the meeting's year, Data-Fix by its own rule (the year the season ends for
+    # FIN Master seasons); the file is then marked with FICR_CATEGORY_RULE, so an operator
+    # edit made afterwards stands. FICR's own code stays in each row's 'source_category'.
+    # Dependent phase files and temp rows are invalidated when a category changes.
     # No-ops when the file is not LT4, the season/meeting date can't be determined,
-    # or every result category already resolves.
+    # or every result category already resolves (and the file is no unmarked FICR crawl).
     def normalize_lt4_result_categories(source_path)
       return if source_path.blank? || !File.exist?(source_path)
       return unless detect_layout_type_from_content(source_path) == 4
@@ -206,7 +213,8 @@ module DataFix
 
       data_hash = parsed_source_json(source_path)
       categories_cache = PdfResults::CategoriesCache.cached_for(season)
-      return unless lt4_result_categories_need_normalization?(data_hash, categories_cache)
+      ficr = ficr_crawl_to_mark?(data_hash)
+      return unless ficr || lt4_result_categories_need_normalization?(data_hash, categories_cache)
 
       raw_date = data_hash['dates'].to_s.split(',').first.presence || data_hash['meeting_date']
       meeting_date = raw_date.present? ? Date.parse(raw_date.to_s) : nil
@@ -216,20 +224,30 @@ module DataFix
         source_path: source_path,
         season: season,
         meeting_date: meeting_date,
-        categories_cache: categories_cache
+        categories_cache: categories_cache,
+        meta: (FICR_CATEGORY_RULE if ficr)
       ).call
       return if result[:backup_path].blank?
 
       invalidate_parsed_source_json(source_path)
-      invalidated = invalidate_phases!(source_path, phases: [3, 4, 5], reason: :categories_normalized)
+      changed = result[:result_categories_changed] + result[:swimmer_categories_changed]
+      invalidated = changed.positive? ? invalidate_phases!(source_path, phases: [3, 4, 5], reason: :categories_normalized) : nil
       Rails.logger.info(
-        "[DataFix::SourceResolver] Normalized result categories in #{source_path} " \
+        "[DataFix::SourceResolver] Normalized result categories in #{source_path}#{' (FICR crawl: by year of birth)' if ficr} " \
         "(#{result[:result_categories_changed]} results, #{result[:swimmer_categories_changed]} swimmers; " \
         "backup=#{result[:backup_path]}; invalidated=#{invalidated.inspect})"
       )
     rescue StandardError => e
       Rails.logger.warn("[DataFix::SourceResolver] LT4 category normalization skipped for #{source_path}: #{e.message}")
       nil
+    end
+
+    # TRUE for a FICR crawl (`meetingURL` on the FICR site) not yet marked with FICR_CATEGORY_RULE.
+    def ficr_crawl_to_mark?(data_hash)
+      return false unless data_hash.is_a?(Hash) && Sources::CrawlKinds.provider_of(data_hash['meetingURL']) == 'ficr'
+
+      meta = data_hash['_meta'].is_a?(Hash) ? data_hash['_meta'] : {}
+      FICR_CATEGORY_RULE.any? { |key, value| meta[key] != value }
     end
 
     # TRUE when any result category in the LT4 source does not resolve to a

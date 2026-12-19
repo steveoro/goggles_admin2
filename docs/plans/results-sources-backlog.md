@@ -17,7 +17,7 @@ State checked again on 2026-12-18 (code at 0.20.20: profiles `fin` v4, `ficr` v2
 | F7 | One PDF holding two meetings (Coppa FIN Calabria 1ª + 2ª tappa) | reader fix | later |
 | T1 | `rake pdf_results:regress`: read every PDF, compare with a baseline | tooling | done (0.20.21) |
 | T2 | `rake pdf_results:compare_crawl`: PDF LT4 against a crawl LT4 | tooling | done (0.20.26) |
-| K1-K6 | FICR crawler as a reliable fallback | development | idea |
+| K1-K6 | FICR crawler as a reliable fallback | development | in progress: K3 done (0.20.27), K2 and K4 already done by Data-Fix; plan `docs/plans/crawl-fallback-plan.md` |
 | W1-W7 | FICR archive watcher | development | idea |
 | G1-G4 | Go&Swim archive watcher | development | idea |
 | S1-S6 | Season workspace (other and past seasons) | development | idea |
@@ -139,7 +139,7 @@ Compare a PDF LT4 with a crawl LT4 of the same meeting (done by hand for the Ind
 
 ## 1. FICR crawler as a reliable fallback (*idea*)
 
-Design draft (2026-12-19, waiting for the operator's four answers): `docs/plans/ficr-crawl-fallback-design.md`. It found that the three meetings of season 262 stuck behind their PDF were Go&Swim (De Akker, Coopernuoto, Riccione), not FICR, and measured the five FICR pairs (rows 3,071 paired of 3,077, times, teams and laps equal, 21% of categories one band younger: FICR's age reference).
+Design approved (2026-12-19; providers FICR and Go&Swim, a `goandswim` profile first): `docs/plans/ficr-crawl-fallback-design.md`, plan `docs/plans/crawl-fallback-plan.md`. Done: K3 in 0.20.27 (a FICR crawl's individual categories computed once by Data-Fix's rule; on the five pairs the category differences go from 638 to 0); K2 and K4 need no code (Data-Fix recomputes the ranks per program and splits an `X` event per gender). The K1 spike (2026-12-19) found the cause of six of the seven one-side rows: FICR lists an event's subcategories by the age in the year the season ends but filters each subcategory's rows by the age in the meeting's year, so a swimmer born in a band's boundary year is lost when the lower band is not listed (else crawled one band low); the event summary (`'*'`) has every row. Next: D2 (crawler fixes, K5 for FICR). The design found that the three meetings of season 262 stuck behind their PDF were Go&Swim (De Akker, Coopernuoto, Riccione), not FICR, and measured the five FICR pairs (rows 3,071 paired of 3,077, times, teams and laps equal, 21% of categories one band younger: FICR's age reference).
 
 The operator decision stays: the PDF is the source of truth. The aim is a FICR crawl close enough to the PDF to replace it when the PDF is missing, has no profile, or its report has errors.
 

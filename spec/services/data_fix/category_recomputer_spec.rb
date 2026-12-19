@@ -251,4 +251,36 @@ RSpec.describe DataFix::CategoryRecomputer do
     expect(File.exist?(File.join(temp_dir, 'meeting-l4.orig.json'))).to be false
     expect(JSON.parse(File.read(source_path))).not_to have_key('orig')
   end
+
+  # (0.20.27: the resolver marks a FICR crawl once its categories follow Data-Fix's rule)
+  describe 'with meta:' do
+    let(:mark) { { 'category_rule' => 'year_of_birth' } }
+
+    def recompute_with_mark(meta)
+      allow(Import::CategoryComputer).to receive(:compute_category).and_return([65, 'M65'])
+      described_class.new(source_path:, season:, meeting_date: '2026-11-08', categories_cache:, meta: mark).call
+                     .tap { expect(JSON.parse(File.read(source_path))['_meta']).to include(meta) }
+    end
+
+    it 'merges the meta into _meta and writes the file even when no category changes' do
+      write_source(recompute_payload.except('events').merge('_meta' => { 'retry_needed' => false }))
+
+      result = recompute_with_mark(mark.merge('retry_needed' => false))
+
+      expect(result).to include(swimmer_categories_changed: 0, result_categories_changed: 0)
+      expect(result[:backup_path]).to eq(File.join(temp_dir, 'meeting-l4.orig.json'))
+      expect(JSON.parse(File.read(result[:backup_path])).dig('_meta', 'category_rule')).to be_nil
+    end
+
+    it 'writes nothing when the meta is already there and no category changes' do
+      write_source(recompute_payload.except('events').merge('_meta' => mark))
+      before_content = File.read(source_path)
+
+      result = recompute_with_mark(mark)
+
+      expect(result[:backup_path]).to be_nil
+      expect(File.read(source_path)).to eq(before_content)
+      expect(Dir.glob(File.join(temp_dir, '*.orig*.json'))).to be_empty
+    end
+  end
 end

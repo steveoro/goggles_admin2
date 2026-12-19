@@ -197,6 +197,10 @@ the commit or push entry points).
 
 The Phase 1 action reads the canonical LT4 source `swimmers` array and recalculates individual categories using the reviewed `season_id` and `header_date`. It emits per-swimmer progress through `ImportStatusChannel`, creates a numbered immutable `.orig.json` backup, and removes only Phase 3–5 artifacts and source-scoped `data_import_*` rows after a successful rewrite. Phase 1 and Phase 2 files are preserved.
 
+The same rewrite runs by itself when Data-Fix opens a source (`DataFix::SourceResolver#normalize_lt4_result_categories`): when a result category is not a code of the season (FICR's `U20`, `UNF`), and, since 0.20.27, once for every **FICR crawl** (`meetingURL` on `nuoto.ficr.it`) whatever its codes. FICR groups by the age in the meeting's year, while the FIN Master rule uses the year the season ends, so about a fifth of a FICR crawl's rows came one band younger, and Phase 5 keeps a printed category that is a season code. The file is then marked (`_meta.category_rule: 'year_of_birth'`): it is not rewritten again, so a later operator edit stands. FICR's own code stays in each row's `source_category`. Phases 3-5 are rebuilt only when a category changed. Relays keep their printed band. Go&Swim crawls are left as they are: their bands already follow the FIN rule.
+
+Two other differences of a crawled source need no change in the crawler: its ranks (FICR's `Pos`, or none) are recomputed per program in Phase 5 (see "Ranks" below), and an individual event the crawl gives as mixed (`X`) is staged as one program per category and gender, each result's gender taken from the result.
+
 ### Output Structure
 
 **Note**: The actual phase1 JSON uses a flat structure for meeting attributes under `data`, but:

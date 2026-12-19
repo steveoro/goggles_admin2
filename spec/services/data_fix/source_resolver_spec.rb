@@ -229,4 +229,100 @@ RSpec.describe DataFix::SourceResolver, type: :service do
       expect(resolver.source_has_result_rows?(lt2_path)).to be true
     end
   end
+
+  # K3 (0.20.27): FICR groups by the age in the meeting's year, the FIN Master rule by the age in the year the
+  # season ends; the categories of a FICR crawl are computed once by Data-Fix's rule, whatever its codes.
+  describe '#resolve_working_source_path with a FICR crawl (categories by the year of birth)' do
+    let(:season_dir) { File.join(temp_dir, '262').tap { |dir| FileUtils.mkdir_p(dir) } } # (season 262: 2026-10-01..2027-09-30)
+    let(:ficr_path) { File.join(season_dir, '2026-11-08-ficr-meeting-lt4.json') }
+    let(:ficr_url) { 'https://nuoto.ficr.it/#/NUO/tempi/Trofeo%20Test/2026/29/27/AAX/1' }
+    let(:last_name) { FFaker::NameIT.last_name.upcase }
+    let(:first_name) { FFaker::NameIT.first_name.upcase }
+    let(:mark) { { 'category_rule' => 'year_of_birth' } }
+
+    def swimmer_key(year) = "F|#{last_name}|#{first_name}|#{year}|TEAM A"
+
+    def ficr_crawl(year:, category:, url: ficr_url, meta: nil)
+      swimmer = { 'lastName' => last_name, 'firstName' => first_name, 'gender' => 'F', 'year' => year, 'team' => 'TEAM A',
+                  'category' => category }.compact
+      individual = { 'swimmer' => swimmer_key(year), 'team' => 'TEAM A', 'timing' => "3'01.00", 'gender' => 'F',
+                     'category' => category, 'source_category' => '60F' }
+      relay = { 'relay' => true, 'team' => 'TEAM A', 'timing' => "2'10.00", 'category' => '100-119', 'source_category' => '10M' }
+      {
+        'layoutType' => 4, 'meetingURL' => url, 'meetingName' => 'Trofeo Test', 'dates' => '2026-11-08', 'seasonId' => 262,
+        'swimmers' => { swimmer_key(year) => swimmer }, 'teams' => {},
+        'events' => [
+          { 'eventCode' => '200DO', 'eventGender' => 'X', 'relay' => false, 'results' => [individual] },
+          { 'eventCode' => '4X50SL', 'eventGender' => 'X', 'relay' => true, 'results' => [relay] }
+        ]
+      }.merge(meta ? { '_meta' => meta } : {})
+    end
+
+    def ficr_phase_paths = (3..5).map { |n| ficr_path.sub(/\.json\z/, "-phase#{n}.json") }
+    def backups = Dir.glob(File.join(season_dir, '*.orig*.json'))
+    def resolved_data = JSON.parse(File.read(ficr_path))
+
+    it 'rewrites the individual categories from the year of birth, once, keeping source_category' do
+      write_json(ficr_path, ficr_crawl(year: 1962, category: 'M60')) # (64 in 2026, 65 in 2027)
+
+      expect(resolver.resolve_working_source_path(ficr_path)).to eq(ficr_path)
+      expect(resolved_data.dig('events', 0, 'results', 0)).to include('category' => 'M65', 'source_category' => '60F')
+      expect(resolved_data.dig('swimmers', swimmer_key(1962), 'category')).to eq('M65')
+      expect(resolved_data['_meta']).to include(mark)
+      expect(backups.size).to eq(1)
+
+      after_first = File.read(ficr_path)
+      described_class.new.resolve_working_source_path(ficr_path)
+      expect(File.read(ficr_path)).to eq(after_first)
+      expect(backups.size).to eq(1)
+    end
+
+    it 'keeps a category the operator edited after the mark' do
+      write_json(ficr_path, ficr_crawl(year: 1962, category: 'M60', meta: mark))
+      before_content = File.read(ficr_path)
+
+      resolver.resolve_working_source_path(ficr_path)
+
+      expect(File.read(ficr_path)).to eq(before_content)
+      expect(backups).to be_empty
+    end
+
+    it 'marks a FICR crawl whose categories are already right without invalidating its phases' do
+      write_json(ficr_path, ficr_crawl(year: 1997, category: 'M30')) # (29 in 2026, 30 in 2027)
+      ficr_phase_paths.each_with_index { |path, index| write_json(path, stamped_payload(index + 3)) }
+
+      resolver.resolve_working_source_path(ficr_path)
+
+      expect(resolved_data['_meta']).to include(mark)
+      expect(resolved_data.dig('events', 0, 'results', 0, 'category')).to eq('M30')
+      ficr_phase_paths.each { |path| expect(File).to exist(path) }
+    end
+
+    it 'leaves the relay category as printed' do
+      write_json(ficr_path, ficr_crawl(year: 1962, category: 'M60'))
+
+      resolver.resolve_working_source_path(ficr_path)
+
+      expect(resolved_data.dig('events', 1, 'results', 0)).to include('category' => '100-119', 'source_category' => '10M')
+    end
+
+    it 'keeps the band of a swimmer without a year of birth and still marks the file' do
+      write_json(ficr_path, ficr_crawl(year: nil, category: 'M60'))
+
+      resolver.resolve_working_source_path(ficr_path)
+
+      expect(resolved_data.dig('events', 0, 'results', 0, 'category')).to eq('M60')
+      expect(resolved_data['_meta']).to include(mark)
+    end
+
+    it 'leaves a crawl of another site with season codes untouched' do
+      write_json(ficr_path, ficr_crawl(year: 1962, category: 'M60', url: "#{Sources::CrawlKinds::FIN_RESULTS_BASE_URL}150097:x.html"))
+      before_content = File.read(ficr_path)
+
+      resolver.resolve_working_source_path(ficr_path)
+
+      expect(File.read(ficr_path)).to eq(before_content)
+      expect(backups).to be_empty
+    end
+  end
 end

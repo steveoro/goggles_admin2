@@ -1,0 +1,20 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe Sources::CrawlKinds do
+  describe '.provider_of' do
+    it 'names the provider of a crawl URL' do
+      expect(described_class.provider_of('https://nuoto.ficr.it/#/NUO/tempi/X/2026/29/27/AAX/1')).to eq('ficr')
+      expect(described_class.provider_of('https://risultati.goandswim.it/evento/5ce2d74fd05d4a659b511251caec6132')).to eq('goandswim')
+      expect(described_class.provider_of('https://fin2025.microplustiming.com/MA_2025_06_24-29_Riccione.php')).to eq('microplus')
+      expect(described_class.provider_of("#{described_class::FIN_RESULTS_BASE_URL}150097:x.html")).to eq('fin_meeting')
+    end
+
+    it 'gives nil for any other URL or none' do
+      expect(described_class.provider_of('https://example.test/x')).to be_nil
+      expect(described_class.provider_of('')).to be_nil
+      expect(described_class.provider_of(nil)).to be_nil
+    end
+  end
+end

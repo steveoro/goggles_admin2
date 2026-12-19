@@ -11,12 +11,15 @@ module DataFix
 
     attr_reader :source_path, :season, :meeting_date, :categories_cache
 
-    def initialize(source_path:, season:, meeting_date:, categories_cache:, progress: nil)
+    # - meta: a Hash merged into the source's `_meta` (e.g. DataFix::SourceResolver::FICR_CATEGORY_RULE); the file
+    #   is written when a category changes or when a key of +meta+ is not already there with the same value.
+    def initialize(source_path:, season:, meeting_date:, categories_cache:, progress: nil, meta: nil)
       @source_path = source_path
       @season = season
       @meeting_date = meeting_date
       @categories_cache = categories_cache
       @progress = progress || ->(_message, _current, _total) {}
+      @meta = meta.presence
     end
 
     def call
@@ -59,13 +62,25 @@ module DataFix
       end
 
       walk_results(source_data, swimmer_index, stats)
-      return stats.merge(backup_path: nil, invalidated_artifacts: []) if stats[:swimmer_categories_changed].zero? && stats[:result_categories_changed].zero?
+      meta_pending = meta_pending?(source_data)
+      source_data['_meta'] = current_meta(source_data).merge(@meta) if meta_pending
+      no_change = stats[:swimmer_categories_changed].zero? && stats[:result_categories_changed].zero?
+      return stats.merge(backup_path: nil, invalidated_artifacts: []) if no_change && !meta_pending
 
       backup_path = replace_source_atomically(source_data)
       stats.merge(backup_path:, invalidated_artifacts: [])
     end
 
     private
+
+    # True when a key of @meta is missing from the source's `_meta` or has another value there.
+    def meta_pending?(source_data)
+      @meta.present? && @meta.any? { |key, value| current_meta(source_data)[key] != value }
+    end
+
+    def current_meta(source_data)
+      source_data['_meta'].is_a?(Hash) ? source_data['_meta'] : {}
+    end
 
     def validate_source!(swimmers)
       return if (swimmers.is_a?(Array) || swimmers.is_a?(Hash)) && swimmers.present?

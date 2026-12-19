@@ -67,6 +67,12 @@ module Sources
       end
     end
 
+    # The URL kind whose site +url+ belongs to ('fin_meeting', 'microplus', 'ficr', 'goandswim'), nil for any other
+    # URL: names the provider of a crawl file from its `meetingURL`.
+    def provider_of(url)
+      URL_KINDS.find { |kind| valid_url?(kind, url) }
+    end
+
     # Result-page layout of a season for the calendar CSV crawls (layouts 2 and 3 are the same for result pages,
     # so the seasons from 182 on use layout 2; the older ones layout 1).
     def result_layout_for(season_id)

@@ -1,6 +1,6 @@
 # A results crawl as a fallback for the result PDF (FICR, maybe Go&Swim): design
 
-Status: **draft for the operator** (2026-12-19), written while the operator is away; revised the same day after the builder check (which found that the meetings of season 262 stuck behind their PDF were Go&Swim, not FICR). The four questions under "Questions for the operator" decide its scope and the size of K6. Backlog items K1-K6 (`docs/plans/results-sources-backlog.md`, "1. FICR crawler as a reliable fallback"). Size: a project of four or five deliveries.
+Status: **approved by the operator** (2026-12-19): providers FICR and Go&Swim, with a `goandswim` profile first (question 1, option b); the other three questions as proposed (see "Operator answers"). Written while the operator was away, revised the same day after the builder check (which found that the meetings of season 262 stuck behind their PDF were Go&Swim, not FICR). Backlog items K1-K6 (`docs/plans/results-sources-backlog.md`, "1. FICR crawler as a reliable fallback"). Size: a project of five deliveries; plan in `docs/plans/crawl-fallback-plan.md`. D1 (K3, K2 and K4 written down, the K1 spike) done in 0.20.27.
 
 ## Intent
 
@@ -27,7 +27,7 @@ Season 262 results sources on disk: 43 FIN crawls, 6 FICR crawls (the five below
 
 The rows only on one side: SICA Anna Maria (Indoor 1500 SL, printed twice in the PDF), LANDANESI Mattia and RITARDO Veronica (Verolanuova), CAPITANO Adele (Sporting), DAMIANI Valeria ×2 (Solidarietà); MERCATI Gherardo only in the crawl (Verolanuova 200 DO).
 
-In the DB, the eight FICR and Go&Swim meetings of season 262 (6,466 individual results) hold no category outside the swimmer's age at 2027; the Go&Swim meetings hold their relay swimmers (the Go&Swim crawler gives them). The Go&Swim crawls cannot be measured against their PDFs until a profile reads them.
+In the DB, the eight FICR and Go&Swim meetings of season 262 (6,466 individual results) hold no category outside the swimmer's age at 2027, but for the FICR ones only because each was re-imported afterwards from its FIN crawl or its PDF: the committed FICR crawl files still hold FICR's bands (Sporting 115, Saronno 289, Solidarietà 82, Verolanuova 142 rows one band younger), and Phase 5 keeps a printed category that is a season code, so **a FICR crawl committed by itself stores the wrong band** (one swimmer checked: SANFELICI Monica, 1962, M60 in the crawl, M65 in the DB after the PDF re-import). The three Go&Swim crawls already carry the right band (0 of 3,397 rows off; the Go&Swim site groups by the FIN rule) and hold their relay swimmers. The Go&Swim crawls cannot be measured against their PDFs until a profile reads them.
 
 ## What the code does today
 
@@ -87,12 +87,14 @@ Next to these, for the Go&Swim meetings of 262 there is a cheaper road that keep
 ### K1. Every swim in the FICR crawl
 
 - First step, a spike on the 7 rows: replay their meetings through the API client with the calls logged (header, groups, events, subcategories, result calls, `'*'`), and find where each row is lost or added: a subcategory never listed, a result call answering empty, the first-row-wins key, a swimmer printed twice in the PDF (SICA), an athlete history row (MERCATI).
+- **Spike findings (2026-12-19, 41 live calls).** Six of the seven rows have one cause: an event's subcategory list (`sottocategorie`) groups by the age in the year the season ends (2027 − year of birth, like the PDF), but the result call of a subcategory filters its rows by the age in the meeting's year (2026 − year of birth). A swimmer born in a band's boundary year is lost when the lower band is not listed (SICA 1952: `75M` answers no rows, `70F` and `'*'` have her; LANDANESI and RITARDO V. 1997, CAPITANO 1957, DAMIANI 1977 ×2), and crawled one band low when it is (305 rows over four crawls); the 13 athlete-history rows with a raw category are the same swimmers recovered by the history fallback. SICA is not printed twice in the PDF. MERCATI: the 200 DO lists overlapping bands (`80X` "80 - 99" and `85M`), both answer him with the same `Conc`, and the key "swimmer and category" keeps both. Relay members: no call gives them (relay rows have no names; the relay entry list has `Frazione: null`; athlete histories have no relay rows). Both suspected bugs confirmed (`heat_position` copies `Batteria`; the summary fallback runs only for relays and only when every subcategory call is empty). Also: result rows carry no `Pos`, and `sigla` (NP) is ignored. So the crawler fix below becomes: the event summary (`'*'`, one call per event) is the row set, one row per `Conc`; the subcategory answers only label rows; a row no subcategory labels gets no category (Data-Fix computes it, K3). Raw answers kept with the plan's ledger (`.superpowers/sdd/crawl-fallback-plan/k1-spike/`).
 - Then, in the crawler: per individual event, compare the rows of the subcategory calls with one `'*'` summary call; take the summary rows that are missing (category left to Data-Fix, K3) and add a `crawlerWarnings` line for each; keep a swimmer once per event (not per category), whichever subcategory came first; an athlete history row never adds a result (laps only); `heat_position` from the row's position in its heat (or left empty); `api.js` catches a failed FICR run and writes it to the crawler status, as Go&Swim's does.
 - Relay members: look in the API for them (the athlete history may list relay legs); if found, the crawl gives them as the Go&Swim crawler does.
 
 ### K3. Categories by Data-Fix's rule
 
-- In `DataFix::SourceResolver`: a FICR crawl (`meetingURL` on `nuoto.ficr.it`) always goes through `CategoryRecomputer` for its individual results, whatever its codes; the crawler's category stays in `source_category`. The rule is the one already used (`CategoryComputer`, season end year for FIN Master seasons). Go&Swim crawls get the same rule if question 1 brings them in (to be measured first: their committed categories are right).
+- In `DataFix::SourceResolver`: a FICR crawl (`meetingURL` on `nuoto.ficr.it`) always goes through `CategoryRecomputer` for its individual results, whatever its codes, once: the file is marked (`_meta.category_rule = 'year_of_birth'`), so later requests skip it and an operator edit made afterwards stands. FICR's own code stays in each row's `source_category` (the crawler already writes it, e.g. `30F`). The rule is the one already used (`CategoryComputer`, season end year for FIN Master seasons).
+- Go&Swim crawls keep their categories: measured right (above), no rule needed.
 - Relays keep the category the crawler gives (`100-119`), as today.
 
 ### K2, K4. Done by Data-Fix
@@ -119,15 +121,22 @@ Next to these, for the Go&Swim meetings of 262 there is a cheaper road that keep
 
 ## Order
 
-1. K1 spike (the 7 rows) and K3 (one rule, no crawler change): K3 removes the 21% category difference from every later measure.
+1. K1 spike (the 7 rows) and K3 (one rule, no crawler change): K3 removes the 21% category difference from every later measure. K2, K4 docs go with it.
 2. K5 parity for FICR: record the reference meetings, `compare_crawl imported=1`, the crawler fixes of K1 measured on them.
-3. If question 1 brings Go&Swim in: the `goandswim` profile (reads the 262 PDFs, gives the reference pairs), then K5 for Go&Swim.
-4. K6 the source rule (after the operator's answers below).
-5. K2, K4 docs go with K3.
+3. The `goandswim` profile (reads the 262 PDFs, gives the reference pairs), then K5 for Go&Swim.
+4. K6, first half: the link (calendar row picker, name-match proposal, `_meta.fin_event_id` read by the board), behind the `auto_crawl_fallback` switch.
+5. K6, second half: the rule (`DataFix::SourceChoice`), the planner, the Step 1 card, the board flag, the commit summary line, a PDF turning good later.
 
 Each delivery: its own version, CHANGELOG, a fresh review, one fix pass, committed on `main` like the reader track.
 
-## Questions for the operator
+## Operator answers (2026-12-19)
+
+1. Providers: **(b)**, FICR and Go&Swim with one rule, the `goandswim` profile first.
+2. Automatic prepare behind its own switch `auto_crawl_fallback`, off until the provider passes K5; an unread PDF never gives way by itself.
+3. K1 looks for FICR relay members first; if the API has none, a FICR fallback imports its relays without swimmers (a health finding until a PDF arrives).
+4. A PDF reading with validation errors gives way to the crawl when the provider passed K5; warnings never do.
+
+The questions as they were put:
 
 1. **Which providers?** In season 262 no FICR meeting needed the fallback (every FICR PDF is read); the three meetings stuck behind their PDF were Go&Swim. Options: (a) FICR only, as the backlog says: K6 is built for FICR PDFs that fail later; (b) FICR and Go&Swim: the same rule and card, a parity bar per provider, and a `goandswim` profile first so the Go&Swim PDFs are read and measured; (c) Go&Swim profile only for now, the fallback later. My pick: (b), the profile first — it applies your rule (the PDF is the source) to the real cases, and the fallback then covers both providers with one rule.
 2. **Automatic or chosen?** Should the planner prepare the provider crawl by itself when the rule picks it (like a FIN crawl; commit still your click), or should the crawl only be offered and you pick it in Step 1? My pick: automatic prepare behind its own switch (`auto_crawl_fallback`, off until the provider passes K5); an unread PDF never gives way by itself (it is offered: "Read the PDF" / "Use the crawl").
