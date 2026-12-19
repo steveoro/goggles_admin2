@@ -261,6 +261,25 @@ RSpec.describe DataFix::SourceResolver, type: :service do
     def ficr_phase_paths = (3..5).map { |n| ficr_path.sub(/\.json\z/, "-phase#{n}.json") }
     def backups = Dir.glob(File.join(season_dir, '*.orig*.json'))
     def resolved_data = JSON.parse(File.read(ficr_path))
+    def ficr_pipeline = DataFix::Pipeline.for(ficr_path, progress: Import::Progress::Null.new)
+
+    # Phases 1-5 built by the pipeline from the current source file (a build stamp with its real input digests).
+    def stamp_ficr_phases!
+      pipeline = ficr_pipeline
+      # (every file first: the inputs of a phase digest its upstream phase files)
+      DataFix::Pipeline::PHASES.map { |phase| pipeline.phase_path(phase) }.each { |path| write_json(path, { 'data' => {}, '_meta' => {} }) }
+      DataFix::Pipeline::PHASES.each do |phase|
+        body = JSON.parse(File.read(pipeline.phase_path(phase)))
+        body['_meta']['built'] = { 'by' => 'auto', 'digest' => DataFix::Pipeline::Digests.data_digest(body, phase),
+                                   'inputs' => DataFix::Pipeline::Digests.projections(phase, pipeline) }
+        write_json(pipeline.phase_path(phase), body)
+      end
+    end
+
+    def stale_phases
+      pipeline = ficr_pipeline
+      DataFix::Pipeline::PHASES.select { |phase| pipeline.phase_exists?(phase) && pipeline.stale?(phase).any? }
+    end
 
     it 'rewrites the individual categories from the year of birth, once, keeping source_category' do
       write_json(ficr_path, ficr_crawl(year: 1962, category: 'M60')) # (64 in 2026, 65 in 2027)
@@ -287,15 +306,26 @@ RSpec.describe DataFix::SourceResolver, type: :service do
       expect(backups).to be_empty
     end
 
-    it 'marks a FICR crawl whose categories are already right without invalidating its phases' do
+    it 'marks a FICR crawl whose categories are already right without invalidating its phases or making them stale' do
       write_json(ficr_path, ficr_crawl(year: 1997, category: 'M30')) # (29 in 2026, 30 in 2027)
-      ficr_phase_paths.each_with_index { |path, index| write_json(path, stamped_payload(index + 3)) }
+      stamp_ficr_phases!
 
       resolver.resolve_working_source_path(ficr_path)
 
       expect(resolved_data['_meta']).to include(mark)
       expect(resolved_data.dig('events', 0, 'results', 0, 'category')).to eq('M30')
       ficr_phase_paths.each { |path| expect(File).to exist(path) }
+      expect(stale_phases).to be_empty
+    end
+
+    it 'after a category change, rebuilds phases 3-5 and leaves phases 1 and 2 current' do
+      write_json(ficr_path, ficr_crawl(year: 1962, category: 'M60'))
+      stamp_ficr_phases!
+
+      resolver.resolve_working_source_path(ficr_path)
+
+      expect(ficr_phase_paths.map { |path| File.exist?(path) }).to eq([false, false, false])
+      expect(stale_phases).to be_empty # (phases 1 and 2: their source input re-stamped)
     end
 
     it 'leaves the relay category as printed' do

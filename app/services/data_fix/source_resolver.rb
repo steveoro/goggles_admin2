@@ -230,8 +230,9 @@ module DataFix
       return if result[:backup_path].blank?
 
       invalidate_parsed_source_json(source_path)
-      changed = result[:result_categories_changed] + result[:swimmer_categories_changed]
-      invalidated = changed.positive? ? invalidate_phases!(source_path, phases: [3, 4, 5], reason: :categories_normalized) : nil
+      targets = (result[:result_categories_changed] + result[:swimmer_categories_changed]).positive? ? [3, 4, 5] : []
+      invalidated = targets.any? ? invalidate_phases!(source_path, phases: targets, reason: :categories_normalized) : nil
+      rebase_unaffected_phases!(source_path, targets:) unless invalidated.is_a?(Hash) && invalidated[:leased]
       Rails.logger.info(
         "[DataFix::SourceResolver] Normalized result categories in #{source_path}#{' (FICR crawl: by year of birth)' if ficr} " \
         "(#{result[:result_categories_changed]} results, #{result[:swimmer_categories_changed]} swimmers; " \
@@ -240,6 +241,20 @@ module DataFix
     rescue StandardError => e
       Rails.logger.warn("[DataFix::SourceResolver] LT4 category normalization skipped for #{source_path}: #{e.message}")
       nil
+    end
+
+    # Re-stamps the 'source' input of the existing phases a category rewrite does not touch (all of them after a
+    # mark-only write, phases 1 and 2 after a category change): every phase stamps the whole source file, so they
+    # would otherwise all turn stale (the DataFix::PdfRebuild pattern). Skipped while another build holds the lease
+    # (the phases then stay stale: the safe side).
+    def rebase_unaffected_phases!(source_path, targets:)
+      phases = DataFix::Pipeline::PHASES.to_a - targets
+      return unless phases.any? { |phase| File.exist?(default_phase_path_for(source_path, phase)) }
+
+      pipeline = DataFix::Pipeline.for(source_path, progress: Import::Progress::Null.new, source_resolver: self)
+      pipeline.hold_lease! { phases.each { |phase| pipeline.rebase_source!(phase) } }
+    rescue DataFix::Pipeline::LeaseBusyError => e
+      Rails.logger.info("[DataFix::SourceResolver] phases of #{source_path} left stale: #{e.message}")
     end
 
     # TRUE for a FICR crawl (`meetingURL` on the FICR site) not yet marked with FICR_CATEGORY_RULE.

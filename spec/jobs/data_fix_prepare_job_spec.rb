@@ -141,6 +141,14 @@ RSpec.describe DataFixPrepareJob do
       expect((1..3).map { |phase| File.exist?(pipeline.phase_path(phase)) }).to eq([true, true, true])
     end
 
+    it 'refuses an automatic run on a source with phase files that the resolver would mark as a FICR crawl' do
+      stub_later_phases
+      allow_any_instance_of(DataFix::SourceResolver).to receive(:ficr_crawl_to_mark?).and_return(true) # rubocop:disable RSpec/AnyInstance
+      before = File.binread(source_path)
+      expect(perform).to have_attributes(status: 'refused', error: 'source_needs_review')
+      expect(File.binread(source_path)).to eq(before)
+    end
+
     it 'checks the edits and takes the lease before resolving a fresh automatic source' do
       fresh_dir = File.join(tmp_dir, 'fresh', 'results.new', '242')
       FileUtils.mkdir_p(fresh_dir)

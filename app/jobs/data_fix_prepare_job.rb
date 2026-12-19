@@ -252,12 +252,15 @@ class DataFixPrepareJob < ApplicationJob # rubocop:disable Metrics/ClassLength
     true
   end
 
-  # The resolver's category normalization would rewrite the source (and invalidate phases 3-5).
+  # The resolver's category normalization would rewrite the source (and invalidate phases 3-5): a category that is
+  # not a season code, or a FICR crawl not yet marked (its categories are recomputed once, 0.20.27).
   def categories_need_normalization?
     season = GogglesDb::Season.find_by(id: Ops::PipelineSource.season_id_for(@working_path))
     return false unless season # (the resolver skips it too)
 
-    @resolver.lt4_result_categories_need_normalization?(@resolver.parsed_source_json(@working_path), PdfResults::CategoriesCache.cached_for(season))
+    data = @resolver.parsed_source_json(@working_path)
+    @resolver.ficr_crawl_to_mark?(data) ||
+      @resolver.lt4_result_categories_need_normalization?(data, PdfResults::CategoriesCache.cached_for(season))
   end
 
   # A commit of the source is queued or running (an unreadable check counts as pending: fail closed).
