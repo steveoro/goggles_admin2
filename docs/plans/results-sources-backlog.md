@@ -139,6 +139,8 @@ Compare a PDF LT4 with a crawl LT4 of the same meeting (done by hand for the Ind
 
 ## 1. FICR crawler as a reliable fallback (*idea*)
 
+Design draft (2026-12-19, waiting for the operator's four answers): `docs/plans/ficr-crawl-fallback-design.md`. It found that the three meetings of season 262 stuck behind their PDF were Go&Swim (De Akker, Coopernuoto, Riccione), not FICR, and measured the five FICR pairs (rows 3,071 paired of 3,077, times, teams and laps equal, 21% of categories one band younger: FICR's age reference).
+
 The operator decision stays: the PDF is the source of truth. The aim is a FICR crawl close enough to the PDF to replace it when the PDF is missing, has no profile, or its report has errors.
 
 What the Indoor showed (PDF 73 results, crawl 72):
