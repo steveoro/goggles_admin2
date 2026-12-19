@@ -124,7 +124,7 @@ module SeasonBoard
     # The prepare request for a board row, or nil (public for the specs and the board).
     def prepare_request(row)
       pipeline = row.pipeline
-      return skip(row, :crawl_fallback_off) if crawl_fallback_off?(row)
+      return skip(row, crawl_refusal(row)) if crawl_refusal(row)
       return skip(row, :held) if pipeline&.held?
       return skip(row, :recent_run) if recently_run?(pipeline)
 
@@ -167,7 +167,7 @@ module SeasonBoard
 
       handover = ResultsHandover.new(season_id: @season.id, data_dir: builder.data_dir)
       rows.select { |row| handover_candidate?(row) }.select do |row|
-        next skip(row, :crawl_fallback_off) if crawl_fallback_off?(row)
+        next skip(row, crawl_refusal(row)) if crawl_refusal(row)
 
         outcome = handover.call(row, origin: :auto)
         skip(row, :"handover_#{outcome.reason}") unless outcome.done?
@@ -175,16 +175,40 @@ module SeasonBoard
       end.map(&:fin_event_id)
     end
 
+    # The reason code (Symbol) when the source the row would prepare is a provider crawl not prepared by itself: first
+    # :crawl_fallback_off (0.20.30, the opt-in switch), then the source rule's (0.20.31, #crawl_not_chosen); else nil.
+    def crawl_refusal(row)
+      return :crawl_fallback_off if crawl_fallback_off?(row)
+
+      crawl_not_chosen(row)
+    end
+
     # (0.20.30) True when the source the row would prepare (its results source for a row with results ready or arrived,
     # else its source in review) is a provider crawl (FICR, Go&Swim) and the opt-in switch 'auto_crawl_fallback' is off.
     def crawl_fallback_off?(row)
+      source_to_prepare(row)&.provider_crawl? == true && !DataFix::Automation.enabled?(:auto_crawl_fallback)
+    end
+
+    # (0.20.31) The reason code (Symbol) when the source the row would prepare is a provider crawl the source rule does
+    # not choose (DataFix::SourceChoice, set on the entry by the Builder: :pdf_unread, :crawl_unverified, :pdf_ok; or
+    # :crawl_not_chosen for an entry the rule does not cover, holding a FIN results crawl), else nil.
+    def crawl_not_chosen(row)
+      return unless source_to_prepare(row)&.provider_crawl?
+
+      choice = row.disk_entry&.source_choice
+      choice&.crawl? ? nil : choice&.reason || :crawl_not_chosen
+    end
+
+    # The source the row would prepare: its results source for a row with results ready or arrived (or, 0.20.31, a
+    # result PDF read well replacing the crawl in review), else its source in review.
+    def source_to_prepare(row)
       entry = row.disk_entry
-      source = row.state == :results_ready || row.flag?(:results_arrived) ? entry&.results_source : entry&.review_source
-      source&.provider_crawl? == true && !DataFix::Automation.enabled?(:auto_crawl_fallback)
+      results = row.state == :results_ready || row.flag?(:results_arrived) || row.flag?(:pdf_turned_good)
+      results ? entry&.results_source : entry&.review_source
     end
 
     def handover_candidate?(row)
-      row.flag?(:results_arrived) && !row.busy? && !row.locked? && !row.pipeline&.held?
+      (row.flag?(:results_arrived) || row.flag?(:pdf_turned_good)) && !row.busy? && !row.locked? && !row.pipeline&.held?
     end
 
     # == Prepares

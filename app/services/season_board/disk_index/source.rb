@@ -28,7 +28,7 @@ module SeasonBoard
       def unparsable? = unparsable
       def pdf_derived? = pdf_derived
       # A FICR or Go&Swim crawl (0.20.30): the fallback of a row whose PDF is not read, never its first source.
-      def provider_crawl? = %w[ficr goandswim].include?(provider)
+      def provider_crawl? = PROVIDERS.include?(provider)
       def meeting_only? = meeting_only
       def in_review? = phase.present?
       def files? = lt2_path.present? || lt4_path.present?

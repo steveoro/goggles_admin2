@@ -10,6 +10,10 @@ en:
       drift_warning: 'DB sync warning: %{warning}'
     reasons:
       crawl_fallback_off: "the provider crawl is prepared automatically only with the 'auto_crawl_fallback' switch on"
+      pdf_unread: "a result PDF of the row is not read yet (read it, or prepare the crawl with the row button)"
+      crawl_unverified: "the crawl's provider did not pass the parity measure: the crawl is offered, not chosen"
+      pdf_ok: "the result PDF of the row is read well: it is the source, not the crawl"
+      crawl_not_chosen: "the source rule does not choose the provider crawl"
       automation_paused: 'automation paused'
       ops_unavailable: 'the local ops DB is not available'
       drift_red: 'DB sync is red'

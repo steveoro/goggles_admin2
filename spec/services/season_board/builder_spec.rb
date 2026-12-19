@@ -260,6 +260,61 @@ RSpec.describe SeasonBoard::Builder do
     end
   end
 
+  # 0.20.31 (DataFix::SourceChoice, SeasonBoard::PdfReadings)
+  describe 'the source rule of a row holding a linked provider crawl' do
+    let(:ledger) { {} }
+
+    def crawl!
+      write_json('results.new', 'ficr-lt4.json', { '_meta' => { 'fin_event_id' => fin_id } }.merge(lt4_hash(results: true))
+        .merge('meetingURL' => 'https://nuoto.ficr.it/#/NUO/x'))
+    end
+
+    # A result PDF of the row (read with +errors+ validation errors, its LT4 written; status nil: not read yet).
+    def pdf!(status: :ok, errors: 0)
+      path = File.realpath(write_file('pdfs', 'm-res.pdf'))
+      ledger['m-res.pdf'] = { 'url' => 'https://example.org/m-res.pdf', 'meetingURL' => results_url(fin_id) }
+      write_json('pdfs', 'downloads.json', { 'version' => 1, 'files' => ledger })
+      return unless status
+
+      write_json('results.new', 'm-res-lt4.json', lt4_hash(fin_id:, results: true)) if status == :ok
+      PdfResults::ScanState.start!(path, {}, engine: 'profile')
+      PdfResults::ScanState.finish_extraction!(path, PdfResults::Extraction::Result.new(status:, message: 'm', lt4_path: nil, profile_id: 'fin',
+                                                                                        report: { 'errors' => errors }))
+    end
+
+    def chosen
+      row = board_row
+      choice = disk_index.for(fin_id).source_choice
+      [row.state, File.basename(row.next_action.params[:file_path].to_s), choice && [choice.source, choice.reason]]
+    end
+
+    it 'prepares the PDF read well' do
+      crawl!
+      pdf!
+      expect(chosen).to eq([:results_ready, 'm-res-lt4.json', %i[pdf pdf_ok]])
+    end
+
+    it 'prepares the crawl of a passed provider in place of a PDF read with errors' do
+      crawl!
+      pdf!(errors: 3)
+      expect(chosen).to eq([:results_ready, 'ficr-lt4.json', %i[crawl pdf_errors]])
+    end
+
+    it 'offers the crawl, choosing nothing, while the PDF is not read yet' do
+      crawl!
+      pdf!(status: nil)
+      expect(chosen).to eq([:results_ready, 'ficr-lt4.json', %i[none pdf_unread]])
+    end
+
+    it 'chooses nothing for a row holding a FIN results crawl (today\'s pick) or no provider crawl' do
+      pdf!(errors: 3)
+      expect(chosen.last).to be_nil
+      crawl!
+      write_json('results.new', 'm.json', lt2_hash(fin_id:, results: true))
+      expect(chosen.last).to be_nil
+    end
+  end
+
   # 0.10.102 (SeasonBoard::CalendarIndex, read from the 'calendar.new' folder of the DiskIndex data dir)
   describe "links adopted from the FIN 'Eventi' calendar" do
     let(:adopted_id) { '150112' }

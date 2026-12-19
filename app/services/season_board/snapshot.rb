@@ -64,7 +64,9 @@ module SeasonBoard
     # 7: 0.20.8 flag 'eventi_listed' (a removed row the 'Eventi' calendar still lists keeps its crawl actions, with that
     #    link as its 'url').
     # 8: 0.20.9 flag 'results_arrived' (a structure-only review while results of the FIN id are on disk).
-    FORMAT_VERSION = 8
+    # 9: 0.20.31 the source rule of a row holding a linked provider crawl (DataFix::SourceChoice: the row's PDF or the
+    #    crawl), read from 'pdfs/<season>' and the PDF extraction outcomes.
+    FORMAT_VERSION = 9
 
     KEY_PREFIX = 'season_board:'
 

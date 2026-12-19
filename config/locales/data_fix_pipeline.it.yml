@@ -122,6 +122,35 @@ it:
       confirm: 'Estrarre di nuovo %{name}? La sorgente Data-Fix viene sostituita; il file precedente resta come backup (.orig) e i file di fase diventano obsoleti e vengono ricostruiti dalla nuova sorgente (uno step modificato a mano chiede prima di scartare le modifiche).'
       pdf_page: Pagina del PDF
       pdfs_tab: PDF di Sources
+    source_choice:
+      title:
+        crawl: 'Importato dal crawl %{provider}, al posto del PDF dei risultati:'
+        crawl_waiting: 'Il crawl %{provider} è proposto, non scelto:'
+        crawl_not_used: 'La fonte di questo meeting è il PDF dei risultati, non questo crawl %{provider}:'
+        pdf_with_fallback: 'Importato dal PDF dei risultati; il crawl %{provider} di questo meeting resta come riserva.'
+        pdf_not_used: 'Il crawl %{provider} prende il posto di questa lettura del PDF:'
+        pdf_waiting: 'Questa lettura del PDF non è ancora la fonte scelta:'
+      reasons:
+        pdf_ok: '%{pdf} è letto bene.'
+        pdf_unread: '%{pdf} non è ancora letto: leggilo prima (un PDF letto bene è la fonte), oppure prosegui con il crawl.'
+        pdf_errors: 'la lettura di %{pdf} ha errori di validazione.'
+        pdf_failed: 'la lettura di %{pdf} è fallita.'
+        pdf_no_profile: '%{pdf} non corrisponde ad alcun profilo di layout.'
+        no_pdf: 'nessun PDF dei risultati di questo meeting è tra i PDF delle Sorgenti.'
+        crawl_unverified: 'i crawl %{provider} non hanno superato la misura di parità: confronta questo con il PDF prima di proseguire.'
+      providers:
+        ficr: FICR
+        goandswim: Go&Swim
+      read_pdf: Leggi il PDF
+      open_pdf: Pagina del PDF
+      review_pdf_source: 'Rivedi la fonte del PDF'
+      review_crawl: Rivedi il crawl
+      relays_without_category:
+        one: '1 risultato di staffetta di questo crawl non ha categoria: non viene preparato (il provider non dà né la categoria né i nuotatori delle staffette).'
+        other: '%{count} risultati di staffetta di questo crawl non hanno categoria: non vengono preparati (il provider non dà né la categoria né i nuotatori delle staffette).'
+      crawler_warnings:
+        one: '1 avviso del crawler:'
+        other: '%{count} avvisi del crawler:'
     pdf_profile_outdated:
       title: 'Estratto con una versione precedente del suo profilo di layout (%{profile} v%{from}, ora v%{to}).'
       text: 'Estrai di nuovo %{name} con la v%{to}: si ricostruiscono solo gli step i cui dati cambiano con la nuova estrazione, insieme agli step che ne dipendono; gli altri restano come sono, modifiche comprese.'
@@ -137,6 +166,11 @@ it:
       matches_refreshed: 'Abbinamenti aggiornati: %{teams} squadre e %{swimmers} atleti trovati nel DB.'
       verify_all_done: 'Verificati %{checked} risultati in staging: %{verified} abbinati a un risultato esistente.'
     commit_summary:
+      source_choice:
+        crawl_chosen: 'Fonte: il crawl %{provider}, al posto del PDF dei risultati: %{reason}'
+        crawl_not_chosen: 'Fonte: il crawl %{provider}, che la regola delle fonti non sceglie: %{reason}'
+        pdf_chosen: 'Fonte: il PDF dei risultati %{pdf}; il crawl %{provider} di questo meeting resta come riserva.'
+        pdf_not_chosen: 'Fonte: il PDF dei risultati %{pdf}, che la regola delle fonti non sceglie (al suo posto il crawl %{provider}): %{reason}'
       title: Riepilogo commit
       subtitle: Controlla cosa farà il commit, poi conferma.
       back_to_step5: Torna allo Step 5

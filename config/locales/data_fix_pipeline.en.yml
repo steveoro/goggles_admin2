@@ -122,6 +122,35 @@ en:
       confirm: 'Extract %{name} again? The Data-Fix source is replaced; the previous file is kept as a backup (.orig) and the phase files become stale and are rebuilt from the new source (a step edited by hand asks first to discard its edits).'
       pdf_page: PDF page
       pdfs_tab: Sources PDFs
+    source_choice:
+      title:
+        crawl: 'Imported from the %{provider} crawl, standing in for the result PDF:'
+        crawl_waiting: 'The %{provider} crawl is offered, not chosen:'
+        crawl_not_used: 'The result PDF is the source of this meeting, not this %{provider} crawl:'
+        pdf_with_fallback: 'Imported from the result PDF; the %{provider} crawl of this meeting stays as its fallback.'
+        pdf_not_used: 'The %{provider} crawl stands in for this PDF reading:'
+        pdf_waiting: 'This PDF reading is not the chosen source yet:'
+      reasons:
+        pdf_ok: '%{pdf} is read well.'
+        pdf_unread: '%{pdf} is not read yet: read it first (a PDF read well is the source), or go on with the crawl.'
+        pdf_errors: 'the reading of %{pdf} has validation errors.'
+        pdf_failed: 'the reading of %{pdf} failed.'
+        pdf_no_profile: '%{pdf} matches no layout profile.'
+        no_pdf: 'no result PDF of this meeting is in the Sources PDFs.'
+        crawl_unverified: 'the %{provider} crawls did not pass the parity measure: compare this one with the PDF before going on.'
+      providers:
+        ficr: FICR
+        goandswim: Go&Swim
+      read_pdf: Read the PDF
+      open_pdf: PDF page
+      review_pdf_source: "Review the PDF's source"
+      review_crawl: Review the crawl
+      relays_without_category:
+        one: '1 relay result of this crawl carries no category: it is not staged (the provider gives neither the category nor the swimmers of its relays).'
+        other: '%{count} relay results of this crawl carry no category: they are not staged (the provider gives neither the category nor the swimmers of its relays).'
+      crawler_warnings:
+        one: '1 crawler warning:'
+        other: '%{count} crawler warnings:'
     pdf_profile_outdated:
       title: 'Extracted with an older version of its layout profile (%{profile} v%{from}, now v%{to}).'
       text: 'Extract %{name} again with v%{to}: only the steps whose data the new extraction changes are rebuilt, with the steps built on them; the others stay as they are, edits included.'
@@ -137,6 +166,11 @@ en:
       matches_refreshed: 'Matches refreshed: %{teams} team(s) and %{swimmers} swimmer(s) found in the DB.'
       verify_all_done: 'Verified %{checked} staged result(s): %{verified} matched an existing result.'
     commit_summary:
+      source_choice:
+        crawl_chosen: 'Source: the %{provider} crawl, standing in for the result PDF: %{reason}'
+        crawl_not_chosen: 'Source: the %{provider} crawl, which the source rule does not choose: %{reason}'
+        pdf_chosen: 'Source: the result PDF %{pdf}; the %{provider} crawl of this meeting stays as its fallback.'
+        pdf_not_chosen: 'Source: the result PDF %{pdf}, which the source rule does not choose (the %{provider} crawl stands in): %{reason}'
       title: Commit summary
       subtitle: Check what the commit will do, then commit.
       back_to_step5: Back to Step 5

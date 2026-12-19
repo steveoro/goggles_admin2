@@ -69,3 +69,5 @@
 
   -# (a source extracted by an older version of its layout profile: Extract again and rebuild)
   = render(DataFix::PdfProfileOutdatedComponent.new(source_path: file_path, edited_phases: summary_edited_phases))
+  -# (0.20.31: the source rule of a linked provider crawl, or of a result PDF with one)
+  = render(DataFix::SourceChoiceComponent.new(source_path: file_path))

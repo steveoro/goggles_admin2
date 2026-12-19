@@ -106,6 +106,9 @@ module Import
           'phase' => 1,
           'parent_checksum' => pfm.checksum(source_path)
         }
+        # (0.20.31) The source rule of a linked provider crawl, or of a PDF's LT4 with a linked crawl (outside the digest):
+        choice = DataFix::SourceChoiceLookup.call(source_path)
+        meta['source_choice'] = choice.to_meta if choice
         pfm.write!(data: payload, meta: meta)
       end
 

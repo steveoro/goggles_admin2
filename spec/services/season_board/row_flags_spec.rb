@@ -52,7 +52,7 @@ RSpec.describe SeasonBoard::RowFlags do
   it 'flags a row FIN removed from the page (:removed_from_fin, 0.10.103, last in FLAGS order), with a tooltip' do
     expect(row_flags.call(facts, :structure_committed, no_activity, false, removed: true)).to eq([:removed_from_fin])
     expect(row_flags.call(facts, :structure_committed, no_activity, false)).to eq([])
-    expect(described_class::FLAGS.last(4)).to eq(%i[link_adopted removed_from_fin eventi_listed results_arrived])
+    expect(described_class::FLAGS.last(7)).to eq(%i[link_adopted removed_from_fin eventi_listed results_arrived crawl_fallback crawl_offered pdf_turned_good])
     expect(described_class.tooltip(:removed_from_fin, nil)).to include('Riepilogo Eventi')
     expect(I18n.t('season_board.flags.removed_from_fin', locale: :en)).to eq('removed from FIN')
   end
@@ -62,6 +62,26 @@ RSpec.describe SeasonBoard::RowFlags do
       .to eq(%i[removed_from_fin eventi_listed])
     expect(row_flags.call(facts, :structure_committed, no_activity, false, eventi_listed: true)).to eq([])
     expect(described_class.tooltip(:eventi_listed, nil)).to include('Eventi')
+  end
+
+  # 0.20.31 (DataFix::SourceChoice on the disk entry, set by the Builder)
+  describe 'the source rule of a row holding a linked provider crawl' do
+    def choice(source, reason) = DataFix::SourceChoice::Choice.new(source:, reason:, pdf_path: nil, crawl_path: '/x/ficr-lt4.json', provider: 'ficr')
+
+    def disk(choice) = SeasonBoard::DiskIndex::Entry.new('150092').tap { |entry| entry.source_choice = choice }
+
+    it 'flags the crawl standing in (:crawl_fallback) and the crawl offered, not chosen (:crawl_offered), with tooltips' do
+      expect(row_flags.call(facts(disk: disk(choice(:crawl, :pdf_errors))), :results_ready, no_activity, false)).to eq([:crawl_fallback])
+      expect(row_flags.call(facts(disk: disk(choice(:none, :pdf_unread))), :results_ready, no_activity, false)).to eq([:crawl_offered])
+      expect(row_flags.call(facts(disk: disk(choice(:pdf, :pdf_ok))), :results_ready, no_activity, false)).to eq([])
+      expect(described_class.tooltip(:crawl_offered, nil)).to include('PDF')
+    end
+
+    it 'flags a PDF turning good while the crawl is in review (:pdf_turned_good), not :results_arrived' do
+      candidate = SeasonBoard::ResultsHandover::Candidate.new(kind: :pdf_good, review: nil, results: nil)
+      allow(SeasonBoard::ResultsHandover).to receive(:candidate).and_return(candidate)
+      expect(row_flags.call(facts(disk: disk(choice(:pdf, :pdf_ok))), :needs_review, no_activity, false)).to eq([:pdf_turned_good])
+    end
   end
 
   it 'flags a structure-only review whose results are on disk (:results_arrived, 0.20.9), without :newer_crawl' do

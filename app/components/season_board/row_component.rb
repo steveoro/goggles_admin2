@@ -37,7 +37,7 @@ module SeasonBoard
     }.freeze
 
     # Flags rendered as warning badges
-    WARNING_FLAGS = %i[possible_unlinked_meeting removed_from_fin results_arrived].freeze
+    WARNING_FLAGS = %i[possible_unlinked_meeting removed_from_fin results_arrived pdf_turned_good].freeze
 
     # States offering a secondary "Prepare" button (the primary action stays the review / commit link).
     SECONDARY_PREPARE_STATES = %i[needs_review in_review results_ready structure_ready crawled_no_manifest].freeze
@@ -146,17 +146,21 @@ module SeasonBoard
       !row.busy? && %i[check_results crawl].exclude?(action_kind) && ResultsCheck.eligible?(row)
     end
 
-    # True for a row offering "Switch to the results" (0.20.9: a structure-only review while results are on disk).
+    # True for a row offering "Switch to the results" (0.20.9: a structure-only review while results are on disk) or
+    # (0.20.31) "Switch to the PDF" (the result PDF reads well while the crawl that stood in is in review).
     def switch_to_results?
-      row.flag?(:results_arrived) && !row.busy? && !row.locked?
+      (row.flag?(:results_arrived) || row.flag?(:pdf_turned_good)) && !row.busy? && !row.locked?
     end
+
+    # 'switch_to_pdf' or 'switch_to_results': the i18n key of the switch button (label, tooltip, confirmation).
+    def switch_key = row.flag?(:pdf_turned_good) ? 'switch_to_pdf' : 'switch_to_results'
 
     # The "Switch to the results" form button (POST season_board/handover, after a confirmation).
     def switch_to_results_button_options
       {
         method: :post, params: { fin_event_id: row.fin_event_id, authenticity_token: csrf_token }.compact, authenticity_token: false,
-        form_class: 'd-inline-block mt-1 me-1', form: { data: { turbo_frame: '_top', turbo_confirm: t('season_board.actions.switch_to_results_confirm') } },
-        class: 'btn btn-sm btn-warning', title: t('season_board.actions.switch_to_results_tooltip'), data: { board_action: 'switch_to_results' }
+        form_class: 'd-inline-block mt-1 me-1', form: { data: { turbo_frame: '_top', turbo_confirm: t("season_board.actions.#{switch_key}_confirm") } },
+        class: 'btn btn-sm btn-warning', title: t("season_board.actions.#{switch_key}_tooltip"), data: { board_action: 'switch_to_results' }
       }
     end
 

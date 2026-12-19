@@ -1,0 +1,82 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+require 'tmpdir'
+
+# 0.20.31: the Step 1 card of the source rule (DataFix::SourceChoice). Every file lives in a temporary data root.
+RSpec.describe DataFix::SourceChoiceComponent, type: :component do
+  let(:data_root) { Pathname.new(Dir.mktmpdir('source-choice-component-spec-')).realpath }
+  let(:season_dir) { data_root.join('results.new/262').tap(&:mkpath) }
+  let(:fin_url) { 'https://www.federnuoto.it/x.html#/risultati/150091:a.html' }
+  let(:crawl_path) { season_dir.join('ficr-lt4.json').to_s }
+  let(:pdf_lt4) { season_dir.join('m-res-lt4.json').to_s }
+
+  after(:each) { FileUtils.rm_rf(data_root) }
+
+  def crawl!(warnings: [], relays: [])
+    events = [{ 'eventCode' => '4X50SL', 'relay' => true, 'results' => relays }]
+    File.write(crawl_path, JSON.generate('_meta' => { 'fin_event_id' => '150091' }, 'layoutType' => 4, 'meetingURL' => 'https://nuoto.ficr.it/#/NUO/x',
+                                         'events' => events, 'crawlerWarnings' => warnings))
+  end
+
+  # A result PDF of the FIN event (status nil: not read yet; :ok writes its LT4).
+  def pdf!(status: :ok, errors: 0)
+    dir = data_root.join('pdfs/262').tap(&:mkpath)
+    pdf = dir.join('m-res.pdf').tap { |path| File.write(path, '%PDF') }
+    File.write(dir.join('downloads.json'), JSON.generate('version' => 1, 'files' => { 'm-res.pdf' => { 'meetingURL' => fin_url } }))
+    File.write(pdf_lt4, JSON.generate('layoutType' => 4, 'meetingURL' => fin_url, 'events' => [])) if status == :ok
+    return unless status
+
+    PdfResults::ScanState.start!(pdf.to_s, {}, engine: 'profile')
+    PdfResults::ScanState.finish_extraction!(pdf.to_s, PdfResults::Extraction::Result.new(status:, message: 'm', lt4_path: nil, profile_id: 'fin',
+                                                                                          report: { 'errors' => errors }))
+  end
+
+  def render_for(source) = render_inline(described_class.new(source_path: source, data_root:))
+
+  it 'says the crawl stands in and why, with its warnings and the relays it cannot stage' do
+    crawl!(warnings: %w[w1 w2], relays: [{ 'team' => 'Rari Nantes', 'timing' => '2:01.00' }, { 'team' => 'Aquatica', 'category' => 'M120' }])
+    pdf!(status: :no_profile)
+    render_for(crawl_path)
+
+    card = page.find('#data-fix-source-choice[data-source-choice="crawl"]')
+    expect(card).to have_text(I18n.t('data_fix.source_choice.title.crawl', provider: 'FICR'))
+    expect(card).to have_text(I18n.t('data_fix.source_choice.reasons.pdf_no_profile', pdf: 'm-res.pdf', provider: 'FICR'))
+    expect(card).to have_css('li', text: 'w1')
+    expect(card).to have_text(I18n.t('data_fix.source_choice.relays_without_category', count: 1))
+    expect(card).to have_link(href: %r{/sources/pdfs\?path=pdfs%2F262%2Fm-res.pdf|/sources/pdfs/show\?path=})
+  end
+
+  it 'asks to read the PDF first while it is not read' do
+    crawl!
+    pdf!(status: nil)
+    render_for(crawl_path)
+    expect(page).to have_css('#data-fix-source-choice.alert-warning[data-source-choice="none"]',
+                             text: I18n.t('data_fix.source_choice.reasons.pdf_unread', pdf: 'm-res.pdf', provider: 'FICR'))
+    expect(page).to have_css('#link-data-fix-source-choice-pdf')
+  end
+
+  it "on the crawl, points to the PDF's source once the PDF reads well; on the PDF's source, names the crawl kept as fallback" do
+    crawl!
+    pdf!
+    render_for(crawl_path)
+    expect(page).to have_css('#data-fix-source-choice.alert-warning[data-source-choice="pdf"]')
+    expect(page).to have_link(id: 'link-data-fix-source-choice-other', href: /file_path=#{CGI.escape(pdf_lt4)}/)
+
+    render_for(pdf_lt4)
+    expect(page).to have_css('#data-fix-source-choice[data-source-choice="pdf"]', text: I18n.t('data_fix.source_choice.title.pdf_with_fallback', provider: 'FICR'))
+  end
+
+  it "on the PDF's source read with errors, points to the crawl that stands in" do
+    crawl!
+    pdf!(errors: 2)
+    render_for(pdf_lt4)
+    expect(page).to have_css('#data-fix-source-choice.alert-warning[data-source-choice="crawl"]')
+    expect(page).to have_link(id: 'link-data-fix-source-choice-other', href: /file_path=#{CGI.escape(crawl_path)}/)
+  end
+
+  it 'renders nothing for a source the rule does not cover' do
+    File.write(season_dir.join('m.json'), JSON.generate('layoutType' => 2, 'meetingURL' => fin_url))
+    expect(render_for(season_dir.join('m.json').to_s).to_html).to be_blank
+  end
+end

@@ -41,7 +41,7 @@ module SeasonBoard
     FLAGS = %i[
       busy crawl_failed extract_failed pdf_extract_failed manifest_pdf_pending redundant_result_free_source missing_meeting
       duplicate_calendar multiple_sources pushed outside_season unparsable_date possible_unlinked_meeting prepare_held
-      newer_crawl link_adopted removed_from_fin eventi_listed results_arrived
+      newer_crawl link_adopted removed_from_fin eventi_listed results_arrived crawl_fallback crawl_offered pdf_turned_good
     ].freeze
 
     # Localized tooltip of a row flag (i18n 'season_board.flag_tooltips'): :link_adopted names the date of the 'Eventi'
@@ -81,10 +81,23 @@ module SeasonBoard
 
     private
 
-    # :results_arrived (0.20.9, SeasonBoard::ResultsHandover) and else :newer_crawl (the results flag says more).
+    # :results_arrived (0.20.9, SeasonBoard::ResultsHandover) or (0.20.31) :pdf_turned_good (its :pdf_good kind), and
+    # else :newer_crawl (the results flag says more); with the flags of the source rule (#choice_flags).
     def review_flags(facts)
-      arrived = ResultsHandover.candidate(facts.disk, facts.meeting).present?
-      { results_arrived: arrived, newer_crawl: !arrived && newer_crawl?(facts) }
+      candidate = ResultsHandover.candidate(facts.disk, facts.meeting)
+      pdf_good = candidate&.kind == :pdf_good
+      { results_arrived: candidate.present? && !pdf_good, pdf_turned_good: pdf_good, newer_crawl: candidate.nil? && newer_crawl?(facts) }
+        .merge(choice_flags(facts))
+    end
+
+    # (0.20.31) The source rule of a row holding a linked provider crawl (DataFix::SourceChoice on the disk entry):
+    # :crawl_fallback (the crawl stands in for the result PDF) or :crawl_offered (not chosen: the PDF is not read yet,
+    # or the provider did not pass the parity measure). None once the meeting has results.
+    def choice_flags(facts)
+      choice = facts.disk&.source_choice
+      return {} if choice.nil? || facts.meeting&.results?
+
+      { crawl_fallback: choice.crawl?, crawl_offered: choice.none? }
     end
 
     # A failed latest extraction: a manifest one, or (P11b, its 'pdf' marker) an automatic result-PDF one.

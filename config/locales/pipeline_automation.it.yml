@@ -10,6 +10,10 @@ it:
       drift_warning: 'Avviso sincronizzazione DB: %{warning}'
     reasons:
       crawl_fallback_off: "il crawl del provider viene preparato automaticamente solo con l'interruttore 'auto_crawl_fallback' acceso"
+      pdf_unread: "un PDF dei risultati della riga non è ancora letto (leggilo, o prepara il crawl con il pulsante della riga)"
+      crawl_unverified: "il provider del crawl non ha superato la misura di parità: il crawl è proposto, non scelto"
+      pdf_ok: "il PDF dei risultati della riga è letto bene: la fonte è il PDF, non il crawl"
+      crawl_not_chosen: "la regola delle fonti non sceglie il crawl del provider"
       automation_paused: 'automazione in pausa'
       ops_unavailable: 'il DB locale ops non è disponibile'
       drift_red: 'la sincronizzazione DB è rossa'

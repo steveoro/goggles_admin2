@@ -40,5 +40,19 @@ RSpec.describe Import::Solvers::Phase1Solver do
   it 'adds nothing for a crawl without a link' do
     write_source!(lt4)
     expect(phase1_data).not_to have_key('fin_event_id')
+    expect(JSON.parse(File.read(DataFix::SourceResolver.new.default_phase_path_for(source_path, 1)))['_meta']).not_to have_key('source_choice')
+  end
+
+  # 0.20.31 (DataFix::SourceChoiceLookup)
+  context 'with the crawl in results.new/<season> of a data root' do
+    let(:source_path) { File.join(tmp_dir, 'results.new', season.id.to_s, '2025-03-15-Trofeo_ZZ_di_Prova-lt4.json') }
+
+    it "records the source rule in the step's _meta (no result PDF: the crawl of a passed provider stands in)" do
+      write_source!({ '_meta' => { 'fin_event_id' => '990123' } }.merge(lt4))
+      phase1_data
+      meta = JSON.parse(File.read(DataFix::SourceResolver.new.default_phase_path_for(source_path, 1)))['_meta']
+      expect(meta['source_choice']).to eq('source' => 'crawl', 'reason' => 'no_pdf', 'pdf' => nil, 'provider' => 'ficr',
+                                          'crawl' => '2025-03-15-Trofeo_ZZ_di_Prova-lt4.json')
+    end
   end
 end

@@ -256,6 +256,13 @@ RSpec.describe SeasonBoard::RowComponent, type: :component do
       expect(switch_buttons(render_row(arrived.with(locked: true)))).to be_empty
       expect(switch_buttons(render_row(arrived.with(flags: [])))).to be_empty
     end
+
+    it 'reads "Switch to the PDF" on a row flagged :pdf_turned_good (0.20.31: the PDF reads well, the crawl is in review)' do
+      page = render_row(arrived.with(flags: [:pdf_turned_good]))
+      expect(switch_buttons(page).sole.text).to include(I18n.t('season_board.actions.switch_to_pdf'))
+      expect(page.at_css('form[action="/season_board/handover"]')['data-turbo-confirm']).to eq(I18n.t('season_board.actions.switch_to_pdf_confirm'))
+      expect(page.at_css('[data-flag="pdf_turned_good"]')['class']).to include('text-bg-warning')
+    end
   end
 
   describe 'activity badges' do

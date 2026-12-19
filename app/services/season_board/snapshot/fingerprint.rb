@@ -26,7 +26,8 @@ module SeasonBoard
     #
     class Fingerprint
       # Ops::Event kinds that change the board (as written by the 01 instrumentation).
-      EVENT_KINDS = %w[datafix.committed datafix.purged board.calendar_linked].freeze
+      # (0.20.31: the end of a PDF extraction, whose outcome decides the source of a row holding a linked crawl)
+      EVENT_KINDS = %w[datafix.committed datafix.purged board.calendar_linked sources.pdf_extract_finished sources.pdf_extract_failed].freeze
 
       # Returns the digest (String) for the season id; see #initialize for the options.
       def self.digest(season_id, **options)
@@ -57,6 +58,7 @@ module SeasonBoard
           'format' => Snapshot::FORMAT_VERSION, 'season_id' => @season_id, 'today' => @today.iso8601,
           'files' => { 'watch' => mtime(@watch_path), 'activity' => mtime(@activity_path) },
           'folders' => DiskIndex::SEASON_FOLDERS.index_with { |folder| mtime(@data_dir.join(folder, @season_id.to_s)) },
+          'pdfs' => mtime(@data_dir.join(PdfResults::Extraction::PDF_FOLDER, @season_id.to_s)),
           'calendars' => db_facts(GogglesDb::Calendar), 'meetings' => db_facts(GogglesDb::Meeting),
           'last_event_id' => last_event_id, 'pipeline' => pipeline_facts, 'eventi_calendars' => eventi_calendars
         }

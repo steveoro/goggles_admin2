@@ -95,6 +95,24 @@ RSpec.describe SeasonBoard::Snapshot do
       expect(builder).to have_received(:call).exactly(3).times
     end
 
+    it 'rebuilds when a result PDF arrives in pdfs/<season> (0.20.31: the source rule reads the PDFs)' do
+      folder = File.dirname(write_file('pdfs', 'old-res.pdf'))
+      age!(folder)
+      fetch
+      write_file('pdfs', 'new-res.pdf')
+      fetch
+      expect(builder).to have_received(:call).twice
+    end
+
+    it 'rebuilds after a PDF extraction ended (0.20.31: its outcome decides the source of a row with a linked crawl)' do
+      fetch
+      Ops.record_event!(kind: 'sources.pdf_extract_finished', level: 'warning', actor: 'job')
+      fetch
+      Ops.record_event!(kind: 'sources.pdf_extract_failed', level: 'error', actor: 'job')
+      fetch
+      expect(builder).to have_received(:call).exactly(3).times
+    end
+
     it 'rebuilds a summary older than MAX_AGE even with the same fingerprint' do
       fetch
       travel(9.minutes) { fetch }

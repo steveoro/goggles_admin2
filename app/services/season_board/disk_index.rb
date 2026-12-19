@@ -39,6 +39,9 @@ module SeasonBoard
     BOARD_SQL_REGEXP = /\A\d+-(season_board_backfill-\d+|calendar_link-\d+-\d+|meeting_cancel-\d+|calendar_cancel-\d+)\.sql\z/
     # Folders (under data_dir, each with a <season> subfolder) scanned by #build!:
     SEASON_FOLDERS = %w[results.new results.done results.sent manifests manifests.done].freeze
+    # (0.20.30) The results providers whose crawl sits on a board row only through the FIN event id it carries
+    # (Source#provider_crawl?).
+    PROVIDERS = %w[ficr goandswim].freeze
 
     attr_reader :season_id, :data_dir
 

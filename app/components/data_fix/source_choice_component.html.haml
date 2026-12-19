@@ -1,0 +1,22 @@
+.alert.my-2{ id:, class: css_class, role: 'status', data: { source_choice: choice.source.to_s } }
+  .d-flex.flex-wrap.align-items-center.gap-2
+    %i.fa-solid.fa-code-branch{ 'aria-hidden': 'true' }
+    %span.flex-grow-1
+      %strong= title
+      = reason_text
+    - if pdf_relative
+      = link_to(helpers.sources_pdf_path(path: pdf_relative), class: 'btn btn-sm btn-outline-secondary', id: "link-#{id}-pdf") do
+        %i.fa-solid.fa-file-pdf{ 'aria-hidden': 'true' }
+        = pdf_label
+    - if other_path
+      = link_to(helpers.review_sessions_path(file_path: other_path, phase_v2: 1), class: 'btn btn-sm btn-outline-primary', id: "link-#{id}-other") do
+        = other_label
+  - if on_crawl? && (crawler_warnings.any? || relays_without_category.positive?)
+    .small.mt-2
+      - if relays_without_category.positive?
+        %p.mb-1= t('data_fix.source_choice.relays_without_category', count: relays_without_category)
+      - if crawler_warnings.any?
+        %p.mb-1= t('data_fix.source_choice.crawler_warnings', count: crawler_warnings.size)
+        %ul.mb-0
+          - crawler_warnings.first(DataFix::SourceChoiceComponent::WARNINGS_LIMIT).each do |warning|
+            %li= warning

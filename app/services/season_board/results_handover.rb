@@ -13,7 +13,9 @@ module SeasonBoard
   # - another source with results of the same FIN id (:new_base): a meeting renamed on FIN ("3°" => "4°"), or the LT4
   #   extracted from the result PDF ('<pdf base>-lt4.json');
   # - the same base (:same_base): the crawl rewrote '<base>.json' with result rows while '<base>-lt4.json' is still
-  #   the result-free working copy (newer LT2, LT4 without results).
+  #   the result-free working copy (newer LT2, LT4 without results);
+  # - (0.20.31, :pdf_good) the LT4 of the result PDF, now read well, while the linked provider crawl that stood in for it
+  #   is in review (DataFix::SourceChoice :pdf on the entry): the crawl itself stays, as the fallback; only its steps go.
   #
   # #call hands the meeting over to its results:
   # 1. DataFix::Pipeline#invalidate! of steps 1-5 of the review (the only path deleting phase files: '.orig' backups
@@ -32,6 +34,8 @@ module SeasonBoard
     # +review+: the DiskIndex::Source in review; +results+: the source with results (the review itself for :same_base).
     Candidate = Data.define(:kind, :review, :results) do
       def same_base? = kind == :same_base
+      # (0.20.31) The review is a provider crawl the PDF replaces: its file stays (the fallback), its steps go.
+      def keeps_review? = kind == :pdf_good
     end
 
     # +status+: :done or :skipped; +reason+ (skipped): :nothing, :busy, :edited, :leased, :failed; +moves+: files
@@ -55,6 +59,8 @@ module SeasonBoard
         review = reviewable_source(entry, meeting)
         return nil unless review
 
+        return Candidate.new(kind: :pdf_good, review:, results: entry.results_source) if pdf_turned_good?(entry, review)
+
         results = other_results(entry, review)
         return Candidate.new(kind: :new_base, review:, results:) if results && !review.results?
         return Candidate.new(kind: :same_base, review:, results: review) if newer_results_lt2?(review, probe)
@@ -75,6 +81,12 @@ module SeasonBoard
 
       def meeting_without_results?(meeting)
         meeting.nil? || (!meeting.results_acquired && meeting.mir_count.to_i.zero? && meeting.mrr_count.to_i.zero?)
+      end
+
+      # (0.20.31) True when the review is a provider crawl and the source rule now chooses the result PDF (read well).
+      def pdf_turned_good?(entry, review)
+        chosen = entry.source_choice&.pdf? && entry.results_source
+        review.provider_crawl? && chosen.present? && chosen.base != review.base
       end
 
       # The newest other source with results (not in review itself), or nil.
@@ -149,6 +161,8 @@ module SeasonBoard
       review = candidate.review
       stem = review.lt4_path.delete_suffix('.json')
       backups = Dir.glob("#{glob_escape(stem)}{,-phase[0-9]}.{orig,orig-[0-9]*}.json")
+      return backups.select { |path| File.file?(path) } if candidate.keeps_review?
+
       lt2 = (review.lt2_path if !candidate.same_base? && review.lt2_path && review.lt2_path != review.lt4_path)
       [review.lt4_path, *backups, lt2].compact.select { |path| File.file?(path) }
     end

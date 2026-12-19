@@ -12,6 +12,7 @@ RSpec.describe 'data_fix/commit_summary/_overview.html.haml' do
 
   # (the stored Phase 5 '_meta' read for the reasons of the corrections in place, 0.10.124)
   let(:phase5_meta) { {} }
+  let(:source_choice_text) { nil }
 
   def render_overview
     planner = instance_double(DataFix::ResultOutcomePlanner, warnings: [])
@@ -22,7 +23,7 @@ RSpec.describe 'data_fix/commit_summary/_overview.html.haml' do
       rows: [DataFix::CommitSummary::Row.new(key: :results, existing: 4, new: 1)],
       overwrite_deletions:, overwrite_breakdown: breakdown, relay_overwrite_breakdown: relay_breakdown, relay_move_reasons: {},
       outcome_counts: Hash.new(0).merge(net_mir_delta: -1),
-      team_change_counts:, badge_team_changes:, pipeline: instance_double(DataFix::Pipeline, phase_meta: phase5_meta)
+      team_change_counts:, badge_team_changes:, pipeline: instance_double(DataFix::Pipeline, phase_meta: phase5_meta), source_choice_text:
     )
     render(partial: 'data_fix/commit_summary/overview', locals: { commit_summary: })
     Nokogiri::HTML.fragment(rendered)
@@ -30,6 +31,20 @@ RSpec.describe 'data_fix/commit_summary/_overview.html.haml' do
 
   def overwrite_rows(page) = page.css('#commit-summary-counts tr[data-overwrite-row]').index_by { |row| row['data-overwrite-row'] }
   def team_change_rows(page) = page.css('#commit-summary-counts tr[data-team-change-row]').index_by { |row| row['data-team-change-row'] }
+
+  describe 'the source rule (0.20.31)' do
+    it 'says in one line which source is committed and why' do
+      expect(render_overview.at_css('#commit-summary-source-choice')).to be_nil
+    end
+
+    context 'with a source the rule covers' do
+      let(:source_choice_text) { 'Source: the FICR crawl' }
+
+      it 'shows the line in the meeting card' do
+        expect(render_overview.at_css('#commit-summary-source-choice').text).to include('Source: the FICR crawl')
+      end
+    end
+  end
 
   describe 'team changes (0.10.111)' do
     let(:entry) do

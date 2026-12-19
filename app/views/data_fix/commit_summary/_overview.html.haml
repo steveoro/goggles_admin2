@@ -26,6 +26,9 @@
             %span.badge.text-bg-primary= t('data_fix.commit_summary.new_meeting')
         - if commit_summary.result_free?
           %p.mb-0.small.text-body-secondary= t('data_fix.commit_summary.structure_only')
+        -# (0.20.31: a source the source rule covers, a linked provider crawl or a result PDF with one)
+        - if (source_choice_text = commit_summary.source_choice_text)
+          %p.mb-0.small#commit-summary-source-choice= source_choice_text
   .col-lg-6
     - if commit_summary.result_outcome_planner.warnings.present?
       .alert.alert-warning.py-2

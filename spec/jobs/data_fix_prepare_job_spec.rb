@@ -210,6 +210,23 @@ RSpec.describe DataFixPrepareJob do
       expect(DataFix::Pipeline::Recipes).to have_received(:build).at_least(:once)
     end
 
+    it 'refuses an automatic prepare of a provider crawl the source rule does not choose (0.20.31)' do
+      DataFix::Automation.store!(:auto_crawl_fallback, true)
+      stub_later_phases
+      File.write(source_path, JSON.generate(JSON.parse(File.read(source_path))
+        .merge('meetingURL' => 'https://nuoto.ficr.it/#/NUO/x', '_meta' => { 'fin_event_id' => '150091' })))
+      pdf = File.join(tmp_dir, 'pdfs', '242', 'm-res.pdf').tap { |path| FileUtils.mkdir_p(File.dirname(path)) && File.write(path, '') }
+      File.write(File.join(tmp_dir, 'pdfs', '242', 'downloads.json'),
+                 JSON.generate('version' => 1, 'files' => { 'm-res.pdf' => { 'meetingURL' => 'https://www.federnuoto.it/x.html#/risultati/150091:a.html' } }))
+      expect(perform).to have_attributes(status: 'refused', error: 'pdf_unread')
+      expect(DataFix::Pipeline::Recipes).not_to have_received(:build)
+
+      PdfResults::ScanState.start!(File.realpath(pdf), {}, engine: 'profile')
+      PdfResults::ScanState.finish_extraction!(File.realpath(pdf), PdfResults::Extraction::Result.new(status: :no_profile, message: 'm', lt4_path: nil,
+                                                                                                      profile_id: nil, report: nil))
+      expect(perform.error.to_s).not_to eq('pdf_unread') # (the crawl now stands in: the next guards run)
+    end
+
     it 'runs an operator-requested prepare with the automation off' do
       allow(DataFix::Automation).to receive(:env_off?).and_return(true)
       stub_later_phases

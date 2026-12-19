@@ -146,10 +146,20 @@ RSpec.describe 'Automation boundary' do # rubocop:disable RSpec/DescribeClass
     expect(DataFix::Automation::OPT_IN).to include(:auto_crawl_fallback)
     expect(DataFix::Automation.enabled?(:auto_crawl_fallback)).to be false
     planner = Rails.root.join('app/services/season_board/pipeline_planner.rb').read
-    expect(planner[/    def prepare_request\(row\).*?\n    end\n/m]).to include('return skip(row, :crawl_fallback_off) if crawl_fallback_off?(row)')
-    expect(planner[/    def hand_over_results\(rows\).*?\n    end\n/m]).to include('next skip(row, :crawl_fallback_off) if crawl_fallback_off?(row)')
+    expect(planner[/    def prepare_request\(row\).*?\n    end\n/m]).to include('return skip(row, crawl_refusal(row)) if crawl_refusal(row)')
+    expect(planner[/    def hand_over_results\(rows\).*?\n    end\n/m]).to include('next skip(row, crawl_refusal(row)) if crawl_refusal(row)')
+    expect(planner[/    def crawl_refusal\(row\).*?\n    end\n/m]).to include('return :crawl_fallback_off if crawl_fallback_off?(row)')
     expect(Rails.root.join('app/jobs/data_fix_prepare_job.rb').read)
       .to include("raise Stop.new('refused', 'crawl_fallback_off') if @origin == 'auto' && crawl_fallback_off?")
+  end
+
+  # 0.20.31: with the switch on, a provider crawl is prepared by itself only when the source rule chooses it
+  # (DataFix::SourceChoice): the same two planner paths and the job check it.
+  it 'prepares a provider crawl by itself only when the source rule chooses it' do
+    planner = Rails.root.join('app/services/season_board/pipeline_planner.rb').read
+    expect(planner[/    def crawl_refusal\(row\).*?\n    end\n/m]).to include('crawl_not_chosen(row)')
+    expect(Rails.root.join('app/jobs/data_fix_prepare_job.rb').read)
+      .to include("raise Stop.new('refused', crawl_not_chosen) if @origin == 'auto' && crawl_not_chosen")
   end
 
   # P10: the layout profile draft (deterministic draft, optional LLM proposal) is queued only by an operator click on

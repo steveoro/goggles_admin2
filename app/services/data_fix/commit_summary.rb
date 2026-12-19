@@ -152,8 +152,28 @@ module DataFix
 
     delegate :result_free?, to: :pipeline
 
+    # (0.20.31) The source rule recorded by Phase 1 (DataFix::SourceChoice::Choice#to_meta: 'source', 'reason', 'pdf',
+    # 'crawl', 'provider'), or nil for a source the rule does not cover.
+    def source_choice
+      choice = pipeline.phase_meta(1)['source_choice']
+      choice.is_a?(Hash) ? choice : nil
+    end
+
+    # The line saying which source is committed (the crawl the rule weighed, or the LT4 of a result PDF) and whether the
+    # rule chose it, with its reason; nil without a recorded choice.
+    def source_choice_text
+      choice = source_choice
+      return unless choice
+
+      kind = File.basename(pipeline.source_path.to_s) == choice['crawl'].to_s ? 'crawl' : 'pdf'
+      chosen = choice['source'].to_s == kind ? 'chosen' : 'not_chosen'
+      provider = I18n.t("data_fix.source_choice.providers.#{choice['provider']}", default: choice['provider'].to_s)
+      reason = I18n.t("data_fix.source_choice.reasons.#{choice['reason']}", pdf: choice['pdf'].to_s, provider:, default: choice['reason'].to_s)
+      I18n.t("data_fix.commit_summary.source_choice.#{kind}_#{chosen}", provider:, pdf: choice['pdf'].to_s, reason:)
+    end
+
     def to_h
-      { 'meeting' => meeting, 'stage' => summary.stage,
+      { 'meeting' => meeting, 'stage' => summary.stage, 'source_choice' => source_choice,
         'rows' => rows.to_h { |row| [row.key.to_s, { 'existing' => row.existing, 'new' => row.new }] },
         'new_teams' => new_teams.first(LIST_LIMIT), 'new_swimmers' => new_swimmers.first(LIST_LIMIT),
         'new_teams_count' => new_teams.size, 'new_swimmers_count' => new_swimmers.size,

@@ -154,4 +154,52 @@ RSpec.describe SeasonBoard::ResultsHandover do
       expect(results_new_files).to include('old-lt4.json', 'old.json')
     end
   end
+
+  # 0.20.31: the result PDF reads well while the linked provider crawl that stood in for it is in review.
+  describe 'a PDF turning good' do
+    # The crawl in review (steps 1-5 built; +stamped+ false: edited), files dated an hour ago.
+    def crawl_review!(stamped: true)
+      crawl = { '_meta' => { 'fin_event_id' => fin_id } }.merge(lt4_hash(results: true)).merge('meetingURL' => 'https://nuoto.ficr.it/#/NUO/x')
+      lt4 = write_json('results.new', 'ficr-lt4.json', crawl)
+      write_steps!(lt4, stamped:)
+      File.write(lt4.sub('.json', '-phase2.orig.json'), '{}')
+      Dir.glob(File.join(File.dirname(lt4), 'ficr*')).each { |path| File.utime(1.hour.ago.to_time, 1.hour.ago.to_time, path) }
+      lt4
+    end
+
+    # The result PDF of the row read well (its LT4 written).
+    def pdf_read_well!
+      pdf = File.realpath(write_file('pdfs', 'm-res.pdf'))
+      write_json('pdfs', 'downloads.json', { 'version' => 1, 'files' => { 'm-res.pdf' => { 'meetingURL' => results_url(fin_id) } } })
+      write_json('results.new', 'm-res-lt4.json', lt4_hash(fin_id:, results: true))
+      PdfResults::ScanState.start!(pdf, {}, engine: 'profile')
+      PdfResults::ScanState.finish_extraction!(pdf, PdfResults::Extraction::Result.new(status: :ok, message: 'm', lt4_path: nil, profile_id: 'fin',
+                                                                                       report: { 'errors' => 0 }))
+    end
+
+    it 'is a :pdf_good candidate only once the PDF reads well' do
+      crawl_review!
+      expect(described_class.candidate(board_row.disk_entry, board_row)).to be_nil
+      pdf_read_well!
+      expect(described_class.candidate(board_row.disk_entry, board_row))
+        .to have_attributes(kind: :pdf_good, review: have_attributes(base: 'ficr'), results: have_attributes(base: 'm-res'))
+    end
+
+    it 'discards the steps of the crawl and keeps the crawl itself, as the fallback' do
+      crawl_review!
+      pdf_read_well!
+      outcome = handover
+      expect(outcome).to be_done
+      expect(results_new_files).to eq(%w[ficr-lt4.json m-res-lt4.json])
+      expect(backup_files(outcome)).to include('ficr-lt4-phase2.orig.json')
+      expect(board_row).to have_attributes(state: :results_ready, next_action: have_attributes(params: include(file_path: end_with('m-res-lt4.json'))))
+    end
+
+    it 'leaves edited steps of the crawl to the operator (Switch to the PDF forces it)' do
+      crawl_review!(stamped: false)
+      pdf_read_well!
+      expect(handover).to have_attributes(status: :skipped, reason: :edited)
+      expect(handover(force: true)).to be_done
+    end
+  end
 end

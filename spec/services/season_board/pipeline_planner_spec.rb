@@ -334,6 +334,58 @@ RSpec.describe SeasonBoard::PipelinePlanner do
       expect(calls.sole).to include(source_path: path_for('results.new', 'ficr-lt4.json'), up_to: 5, mode: 'prepare')
     end
 
+    # 0.20.31 (DataFix::SourceChoice): a result PDF of the row, read with +errors+ validation errors (status nil: not
+    # read yet; :ok writes its LT4).
+    def row_pdf!(status: :ok, errors: 0)
+      path = File.realpath(write_file('pdfs', 'm-res.pdf'))
+      write_json('pdfs', 'downloads.json', { 'version' => 1, 'files' => { 'm-res.pdf' => { 'url' => 'https://x/m-res.pdf', 'meetingURL' => results_url(fin_id) } } })
+      return unless status
+
+      write_json('results.new', 'm-res-lt4.json', lt4_hash(fin_id:, results: true)) if status == :ok
+      PdfResults::ScanState.start!(path, {}, engine: 'profile')
+      PdfResults::ScanState.finish_extraction!(path, PdfResults::Extraction::Result.new(status:, message: 'm', lt4_path: nil, profile_id: 'fin',
+                                                                                        report: { 'errors' => errors }))
+    end
+
+    it 'follows the source rule with the switch on: nothing while the PDF is not read, the PDF read well, else the crawl' do
+      DataFix::Automation.store!(:auto_crawl_fallback, true)
+      linked_crawl!
+      row_pdf!(status: nil)
+      calls = prepare_calls
+      expect(plan).to have_attributes(prepares: [], skipped: include(fin_id => :pdf_unread))
+
+      row_pdf!(errors: 2)
+      expect(plan.prepares).to eq([fin_id])
+      expect(calls.last).to include(source_path: path_for('results.new', 'ficr-lt4.json'))
+
+      row_pdf!
+      expect(plan.prepares).to eq([fin_id])
+      expect(calls.last).to include(source_path: path_for('results.new', 'm-res-lt4.json'))
+    end
+
+    it 'hands a crawl in review over to its PDF once the PDF reads well, then prepares the PDF' do
+      DataFix::Automation.store!(:auto_crawl_fallback, true)
+      lt4 = linked_crawl!
+      (1..5).each { |phase| PhaseFileManager.new(lt4.sub('.json', "-phase#{phase}.json")).write!(data: { 'teams' => [], 'swimmers' => [] }, meta: {}) }
+      pipe = DataFix::Pipeline.for(lt4, progress: Import::Progress::Null.new, actor: :auto)
+      (1..5).each { |phase| pipe.send(:stamp_built!, phase) }
+      Dir.glob(path_for('results.new', 'ficr*')).each { |path| File.utime(1.hour.ago.to_time, 1.hour.ago.to_time, path) }
+      row_pdf!
+      calls = prepare_calls
+      expect(plan.handovers).to eq([fin_id])
+      expect(File).not_to exist(path_for('results.new', 'ficr-lt4-phase1.json'))
+      expect(File).to exist(lt4)
+      expect(calls.last).to include(source_path: path_for('results.new', 'm-res-lt4.json'))
+    end
+
+    it 'offers, without preparing it, the crawl of a provider that did not pass the parity measure' do
+      DataFix::Automation.store!(:auto_crawl_fallback, true)
+      allow(DataFix::CrawlParity).to receive(:passed?).and_return(false)
+      linked_crawl!
+      prepare_calls
+      expect(plan).to have_attributes(prepares: [], skipped: include(fin_id => :crawl_unverified))
+    end
+
     it 'never holds back a FIN crawl of the same row' do
       linked_crawl!
       write_json('results.new', 'm.json', lt2_hash(fin_id:, results: true))

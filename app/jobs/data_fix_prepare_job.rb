@@ -156,13 +156,30 @@ class DataFixPrepareJob < ApplicationJob # rubocop:disable Metrics/ClassLength
   def check_switches!
     raise Stop.new('refused', 'automation_paused') if @origin == 'auto' && !DataFix::Automation.enabled?(:auto_prepare)
     raise Stop.new('refused', 'crawl_fallback_off') if @origin == 'auto' && crawl_fallback_off?
+    raise Stop.new('refused', crawl_not_chosen) if @origin == 'auto' && crawl_not_chosen
   end
 
   # (0.20.30) True when the source is a provider crawl (FICR, Go&Swim) and the opt-in switch 'auto_crawl_fallback' is off.
   def crawl_fallback_off?
-    !DataFix::Automation.enabled?(:auto_crawl_fallback) &&
-      %w[ficr goandswim].include?(SeasonBoard::SourceProbe.new.call(@source_path, full: false)[:provider])
+    !DataFix::Automation.enabled?(:auto_crawl_fallback) && SeasonBoard::DiskIndex::PROVIDERS.include?(source_facts[:provider])
   end
+
+  # (0.20.31) The reason code (String) when the source is a provider crawl the source rule does not choose, from the
+  # readings of the result PDFs of its FIN event (DataFix::SourceChoiceLookup); 'crawl_not_chosen' for a crawl linked
+  # to no FIN event. Else nil.
+  def crawl_not_chosen
+    return @crawl_not_chosen if defined?(@crawl_not_chosen)
+
+    @crawl_not_chosen = (source_choice_refusal if SeasonBoard::DiskIndex::PROVIDERS.include?(source_facts[:provider]))
+  end
+
+  def source_choice_refusal
+    choice = DataFix::SourceChoiceLookup.call(@source_path)
+    (choice&.reason || :crawl_not_chosen).to_s unless choice&.crawl?
+  end
+
+  # Head-only probe of the source (SeasonBoard::SourceProbe: provider, FIN event id).
+  def source_facts = @source_facts ||= SeasonBoard::SourceProbe.new.call(@source_path, full: false)
 
   # Raises Stop('refused', reason) for the first failing guard.
   def check_start_guards!

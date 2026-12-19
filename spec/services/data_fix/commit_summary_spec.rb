@@ -17,6 +17,28 @@ RSpec.describe DataFix::CommitSummary do
     allow(DataFix::BadgeTeamChange).to receive(:for_pipeline).and_return({})
   end
 
+  # 0.20.31 (DataFix::SourceChoice, recorded by Phase 1)
+  describe '#source_choice_text' do
+    def text_for(choice, source: '/d/results.new/262/ficr-lt4.json')
+      allow(pipeline).to receive(:source_path).and_return(source)
+      allow(pipeline).to receive(:phase_meta).with(1).and_return(choice ? { 'source_choice' => choice } : {})
+      described_class.new(pipeline:, summary: Object.new).source_choice_text
+    end
+
+    let(:crawl_choice) { { 'source' => 'crawl', 'reason' => 'pdf_no_profile', 'pdf' => 'm-res.pdf', 'crawl' => 'ficr-lt4.json', 'provider' => 'ficr' } }
+
+    it 'says which source is committed and whether the source rule chose it' do
+      reason = I18n.t('data_fix.source_choice.reasons.pdf_no_profile', pdf: 'm-res.pdf', provider: 'FICR')
+      expect(text_for(crawl_choice)).to eq(I18n.t('data_fix.commit_summary.source_choice.crawl_chosen', provider: 'FICR', pdf: 'm-res.pdf', reason:))
+      expect(text_for(crawl_choice, source: '/d/results.new/262/m-res-lt4.json'))
+        .to eq(I18n.t('data_fix.commit_summary.source_choice.pdf_not_chosen', provider: 'FICR', pdf: 'm-res.pdf', reason:))
+    end
+
+    it 'says nothing for a source the rule does not cover' do
+      expect(text_for(nil)).to be_nil
+    end
+  end
+
   describe 'a malformed overwrite block (the commit preflight blocks it)' do
     let(:pipeline) do
       malformed = { 'individual_result_overwrite' => { 'purge_enabled' => true, 'snapshot' => { 'version' => 9, 'candidates' => [] } } }
@@ -132,7 +154,7 @@ RSpec.describe DataFix::CommitSummary do
 
     it 'stores the list and its size in the summary JSON (the counts travel with the result outcomes)' do
       json = commit_summary.to_h
-      expect(json).to include('badge_team_changes_count' => 2)
+      expect(json).to include('badge_team_changes_count' => 2, 'source_choice' => nil)
       expect(json['badge_team_changes'].pluck('badge_id')).to eq([227_023, 227_077])
       expect(json['result_outcomes']).to include(team_changes: 7, badge_moves: 1, badge_team_change_creates: 1)
     end

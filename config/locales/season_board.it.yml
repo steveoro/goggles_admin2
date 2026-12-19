@@ -82,6 +82,9 @@ it:
       removed_from_fin: 'rimosso dalla FIN'
       eventi_listed: "ancora su 'Eventi'"
       results_arrived: 'risultati arrivati'
+      crawl_fallback: 'crawl al posto del PDF'
+      crawl_offered: 'crawl proposto'
+      pdf_turned_good: 'PDF letto bene'
     flag_tooltips:
       busy: 'Un crawl o un''estrazione è in coda o in corso'
       crawl_failed: "L'ultimo tentativo di crawl è fallito"
@@ -101,6 +104,9 @@ it:
       removed_from_fin: 'La FIN ha tolto questo meeting dalla pagina "Riepilogo Eventi" (non è un cambio di nome: non resta nessuna riga con il suo ID FIN, né una con le sue date e il suo luogo). Resta sulla plancia finché esiste qualcosa di locale (una riga di calendario o dei file) e non viene più scaricato: controlla sul sito FIN se è stato annullato o spostato, poi collega, archivia o ripulisci i suoi file a mano.'
       eventi_listed: 'Il meeting non è più sulla pagina "Riepilogo Eventi", ma la pagina FIN "Eventi" lo elenca ancora: il suo link viene da lì e si continua a controllare se ha i risultati.'
       results_arrived: 'Il meeting è in revisione (o pronto per il commit) con la sola struttura, ma ora i suoi risultati sono su disco (un nuovo crawl o un PDF dei risultati estratto). Se nessun passo è stato modificato e la preparazione automatica è attiva, l''automazione passa ai risultati da sola; altrimenti premi "Passa ai risultati".'
+      crawl_fallback: 'Un crawl FICR o Go&Swim collegato a questa riga prende il posto del suo PDF dei risultati (letto con errori, non letto da alcun profilo di layout, fallito o assente). Il PDF torna la fonte appena viene letto bene; la scheda del Passo 1 di Data-Fix dice perché.'
+      crawl_offered: 'Un crawl FICR o Go&Swim è collegato a questa riga, ma la regola delle fonti non lo sceglie: il suo PDF dei risultati non è ancora letto (leggilo nei PDF delle Sorgenti), o il provider non ha superato la misura di parità. Non si prepara nulla da solo; Rivedi i risultati prepara comunque il crawl.'
+      pdf_turned_good: 'Il PDF dei risultati di questo meeting ora è letto bene, mentre il crawl che ne ha preso il posto è in revisione. Se nessun passo è stato modificato e la preparazione automatica è attiva, l''automazione passa al PDF da sola; altrimenti premi "Passa al PDF". Il file del crawl resta come riserva.'
     counts:
       mir: 'MIR'
       mrr: 'MRR'
@@ -135,6 +141,9 @@ it:
       switch_to_results: 'Passa ai risultati'
       switch_to_results_tooltip: 'Scarta i passi della sola struttura e prepara di nuovo il meeting dai risultati ora su disco.'
       switch_to_results_confirm: 'Passare questo meeting ai suoi risultati? I passi 1-5 vengono ricostruiti dai risultati: i passi attuali (comprese le tue modifiche) e la copia di lavoro della sola struttura vengono spostati in results.backup, non si cancella nulla.'
+      switch_to_pdf: 'Passa al PDF'
+      switch_to_pdf_tooltip: 'Scarta i passi costruiti sul crawl e prepara di nuovo il meeting dal suo PDF dei risultati, ora letto bene.'
+      switch_to_pdf_confirm: 'Passare questo meeting al suo PDF dei risultati? I passi 1-5 vengono ricostruiti dal PDF: i passi del crawl (comprese le tue modifiche) vengono spostati in results.backup, il file del crawl resta come riserva, non si cancella nulla.'
       extract_manifest: 'Estrai manifesto'
       review_results: 'Rivedi risultati'
       review_structure: 'Rivedi struttura'

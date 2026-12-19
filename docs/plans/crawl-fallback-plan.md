@@ -214,7 +214,7 @@ Found on the two PDFs (De Akker, 50 m pool, 183 pages; Coopernuoto, 25 m pool, 2
 
 ## D4 (0.20.30): the link (K6, first half)
 
-Status: done in 0.20.30. Changed while building: a link leaves step 1 stale (Phase 1 reads the id: the meeting of the FIN event, the calendar code) and rebases only steps 2-5; the proposals read the `*-lt4.json` files of the season folder head-only instead of a full disk index.
+Status: done in 0.20.30. Changed while building: a link leaves steps 1 and 3 stale (Phase 1 reads the id: the meeting of the FIN event, the calendar code; Phase 3 binds the swimmers to that meeting's roster; final-review fix) and rebases the others; the proposals read the `*-lt4.json` files of the season folder head-only instead of a full disk index.
 
 Diagnosis (2026-12-19, code map of the crawler tab, the crawl request, the Node crawlers, `SeasonBoard::DiskIndex` / `SourceProbe`, `RowRules`, `DataFix::Automation`, the planner): no provider crawl writes `_meta` today; `SourceProbe` takes the FIN id from `meetingURL` / `manifestURL` only (head/tail regex for files over 1 MB and every `results.done` file), so a provider crawl is an unmatched source; `CalendarIndex` never compares names (date + place), so the name match is new; six Data-Fix readers of the FIN id read only `meetingURL`; `Entry#results_source` is the newest source by mtime; `RowRules.results_on_disk?` counts any results file; a re-crawl overwrites the LT4; `hand_over_results` is a second automatic path besides `prepare_request`.
 
@@ -251,6 +251,45 @@ Files: `app/views/sources/crawler/show.html.haml` (a row select on the FICR and 
 
 - Proposals for the provider crawls on disk (seasons 252, 262), read-only, reported in the ledger; docs: `docs/season_board.md` (linked provider crawls), `crawler/README.md` (`fin_event_id`), `docs/plans/results-sources-backlog.md`, the design status; CHANGELOG 0.20.30, `lib/version.rb`; full suite alone, crawler `npm test`; commit.
 
+## D5 (0.20.31): the rule (K6, second half)
+
+Diagnosis (2026-12-19, code map, read-only): no board build indexes the result PDFs (the PDF → row map exists only inside `PdfExtractPlanner#evaluate`, through `PdfResults::SourceLink`, which re-reads the ledger and may parse a crawled JSON per PDF); a reading's outcome and its validation error count live only in the ops snapshot `pdf_scan:<sha1>` (`PdfResults::ScanState`, `report['errors']`), never in the LT4; the passed providers are already listed (`DataFix::CrawlParity::PASSED`, FICR individual only, Go&Swim individual and relay); the source to prepare is `Entry#results_source.review_path` (`StateResolver#rule_results_ready`), and `PipelineIndex.active_source` reads the entry before the row is built, so the choice must sit on the `Entry` inside `Builder#build_row`; the board page renders `Snapshot::Row` (flags and `state_detail` only); `ResultsHandover` requires a result-free review and moves the review's LT4 away; Phase 1 `_meta` is outside the data digest (a new key never marks a step edited); `crawlerWarnings` is a top-level array of the crawl LT4 nobody reads yet; the commit summary (`DataFix::CommitSummary#to_h`) is stored in the commit report.
+
+Rulings for D5:
+- The rule covers only a board entry holding a linked provider crawl and no FIN results crawl; every other entry keeps today's pick.
+- An outcome whose error count cannot be read (no ops DB, no report) counts as a good reading: the PDF stays the source (fail closed to the PDF, never to the crawl).
+- "Not read yet" = a PDF of the row with no extraction outcome, a pending or refused one, or an outdated profile (`ProfileStaleness`); a legacy scan is not a reading.
+- FICR passed for individual results only: its crawl stands in with its relays as the crawl gives them (members never, category when the site gave one); relays without a category are listed on the Step 1 card as not imported. Open question for the operator, kept in the backlog: import them from the PDF by hand, or as a mixed relay.
+- A PDF turning good before the commit: the crawl's phase files move to `results.backup/<season>/handover-*` (the crawl LT4 itself stays, as the fallback), the PDF LT4 is then prepared; refused (flag `:pdf_turned_good`, card button "Switch to the PDF") when a crawl step holds edits.
+
+### Task 15: `DataFix::SourceChoice` (pure rule)
+
+Files: new `app/services/data_fix/source_choice.rb`, `spec/services/data_fix/source_choice_spec.rb`.
+- `SourceChoice.call(readings:, crawl:)`: `readings` = the row's PDF readings (`Reading = Data(pdf_path, status, errors, lt4_path)`, status `:unread`, `:ok`, `:no_profile`, `:failed`), `crawl` = the linked provider crawl (`DiskIndex::Source`) or nil → nil without a crawl; else `Choice = Data(source, reason, pdf_path, crawl_path)`, `source` `:pdf` / `:crawl` / `:none`, reason `pdf_ok`, `pdf_unread`, `pdf_no_profile`, `pdf_failed`, `pdf_errors`, `no_pdf`, `crawl_unverified` (`CrawlParity.passed?(provider, kind: :individual)`); `#to_meta` (String keys) for Phase 1.
+- Tests: one per reason, the precedence (one good reading among bad ones wins; unread before bad), unknown errors as ok.
+
+### Task 16: The PDF readings of the board and the choice on the entry
+
+Files: new `app/services/season_board/pdf_readings.rb` (per season: ledger read once, name or alias → FIN id; `SourceLink` only for a PDF missing from the ledger; `ScanState` per PDF; built lazily, only for the FIN ids of entries holding a provider crawl), `disk_index/entry.rb` (`source_choice` writer; `results_source` follows the choice: `:pdf` → the PDF LT4 source, `:crawl` → the crawl, `:none` → the crawl, so the row stays Results ready, the planner skipping it), `builder.rb` (sets it before `for_entry`), `snapshot.rb` (`FORMAT_VERSION` 9; the fingerprint also covers `pdfs/<season>` names and mtimes), `pdf_extract_planner/row_rules.rb` (`crawl_fallback?` keeps its meaning).
+- Tests: builder rows for each source (PDF ok wins, PDF with errors gives way to a passed provider, unread PDF keeps the crawl as results source with the choice `:none`), a FIN crawl entry untouched, the fingerprint changing with a new PDF.
+
+### Task 17: Planner and job follow the rule
+
+Files: `pipeline_planner.rb` (`prepare_request`: skip `:pdf_unread` / `:crawl_unverified` when the choice is `:none`, after the `crawl_fallback_off` line), `data_fix_prepare_job.rb` (an automatic prepare of a crawl whose row's choice is not `:crawl` is refused), `automation_boundary_spec.rb`, `pipeline_planner_spec.rb`, the job spec, i18n reasons en/it.
+
+### Task 18: Seen: Phase 1, Step 1, commit summary
+
+Files: `phase1_solver.rb` or `Pipeline` (Phase 1 `_meta.source_choice` for a crawl or PDF source of a covered row), new `DataFix::SourceChoiceComponent` (rendered by the stepper next to `PdfProfileOutdatedComponent`: source and reason, "Read the PDF" for an unread one, the crawl's `crawlerWarnings`, the relays not imported), `CommitSummary` (`source_choice` in `to_h`, one line in `_overview`), i18n en/it, component and request specs.
+
+### Task 19: Board flag and a PDF turning good
+
+Files: `row_flags.rb` (`:crawl_fallback` with the reason in its tooltip, `:pdf_turned_good`), `row_component.rb`, `season_board.{en,it}.yml`, `results_handover.rb` (candidate `:pdf_good`: the crawl's phases move away, the crawl stays; refused with edits unless forced), the planner's `hand_over_results`, specs (`row_flags_spec` pin, `results_handover_spec`, `pipeline_planner_spec`).
+
+### Task 20: Measure and ship 0.20.31
+
+Status: done in 0.20.31. The measure over season 262 (read-only, 2026-12-19): 123 rows built in 0.4 s, no row covered (every provider crawl of the season is committed, in `results.done`); the 10 PDFs left in `pdfs/262`: 2 read well, 8 never extracted. Changed while building: an LT4 on disk without an extraction state (written by `rake pdf_results:extract`, which records none) counts as a reading of unknown errors, so the PDF stays first; the job's backstop and Phase 1 share `DataFix::SourceChoiceLookup`; three static board flags instead of the reason on the snapshot rows.
+
+- The rule over season 262 (read-only): every row with a linked crawl, its choice and reason; docs (`docs/season_board.md`, `docs/data_fix/PHASES.md`, the design status, the backlog), CHANGELOG 0.20.31, `lib/version.rb`; full suite alone; commit.
+
 ## Later deliveries (planned when they start)
 
-- **D5 (0.20.31). The rule (K6, second half).** `DataFix::SourceChoice` with its reason codes, `RowRules` and the planner, Phase 1 `_meta.source_choice`, the Step 1 card, the board flag, the commit summary line, a PDF turning good before the commit.

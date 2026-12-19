@@ -82,6 +82,9 @@ en:
       removed_from_fin: 'removed from FIN'
       eventi_listed: "still on 'Eventi'"
       results_arrived: 'results arrived'
+      crawl_fallback: 'crawl stands in'
+      crawl_offered: 'crawl offered'
+      pdf_turned_good: 'PDF reads well'
     flag_tooltips:
       busy: 'A crawl or an extraction is queued or running'
       crawl_failed: 'The latest crawl attempt failed'
@@ -101,6 +104,9 @@ en:
       removed_from_fin: 'FIN removed this meeting from the "Riepilogo Eventi" page (not a rename: no row with its FIN id, nor one with its dates and place, is left). It stays on the board while something local exists for it (a calendar row or files), and it is never crawled again: check on the FIN site whether it was cancelled or moved, then link, archive or clean up its files by hand.'
       eventi_listed: 'The meeting is gone from the "Riepilogo Eventi" page but the FIN "Eventi" page still lists it: its link comes from there, and it is still checked for results.'
       results_arrived: 'The meeting is in review (or ready to commit) with its structure only, but results for it are now on disk (a new crawl or an extracted result PDF). With no step edited and Auto-prepare on, the automation switches to the results by itself; otherwise press "Switch to the results".'
+      crawl_fallback: 'A FICR or Go&Swim crawl linked to this row stands in for its result PDF (read with errors, not read by any layout profile, failed, or missing). The PDF becomes the source again once it reads well; the Data-Fix Step 1 card says why.'
+      crawl_offered: 'A FICR or Go&Swim crawl is linked to this row, but the source rule does not choose it: its result PDF is not read yet (read it in the Sources PDFs), or the provider did not pass the parity measure. Nothing is prepared by itself; Review results prepares the crawl anyway.'
+      pdf_turned_good: 'The result PDF of this meeting now reads well while the crawl that stood in for it is in review. With no step edited and Auto-prepare on, the automation switches to the PDF by itself; otherwise press "Switch to the PDF". The crawl file stays as the fallback.'
     counts:
       mir: 'MIR'
       mrr: 'MRR'
@@ -135,6 +141,9 @@ en:
       switch_to_results: 'Switch to the results'
       switch_to_results_tooltip: 'Drop the structure-only steps and prepare the meeting again from the results now on disk.'
       switch_to_results_confirm: 'Switch this meeting to its results? Steps 1-5 are rebuilt from the results: the current steps (your edits included) and the structure-only working copy are moved to results.backup, nothing is deleted.'
+      switch_to_pdf: 'Switch to the PDF'
+      switch_to_pdf_tooltip: 'Drop the steps built on the crawl and prepare the meeting again from its result PDF, now read well.'
+      switch_to_pdf_confirm: 'Switch this meeting to its result PDF? Steps 1-5 are rebuilt from the PDF: the steps of the crawl (your edits included) are moved to results.backup, the crawl file stays as the fallback, nothing is deleted.'
       extract_manifest: 'Extract manifest'
       review_results: 'Review results'
       review_structure: 'Review structure'
