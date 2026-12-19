@@ -26,6 +26,20 @@ require 'rails_helper'
 #   bracket line, its deltas on the second swimmer's line;
 # - goandswim_coop_p235: the same, title "MASTER 80", the last relay name wrapped ("A.S.D." below it, with the first
 #   year and the leg times), the team again on two lines at the end.
+# Pages of other GoAndSwim PDFs (seasons 242-252), for the layouts the final review of 0.20.29 found:
+# - goandswim_maranello_p218 (Maranello 2026): 4x50 SL relays, the title wrapped ("MASCHILE - Serie" on the next line),
+#   the name of the first relay's last swimmer wrapped below it, before the team printed again;
+# - goandswim_emilia_p395 (Emilia-Romagna 2025): the same wrap on a no-show relay ("Assente", no points);
+# - goandswim_emilia_p136 (Emilia-Romagna 2025): a no-show whose name or team prints over two lines ("CHIARA" /
+#   "POL GIOVANNI MASI"), that team printed nowhere else on the page;
+# - goandswim_sassuolo_p22 (Sassuolo 2025): a no-show whose name wraps above its team ("DOMENICA" / "EQUIPE SPORTIVA
+#   SRL SSD"), a team printed with points on the same page;
+# - goandswim_ravenna_p218 (Ravenna 2026): a disqualified relay whose note prints over two lines below the team;
+# - goandswim_ravenna_p79 (Ravenna 2026): 400 SL in a 50 m pool: row 2 prints its seven laps, rows 1 and 3 only some
+#   of them (6 and 4: not evenly spaced);
+# - goandswim_akker_p54 (De Akker 2026): 800 SL, a "Squalif" row with its note, the lone "-" of the 800 m rows below it;
+# - goandswim_sanmarino_p326 (San Marino 2026): 4x50 SL relays, title "MASTER 80-99 MISTI - Serie" (the band after
+#   "MASTER").
 RSpec.describe PdfResults::RecordReader, type: :strategy do
   include PdfTsvFixtures
 
@@ -71,6 +85,11 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
   it 'reads "Squalif" as a disqualification, with the reason printed below' do
     dsq = tsv_results(tsv_document('goandswim_akker_p18')).find { |result| result.status == 'DSQ' }
     expect(dsq.to_h.slice(:rank, :timing, :dsq_reason)).to eq(rank: nil, timing: nil, dsq_reason: '- Falsa partenza')
+  end
+
+  it 'keeps the lone "-" printed under an 800 m row out of the DSQ note above it' do
+    dsq = tsv_results(tsv_document('goandswim_akker_p54')).find { |result| result.status == 'DSQ' }
+    expect(dsq.dsq_reason).to eq('- Falsa partenza')
   end
 
   it 'drops the ",0" printed before the points of every row (record.drop): no unused words' do
@@ -136,6 +155,41 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(result.flags.map(&:code)).to be_empty
     end
 
+    it 'gives the last swimmer the name wrapped below it, before the team printed again', :aggregate_failures do
+      result = tsv_result(tsv_document('goandswim_maranello_p218'), 'OLYMPIA BIBBIANO')
+
+      expect(result.to_h.slice(:relay_name, :team)).to eq(relay_name: 'OLYMPIA BIBBIANO', team: 'OLYMPIA BIBBIANO')
+      expect(swimmers(result)).to eq([['TIRINNANZI DAVIDE', '1992'], ['PARENTE CAROLINA', '2001'], ['BERTINI LUIGI', '2000'],
+                                      ['TIRINNANZI ALFREDO FILIPPO', '1992']])
+    end
+
+    it 'gives the last swimmer of a no-show relay (no points) the name wrapped below it', :aggregate_failures do
+      result = tsv_result(tsv_document('goandswim_emilia_p395'), 'POL GIOVANNI MASI')
+
+      expect(result.to_h.slice(:status, :relay_name, :team)).to eq(status: 'DNS', relay_name: 'POL GIOVANNI MASI', team: 'POL GIOVANNI MASI')
+      expect(swimmers(result)).to eq([['GATTARI VERONICA', '1961'], ['CONCHIGLIA CLAUDIA', '1978'], ['GELSOMINO BENIAMINO', '1971'],
+                                      ['SANGIACOMO ADRIANO CHIARA', '1967']])
+    end
+
+    it 'reads a DSQ note printed over two lines below the team', :aggregate_failures do
+      result = tsv_result(tsv_document('goandswim_ravenna_p218'), 'NUOTO SUB FAENZA ASD')
+      expect(result.to_h.slice(:status, :team, :dsq_reason))
+        .to eq(status: 'DSQ', team: 'NUOTO SUB FAENZA ASD', dsq_reason: '- Cambio anticipato del terzo frazionista')
+    end
+
+    it 'reads a title wrapped to the next line, its gender and its category included', :aggregate_failures do
+      document = tsv_document('goandswim_maranello_p218')
+      event = document.events.first
+
+      expect([event.stroke, event.gender, event.relay]).to eq(['SL', 'M', true])
+      expect(tsv_results(document).map(&:category).uniq).to eq(['100-119'])
+      expect(document.flags.map(&:code)).not_to include(:unknown_line)
+    end
+
+    it 'reads the age band of a relay title printing "MASTER" before it ("MASTER 80-99 MISTI - Serie")' do
+      expect(tsv_results(tsv_document('goandswim_sanmarino_p326')).map(&:category).uniq).to eq(['80-99'])
+    end
+
     it 'reads a no-show relay whose first swimmer name wraps to the next line', :aggregate_failures do
       result = tsv_result(tsv_document('goandswim_coop_p231'), 'SO.GE.SE SOC. COOP')
       expect(result.to_h.slice(:rank, :status, :timing, :team)).to eq(rank: nil, status: 'DNS', timing: nil, team: 'SO.GE.SE SOC. COOP')
@@ -153,6 +207,30 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     result = tsv_results(tsv_document('goandswim_akker_p49')).find { |row| row.rank == '1' }
     expect(lengths(result)).to eq([100, 200, 300, 400, 500, 600, 700])
     expect(result.laps.first.timing).to eq("02'15\"76")
+  end
+
+  it 'spaces the laps evenly only when they are: else the labels stay and the row is flagged', :aggregate_failures do
+    document = tsv_document('goandswim_ravenna_p79')
+    complete, six, four = %w[1 2 3].map { |rank| tsv_results(document).find { |row| row.rank == rank } }.values_at(1, 0, 2)
+
+    expect(lengths(complete)).to eq([50, 100, 150, 200, 250, 300, 350])
+    expect(complete.flags.map(&:code)).not_to include(:lap_spacing)
+    expect([six, four].map { |row| row.flags.map(&:code) }).to all(include(:lap_spacing))
+    expect(lengths(four)).not_to include(80, 160, 240, 320)
+  end
+
+  it 'gives a no-show the name line wrapped above its team when the rest is a team of the document', :aggregate_failures do
+    result = tsv_results(tsv_document('goandswim_sassuolo_p22')).find { |row| row.name.to_s.start_with?('SANGIORGI EMANUELE') }
+
+    expect(result.to_h.slice(:name, :team, :status)).to eq(name: 'SANGIORGI EMANUELE DOMENICA', team: 'EQUIPE SPORTIVA SRL SSD', status: 'DNS')
+    expect(result.flags.map(&:code)).not_to include(:name_or_team)
+  end
+
+  it 'flags a no-show printing two lines of name or team that no team of the document settles', :aggregate_failures do
+    result = tsv_results(tsv_document('goandswim_emilia_p136')).find { |row| row.name.to_s.start_with?('TOMMASI BERNARDO') }
+
+    expect(result.flags.map(&:code)).to include(:name_or_team)
+    expect(result.flags.find { |flag| flag.code == :name_or_team }.severity).to eq(:warn)
   end
 
   it 'drops the lone "0" Ravenna prints after the points: no unused words' do

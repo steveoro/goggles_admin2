@@ -124,6 +124,8 @@ it:
           lap_lengths: "distanze dei parziali non riconosciute"
           lap_mismatch: "il tempo di frazione stampato non corrisponde ai tempi progressivi"
           lap_unplaced: "tempo di frazione senza parziale"
+          lap_spacing: "parziali non equidistanti: distanze dalle intestazioni"
+          name_or_team: "nome o società su due righe: verificarli"
           rank_order: "posizione fuori dall'ordine dei tempi"
           year: "anno di nascita non plausibile"
           no_timing: "né tempo né esito"

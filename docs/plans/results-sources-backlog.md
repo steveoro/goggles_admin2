@@ -15,6 +15,7 @@ State checked again on 2026-12-18 (code at 0.20.20: profiles `fin` v4, `ficr` v2
 | F5 | Team keys cut at two widths | Data-Fix | idea |
 | F6 | Coppa FIN Calabria 2ª tappa PDF: a second FICR layout | reader fix | done (0.20.23): the layout is in most FICR PDFs |
 | F7 | One PDF holding two meetings (Coppa FIN Calabria 1ª + 2ª tappa) | reader fix | later |
+| F8 | Older layouts as exceptions on a shared base profile (section variants by season) | reader design | idea (2026-12-19) |
 | T1 | `rake pdf_results:regress`: read every PDF, compare with a baseline | tooling | done (0.20.21) |
 | T2 | `rake pdf_results:compare_crawl`: PDF LT4 against a crawl LT4 | tooling | done (0.20.26) |
 | K1-K6 | FICR crawler as a reliable fallback | development | in progress: K3 done (0.20.27), K2 and K4 already done by Data-Fix, K1 and K5 for FICR done (0.20.28: passed for individual results, relays without category), the `goandswim` profile and K5 for Go&Swim done (0.20.29: passed for individual results and relays); plan `docs/plans/crawl-fallback-plan.md` |
@@ -113,6 +114,14 @@ Left from it:
 ### F7. One PDF holding two meetings (later)
 
 Found by the builder check of `docs/plans/pdf-reader-track-design.md` (2026-12-18). `pdfs/252/2026-03-15-Coppa_FIN_Calabria_-_2ª_tappa-res.pdf` holds the 1ª tappa (pages 1-28, "COPPA FIN CALABRIA 2025 - I° TAPPA", Cosenza 07/12/2025, which has its own file in `pdfs/252`) and the 2ª tappa (pages 29-51, Reggio Calabria 15/03/2026, the F6 layout). Read whole, `RecordReader::EventBook` merges the events of the same name of both stages into one LT4, and the meeting lines come from page 1. Fix: a meeting boundary in the reader (keep the stage the file is named for: page title, place and date line, or the linked meeting). Nothing waits on it (the 2ª tappa was imported from its FIN crawl); today `pages=29-51` reads one stage by hand. Moves up if the season-262 Calabria stages come printed cumulatively again.
+
+### F8. Older layouts as exceptions on a shared base profile (*idea*)
+
+Suggested by Steve (2026-12-19): result-PDF layouts evolve, so going back through the seasons will find more quirks. Keep one shared layout that reads most PDFs of a family as the base, and add the differences of older seasons as exceptions on top of it, instead of bending the base for them. Today a profile is one flat YAML file (closed schema in `profile/schema.rb`, no inheritance) detected by its header labels, page text or footer: a variant would be a copy of the whole file. Two shapes:
+- **Section variants in the one profile (Steve's second suggestion, preferred):** the shared profile keeps its sections, and a section that changed over time lists dated alternatives (for example `record.drop` or `sections.category` with an `until: <date>` or `seasons: [...]` entry). The reader picks, per section, the alternative matching the meeting (its date from the page header, else the season folder of the PDF) and the base otherwise. One file, one detection, one `version` for `ProfileStaleness`, one `pdf_results:regress` unit; the merge rule is simple when an alternative replaces its section's key whole (no deep merge). Every alternative needs a `SchemaGuide` description like any key.
+- **A whole variant profile:** a profile that `extends: <id>` with only the keys it overrides, detected before its base, with its own `version`. Heavier: two detections to keep apart, and a change to the base reaches the variant silently.
+
+What is known so far: the GoAndSwim PDFs (17, 2024-11 to 2026-11, 0.20.29) were all read by one base; their quirks were per meeting (Ravenna 2026's lone "0", the Emilia-Romagna three-line title), not per season. Seasons 182-232 hold 130 result PDFs on disk (pdfs/ and pdfs.done/) that `pdf_results:regress` has never read (`seasons=182,...,232 save=1` writes their first baseline): reading them would show which families changed layout, and where a variant pays off.
 
 ### F5. Team keys cut at two widths (*idea*)
 

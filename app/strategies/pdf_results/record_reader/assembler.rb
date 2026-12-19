@@ -21,7 +21,8 @@ module PdfResults
     #   relay row (FICR prints the relay, cut short, under 'Nominativo').
     # - Flags: the lap flags, :spill (values moved to another column), :out_of_race (an out-of-race marker such as the
     #   "FC" FIN prints on a relay row, or DBMEETING's 'fc' in the rank column: the result stands, the federation does
-    #   not rank it), :unused_words (a name on a relay row with a relay-name value is one), :no_timing.
+    #   not rank it), :unused_words (a name on a relay row with a relay-name value is one), :no_timing, :name_or_team
+    #   (FieldSheet#unsettled, individual results only: its message is the text of the line in doubt, see NameOrTeam).
     #
     class Assembler
       NATION_RE = FieldTypes::NATION_RE
@@ -113,7 +114,8 @@ module PdfResults
       def flags(lap_flags, spills, page)
         notes = {
           spill: spills.any? && "moved: #{spills.join('; ')}", out_of_race: words_note('out of race', @sheet.markers + rank_marker),
-          unused_words: words_note('unused', unused_words), no_timing: timing.nil? && status.nil? && 'record without a timing or a status'
+          unused_words: words_note('unused', unused_words), no_timing: timing.nil? && status.nil? && 'record without a timing or a status',
+          name_or_team: !@relay && @sheet.unsettled
         }
         lap_flags + notes.filter_map { |code, message| Records::Flag.new(code:, message:, page:, severity: :warn) if message }
       end

@@ -24,13 +24,17 @@ module PdfResults
     #   prints a long relay name over two lines, the years starting on the second one).
     # - A text-only line after a record with a status is the DSQ note (+continuation.note: dsq_reason+), unless it starts
     #   where the text above it in the same column starts (a wrapped team: FICR "MANTOVA NUOTO" / "MASTER ASD" under an
-    #   NP row; a FIN note is indented); so is the text printed within or after the timing column of a line with a
-    #   status (LineCells#notes: DBMEETING prints the reason over its points and region columns, FICR on the line of a
-    #   wrapped team): the rest of such a line is read as usual.
+    #   NP row; a FIN note is indented), and so is the text-only line right below such a note line (a note printed
+    #   over two lines: GoAndSwim "- Cambio anticipato del terzo" / "frazionista"); so is the text printed within or
+    #   after the timing column of a line with a status (LineCells#notes: DBMEETING prints the reason over its points
+    #   and region columns, FICR on the line of a wrapped team): the rest of such a line is read as usual.
     # - Packed lap tokens (+continuation.laps: { token: }+, see Profile#lap_token) are taken out of any line of the
     #   record before its cells are read: each one is a lap (Laps#packed).
     #
     class RecordBuilder
+      # (pt) How far the second line of a note may start from the note's first line (#note_line?).
+      NOTE_WRAP = 3.0
+
       def self.call(...) = new(...).call
 
       # +entries+: [line, bands] pairs, the anchor line first (a record carried over a page break has the bands of each
@@ -44,7 +48,8 @@ module PdfResults
                                 stacked: profile.continuation(:stacked) == :by_values)
         @laps = Laps.new(event: context.event, page:, even: profile.lap_spacing == :even, rows: !profile.relay_swimmer_marker.nil?)
         @fields_of = {}.compare_by_identity
-        @swimmers = SwimmerRows.new(profile:, unused: @sheet.unused, relay: relay? == :yes, legs: context.event&.length.to_s[/\A(\d+)x/i, 1]&.to_i)
+        @swimmers = SwimmerRows.new(profile:, unused: @sheet.unused, relay: relay? == :yes, legs: context.event&.length.to_s[/\A(\d+)x/i, 1]&.to_i,
+                                    relay_name: -> { @sheet[:name] })
         @text_lefts = {}
         @words = []
         @spills = []
@@ -57,7 +62,7 @@ module PdfResults
 
           bands = lap_row_bands(line, bands)
           cells = LineCells.new(line, bands:, fields_of: @fields_of[bands] ||= LineCells.fields_of(bands))
-          next read_note(cells) if index.positive? && note_row?(cells)
+          next read_note(cells, index) if note_line?(cells, index)
 
           trailing_note(cells)
           collect(cells)
@@ -140,15 +145,18 @@ module PdfResults
         @sheet.unused.concat(@laps.leg(cells, @swimmers.size))
       end
 
-      # A line with no timing and no typed value but in a spill (a DSQ note reaching under NAZ), after a record with a
-      # status (or in an unranked section), when the record has no note yet. A relay swimmer row is never a note, nor
-      # the wrapped text of a column (#wrapped?), nor a line holding its note within or after the timing column
-      # (LineCells#notes: #trailing_note takes it).
-      def note_row?(cells)
-        return false unless note_open? && status?
-        return false if valued?(cells)
+      # True when +cells+ (line +index+) is a note line: a line with no timing and no typed value but in a spill (a DSQ
+      # note reaching under NAZ), after a record with a status (or in an unranked section), when the record has no note
+      # yet; or the line right below a note line starting where the note starts, within NOTE_WRAP (a note printed over
+      # two lines: GoAndSwim "- Cambio anticipato del terzo" / "frazionista", its hanging "-" 2.2 pt left of the second
+      # line; FIN indents a note 30 pt right of the line above it). A relay swimmer row is never a note, nor the wrapped
+      # text of a column (#wrapped?), nor a line holding its note within or after the timing column (LineCells#notes:
+      # #trailing_note takes it).
+      def note_line?(cells, index)
+        return false if index.zero? || valued?(cells) || @swimmers.marked_line?(cells)
+        return near?(cells.line.left, @note_left, NOTE_WRAP) if @note_at == index - 1
 
-        !wrapped?(cells) && !@swimmers.row?(cells) && !@swimmers.marked_line?(cells)
+        note_open? && status? && !wrapped?(cells) && !@swimmers.row?(cells)
       end
 
       # True when the profile reads DSQ notes and the record has none yet.
@@ -161,11 +169,11 @@ module PdfResults
       # (within BandLayout::EDGE_TOLERANCE): the wrap of a left-aligned text.
       def wrapped?(cells)
         texts = cells.text_cells
-        texts.any? && texts.all? do |cell|
-          left = @text_lefts[cell.column]
-          !cell.spilled && left && (cell.left - left).abs <= Geometry::BandLayout::EDGE_TOLERANCE
-        end
+        texts.any? && texts.all? { |cell| !cell.spilled && near?(cell.left, @text_lefts[cell.column], Geometry::BandLayout::EDGE_TOLERANCE) }
       end
+
+      # True when +left+ is within +tolerance+ of +reference+ (none: false).
+      def near?(left, reference, tolerance) = !reference.nil? && (left - reference).abs <= tolerance
 
       def status? = %i[timing rank].any? { |field| Tokens.status(@sheet[field]) } || @context.unranked
 
@@ -196,9 +204,11 @@ module PdfResults
         Geometry::Line.new(page: line.page, words: rest) if rest.any?
       end
 
-      def read_note(cells)
-        @sheet.set(:dsq_reason, cells.line.words)
+      def read_note(cells, index)
+        @note_left = cells.line.left unless @note_at == index - 1
+        @sheet.values[:dsq_reason] = Array(@sheet.values[:dsq_reason]) + cells.line.words
         @words.concat(cells.line.words)
+        @note_at = index
       end
     end
   end

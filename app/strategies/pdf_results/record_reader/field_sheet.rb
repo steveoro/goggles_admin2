@@ -29,6 +29,9 @@ module PdfResults
       PEELABLE = { year: :year, category: :nation_or_category, nation: :nation_or_category }.freeze
 
       attr_reader :values, :unused, :markers
+      # (#restack!) The text of the first line of a stacked lower label printed over two lines or more when no value
+      # tells where it starts (a no-show prints no points): the end of the name or the start of the team; else nil.
+      attr_reader :unsettled
 
       # True when +word+ stands apart from the word before it: a gap wider than LineCells::RUN_GAP word heights, or
       # overlapping boxes (the words of one text never overlap: "AMPATZOGL." running into the "ITA" next to it).
@@ -91,7 +94,9 @@ module PdfResults
       # With +stacked+ (GoAndSwim): a text label stacked under another (the team under the name) starts on the line of
       # the value stacked at its depth in another column (the points under the time); its words printed above that line
       # continue the label above (a name wrapped over two lines, its second line above the team's). Nothing moves when
-      # no such value was read or when every word of the label lies above it.
+      # no such value was read or when every word of the label lies above it; with no such value and the lower label
+      # over two lines or more, the text of its first line is noted as #unsettled (RecordReader::NameOrTeam settles it
+      # against the teams of the document).
       def restack!
         return unless @stacked && @stacks
 
@@ -140,11 +145,18 @@ module PdfResults
         return unless [upper, lower].all? { |field| FieldTypes.text?(field) && key?(field) }
 
         top = row_top(depth)
-        above = top ? values[lower].select { |word| word.center_y < top } : []
+        return note_unsettled(lower) unless top
+
+        above = values[lower].select { |word| word.center_y < top }
         return if above.empty? || above.size == values[lower].size
 
         values[upper] += above
         values[lower] -= above
+      end
+
+      def note_unsettled(field)
+        lines = values[field].sort_by(&:center_y).chunk_while { |word, other| other.center_y - word.center_y < word.height / 2 }.to_a
+        @unsettled = lines.first.sort_by(&:left).map(&:text).join(' ') if lines.size > 1
       end
 
       # The top of the value read for a typed label at +depth+ of its column (the points), or nil.

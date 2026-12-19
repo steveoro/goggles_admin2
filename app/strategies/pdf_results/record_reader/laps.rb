@@ -26,6 +26,9 @@ module PdfResults
     class Laps
       attr_reader :full_distance_word
 
+      # A time between two printed laps this many times their median means a lap missing from the print (#respace!).
+      UNEVEN = 1.75
+
       # +even+: the printed laps divide the distance evenly, whatever their labels (Profile#lap_spacing, GoAndSwim);
       # +rows+: the relay swimmer lines print lap rows, not legs (Profile#relay_swimmer_marker, GoAndSwim).
       def initialize(event:, page:, even: false, rows: false)
@@ -97,9 +100,10 @@ module PdfResults
 
       # LapSolver::Outcome for the final time +final+ (text or nil), its flags on the record's page.
       def solve(final)
-        respace! if @even
+        spacing = respace! if @even
         solver = @paired ? LapSolver::Paired : LapSolver
         outcome = solver.call(cumulative: @cumulative, deltas: @deltas, unassigned: @unassigned, final:, event_length:)
+        outcome = outcome.with(flags: outcome.flags + [spacing]) if spacing.is_a?(Records::Flag)
         outcome.flags.each { |flag| flag.page = @page }
         outcome
       end
@@ -113,16 +117,45 @@ module PdfResults
       end
 
       # Even spacing: n cumulative times are the laps at length x 1/(n+1) .. n/(n+1); the deltas take the same steps
-      # (the last one, when printed, is the final lap's). Left as the labels gave them when the steps are not whole
-      # metres or the counts do not fit.
+      # (the last one, when printed, is the final lap's). Only for laps evenly spaced: the count dividing the length,
+      # the step a multiple of 25 m (Ravenna prints 4 laps of a 400 m at 100, 200, 250 and 300 m: not 80, 160...), and
+      # for an individual swim no time between two laps UNEVEN times their median (a lap missing from the print doubles
+      # one; a relay's legs differ by nature, its missing laps break the count); else the lengths stay as the labels
+      # gave them and => a :lap_spacing Flag (warning). More deltas than laps: left to the solver, as before.
       def respace!
         length = event_length
         count = @cumulative.any? ? @cumulative.size + 1 : @deltas.size
-        return unless length && count > 1 && (length % count).zero? && @deltas.size <= count
+        return unless length && count > 1 && @deltas.size <= count
+        return spacing_flag(count, length) unless evenly_spaced?(length, count)
 
         step = length / count
         @cumulative.map!.with_index(1) { |lap, index| lap.with(length: step * index) }
         @deltas.map!.with_index(1) { |lap, index| lap.with(length: step * index) }
+      end
+
+      def evenly_spaced?(length, count)
+        (length % count).zero? && ((length / count) % 25).zero? && even_times?
+      end
+
+      def spacing_flag(count, length)
+        Records::Flag.new(code: :lap_spacing, message: "#{count} lap times not evenly spaced over #{length} m: distances from the labels",
+                          severity: :warn)
+      end
+
+      # True for a relay, or when no time between two printed laps is UNEVEN times their (lower) median.
+      def even_times?
+        return true if @event&.relay
+
+        times = lap_times.select(&:positive?).sort
+        times.empty? || times.last <= times[(times.size - 1) / 2] * UNEVEN
+      end
+
+      # The times between two printed laps: from the cumulative times (the first one from the start), else the deltas.
+      def lap_times
+        return @deltas.filter_map { |lap| Tokens.timing_hundredths(lap.text) } if @cumulative.empty?
+
+        times = @cumulative.map { |lap| Tokens.timing_hundredths(lap.text) }
+        times.include?(nil) ? [] : [times.first] + times.each_cons(2).map { |first, second| second - first }
       end
 
       def leg_pair?(laps)

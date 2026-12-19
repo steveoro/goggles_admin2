@@ -12,7 +12,10 @@ module PdfResults
     # 3. an anchor line (a value of the right type in an anchor band: a rank, a lane, a status, '-'; or a lane printed
     #    left of the first text band where the header has no column for it) starts a record;
     # 4. a line that is not an anchor is an event title when Titles.event reads it (+sections.event+); a category heading
-    #    that is also an event title opens the event and sets its category (Go&Swim);
+    #    that is also an event title opens the event and sets its category (Go&Swim); a title wrapped to the next line
+    #    (Go&Swim ". 4X50 STILE LIBERO STAFFETTA MASTER 100-119" / "MASCHILE - Serie") takes that line when the two
+    #    read together give it a gender or a category heading it has not alone, and the line is no anchor nor a line
+    #    of a known kind (#title_tail);
     # 5. any other line continues the open record when it follows it closely (CONTINUATION_GAP median word heights,
     #    one more per lap row of the header while the record has no timing nor status: Niagara prints the final time of
     #    a 1500 m without laps on the line of the FINALE label, the lap rows above it left blank; see
@@ -96,6 +99,7 @@ module PdfResults
           enter_bands(index)
           kind = @plan.kinds[index]
           @index = index
+          next skip(line) if @tail_taken == index
           next skip(line) if @state.context.skipping && SkipRule.skipped?(line, kind) { event_title(line) }
 
           next take_title_and_category(line, kind) if title_with_category?(line, kind)
@@ -127,7 +131,7 @@ module PdfResults
         return take(line, kind) if kind
 
         info = event_title(line)
-        return take_title(line, info) if info
+        return take_wrapped_title(line, info) || take_title(line, info) if info
         return continue(line) if continues?(line)
 
         close
@@ -161,6 +165,47 @@ module PdfResults
         close
         @state.context.enter_event(@state.book.open(line.text, info))
       end
+
+      # The title +line+ (read as +info+) wrapped to the next line, taken with it (see the class notes): the event opens
+      # with the text of both, its category set when the two lines make a category heading; nil when the next line is
+      # no such tail.
+      def take_wrapped_title(line, info)
+        text = title_tail(line, info)
+        return unless text
+
+        @tail_taken = @index + 1
+        @stat.assigned_words += line.words.size
+        close
+        @state.context.enter_event(@state.book.open(text, Titles.event(text)))
+        category = @profile.section(:category)&.pattern&.then { |pattern| Profile.match(pattern, text) }
+        @state.context.enter(:category, category.names.include?('cat') ? category[:cat] : category[0]) if category
+        true
+      end
+
+      def title_tail(line, info)
+        tail = tail_line
+        text = tail && "#{line.text} #{tail.text}"
+        text if text && reads_more?(text, line.text, info)
+      end
+
+      # The line after the current one when it may end a title: no line of a known kind, no anchor; else nil.
+      def tail_line
+        tail = @lines[@index + 1]
+        return if tail.nil? || @plan.kinds[@index + 1]
+
+        tail unless @state.bands && Anchor.new(@state.bands, @profile, @state.context).anchor?(tail)
+      end
+
+      # True when +text+ (the title +title+ and the line below it) reads as the same event as the title alone (+info+),
+      # with a gender or a category heading the title alone lacks.
+      def reads_more?(text, title, info)
+        joined = Titles.event(text)
+        return false unless joined && joined.values_at(:length, :stroke) == info.values_at(:length, :stroke)
+
+        (joined[:gender] && !info[:gender]) || (category_heading?(text) && !category_heading?(title))
+      end
+
+      def category_heading?(text) = !!@profile.section(:category)&.pattern&.then { |pattern| Profile.match(pattern, text) }
 
       # A category heading that is also an event title (Go&Swim prints the category in the title: ". 50 STILE LIBERO
       # MASTER 80 FEMMINILE - Serie"): the line opens the event, then sets its category.

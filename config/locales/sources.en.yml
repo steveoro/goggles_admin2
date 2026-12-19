@@ -124,6 +124,8 @@ en:
           lap_lengths: "lap distances not recognised"
           lap_mismatch: "printed lap time does not match the cumulative times"
           lap_unplaced: "lap time with no lap"
+          lap_spacing: "laps not evenly spaced: distances from the labels"
+          name_or_team: "name or team printed over two lines: check both"
           rank_order: "rank out of time order"
           year: "implausible birth year"
           no_timing: "no timing and no status"

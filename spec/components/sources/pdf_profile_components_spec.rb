@@ -31,7 +31,7 @@ RSpec.describe 'Sources PDF profile components', type: :component do # rubocop:d
         'events' => 1, 'results' => 655, 'relays' => 0, 'coverage' => { 'overall' => 0.8429, 'worst_page' => { 'page' => 56, 'ratio' => 0.5849 } },
         'flags' => { 'unknown_line' => 193, 'rank_order' => 473 }, 'errors' => 181, 'warnings' => 1432,
         'unknown_lines' => [{ 'page' => 1, 'text' => '. 50 STILE LIBERO MASTER 80 FEMMINILE' }],
-        'preview' => [{ 'page' => 1, 'event' => '?', 'rank' => '1', 'name' => 'DE ANGELIS MARILENA', 'year' => '1945', 'team' => 'SO.GE.SE',
+        'preview' => [{ 'page' => 1, 'event' => '?', 'rank' => '1', 'name' => 'DE ADAMO CECILIA', 'year' => '1945', 'team' => 'SO.GE.SE',
                         'timing' => "00'57\"63", 'laps' => 0, 'swimmers' => 0 }]
       }
     end
@@ -44,7 +44,7 @@ RSpec.describe 'Sources PDF profile components', type: :component do # rubocop:d
       expect(page).to have_css('#sources-pdf-profile-coverage', text: '84.3%')
       expect(page).to have_css('#sources-pdf-profile-flags li', count: 2)
       expect(page).to have_css('#sources-pdf-profile-unknown li', text: '. 50 STILE LIBERO')
-      expect(page).to have_css('#sources-pdf-profile-preview tbody tr', count: 1, text: 'DE ANGELIS MARILENA')
+      expect(page).to have_css('#sources-pdf-profile-preview tbody tr', count: 1, text: 'DE ADAMO CECILIA')
     end
 
     it 'shows the error of an invalid profile, and nothing without a trial' do

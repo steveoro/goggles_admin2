@@ -24,6 +24,9 @@ module PdfResults
     # - a swimmer row is a line opening with the marker, up to the swimmers of the relay event (4 for a 4x50, else
     #   +relay.swimmer_rows.count+);
     # - a line after a swimmer row, until the last swimmer, continues it (#continued?): its text is the rest of the name;
+    #   after the last swimmer, so does a line of text only (the last name wrapped), until the team printed again (a
+    #   line opening with the first words of the relay name: GoAndSwim prints the relay name again as the team, with
+    #   the points, none for a no-show relay); no line continues a swimmer after that;
     # - the marker and the words in brackets are read and left out of the name;
     # - the values of the swimmer fields (the years) pair with the swimmers in print order, whatever their line, from the
     #   first line below the relay row on (#take_values!: a relay name wrapped to that line carries the first year);
@@ -31,11 +34,13 @@ module PdfResults
     #
     class SwimmerRows
       # +unused+: the Array collecting the words no field takes (FieldSheet#unused); +relay+: false for an individual
-      # record (no line of it is a swimmer line); +legs+: the swimmers of the relay event (4 for a 4x50) or nil.
-      def initialize(profile:, unused:, relay: true, legs: nil)
+      # record (no line of it is a swimmer line); +legs+: the swimmers of the relay event (4 for a 4x50) or nil;
+      # +relay_name+: a Proc giving the text of the relay row read so far (marker mode: the team printed again).
+      def initialize(profile:, unused:, relay: true, legs: nil, relay_name: nil)
         @profile = profile
         @unused = unused
         @relay = relay
+        @relay_name = relay_name
         @rows = []
         @fields = profile.relay_swimmer_fields - [:name]
         @marker = profile.relay_swimmer_marker
@@ -56,8 +61,20 @@ module PdfResults
       end
 
       # True when +cells+ continues the last swimmer row of a relay whose rows open with the marker (see the class
-      # notes): a swimmer row was read, the relay is not full and the line does not open with the marker.
-      def continued?(cells) = marker? && @rows.any? && !full? && !marked?(cells)
+      # notes): a swimmer row was read, the line does not open with the marker nor prints the team again (which ends
+      # the swimmer rows), and the relay is not full or the line holds text only.
+      def continued?(cells)
+        return false unless marker? && @rows.any? && !@closed && !marked?(cells)
+
+        if team_line?(cells)
+          @closed = true # (the team printed again ends the swimmer rows, see the class notes)
+          return false
+        end
+
+        !full? || text_only?(cells)
+      end
+
+      def text_only?(cells) = cells.typed_cells.empty? && cells.laps.empty? && cells.timing.empty?
 
       # Marker mode, before the first swimmer row: moves the swimmer-field values of the relay line +cells+ (below the
       # relay row) to their queue, out of the line; => the cells moved (none in the other modes or after a swimmer row).
@@ -123,6 +140,14 @@ module PdfResults
       end
 
       def marked?(cells) = cells.line.words.first&.text == @marker
+
+      # True when the text of +cells+ opens with the first words (two at most) of the relay name: the team printed again.
+      def team_line?(cells)
+        relay = @relay_name&.call.to_s.split
+        text = cells.text_cells.flat_map(&:words).map(&:text)
+        count = [2, relay.size, text.size].min
+        count.positive? && text.first(count) == relay.first(count)
+      end
 
       # A word of the text of a swimmer row (marker mode): the marker opening it and a bracketed group are read, the rest
       # is the name.

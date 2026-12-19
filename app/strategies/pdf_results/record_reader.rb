@@ -43,7 +43,8 @@ module PdfResults
         read_page(Array(words), page_number)
       end
       PageWalker.close(@state)
-      Records::Document.new(meeting: @state.meeting&.meeting || Records::Meeting.new, events: @state.book.finish.events,
+      events = NameOrTeam.settle(@state.book.finish.events)
+      Records::Document.new(meeting: @state.meeting&.meeting || Records::Meeting.new, events:,
                             team_rankings: @state.rankings, pages: stats, profile_id: main_profile&.id, profile_version: main_profile&.version,
                             flags: @state.flags + @state.book.flags)
     end

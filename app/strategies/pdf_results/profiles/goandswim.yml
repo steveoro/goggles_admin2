@@ -24,7 +24,9 @@ header:
   lap_spacing: even
 sections:
   event:    {match: event_title}
-  category: {match: '(?<cat>MASTER \d{2}|\d{2,3}-\d{2,3}) \S+ - Serie\b'}
+  # (a title may wrap: "… MASTER 100-119" / "MASCHILE - Serie", "LIVELLO D" read between them; a relay prints its
+  # band after "MASTER": "MASTER 80-99", not the category "MASTER 80")
+  category: {match: '(?<cat>\d{2,3}-\d{2,3}|MASTER \d{2}(?!-))\b.* - Serie\b'}
 ignore:
   - '^Luogo: '
   - '^RISULTATI$'
