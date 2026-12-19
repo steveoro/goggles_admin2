@@ -28,6 +28,18 @@ RSpec.describe DataFix::Verdicts::Phase1 do
     expect(codes).to contain_exactly('structure_invalid', 'retry_needed', 'fin_link_conflict')
   end
 
+  it 'is blocked when the FIN event id of a linked provider crawl belongs to another meeting (0.20.30)' do
+    stub_valid_structure
+    phase1 = JSON.parse(File.read(pipeline.phase_path(1)))
+    phase1['data'] = phase1['data'].merge('meetingURL' => 'https://nuoto.ficr.it/#/NUO/x', 'results_link' => nil, 'manifestURL' => nil,
+                                          'manifest_link' => nil, 'fin_event_id' => '990002')
+    File.write(pipeline.phase_path(1), JSON.generate(phase1))
+    calendar = FactoryBot.create(:calendar, season_id: 242)
+    calendar.update_columns(results_code: '990002', meeting_id: 1) # rubocop:disable Rails/SkipsModelValidations
+
+    expect(codes).to include('fin_link_conflict')
+  end
+
   it 'asks for a review of extraction warnings and new sessions in an existing meeting until Step 1 is saved' do
     stub_valid_structure
     File.write(pipeline.source_path, JSON.generate(JSON.parse(File.read(pipeline.source_path)).merge('_meta' => { 'warnings' => ['odd date'] })))

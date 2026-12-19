@@ -93,10 +93,10 @@ module Import
 
       private
 
-      # Returns the FIN event ID carried by the results or manifest URL of the meeting hash, or +nil+.
+      # Returns the FIN event ID carried by the results or manifest URL of the meeting hash, else (0.20.30) the
+      # 'fin_event_id' of a linked provider crawl (Phase 1), or +nil+.
       def fin_event_id_for(meeting_hash)
-        FINEventId.parse_any(meeting_hash['meetingURL'], meeting_hash['results_link'],
-                             meeting_hash['manifestURL'], meeting_hash['manifest_link'])
+        FINEventId.of_source(meeting_hash)
       end
       # -----------------------------------------------------------------------
 

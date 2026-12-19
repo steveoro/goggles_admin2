@@ -201,6 +201,15 @@ RSpec.describe DataFixPrepareJob do
       expect(DataFix::Pipeline::Recipes).not_to have_received(:build)
     end
 
+    it 'refuses an automatic prepare of a provider crawl while auto_crawl_fallback is off (0.20.30)' do
+      stub_later_phases
+      File.write(source_path, JSON.generate(JSON.parse(File.read(source_path)).merge('meetingURL' => 'https://nuoto.ficr.it/#/NUO/x')))
+      expect(perform).to have_attributes(status: 'refused', error: 'crawl_fallback_off')
+      expect(DataFix::Pipeline::Recipes).not_to have_received(:build)
+      expect(perform(origin: 'operator').error.to_s).not_to include('crawl_fallback_off')
+      expect(DataFix::Pipeline::Recipes).to have_received(:build).at_least(:once)
+    end
+
     it 'runs an operator-requested prepare with the automation off' do
       allow(DataFix::Automation).to receive(:env_off?).and_return(true)
       stub_later_phases

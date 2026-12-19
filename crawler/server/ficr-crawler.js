@@ -38,6 +38,7 @@ class FicrCrawler {
   constructor(seasonId = 242, meetingUrl, options = {}) {
     this.seasonId = seasonId;
     this.meetingUrl = meetingUrl;
+    this.finEventId = CrawlUtil.finEventIdParam(options.finEventId); // (`_meta.fin_event_id` of the LT4: the board row)
     this.layoutType = 4;
     this.apiClient = new FicrApiClient({
       apiBaseUrl: options.apiBaseUrl,
@@ -564,7 +565,8 @@ class FicrCrawler {
     const filename = this.outputFilename(output);
     const folder = CrawlUtil.assertDestFolder('data/results.new', this.seasonId);
     const outputPath = path.join(folder, filename);
-    fs.writeFileSync(outputPath, JSON.stringify(output, null, 2), 'utf8');
+    const linked = CrawlUtil.withFinEventLink(output, this.finEventId, outputPath); // (the board row of the crawl)
+    fs.writeFileSync(outputPath, JSON.stringify(linked, null, 2), 'utf8');
     return outputPath;
   }
 

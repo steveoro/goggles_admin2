@@ -18,7 +18,7 @@ State checked again on 2026-12-18 (code at 0.20.20: profiles `fin` v4, `ficr` v2
 | F8 | Older layouts as exceptions on a shared base profile (section variants by season) | reader design | idea (2026-12-19) |
 | T1 | `rake pdf_results:regress`: read every PDF, compare with a baseline | tooling | done (0.20.21) |
 | T2 | `rake pdf_results:compare_crawl`: PDF LT4 against a crawl LT4 | tooling | done (0.20.26) |
-| K1-K6 | FICR crawler as a reliable fallback | development | in progress: K3 done (0.20.27), K2 and K4 already done by Data-Fix, K1 and K5 for FICR done (0.20.28: passed for individual results, relays without category), the `goandswim` profile and K5 for Go&Swim done (0.20.29: passed for individual results and relays); plan `docs/plans/crawl-fallback-plan.md` |
+| K1-K6 | FICR crawler as a reliable fallback | development | in progress: K3 done (0.20.27), K2 and K4 already done by Data-Fix, K1 and K5 for FICR done (0.20.28: passed for individual results, relays without category), the `goandswim` profile and K5 for Go&Swim done (0.20.29: passed for individual results and relays), K6 first half done (0.20.30: a provider crawl linked to its board row, the `auto_crawl_fallback` switch); plan `docs/plans/crawl-fallback-plan.md` |
 | W1-W7 | FICR archive watcher | development | idea |
 | G1-G4 | Go&Swim archive watcher | development | idea |
 | S1-S6 | Season workspace (other and past seasons) | development | idea |

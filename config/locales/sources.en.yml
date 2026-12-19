@@ -1,5 +1,12 @@
 en:
   sources:
+    crawl_link:
+      linked: "%{file} linked to the board row of FIN event %{fin_event_id}."
+      refused:
+        title: "Link refused: %{reason}."
+        not_fin_event_id: "not a FIN event id"
+        not_provider_crawl: "not a FICR or Go&Swim crawl of the season folder"
+        busy: "the source is being built: try again when the job ends"
     nav: "Sources"
     title: "Sources"
     subtitles:
@@ -300,12 +307,23 @@ en:
         calendar_file: "Calendar file"
         url: "Meeting URL"
         target_event: "Event title filter"
+        board_row: "Board row"
       submit: "Crawl"
       submit_all: "Crawl all meetings"
       select_meetings: "Select meetings"
       no_calendar_files: "No calendar CSV in calendar.new/%{season}: crawl the FIN calendar first."
       site_link: "(site)"
       target_event_hint: "e.g. 200 Misti (optional)"
+      board_row_blank: "None (link it later)"
+      links:
+        title:
+          one: "1 provider crawl without a board row"
+          other: "%{count} provider crawls without a board row"
+        note: "A FICR or Go&Swim crawl shows on the Season board only once linked to its row (the FIN event). The row proposed has the same date and the most of the name in common: check it, then link."
+        no_proposal: "No row proposed (none of its date shares its name, or two do): pick it."
+        pick: "Pick a board row"
+        submit: "Link"
+        confirm: "Link this crawl to the chosen board row?"
       season_note: "Files land in the folders of season %{season} (choose it at the top of the page)."
     crawl:
       labels:
@@ -442,6 +460,7 @@ en:
   ops:
     events:
       sources:
+        crawl_linked: "Provider crawl linked to a board row"
         crawl_finished: "Source crawl finished"
         crawl_failed: "Source crawl failed"
         extract_finished: "Manifest extraction finished"

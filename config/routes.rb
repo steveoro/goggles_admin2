@@ -93,6 +93,7 @@ Rails.application.routes.draw do
     get 'crawler/activity', to: 'crawler#activity', as: 'crawler_activity'
     post 'crawler/start', to: 'crawler#start', as: 'crawler_start'
     post 'crawls', to: 'crawls#create', as: 'crawls'
+    post 'crawl_links', to: 'crawl_links#create', as: 'crawl_links'
     get 'files', to: 'files#index', as: 'files'
     delete 'files', to: 'files#destroy', as: 'file_delete'
     get 'files/rename', to: 'files#rename', as: 'file_rename'

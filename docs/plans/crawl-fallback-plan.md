@@ -212,7 +212,45 @@ Found on the two PDFs (De Akker, 50 m pool, 183 pages; Coopernuoto, 25 m pool, 2
 - [ ] **Step 2:** `docs/crawler/goandswim_parity.md`; `DataFix::CrawlParity::PASSED['goandswim']` with the kinds that passed; `pdf_results:regress`; CHANGELOG 0.20.29, `lib/version.rb` PATCH '29'; full suite alone; commit by path.
 - [ ] **Step 3:** Final review of D3 (fresh opus reviewer), one fix pass, ledger.
 
+## D4 (0.20.30): the link (K6, first half)
+
+Status: done in 0.20.30. Changed while building: a link leaves step 1 stale (Phase 1 reads the id: the meeting of the FIN event, the calendar code) and rebases only steps 2-5; the proposals read the `*-lt4.json` files of the season folder head-only instead of a full disk index.
+
+Diagnosis (2026-12-19, code map of the crawler tab, the crawl request, the Node crawlers, `SeasonBoard::DiskIndex` / `SourceProbe`, `RowRules`, `DataFix::Automation`, the planner): no provider crawl writes `_meta` today; `SourceProbe` takes the FIN id from `meetingURL` / `manifestURL` only (head/tail regex for files over 1 MB and every `results.done` file), so a provider crawl is an unmatched source; `CalendarIndex` never compares names (date + place), so the name match is new; six Data-Fix readers of the FIN id read only `meetingURL`; `Entry#results_source` is the newest source by mtime; `RowRules.results_on_disk?` counts any results file; a re-crawl overwrites the LT4; `hand_over_results` is a second automatic path besides `prepare_request`.
+
+Rulings for D4 (the spec is silent or the map showed a conflict):
+- A linked provider crawl never stops the PDF path: `RowRules` and `ResultsCheck` do not count it as results on disk, and `Entry#results_source` takes it only when the entry has no other results source (a FIN crawl or a PDF LT4 always wins). D5 refines this into `DataFix::SourceChoice`.
+- The id lives in the LT4 as `_meta.fin_event_id`, written by the crawler when the request carries it, by the link action otherwise; a re-crawl without an id keeps the id of the file it replaces.
+- Every Data-Fix reader of a source's FIN id goes through one helper, `FINEventId.of_source(data)` (`meetingURL`, `manifestURL`, then `_meta.fin_event_id`).
+- `auto_crawl_fallback` is an opt-in switch (`OPT_IN`, off unless stored true): with it off the planner skips a row whose results source is a provider crawl (`:crawl_fallback_off`) in `prepare_request` and in `hand_over_results`; `DataFixPrepareJob` refuses an automatic prepare of a provider crawl with it off.
+- The name match proposes the board row of the season whose dates contain the crawl's first date and whose normalised name shares the most words with the crawl's (`CalendarIndex.normalize_place` as the normaliser, stop words dropped), only when exactly one row is best; the operator confirms on the crawler tab.
+
+### Task 10: The crawl request carries the FIN event id
+
+Files: `crawler/server/api.js`, `crawler/server/ficr-crawler.js`, `crawler/server/goandswim-crawler.js`, `crawler/test/*`; `app/services/sources/crawl_request.rb`, `app/jobs/source_crawl_job.rb`, `app/services/crawler_client.rb`, their specs.
+- Node: `pull_results_ficr` / `pull_results_goandswim` read `fin_event_id` (digits only, else ignored) into the crawler `options`; `createOutput` writes `_meta: { fin_event_id }` first when given; `writeOutput` keeps the `_meta.fin_event_id` of the file it replaces when none is given. Tests: both crawlers, with and without the id, and the carry-over.
+- Ruby: `CrawlRequest` gains `fin_event_id` (FICR and Go&Swim kinds only; digits only), passed through `to_job_args`, the job and `CrawlerClient#pull_ficr` / `#pull_goandswim`. Specs: crawl_request, crawler_client, the job.
+
+### Task 11: The board and Data-Fix read the link
+
+Files: `app/strategies/fin_event_id.rb`, `app/services/season_board/source_probe.rb`, `disk_index/source.rb`, `disk_index/entry.rb`, `pdf_extract_planner/row_rules.rb`, `results_check.rb`, the six readers (`DataFix::Pipeline#source_fin_event_id`, `CommitRunner#source_fin_event_id`, `Phase1Solver`, `Verdicts::Phase1`, `CommitPreflight`, `Committers::Calendar#fin_event_id_for`).
+- `FINEventId.of_source(data)`; `SourceProbe` reads `_meta.fin_event_id` in the full parse and in the head and tail regex, and records `provider` (`Sources::CrawlKinds.provider_of(meetingURL)`); `Source#provider?`.
+- Tests: probe (linked FICR crawl small and over 1 MB, an unlinked one still unmatched), disk index (a linked crawl on its row; with a FIN crawl or a PDF LT4 on the same row the other source wins), row rules and results check (a linked crawl does not count as results on disk), the helper, one reader spec per reader that has one.
+
+### Task 12: The `auto_crawl_fallback` switch
+
+Files: `app/services/data_fix/automation.rb`, `config/locales/pipeline_automation.{en,it}.yml`, `app/controllers/automation_controller.rb` (doc), `app/services/season_board/pipeline_planner.rb`, `app/jobs/data_fix_prepare_job.rb`, specs (`automation_spec`, `automation_controller_spec`, `dashboard_controller_spec`, `automation_boundary_spec`, `pipeline_planner_spec`, the job spec).
+- Tests: the switch is off by default and listed; the planner skips a linked provider crawl with it off (both paths) and prepares it with it on; a FIN row is untouched either way.
+
+### Task 13: The picker and the name match
+
+Files: `app/views/sources/crawler/show.html.haml` (a row select on the FICR and Go&Swim cards: the board rows of the season with a FIN id, from `SeasonBoard::Snapshot`), new `Sources::CrawlLink` (`proposals(season)`: the unlinked provider crawls of `results.new/<season>` with the proposed row; `link!(path:, fin_event_id:, user:)`: refuses a leased source, writes `_meta.fin_event_id` and `_meta.fin_event_link = { at, user_id }` atomically, rebases the built phases, invalidates the snapshot, records the ops event `crawl.linked`), a controller action (`POST sources/crawl_links`), the proposals list on the crawler tab, i18n en/it, `Shell::Navigation` if a page is added.
+- Tests: the proposal (one best row, a tie proposes nothing, another date proposes nothing), `link!` (written, phases rebased not stale, leased refused, not a provider crawl refused), the request spec (link, the select posts the id).
+
+### Task 14: Measure and ship 0.20.30
+
+- Proposals for the provider crawls on disk (seasons 252, 262), read-only, reported in the ledger; docs: `docs/season_board.md` (linked provider crawls), `crawler/README.md` (`fin_event_id`), `docs/plans/results-sources-backlog.md`, the design status; CHANGELOG 0.20.30, `lib/version.rb`; full suite alone, crawler `npm test`; commit.
+
 ## Later deliveries (planned when they start)
 
-- **D4 (0.20.30). The link (K6, first half).** Calendar row picker for a provider crawl on the Sources crawler tab (`_meta.fin_event_id` in the crawl request and the LT4), `SeasonBoard::DiskIndex` reading it, the name-match proposal for an unlinked crawl, the `auto_crawl_fallback` switch (off) gating `auto_prepare` for linked provider crawls.
 - **D5 (0.20.31). The rule (K6, second half).** `DataFix::SourceChoice` with its reason codes, `RowRules` and the planner, Phase 1 `_meta.source_choice`, the Step 1 card, the board flag, the commit summary line, a PDF turning good before the commit.

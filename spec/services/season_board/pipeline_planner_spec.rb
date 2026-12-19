@@ -316,6 +316,46 @@ RSpec.describe SeasonBoard::PipelinePlanner do
     end
   end
 
+  # 0.20.30: a provider crawl linked to the row (_meta.fin_event_id) is prepared by itself only with auto_crawl_fallback on
+  describe 'a linked provider crawl' do
+    def linked_crawl!(name = 'ficr-lt4.json')
+      crawl = { '_meta' => { 'fin_event_id' => fin_id } }.merge(lt4_hash(results: true)).merge('meetingURL' => 'https://nuoto.ficr.it/#/NUO/x')
+      write_json('results.new', name, crawl)
+    end
+
+    it 'is skipped with the switch off (the default) and prepared up to phase 5 with it on' do
+      linked_crawl!
+      calls = prepare_calls
+      expect(plan).to have_attributes(prepares: [], skipped: include(fin_id => :crawl_fallback_off))
+      expect(calls).to be_empty
+
+      DataFix::Automation.store!(:auto_crawl_fallback, true)
+      expect(plan.prepares).to eq([fin_id])
+      expect(calls.sole).to include(source_path: path_for('results.new', 'ficr-lt4.json'), up_to: 5, mode: 'prepare')
+    end
+
+    it 'never holds back a FIN crawl of the same row' do
+      linked_crawl!
+      write_json('results.new', 'm.json', lt2_hash(fin_id:, results: true))
+      calls = prepare_calls
+      expect(plan.prepares).to eq([fin_id])
+      expect(calls.sole).to include(source_path: path_for('results.new', 'm.json'))
+    end
+
+    it 'is not handed over by itself to a structure-only review with the switch off' do
+      write_json('results.new', 'old.json', lt2_hash(fin_id:))
+      lt4 = write_json('results.new', 'old-lt4.json', lt4_hash(fin_id:))
+      (1..5).each { |phase| PhaseFileManager.new(lt4.sub('.json', "-phase#{phase}.json")).write!(data: { 'teams' => [], 'swimmers' => [] }, meta: {}) }
+      pipe = DataFix::Pipeline.for(lt4, progress: Import::Progress::Null.new, actor: :auto)
+      (1..5).each { |phase| pipe.send(:stamp_built!, phase) }
+      Dir.glob(path_for('results.new', 'old*')).each { |path| File.utime(1.hour.ago.to_time, 1.hour.ago.to_time, path) }
+      linked_crawl!
+      prepare_calls
+      expect(plan).to have_attributes(handovers: [], skipped: include(fin_id => :crawl_fallback_off))
+      expect(File).to exist(path_for('results.new', 'old-lt4-phase1.json'))
+    end
+  end
+
   describe 'kill switches' do
     before(:each) { write_json('results.new', 'm.json', lt2_hash(fin_id:, results: true)) }
 

@@ -86,4 +86,29 @@ RSpec.describe Sources::CrawlRequest do
     expect(req.fin_server?).to be false
     expect(request('fin_meeting', url: 'x')).to be_fin_server
   end
+
+  describe 'the FIN event id of a provider crawl (the board row it belongs to)' do
+    let(:client) { instance_double(CrawlerClient) }
+
+    it 'carries the id of a FICR or Go&Swim crawl to the job and the crawler, digits only', :aggregate_failures do
+      ficr = request('ficr', url: 'https://nuoto.ficr.it/#/NUO/x', fin_event_id: '0150091')
+      gas = request('goandswim', url: 'https://risultati.goandswim.it/evento/abc', fin_event_id: 150_091)
+      expect(ficr.fin_event_id).to eq('150091')
+      expect(ficr.to_job_args).to include(fin_event_id: '150091')
+      expect(gas.fin_event_id).to eq('150091')
+
+      allow(client).to receive(:pull_ficr)
+      allow(client).to receive(:pull_goandswim)
+      ficr.start!(client)
+      gas.start!(client)
+      expect(client).to have_received(:pull_ficr).with(season_id:, url: 'https://nuoto.ficr.it/#/NUO/x', fin_event_id: '150091')
+      expect(client).to have_received(:pull_goandswim).with(season_id:, url: 'https://risultati.goandswim.it/evento/abc', fin_event_id: '150091')
+    end
+
+    it 'drops an id that is not digits, or given to another kind' do
+      expect(request('ficr', url: 'https://nuoto.ficr.it/#/NUO/x', fin_event_id: '15x').fin_event_id).to be_nil
+      expect(request('fin_meeting', url: 'x', fin_event_id: '150091').fin_event_id).to be_nil
+      expect(request('ficr', url: 'https://nuoto.ficr.it/#/NUO/x').to_job_args).not_to have_key(:fin_event_id)
+    end
+  end
 end

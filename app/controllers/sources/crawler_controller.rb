@@ -20,6 +20,7 @@ module Sources
       @calendar_seasons = calendar_seasons
       @calendar_files = sources_index.files_in('calendar.new', '*.csv')
       @sub_menu_type = params.fetch(:sub_menu_type, nil).presence_in(Sources::CrawlKinds::CALENDAR_SUB_MENUS) || Sources::CrawlKinds::CALENDAR_SUB_MENUS.first
+      load_board_links
       load_activity
     end
 
@@ -37,6 +38,18 @@ module Sources
     end
 
     private
+
+    # (0.20.30) The board rows with a FIN id of the season (stored board summary, by date) and the unlinked provider
+    # crawls of its folder with their proposed row (Sources::CrawlLink).
+    def load_board_links
+      @board_rows = Array(SeasonBoard::Snapshot.read(season_id)&.rows).select { |row| row.fin_event_id.present? }
+                                                                      .sort_by { |row| [row.first_date || Date.new(9999), row.name.to_s] }
+      @crawl_links = Sources::CrawlLink.new(season_id:, data_root:, rows: @board_rows).proposals
+    rescue StandardError => e
+      Rails.logger.warn("[Sources::CrawlerController] board links unreadable: #{e.class}: #{e.message}")
+      @board_rows ||= []
+      @crawl_links = []
+    end
 
     def load_activity
       log = SeasonBoard::ActivityLog.new

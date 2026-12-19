@@ -73,6 +73,14 @@ module SourcesHelper
 
   def sources_crawl_example(kind) = Sources::CrawlKinds::EXAMPLES[kind]
 
+  # (0.20.30) True for a crawl kind whose LT4 can carry the board row it belongs to (FICR, Go&Swim).
+  def sources_crawl_linkable?(kind) = Sources::CrawlLink::PROVIDERS.include?(kind)
+
+  # (0.20.30) [label, FIN event id] options of the board rows a provider crawl can be linked to ('<first day> <name> (<id>)').
+  def sources_board_row_options(rows)
+    rows.map { |row| [[row.first_date&.iso8601, row.name, "(#{row.fin_event_id})"].compact.join(' '), row.fin_event_id] }
+  end
+
   def sources_crawl_site_link(kind) = Sources::CrawlKinds::SITE_LINKS[kind]
 
   def sources_year_text(season) = Sources::CrawlKinds.year_text_for(season)

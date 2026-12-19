@@ -9,6 +9,7 @@ it:
       yielded: 'Sospeso al passo %{phase} per un commit in coda'
       drift_warning: 'Avviso sincronizzazione DB: %{warning}'
     reasons:
+      crawl_fallback_off: "il crawl del provider viene preparato automaticamente solo con l'interruttore 'auto_crawl_fallback' acceso"
       automation_paused: 'automazione in pausa'
       ops_unavailable: 'il DB locale ops non è disponibile'
       drift_red: 'la sincronizzazione DB è rossa'
@@ -55,6 +56,9 @@ it:
       auto_pdf_extract:
         label: 'Estrazione automatica dei PDF dei risultati'
         help: "Spento per impostazione predefinita. Estrae automaticamente, con un profilo di layout, i PDF dei risultati della stagione della plancia il cui meeting non ha altri risultati (né scaricati dal crawler, né nel DB) e non è in revisione: al massimo 2 alla volta, dal più vecchio, mai un PDF che nessun profilo sa leggere, mai due volte lo stesso file. Il nuovo file viene poi preparato come qualsiasi altro risultato (Preparazione automatica). Il pulsante Estrai della pagina del PDF continua a funzionare."
+      auto_crawl_fallback:
+        label: 'Preparazione automatica di un crawl di un provider'
+        help: "Spento per impostazione predefinita. Prepara automaticamente (passi 1-5, mai il commit) il crawl FICR o Go&Swim collegato a una riga della plancia, il ripiego di un meeting il cui PDF dei risultati non viene letto. Va acceso per un provider solo dopo che i suoi crawl hanno superato il confronto di parità con il DB. Un crawl FIN o una lettura del PDF dello stesso meeting hanno sempre la precedenza; il pulsante Prepara della riga continua a funzionare."
     pdf_extract:
       reasons:
         lt4_exists: 'già estratto (il suo file LT4 è in results.new o in results.done)'

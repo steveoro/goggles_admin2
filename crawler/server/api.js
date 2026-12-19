@@ -97,17 +97,19 @@ apiRouter.get("/pull_results_microplus", (req, res) => {
 apiRouter.get("/pull_results_ficr", (req, res) => {
   const seasonId = req.query.season_id;
   const meetingUrl = req.query.meeting_url;
+  const finEventId = CrawlUtil.finEventIdParam(req.query.fin_event_id); // (the board row of the crawl, optional)
 
   console.log('GET /pull_results_ficr');
   console.log(`- season_id: ${seasonId}`);
   console.log(`- meeting_url: ${meetingUrl}`);
+  console.log(`- fin_event_id: ${finEventId}`);
 
   if (!seasonId || !meetingUrl) {
     return res.status(400).json({ error: 'Missing season_id or meeting_url' });
   }
 
   // Fire-and-forget: run() already records the failure in the status file (an uncaught rejection would stop the server).
-  const crawler = new FicrCrawler(seasonId, meetingUrl);
+  const crawler = new FicrCrawler(seasonId, meetingUrl, { finEventId });
   crawler.run().catch((error) => console.error(`[ficr-crawler] ${error.message}`));
   res.json(CrawlUtil.readStatus());
 });
@@ -115,17 +117,19 @@ apiRouter.get("/pull_results_ficr", (req, res) => {
 apiRouter.get("/pull_results_goandswim", (req, res) => {
   const seasonId = req.query.season_id;
   const meetingUrl = req.query.meeting_url;
+  const finEventId = CrawlUtil.finEventIdParam(req.query.fin_event_id); // (the board row of the crawl, optional)
 
   console.log('GET /pull_results_goandswim');
   console.log(`- season_id: ${seasonId}`);
   console.log(`- meeting_url: ${meetingUrl}`);
+  console.log(`- fin_event_id: ${finEventId}`);
 
   if (!seasonId || !meetingUrl) {
     return res.status(400).json({ error: 'Missing season_id or meeting_url' });
   }
 
   // Fire-and-forget: run() already records the failure in the status file.
-  const crawler = new GoAndSwimCrawler(seasonId, meetingUrl);
+  const crawler = new GoAndSwimCrawler(seasonId, meetingUrl, { finEventId });
   crawler.run().catch((error) => console.error(`[goandswim-crawler] ${error.message}`));
   res.json(CrawlUtil.readStatus());
 });

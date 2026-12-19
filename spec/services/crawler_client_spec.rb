@@ -120,6 +120,17 @@ RSpec.describe CrawlerClient do
       expect([ficr, gas]).to all(have_been_requested)
     end
 
+    it '#pull_ficr and #pull_goandswim send the FIN event id of the board row when given' do
+      ficr = stub_request(:get, "#{base_url}pull_results_ficr").with(query: hash_including('fin_event_id' => '150091'))
+                                                               .to_return(status: 200, body: ok_body)
+      gas = stub_request(:get, "#{base_url}pull_results_goandswim").with(query: hash_including('fin_event_id' => '150091'))
+                                                                   .to_return(status: 200, body: ok_body)
+
+      expect(client.pull_ficr(season_id: 242, url: 'https://nuoto.ficr.it/#/NUO/x', fin_event_id: '150091')).to be_ok
+      expect(client.pull_goandswim(season_id: 242, url: 'https://risultati.goandswim.it/evento/abc', fin_event_id: '150091')).to be_ok
+      expect([ficr, gas]).to all(have_been_requested)
+    end
+
     it 'never raises when the crawler server is down' do
       stub_request(:get, /localhost:7000/).to_raise(Errno::ECONNREFUSED)
       expect(client.pull_ficr(season_id: 242, url: 'https://nuoto.ficr.it/#/NUO/x')).to be_unreachable

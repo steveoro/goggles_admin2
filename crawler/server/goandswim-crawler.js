@@ -37,6 +37,7 @@ class GoAndSwimCrawler {
   constructor(seasonId, meetingUrl, options = {}) {
     this.seasonId = seasonId;
     this.meetingUrl = meetingUrl;
+    this.finEventId = CrawlUtil.finEventIdParam(options.finEventId); // (`_meta.fin_event_id` of the LT4: the board row)
     this.layoutType = 4;
     this.apiClient = options.apiClient || new GoAndSwimApiClient({
       apiBaseUrl: options.apiBaseUrl,
@@ -491,7 +492,8 @@ class GoAndSwimCrawler {
     const filename = this.outputFilename(output);
     const folder = CrawlUtil.assertDestFolder('data/results.new', this.seasonId);
     const outputPath = path.join(folder, filename);
-    fs.writeFileSync(outputPath, JSON.stringify(output, null, 2), 'utf8');
+    const linked = CrawlUtil.withFinEventLink(output, this.finEventId, outputPath); // (the board row of the crawl)
+    fs.writeFileSync(outputPath, JSON.stringify(linked, null, 2), 'utf8');
     return outputPath;
   }
 

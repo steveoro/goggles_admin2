@@ -86,6 +86,7 @@
               = label_tag("sources-crawl-#{kind.dasherize}-url", t('sources.crawler.fields.url'), class: 'form-label small')
               = url_field_tag(:url, nil, id: "sources-crawl-#{kind.dasherize}-url", class: 'form-control form-control-sm', required: true,
                                          placeholder: sources_crawl_example(kind), autocomplete: 'off')
+            = render(partial: 'sources/crawler/board_row_field', locals: { kind:, rows: @board_rows }) if sources_crawl_linkable?(kind)
             - if kinds_with_event.include?(kind)
               .mb-2
                 = label_tag("sources-crawl-#{kind.dasherize}-event", t('sources.crawler.fields.target_event'), class: 'form-label small')
@@ -93,3 +94,5 @@
                                                      placeholder: t('sources.crawler.target_event_hint'))
             .small.text-body-secondary.mb-2= t('sources.crawler.season_note', season: season_id)
             = submit_tag(t('sources.crawler.submit'), class: 'btn btn-sm btn-primary', id: "btn-sources-crawl-#{kind.dasherize}", name: nil)
+
+= render(partial: 'sources/crawler/crawl_links', locals: { proposals: @crawl_links, rows: @board_rows }) if @crawl_links.any?

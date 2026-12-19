@@ -42,6 +42,12 @@ RSpec.describe 'Sources crawls' do
     end
   end
 
+  it 'passes the board row picked for a FICR or Go&Swim crawl to the job (0.20.30), never for another kind' do
+    crawl(kind: 'ficr', url: ficr_url, fin_event_id: '150096')
+    crawl(kind: 'fin_meeting', url: fin_url, fin_event_id: '150096')
+    expect(enqueued_args.map { |args| [args[:kind], args[:fin_event_id]] }).to eq([%w[ficr 150096], ['fin_meeting', nil]])
+  end
+
   it 'queues a FIN calendar crawl, the season text defaulting to the years of the season' do
     season = GogglesDb::Season.find(242)
     crawl(kind: 'calendar', sub_menu_type: 'Riepilogo Eventi', year_text: '')

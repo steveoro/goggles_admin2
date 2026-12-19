@@ -161,9 +161,11 @@ module SeasonBoard
       )
     end
 
-    # (0.10.104) The clean-up facts of a source: any file unparsable / written by the PDF scan (SourceProbe).
+    # (0.10.104) The clean-up facts of a source: any file unparsable / written by the PDF scan (SourceProbe); (0.20.30)
+    # the site of its crawl.
     def probe_flags(facts)
-      { unparsable: facts.any? { |f| f[:unparsable] }, pdf_derived: facts.any? { |f| f[:pdf_derived] } }
+      { unparsable: facts.any? { |f| f[:unparsable] }, pdf_derived: facts.any? { |f| f[:pdf_derived] },
+        provider: facts.filter_map { |f| f[:provider] }.first }
     end
 
     # Returns the facts of the LT2 & LT4 files of a base in a folder (LT2 first).

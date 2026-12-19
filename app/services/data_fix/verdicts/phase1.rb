@@ -38,8 +38,8 @@ module DataFix
 
       private
 
-      def check_fin_link! # rubocop:disable Metrics/AbcSize
-        fin_event_id = FINEventId.parse_any(data['meetingURL'], data['results_link'], data['manifestURL'], data['manifest_link'])
+      def check_fin_link!
+        fin_event_id = FINEventId.of_source(data) # (FIN URLs, else the 'fin_event_id' of a linked provider crawl)
         return if fin_event_id.blank? || data['season_id'].blank?
 
         row = GogglesDb::Calendar.where(season_id: data['season_id'], results_code: fin_event_id).first

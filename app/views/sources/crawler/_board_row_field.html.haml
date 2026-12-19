@@ -1,0 +1,8 @@
+-#
+  Crawler tab (0.20.30): the board row a FICR or Go&Swim crawl belongs to (its FIN event id goes into the LT4 as
+  '_meta.fin_event_id'); blank by default. Locals: kind (crawl kind), rows (board rows with a FIN id).
+.mb-2
+  = label_tag("sources-crawl-#{kind.dasherize}-row", t('sources.crawler.fields.board_row'), class: 'form-label small')
+  = select_tag(:fin_event_id, options_for_select(sources_board_row_options(rows)),
+               include_blank: t('sources.crawler.board_row_blank'), id: "sources-crawl-#{kind.dasherize}-row",
+               class: 'form-select form-select-sm')

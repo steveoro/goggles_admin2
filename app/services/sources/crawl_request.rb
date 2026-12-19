@@ -11,17 +11,28 @@ module Sources
   # - kind: one of Sources::CrawlKinds::KINDS; season_id: Integer;
   # - url: meeting URL (URL kinds); target_event: optional Microplus event title;
   # - file_path: calendar CSV (calendar_results), inside 'calendar.new/<season>' (real path);
-  # - sub_menu_type / year_text: FIN calendar menu item and season text (calendar).
+  # - sub_menu_type / year_text: FIN calendar menu item and season text (calendar);
+  # - fin_event_id: the FIN event id of the board row a provider crawl (ficr, goandswim) belongs to, digits only; the
+  #   crawler writes it into the LT4 as `_meta.fin_event_id` (0.20.30), so the board shows the crawl on that row.
   #
   # #errors lists the i18n keys ('sources.crawl.errors.<key>') of the problems (empty when valid).
   #
-  CrawlRequest = Data.define(:kind, :season_id, :url, :file_path, :target_event, :sub_menu_type, :year_text) do
+  CrawlRequest = Data.define(:kind, :season_id, :url, :file_path, :target_event, :sub_menu_type, :year_text, :fin_event_id) do
     # Builds the request from params or job arguments (String or Symbol keys; blank values as nil).
     def self.from(values)
       hash = values.to_h.symbolize_keys
-      new(kind: hash[:kind].to_s, season_id: hash[:season_id].to_i, url: hash[:url].to_s.strip.presence,
-          file_path: hash[:file_path].to_s.presence, target_event: hash[:target_event].to_s.strip.presence,
-          sub_menu_type: hash[:sub_menu_type].to_s.presence, year_text: hash[:year_text].to_s.strip.presence)
+      kind = hash[:kind].to_s
+      new(kind:, season_id: hash[:season_id].to_i, url: stripped(hash[:url]), file_path: hash[:file_path].to_s.presence,
+          target_event: stripped(hash[:target_event]), sub_menu_type: hash[:sub_menu_type].to_s.presence,
+          year_text: stripped(hash[:year_text]), fin_event_id: provider_fin_event_id(kind, hash[:fin_event_id]))
+    end
+
+    def self.stripped(value) = value.to_s.strip.presence
+
+    # The FIN event id given to a provider crawl (ficr, goandswim): digits only, leading zeros dropped; else nil.
+    def self.provider_fin_event_id(kind, value)
+      text = value.to_s.strip
+      text.sub(/\A0+(?=\d)/, '') if %w[ficr goandswim].include?(kind) && text.match?(/\A\d+\z/)
     end
 
     # The default 'Eventi' calendar crawl of a season (0.10.103): the request of the crawler tab's FIN calendar form left
@@ -29,7 +40,7 @@ module Sources
     # (SeasonBoard::Scheduler.calendar_crawl!) share the same ActivityLog key and never run twice.
     def self.eventi_calendar(season)
       new(kind: 'calendar', season_id: season.id.to_i, url: nil, file_path: nil, target_event: nil,
-          sub_menu_type: CrawlKinds::CALENDAR_SUB_MENUS.first, year_text: CrawlKinds.year_text_for(season))
+          sub_menu_type: CrawlKinds::CALENDAR_SUB_MENUS.first, year_text: CrawlKinds.year_text_for(season), fin_event_id: nil)
     end
 
     def valid?(guard: FileGuard.new) = errors(guard:).empty?
@@ -86,7 +97,7 @@ module Sources
 
     # SourceCrawlJob arguments (only the members of the kind).
     def to_job_args
-      { kind:, season_id:, url:, file_path:, target_event:, sub_menu_type:, year_text: }.compact
+      { kind:, season_id:, url:, file_path:, target_event:, sub_menu_type:, year_text:, fin_event_id: }.compact
     end
 
     # Starts the crawl through the CrawlerClient; returns its CrawlerClient::Result.
@@ -98,8 +109,8 @@ module Sources
         client.pull_results_from_file(season_id:, file_path:, layout: CrawlKinds.result_layout_for(season_id))
       when 'fin_meeting' then client.pull_meeting(season_id:, url:)
       when 'microplus' then client.pull_microplus(season_id:, url:, target_event:)
-      when 'ficr' then client.pull_ficr(season_id:, url:)
-      when 'goandswim' then client.pull_goandswim(season_id:, url:)
+      when 'ficr' then client.pull_ficr(season_id:, url:, fin_event_id:)
+      when 'goandswim' then client.pull_goandswim(season_id:, url:, fin_event_id:)
       end
     end
 

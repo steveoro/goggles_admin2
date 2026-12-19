@@ -23,6 +23,10 @@ module SeasonBoard
     # +replacing+ (the LT4 of an outdated extraction, PdfFolder#outdated_extraction): rule 2 ignores that source and
     # rule 3 also takes :results_ready (that LT4, not prepared yet).
     #
+    # 0.20.30: a provider crawl (FICR, Go&Swim) linked to the row by its FIN event id never stops the PDF path, the PDF
+    # stays the first source: rule 2 does not count it, and while it is the row's only results source (#crawl_fallback?)
+    # rule 3 also takes :results_ready (the crawl, not prepared yet). SeasonBoard::ResultsCheck follows the same rule.
+    #
     module RowRules
       # States in which an extracted LT4 becomes the row's 'Results ready' source and is prepared by the next pass.
       STATES = %i[structure_committed structure_ready manifest_pending crawled_no_manifest link_not_crawled
@@ -36,7 +40,7 @@ module SeasonBoard
       def reason(row, queued_now: false, replacing: nil)
         if results_in_db?(row) then :results_in_db
         elsif results_on_disk?(row, replacing:) then :results_on_disk
-        elsif states_for(replacing).exclude?(row.state) then :row_state
+        elsif row_state_refused?(row, replacing) then :row_state
         elsif row.busy? || queued_now then :busy
         elsif results_archived?(row) then :results_archived
         end
@@ -44,13 +48,22 @@ module SeasonBoard
 
       def states_for(replacing) = replacing ? REPLACING_STATES : STATES
 
+      def row_state_refused?(row, replacing) = states_for(replacing || crawl_fallback?(row)).exclude?(row.state)
+
       def results_in_db?(row) = row.results_acquired || row.results_count.positive?
 
       def results_on_disk?(row, replacing: nil)
         replaced = replacing && File.expand_path(replacing.to_s)
         Array(row.disk_entry&.sources).any? do |source|
-          source.results? && (replaced.nil? || source.lt4_path.nil? || File.expand_path(source.lt4_path.to_s) != replaced)
+          source.results? && !source.provider_crawl? &&
+            (replaced.nil? || source.lt4_path.nil? || File.expand_path(source.lt4_path.to_s) != replaced)
         end
+      end
+
+      # True when the row's only results on disk are provider crawls (FICR, Go&Swim) linked to it (0.20.30).
+      def crawl_fallback?(row)
+        with_results = Array(row.disk_entry&.sources).select(&:results?)
+        with_results.any? && with_results.all?(&:provider_crawl?)
       end
 
       def results_archived?(row, probe: SourceProbe.new)

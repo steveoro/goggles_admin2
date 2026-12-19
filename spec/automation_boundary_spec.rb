@@ -140,6 +140,18 @@ RSpec.describe 'Automation boundary' do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  # 0.20.30: a provider crawl (FICR, Go&Swim) linked to a board row is prepared by itself only with the opt-in switch
+  # 'auto_crawl_fallback' on: the planner's two automatic paths (prepare, results handover) and the job check it.
+  it 'gates the automatic prepare of a provider crawl behind the opt-in auto_crawl_fallback switch' do
+    expect(DataFix::Automation::OPT_IN).to include(:auto_crawl_fallback)
+    expect(DataFix::Automation.enabled?(:auto_crawl_fallback)).to be false
+    planner = Rails.root.join('app/services/season_board/pipeline_planner.rb').read
+    expect(planner[/    def prepare_request\(row\).*?\n    end\n/m]).to include('return skip(row, :crawl_fallback_off) if crawl_fallback_off?(row)')
+    expect(planner[/    def hand_over_results\(rows\).*?\n    end\n/m]).to include('next skip(row, :crawl_fallback_off) if crawl_fallback_off?(row)')
+    expect(Rails.root.join('app/jobs/data_fix_prepare_job.rb').read)
+      .to include("raise Stop.new('refused', 'crawl_fallback_off') if @origin == 'auto' && crawl_fallback_off?")
+  end
+
   # P10: the layout profile draft (deterministic draft, optional LLM proposal) is queued only by an operator click on
   # the profile review of a PDF; it saves nothing (the operator saves the reviewed profile).
   it 'enqueues PdfProfileDraftJob only from the Sources PDF profiles controller' do

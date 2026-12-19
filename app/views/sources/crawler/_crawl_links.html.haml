@@ -1,0 +1,30 @@
+-#
+  Crawler tab (0.20.30): the provider crawls (FICR, Go&Swim) of the season folder without a board row, each with the row
+  proposed by Sources::CrawlLink preselected, and the form linking it (Sources::CrawlLinksController).
+  Locals: proposals (Sources::CrawlLink::Proposal list), rows (board rows with a FIN id).
+.card.mt-3#sources-crawl-links
+  .card-header.fw-semibold
+    %i.fa-solid.fa-link{ 'aria-hidden' => 'true' }
+    = t('sources.crawler.links.title', count: proposals.size)
+  .card-body
+    %p.small.text-body-secondary= t('sources.crawler.links.note')
+    .list-group.list-group-flush
+      - proposals.each_with_index do |proposal, index|
+        .list-group-item.px-0
+          .small.fw-semibold= proposal.meeting_name.presence || File.basename(proposal.path)
+          .small.text-body-secondary
+            - provider = t("sources.crawler.kinds.#{proposal.provider}", default: proposal.provider.to_s)
+            = [proposal.date&.iso8601, provider, proposal.relative_path].compact.join(' · ')
+          - if proposal.row.nil?
+            .small.text-warning-emphasis= t('sources.crawler.links.no_proposal')
+          = form_with(url: sources_crawl_links_path, method: :post, class: 'row g-2 align-items-end mt-1', id: "frm-sources-crawl-link-#{index}") do
+            = hidden_field_tag(:season_id, season_id, id: nil)
+            = hidden_field_tag(:path, proposal.relative_path, id: nil)
+            .col-md-9
+              = label_tag("sources-crawl-link-#{index}-row", t('sources.crawler.fields.board_row'), class: 'form-label small visually-hidden')
+              = select_tag(:fin_event_id, options_for_select(sources_board_row_options(rows), proposal.row&.fin_event_id),
+                           include_blank: t('sources.crawler.links.pick'), id: "sources-crawl-link-#{index}-row",
+                           class: 'form-select form-select-sm', required: true)
+            .col-md-3
+              = submit_tag(t('sources.crawler.links.submit'),
+                           class: 'btn btn-sm btn-outline-primary w-100', name: nil, data: { turbo_confirm: t('sources.crawler.links.confirm') })

@@ -908,7 +908,7 @@ module DataFix
     end
 
     def source_fin_event_id
-      FINEventId.parse_any(source_json['meetingURL'], source_json['manifestURL'])
+      FINEventId.of_source(source_json) # (0.20.30: also the FIN event id a linked provider crawl carries)
     rescue StandardError
       nil
     end

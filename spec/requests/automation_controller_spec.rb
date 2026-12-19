@@ -54,6 +54,15 @@ RSpec.describe AutomationController do
     end
 
     # P11b: the automatic result-PDF extraction, off until the operator turns it on.
+    it 'shows the auto_crawl_fallback switch off (opt-in, 0.20.30) and turns it on' do
+      post(automation_switch_path, params: { switch: 'enabled', value: '1' })
+      expect(DataFix::Automation.enabled?(:auto_crawl_fallback)).to be false
+      post(automation_switch_path, params: { switch: 'auto_crawl_fallback', value: '1' })
+      expect(DataFix::Automation.enabled?(:auto_crawl_fallback)).to be true
+      expect(Ops::Event.order(:id).last).to have_attributes(kind: 'automation.switched', subject_key: 'automation.auto_crawl_fallback')
+      expect(I18n.t('pipeline_automation.switches.auto_crawl_fallback.label', locale: :it)).not_to include('translation missing')
+    end
+
     describe 'the auto_pdf_extract switch (opt-in)' do
       let(:turbo_headers) { { 'Accept' => 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml' } }
 

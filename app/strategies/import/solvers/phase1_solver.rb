@@ -73,13 +73,16 @@ module Import
 
         # Manifest-extracted sources create manifest-only meetings on commit:
         payload['manifest'] = true if data_hash.dig('_meta', 'meeting_only') == true
+        # (0.20.30) The FIN event id a provider crawl (FICR, Go&Swim) carries for its board row, read as a FIN URL would be:
+        linked_id = FINEventId.of_source(data_hash) unless FINEventId.parse_any(payload['meetingURL'], payload['manifestURL'])
+        payload['fin_event_id'] = linked_id if linked_id
 
         # Dates
         set_dates!(payload, data_hash, lt_format)
 
         # Meeting already linked to the same FIN event (e.g. committed earlier from its
         # manifest): select it and reuse its curated data and sessions.
-        fin_id = FINEventId.parse_any(payload['meetingURL'], payload['manifestURL'])
+        fin_id = FINEventId.of_source(payload)
         linked_meeting = find_meeting_by_fin_event_id(fin_id)
         hydrate_from_meeting!(payload, linked_meeting, fin_id) if linked_meeting
 

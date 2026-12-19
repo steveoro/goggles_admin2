@@ -54,6 +54,12 @@ RSpec.describe Import::Committers::Calendar do
         expect(row.manifest_link).to eq(fin_manifest_url)
       end
 
+      it 'sets results_code from the FIN event id of a linked provider crawl (Phase 1 fin_event_id, 0.20.30)' do
+        id = committer.commit(base_hash.merge('meetingURL' => ficr_url, 'fin_event_id' => fin_id))
+
+        expect(GogglesDb::Calendar.find(id).results_code).to eq(fin_id)
+      end
+
       it 'leaves results_code blank when no URL carries a FIN id' do
         id = committer.commit(base_hash.merge('meetingURL' => ficr_url))
 

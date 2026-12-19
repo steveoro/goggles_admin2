@@ -124,6 +124,7 @@ module SeasonBoard
     # The prepare request for a board row, or nil (public for the specs and the board).
     def prepare_request(row)
       pipeline = row.pipeline
+      return skip(row, :crawl_fallback_off) if crawl_fallback_off?(row)
       return skip(row, :held) if pipeline&.held?
       return skip(row, :recent_run) if recently_run?(pipeline)
 
@@ -166,10 +167,20 @@ module SeasonBoard
 
       handover = ResultsHandover.new(season_id: @season.id, data_dir: builder.data_dir)
       rows.select { |row| handover_candidate?(row) }.select do |row|
+        next skip(row, :crawl_fallback_off) if crawl_fallback_off?(row)
+
         outcome = handover.call(row, origin: :auto)
         skip(row, :"handover_#{outcome.reason}") unless outcome.done?
         outcome.done?
       end.map(&:fin_event_id)
+    end
+
+    # (0.20.30) True when the source the row would prepare (its results source for a row with results ready or arrived,
+    # else its source in review) is a provider crawl (FICR, Go&Swim) and the opt-in switch 'auto_crawl_fallback' is off.
+    def crawl_fallback_off?(row)
+      entry = row.disk_entry
+      source = row.state == :results_ready || row.flag?(:results_arrived) ? entry&.results_source : entry&.review_source
+      source&.provider_crawl? == true && !DataFix::Automation.enabled?(:auto_crawl_fallback)
     end
 
     def handover_candidate?(row)

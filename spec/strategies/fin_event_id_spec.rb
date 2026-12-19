@@ -72,4 +72,26 @@ RSpec.describe FINEventId do
       expect(described_class.fin_url?(nil)).to be false
     end
   end
+
+  describe '.of_source' do
+    let(:ficr_url) { 'https://nuoto.ficr.it/#/NUO/x' }
+
+    it 'reads the FIN URLs of a source or Phase 1 hash first' do
+      expect(described_class.of_source('meetingURL' => results_url_of(150_091), '_meta' => { 'fin_event_id' => '150099' })).to eq('150091')
+      expect(described_class.of_source('meetingURL' => ficr_url, 'results_link' => results_url_of(150_092))).to eq('150092')
+    end
+
+    it 'falls back on the FIN event id a provider crawl carries (_meta in the source, fin_event_id in Phase 1)' do
+      expect(described_class.of_source('meetingURL' => ficr_url, '_meta' => { 'fin_event_id' => '0150093' })).to eq('150093')
+      expect(described_class.of_source('meetingURL' => ficr_url, 'fin_event_id' => 150_094)).to eq('150094')
+    end
+
+    it 'answers nil for anything else' do
+      expect(described_class.of_source('meetingURL' => ficr_url, '_meta' => { 'fin_event_id' => 'x1' })).to be_nil
+      expect(described_class.of_source('meetingURL' => ficr_url, '_meta' => 'broken')).to be_nil
+      expect(described_class.of_source(nil)).to be_nil
+    end
+
+    def results_url_of(id) = "https://www.federnuoto.it/home/master/circuito-supermaster/eventi-circuito-supermaster.html#/risultati/#{id}:m.html"
+  end
 end

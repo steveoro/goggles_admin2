@@ -28,7 +28,7 @@ module Sources
     private
 
     def crawl_params
-      params.permit(:kind, :season_id, :url, :file_path, :target_event, :sub_menu_type, :year_text, :rows_count, selected_rows: [])
+      params.permit(:kind, :season_id, :url, :file_path, :target_event, :sub_menu_type, :year_text, :fin_event_id, :rows_count, selected_rows: [])
     end
 
     # The request values, with the real calendar CSV path (and its subset written for a selection).

@@ -1,5 +1,12 @@
 it:
   sources:
+    crawl_link:
+      linked: "%{file} collegato alla riga della plancia dell'evento FIN %{fin_event_id}."
+      refused:
+        title: "Collegamento rifiutato: %{reason}."
+        not_fin_event_id: "non è un id di evento FIN"
+        not_provider_crawl: "non è un crawl FICR o Go&Swim della cartella della stagione"
+        busy: "la sorgente è in costruzione: riprova quando il job termina"
     nav: "Sorgenti"
     title: "Sorgenti"
     subtitles:
@@ -300,12 +307,23 @@ it:
         calendar_file: "File calendario"
         url: "URL del meeting"
         target_event: "Filtro sul titolo della gara"
+        board_row: "Riga della plancia"
       submit: "Scansiona"
       submit_all: "Scansiona tutti i meeting"
       select_meetings: "Scegli meeting"
       no_calendar_files: "Nessun CSV di calendario in calendar.new/%{season}: scansiona prima il calendario FIN."
       site_link: "(sito)"
       target_event_hint: "es. 200 Misti (facoltativo)"
+      board_row_blank: "Nessuna (da collegare dopo)"
+      links:
+        title:
+          one: "1 crawl di un provider senza riga della plancia"
+          other: "%{count} crawl di provider senza riga della plancia"
+        note: "Un crawl FICR o Go&Swim compare nella plancia della stagione solo dopo il collegamento alla sua riga (l'evento FIN). La riga proposta ha la stessa data e il nome più simile: controllala, poi collega."
+        no_proposal: "Nessuna riga proposta (nessuna della sua data ha un nome in comune, o più di una): sceglila."
+        pick: "Scegli una riga della plancia"
+        submit: "Collega"
+        confirm: "Collegare questo crawl alla riga della plancia scelta?"
       season_note: "I file finiscono nelle cartelle della stagione %{season} (sceglila in cima alla pagina)."
     crawl:
       labels:
@@ -442,6 +460,7 @@ it:
   ops:
     events:
       sources:
+        crawl_linked: "Crawl di un provider collegato a una riga della plancia"
         crawl_finished: "Scansione sorgente terminata"
         crawl_failed: "Scansione sorgente fallita"
         extract_finished: "Estrazione del manifesto terminata"

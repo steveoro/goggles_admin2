@@ -9,6 +9,7 @@ en:
       yielded: 'Paused at step %{phase} for a queued commit'
       drift_warning: 'DB sync warning: %{warning}'
     reasons:
+      crawl_fallback_off: "the provider crawl is prepared automatically only with the 'auto_crawl_fallback' switch on"
       automation_paused: 'automation paused'
       ops_unavailable: 'the local ops DB is not available'
       drift_red: 'DB sync is red'
@@ -55,6 +56,9 @@ en:
       auto_pdf_extract:
         label: 'Automatic result-PDF extraction'
         help: 'Off by default. Extracts by itself, with a layout profile, the result PDFs of the board season whose meeting has no other results (none crawled, none in the DB) and is not under review: at most 2 at a time, oldest first, never a PDF no profile reads, never twice the same file. The new file is then prepared like any results (Auto-prepare). The Extract button of the PDF page keeps working.'
+      auto_crawl_fallback:
+        label: 'Automatic preparation of a provider crawl'
+        help: "Off by default. Prepares by itself (steps 1-5, never the commit) the FICR or Go&Swim crawl linked to a board row, the fallback of a meeting whose result PDF is not read. Turn it on for a provider only after its crawls pass the parity check against the DB. A FIN crawl or a PDF reading of the same meeting always comes first; the row Prepare button keeps working."
     pdf_extract:
       reasons:
         lt4_exists: 'already extracted (its LT4 file is in results.new or results.done)'

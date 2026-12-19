@@ -15,6 +15,10 @@ module DataFix
   # - :auto_pdf_extract ('automation.auto_pdf_extract', P11b): the unattended extraction of the result PDFs with a
   #   layout profile (SeasonBoard::PdfExtractPlanner, through SeasonBoard::Scheduler.pdf_extract!). OPT-IN: off by
   #   default (OPT_IN).
+  # - :auto_crawl_fallback ('automation.auto_crawl_fallback', 0.20.30): the unattended prepare of a provider crawl
+  #   (FICR, Go&Swim) linked to a board row (SeasonBoard::PipelinePlanner, DataFixPrepareJob), the fallback of a row
+  #   whose result PDF is not read. OPT-IN: off until the provider passes its parity check
+  #   (docs/plans/ficr-crawl-fallback-design.md, K5).
   #
   # Every switch but the OPT_IN ones defaults to on (Ops::Setting keys, values true/false); an OPT_IN switch is on only
   # once stored true. The environment variable ADMIN2_AUTOMATION=0 (also 'false' / 'off') forces all of them off,
@@ -31,9 +35,9 @@ module DataFix
   #   DataFix::Automation.store!(:auto_extract, false, user_id: current_user.id)
   #
   module Automation
-    SWITCHES = %i[enabled auto_extract auto_prepare auto_calendar auto_pdf_extract].freeze
+    SWITCHES = %i[enabled auto_extract auto_prepare auto_calendar auto_pdf_extract auto_crawl_fallback].freeze
     # Switches off until the operator turns them on (default false; not counted by #paused?).
-    OPT_IN = %i[auto_pdf_extract].freeze
+    OPT_IN = %i[auto_pdf_extract auto_crawl_fallback].freeze
     KEYS = SWITCHES.index_with { |switch| "automation.#{switch}" }.freeze
     ENV_KEY = 'ADMIN2_AUTOMATION'
     ENV_OFF_VALUES = %w[0 false off no].freeze

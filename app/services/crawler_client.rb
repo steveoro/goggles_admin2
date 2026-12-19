@@ -125,17 +125,22 @@ class CrawlerClient
     get('pull_results_microplus', params:)
   end
 
-  # Starts the FICR results crawler (GET /pull_results_ficr). Returns a Result.
-  def pull_ficr(season_id:, url:)
-    get('pull_results_ficr', params: { 'season_id' => season_id.to_s, 'layout' => 5, 'meeting_url' => url.to_s })
+  # Starts the FICR results crawler (GET /pull_results_ficr); +fin_event_id+: the board row of the crawl (0.20.30, the
+  # crawler writes it into the LT4 as `_meta.fin_event_id`), optional. Returns a Result.
+  def pull_ficr(season_id:, url:, fin_event_id: nil)
+    get('pull_results_ficr', params: provider_params(season_id, url, 5, fin_event_id))
   end
 
-  # Starts the Go&Swim results crawler (GET /pull_results_goandswim). Returns a Result.
-  def pull_goandswim(season_id:, url:)
-    get('pull_results_goandswim', params: { 'season_id' => season_id.to_s, 'layout' => 6, 'meeting_url' => url.to_s })
+  # Starts the Go&Swim results crawler (GET /pull_results_goandswim); +fin_event_id+ as #pull_ficr. Returns a Result.
+  def pull_goandswim(season_id:, url:, fin_event_id: nil)
+    get('pull_results_goandswim', params: provider_params(season_id, url, 6, fin_event_id))
   end
 
   private
+
+  def provider_params(season_id, url, layout, fin_event_id)
+    { 'season_id' => season_id.to_s, 'layout' => layout, 'meeting_url' => url.to_s, 'fin_event_id' => fin_event_id&.to_s }.compact
+  end
 
   # GET-only commands (RestClient turns headers['params'] into the query string): the crawler API is local, and the
   # Node middleware would expect encoded form data for any payload.

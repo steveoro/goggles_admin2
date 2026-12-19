@@ -30,9 +30,11 @@ module SeasonBoard
         sources.select(&:in_review?).max_by { |src| [src.phase, src.mtime.to_f] }
       end
 
-      # Most recent source carrying results (or nil).
+      # Most recent source carrying results (or nil); a provider crawl (FICR, Go&Swim, 0.20.30) only when no other
+      # source carries results: a FIN crawl or a PDF reading of the same meeting comes first.
       def results_source
-        latest(sources.select { |src| src.results? && src.files? })
+        with_results = sources.select { |src| src.results? && src.files? }
+        latest(with_results.reject(&:provider_crawl?)) || latest(with_results)
       end
 
       # Most recent manifest-derived (meeting_only) result-free source (or nil).

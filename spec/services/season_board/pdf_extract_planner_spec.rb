@@ -221,6 +221,14 @@ RSpec.describe SeasonBoard::PdfExtractPlanner do
       expect(detections).to be_empty
     end
 
+    it 'takes the PDF of a row whose results on disk are only a linked provider crawl (0.20.30: the PDF stays the source)' do
+      pdf!('ficr-row.pdf', fin: '150095')
+      write_json('results.new', 'ficr-lt4.json', { '_meta' => { 'fin_event_id' => '150095' } }.merge(lt4_hash(results: true))
+                                                   .merge('meetingURL' => 'https://nuoto.ficr.it/#/NUO/x'))
+      expect(board_rows(%w[150095]).first.state).to eq(:results_ready)
+      expect(reasons(%w[150095])).to eq('ficr-row.pdf' => nil)
+    end
+
     it 'takes the rows the chain carries on by itself: a meeting without results, a header-only crawl, a link not crawled' do
       pdf!('structure-res.pdf', fin: '150091')
       pdf!('header-res.pdf', fin: '150092')

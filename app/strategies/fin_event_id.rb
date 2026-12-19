@@ -60,6 +60,23 @@ module FINEventId
     nil
   end
 
+  # The FIN event ID of a source file or Phase 1 data +hash+ (0.20.30): its FIN URLs ('meetingURL', 'results_link',
+  # 'manifestURL', 'manifest_link'), else the ID a provider crawl (FICR, Go&Swim) carries for the board row it belongs
+  # to ('_meta.fin_event_id' in the source, 'fin_event_id' in the Phase 1 data); +nil+ when there is none.
+  def of_source(hash)
+    return nil unless hash.is_a?(Hash)
+
+    meta = hash['_meta'].is_a?(Hash) ? hash['_meta'] : {}
+    parse_any(hash['meetingURL'], hash['results_link'], hash['manifestURL'], hash['manifest_link']) ||
+      digits(hash['fin_event_id']) || digits(meta['fin_event_id'])
+  end
+
+  # A FIN event ID given as a value (digits only, leading zeros dropped), or +nil+.
+  def digits(value)
+    text = value.to_s.strip
+    text.sub(/\A0+(?=\d)/, '') if text.match?(/\A\d+\z/)
+  end
+
   # True when the URL points to the FIN website (regardless of it carrying an event ID).
   def fin_url?(url)
     url.to_s.strip.match?(FIN_HOST_REGEXP)

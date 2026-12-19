@@ -8,9 +8,9 @@ RSpec.describe SeasonBoard::ResultsCheck do
 
   let(:today) { Date.new(2026, 12, 9) }
 
-  def source(results:)
+  def source(results:, provider: nil)
     SeasonBoard::DiskIndex::Source.new(base: 'b', lt2_path: '/x/b.json', lt4_path: nil, has_results: results, meeting_only: false,
-                                       phase: nil, phase_paths: {}, mtime: Time.current)
+                                       phase: nil, phase_paths: {}, mtime: Time.current, provider:)
   end
 
   def entry_with(*sources)
@@ -47,6 +47,14 @@ RSpec.describe SeasonBoard::ResultsCheck do
       expect(described_class.eligible?(with_db_results, today)).to be(false)
       expect(described_class.eligible?(with_disk_results, today)).to be(false)
       expect(described_class.eligible?(structure_only, today)).to be(true)
+    end
+
+    it 'keeps checking a row whose results on disk are only a linked provider crawl (FICR, Go&Swim; 0.20.30)', :aggregate_failures do
+      crawl = entry_with(source(results: true, provider: 'ficr'))
+      expect(described_class.eligible?(board_row(fin_event_id: '1', state: :results_ready, last_date: today - 2).with(disk_entry: crawl), today)).to be(true)
+      expect(described_class.eligible?(board_row(fin_event_id: '1', state: :in_review, last_date: today - 2).with(disk_entry: crawl), today)).to be(true)
+      both = entry_with(source(results: true, provider: 'ficr'), source(results: true, provider: 'fin_meeting'))
+      expect(described_class.eligible?(board_row(fin_event_id: '1', state: :results_ready, last_date: today - 2).with(disk_entry: both), today)).to be(false)
     end
 
     it "takes a row FIN removed from the summary page only while the 'Eventi' calendar still lists it" do

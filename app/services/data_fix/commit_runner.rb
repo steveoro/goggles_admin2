@@ -282,10 +282,10 @@ module DataFix
       )
     end
 
-    # FIN event id of the source file (top-level meetingURL / manifestURL), or nil. Never raises.
+    # FIN event id of the source file (its FIN URLs, else the '_meta.fin_event_id' of a linked provider crawl), or nil.
+    # Never raises.
     def source_fin_event_id
-      data = source_resolver.parsed_source_json(source_path)
-      FINEventId.parse_any(data['meetingURL'], data['manifestURL'])
+      FINEventId.of_source(source_resolver.parsed_source_json(source_path))
     rescue StandardError
       nil
     end

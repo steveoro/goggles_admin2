@@ -184,7 +184,7 @@ the commit or push entry points).
 - Stores all IDs in phase1.json
 
 ### Key Features
-- Meeting matching: the Phase 1 payload carries a list of fuzzy candidates (`meeting_fuzzy_matches`: same-season meetings whose description matches the first words of the name); they are only suggestions, `id` stays `nil` until the operator picks one. The exception is the **FIN event id preselection**: the FIN event id parsed from the source `meetingURL`/`manifestURL` (`FINEventId`) is looked up in `calendars.results_code` (same season, latest calendar with a meeting); when found, that meeting is selected automatically (`meeting_match: { source: 'fin_event_id', fin_event_id, meeting_id }`, shown as a badge in the meeting card, first among the candidates), its curated header data (name, code, header date, edition, timing type, notes, ...) replaces the crawled one and its existing sessions are loaded into `meeting_session` (same as selecting it in the form and rescanning). Changing the meeting in the form drops `meeting_match`.
+- Meeting matching: the Phase 1 payload carries a list of fuzzy candidates (`meeting_fuzzy_matches`: same-season meetings whose description matches the first words of the name); they are only suggestions, `id` stays `nil` until the operator picks one. The exception is the **FIN event id preselection**: the FIN event id parsed from the source `meetingURL`/`manifestURL` (`FINEventId`), or (0.20.30) the `_meta.fin_event_id` a provider crawl (FICR, Go&Swim) carries for its board row (kept in the payload as `fin_event_id`; `FINEventId.of_source` reads both), is looked up in `calendars.results_code` (same season, latest calendar with a meeting); when found, that meeting is selected automatically (`meeting_match: { source: 'fin_event_id', fin_event_id, meeting_id }`, shown as a badge in the meeting card, first among the candidates), its curated header data (name, code, header date, edition, timing type, notes, ...) replaces the crawled one and its existing sessions are loaded into `meeting_session` (same as selecting it in the form and rescanning). Changing the meeting in the form drops `meeting_match`.
 - Session matching by (meeting_id, session_order)
 - Venue/city cascading creation
 - Optional source category recomputation from the reviewed Phase 1 page
@@ -674,7 +674,7 @@ For result-free sources (see *Structure-only (result-free) sources* above):
 - New meetings created from `_meta.meeting_only` sources get `manifest: true`.
 
 ### Calendar link & results flag
-- The calendar committer stores the FIN event id (from `meetingURL`/`manifestURL`) in `calendars.results_code`, and finds an existing calendar by it first (then by meeting code / meeting id). A FIN `results_link` is never overwritten by a non-FIN URL, and a stored `results_code` is never replaced by a different id.
+- The calendar committer stores the FIN event id (from `meetingURL`/`manifestURL`, else the Phase 1 `fin_event_id` of a linked provider crawl, 0.20.30) in `calendars.results_code`, and finds an existing calendar by it first (then by meeting code / meeting id). A FIN `results_link` is never overwritten by a non-FIN URL, and a stored `results_code` is never replaced by a different id.
 - When the committed meeting has at least one individual or relay result, `meetings.results_acquired` is set to `true` (and logged in the SQL script). Result-free commits leave it untouched.
 
 ### Badge team changes (0.10.111)

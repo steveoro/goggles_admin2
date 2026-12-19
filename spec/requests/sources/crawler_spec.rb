@@ -61,4 +61,56 @@ RSpec.describe 'Sources crawler tab' do
     expect(response).to redirect_to(sources_crawler_path(season_id: SeasonDefaults.default_season_id))
     expect(flash[:notice]).to eq(I18n.t('federnuoto_watch.crawler.already_running'))
   end
+
+  # 0.20.30: the link of a provider crawl (FICR, Go&Swim) to its board row
+  describe 'board rows of the provider crawls' do
+    let(:day) { Date.new(2026, 11, 8) }
+    let(:board_row) { Struct.new(:fin_event_id, :name, :place, :first_date, :last_date, keyword_init: true) }
+    let(:rows) do
+      [board_row.new(fin_event_id: '150096', name: '17° Trofeo Città di Saronno', place: 'Saronno (VA)', first_date: day, last_date: day),
+       board_row.new(fin_event_id: '150097', name: '2° Trofeo Nuoto Master Sporting', place: 'Palermo', first_date: day, last_date: day),
+       board_row.new(fin_event_id: nil, name: 'No link', place: 'X', first_date: day, last_date: day)]
+    end
+    let(:crawl_file) { 'results.new/262/2026-11-08-17_TROFEO_MASTER_CITTA_DI_SARONNO-lt4.json' }
+
+    before(:each) do
+      allow(SeasonBoard::Snapshot).to receive(:read).and_return(instance_double(SeasonBoard::Snapshot::Summary, rows:))
+      allow(SeasonBoard::Notifier).to receive(:ping)
+      write_data(crawl_file, JSON.generate('dates' => '2026-11-08', 'place' => 'Saronno', 'meetingName' => "17° TROFEO MASTER CITTA' DI SARONNO",
+                                           'layoutType' => 4, 'meetingURL' => 'https://nuoto.ficr.it/#/NUO/x', 'events' => []))
+    end
+
+    it 'offers the rows with a FIN id on the FICR and Go&Swim forms, blank by default' do
+      get(sources_crawler_path(season_id: 262))
+      %w[ficr goandswim].each do |kind|
+        options = html.css("form#frm-sources-crawl-#{kind} select[name='fin_event_id'] option")
+        expect(options.map { |option| option['value'].to_s }).to eq(['', '150096', '150097'])
+        expect(options.find { |option| option['selected'] }).to be_nil
+      end
+      expect(html.at_css("form#frm-sources-crawl-microplus select[name='fin_event_id']")).to be_nil
+    end
+
+    it 'lists an unlinked crawl with its proposed row, and links it on submit' do
+      get(sources_crawler_path(season_id: 262))
+      form = html.at_css('#sources-crawl-links form')
+      expect(form['action']).to eq(sources_crawl_links_path)
+      expect(form.at_css('input[name="path"]')['value']).to eq(crawl_file)
+      expect(form.at_css('select[name="fin_event_id"] option[selected]')['value']).to eq('150096')
+
+      post(sources_crawl_links_path, params: { season_id: 262, path: crawl_file, fin_event_id: '150096' })
+      expect(response).to redirect_to(sources_crawler_path(season_id: 262))
+      expect(flash[:notice]).to eq(I18n.t('sources.crawl_link.linked', file: File.basename(crawl_file), fin_event_id: '150096'))
+      expect(JSON.parse(data_root.join(crawl_file).read).dig('_meta', 'fin_event_id')).to eq('150096')
+      get(sources_crawler_path(season_id: 262))
+      expect(html.at_css('#sources-crawl-links form')).to be_nil
+    end
+
+    it 'refuses a link with a message, writing nothing' do
+      post(sources_crawl_links_path, params: { season_id: 262, path: crawl_file, fin_event_id: 'x' })
+      expect(flash[:alert]).to include(I18n.t('sources.crawl_link.refused.not_fin_event_id'))
+      post(sources_crawl_links_path, params: { season_id: 262, path: '../../etc/passwd', fin_event_id: '150096' })
+      expect(flash[:alert]).to be_present
+      expect(JSON.parse(data_root.join(crawl_file).read)).not_to have_key('_meta')
+    end
+  end
 end

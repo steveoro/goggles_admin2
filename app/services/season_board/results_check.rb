@@ -22,6 +22,10 @@ module SeasonBoard
     CHECK_STATES = %i[structure_committed structure_ready crawled_no_manifest manifest_pending
                       in_review needs_review ready_to_commit prepare_failed].freeze
 
+    # (0.20.30) A row whose only results on disk are a linked provider crawl (FICR, Go&Swim) still waits for its FIN
+    # results (the PDF comes first): also checked in the state of that crawl before its preparation.
+    FALLBACK_STATES = (CHECK_STATES + %i[results_ready]).freeze
+
     RECENT_DAYS = 7
     RECENT_INTERVAL = 6.hours
     INTERVAL = 20.hours
@@ -30,7 +34,8 @@ module SeasonBoard
 
     # True when the row's FIN page should be checked again for results (see the module notes).
     def eligible?(row, today = Date.current)
-      return false unless past_with_link?(row, today) && CHECK_STATES.include?(row.state)
+      states = PdfExtractPlanner::RowRules.crawl_fallback?(row) ? FALLBACK_STATES : CHECK_STATES
+      return false unless past_with_link?(row, today) && states.include?(row.state)
       return false if row.flag?(:removed_from_fin) && !row.flag?(:eventi_listed)
 
       !PdfExtractPlanner::RowRules.results_in_db?(row) && !PdfExtractPlanner::RowRules.results_on_disk?(row)

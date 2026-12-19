@@ -147,6 +147,29 @@ RSpec.describe SeasonBoard::DiskIndex do
     end
   end
 
+  describe 'a provider crawl linked to a board row (_meta.fin_event_id, 0.20.30)' do
+    def ficr_crawl(name, fin_id)
+      crawl = { '_meta' => { 'fin_event_id' => fin_id } }.merge(lt4_hash(results: true)).merge('meetingURL' => 'https://nuoto.ficr.it/#/NUO/x')
+      write_json('results.new', name, crawl)
+    end
+
+    it 'sits on the entry of its FIN event, as its results source while nothing else has results' do
+      path = ficr_crawl('ficr-lt4.json', '150101')
+      expect(index.unmatched).to be_empty
+      source = index.entries.fetch('150101').results_source
+      expect(source.lt4_path).to eq(path)
+      expect(source).to be_provider_crawl
+    end
+
+    it 'gives way to a FIN crawl or a PDF reading of the same event, even an older one' do
+      fin = write_json('results.new', 'fin.json', lt2_hash(fin_id: 150_102, results: true))
+      File.utime((Time.current - 3600).to_time, (Time.current - 3600).to_time, fin)
+      ficr_crawl('ficr-lt4.json', '150102')
+      expect(index.entries.fetch('150102').results_source.lt2_path).to eq(fin)
+      expect(index.entries.fetch('150102').sources.count(&:provider_crawl?)).to eq(1)
+    end
+  end
+
   describe '#unmatched' do
     it 'lists pending bases without FIN id, ignoring archived ones' do
       ficr = write_json('results.new', 'ficr-lt4.json', lt4_hash(results: true).merge('meetingURL' => 'https://nuoto.ficr.it/#/NUO/x'))

@@ -23,6 +23,11 @@ module SeasonBoard
   #   the coordinate-based extraction (PdfResults::Extraction: '_meta.source' == 'pdf_profile', found in the tail of a
   #   large file).
   #
+  # 0.20.30: a provider crawl (FICR, Go&Swim) started for a board row carries the row's FIN event id as
+  # '_meta.fin_event_id' (written by the crawler, or by Sources::CrawlLink): it is the FIN id of the file when its URLs
+  # carry none (found in the head or in the tail of a large file). provider: the site of its 'meetingURL'
+  # (Sources::CrawlKinds.provider_of: 'fin_meeting', 'microplus', 'ficr', 'goandswim'), nil when unknown.
+  #
   class SourceProbe
     FULL_PARSE_MAX_BYTES = 1024 * 1024
     CHUNK_BYTES = 64 * 1024
@@ -30,7 +35,8 @@ module SeasonBoard
     URL_REGEXP_TEMPLATE = '"%s"\s*:\s*"((?:[^"\\\\]|\\\\.)*)"'
     MEETING_ONLY_REGEXP = /"meeting_only"\s*:\s*true/
     PDF_PROFILE_REGEXP = /"source"\s*:\s*"#{PdfResults::Lt4Writer::SOURCE}"/
-    EMPTY_FACTS = { fin_event_id: nil, meeting_only: false, has_results: false, unparsable: false, pdf_derived: false }.freeze
+    LINKED_ID_REGEXP = /"fin_event_id"\s*:\s*"?(\d+)"?/
+    EMPTY_FACTS = { fin_event_id: nil, meeting_only: false, has_results: false, unparsable: false, pdf_derived: false, provider: nil }.freeze
 
     def initialize(source_resolver: DataFix::SourceResolver.new)
       @source_resolver = source_resolver
@@ -41,7 +47,8 @@ module SeasonBoard
       @source_resolver.detect_layout_type_from_content(path)
     end
 
-    # Returns { fin_event_id: String|nil, meeting_only: bool, has_results: bool, unparsable: bool, pdf_derived: bool }.
+    # Returns { fin_event_id: String|nil, meeting_only: bool, has_results: bool, unparsable: bool, pdf_derived: bool,
+    # provider: String|nil }.
     # With full: false, has_results is always false (not inspected).
     def call(path, full:)
       size = File.size(path)
@@ -49,10 +56,12 @@ module SeasonBoard
 
       head, tail = read_head_and_tail(path, size)
       meeting_only = MEETING_ONLY_REGEXP.match?(tail)
+      meeting_url = extract_url(head, 'meetingURL')
       {
-        fin_event_id: FINEventId.parse_any(extract_url(head, 'meetingURL'), extract_url(head, 'manifestURL')),
+        fin_event_id: FINEventId.parse_any(meeting_url, extract_url(head, 'manifestURL')) || linked_id(head, tail),
         meeting_only:,
-        has_results: full && !meeting_only, unparsable: false, pdf_derived: PDF_PROFILE_REGEXP.match?(tail)
+        has_results: full && !meeting_only, unparsable: false, pdf_derived: PDF_PROFILE_REGEXP.match?(tail),
+        provider: Sources::CrawlKinds.provider_of(meeting_url)
       }
     rescue StandardError => e
       Rails.logger.warn("[SeasonBoard::SourceProbe] unreadable source #{path}: #{e.message}")
@@ -66,13 +75,22 @@ module SeasonBoard
       return EMPTY_FACTS.dup unless data.is_a?(Hash)
 
       {
-        fin_event_id: FINEventId.parse_any(data['meetingURL'], data['manifestURL']),
+        fin_event_id: FINEventId.parse_any(data['meetingURL'], data['manifestURL']) || linked_id_of(data),
         meeting_only: data.dig('_meta', 'meeting_only') == true,
         has_results: !@source_resolver.source_result_free?(path), unparsable: false,
-        pdf_derived: pdf_derived?(data)
+        pdf_derived: pdf_derived?(data), provider: Sources::CrawlKinds.provider_of(data['meetingURL'])
       }
     rescue JSON::ParserError
       call(path, full: false).merge(unparsable: true)
+    end
+
+    # The FIN event id a provider crawl carries ('_meta.fin_event_id'), or nil.
+    def linked_id_of(data)
+      data['_meta'].is_a?(Hash) ? FINEventId.digits(data['_meta']['fin_event_id']) : nil
+    end
+
+    def linked_id(head, tail)
+      FINEventId.digits(head[LINKED_ID_REGEXP, 1] || tail[LINKED_ID_REGEXP, 1])
     end
 
     def pdf_derived?(data)

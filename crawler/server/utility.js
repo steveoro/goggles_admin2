@@ -412,7 +412,43 @@ const downloadFile = (async (url, fileName, retries = 2) => {
 });
 //-----------------------------------------------------------------------------
 
+/**
+ * The FIN event id of a provider crawl request (the board row the crawl belongs to): digits only, leading zeros
+ * dropped; null for anything else.
+ */
+const finEventIdParam = (value) => {
+  const text = String(value ?? '').trim()
+  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : null
+}
+
+// The FIN event link (`_meta.fin_event_id`, with the operator's `fin_event_link` record) of the LT4 at +filePath+, or null.
+const linkOfFile = (filePath) => {
+  if (!filePath || !Fs.existsSync(filePath)) return null
+  try {
+    const meta = JSON.parse(Fs.readFileSync(filePath, 'utf8'))?._meta || {}
+    const finEventId = finEventIdParam(meta.fin_event_id)
+    if (!finEventId) return null
+    return meta.fin_event_link ? { fin_event_id: finEventId, fin_event_link: meta.fin_event_link } : { fin_event_id: finEventId }
+  } catch (_error) {
+    return null
+  }
+}
+
+/**
+ * The LT4 +output+ of a provider crawl with its FIN event link first (`_meta.fin_event_id`): the id of the request
+ * (+finEventId+), else the link of the file the crawl replaces at +filePath+ (a re-crawl keeps its link); +output+
+ * unchanged when there is none.
+ */
+const withFinEventLink = (output, finEventId, filePath) => {
+  const link = finEventId ? { fin_event_id: finEventId } : linkOfFile(filePath)
+  if (!link) return output
+  const { _meta: meta, ...rest } = output
+  return { _meta: { ...(meta || {}), ...link }, ...rest }
+}
+//-----------------------------------------------------------------------------
+
 module.exports = {
+  finEventIdParam, withFinEventLink,
   calendarNewFolder, calendarDoneFolder,
   pdfsFolder, manifestsFolder,
   resultsNewFolder, resultsDoneFolder,

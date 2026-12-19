@@ -152,10 +152,21 @@ class DataFixPrepareJob < ApplicationJob # rubocop:disable Metrics/ClassLength
                                     status: 'queued', message: @mode)
   end
 
+  # The automation switches of an automatic run (an operator run never reads them).
+  def check_switches!
+    raise Stop.new('refused', 'automation_paused') if @origin == 'auto' && !DataFix::Automation.enabled?(:auto_prepare)
+    raise Stop.new('refused', 'crawl_fallback_off') if @origin == 'auto' && crawl_fallback_off?
+  end
+
+  # (0.20.30) True when the source is a provider crawl (FICR, Go&Swim) and the opt-in switch 'auto_crawl_fallback' is off.
+  def crawl_fallback_off?
+    !DataFix::Automation.enabled?(:auto_crawl_fallback) &&
+      %w[ficr goandswim].include?(SeasonBoard::SourceProbe.new.call(@source_path, full: false)[:provider])
+  end
+
   # Raises Stop('refused', reason) for the first failing guard.
   def check_start_guards!
-    raise Stop.new('refused', 'automation_paused') if @origin == 'auto' && !DataFix::Automation.enabled?(:auto_prepare)
-
+    check_switches!
     guards = DataFix::Guards.check(:prepare)
     raise Stop.new('refused', "#{guards.verdict == :restore ? 'db_restore' : 'drift_red'}: #{guards.message}".truncate(250)) if guards.block?
 
