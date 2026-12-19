@@ -1,6 +1,6 @@
 # FICR crawl parity with the result PDFs (backlog K5)
 
-Measured 2026-12-19 for admin2 0.20.28: FICR **passed for individual results**; its relays pair and match in time but come without a category (see "Relays" below). `DataFix::CrawlParity::PASSED_PROVIDERS` lists `ficr`, so a FICR crawl may stand in for a result PDF that cannot be read (the fallback rule of `docs/plans/ficr-crawl-fallback-design.md`, delivery D5).
+Measured 2026-12-19 for admin2 0.20.28: FICR **passed for individual results**; its relays pair and match in time but come without a category (see "Relays" below). `DataFix::CrawlParity::PASSED` lists `ficr` for individual results only (`passed?('ficr', kind: :relay)` is false), so a FICR crawl may stand in for the individual results of a result PDF that cannot be read (the fallback rule of `docs/plans/ficr-crawl-fallback-design.md`, delivery D5).
 
 ## The measure
 

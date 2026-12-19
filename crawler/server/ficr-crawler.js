@@ -177,9 +177,21 @@ class FicrCrawler {
       });
     }
 
+    // The summary rows, then the rows only a subcategory returned (a summary missing a row, or empty): never dropped.
     const summaryRows = rowsOf(summary);
-    const rows = summaryRows.length ? summaryRows : [...labels.values()].map((label) => label.row);
+    const summaryKeys = new Set(summaryRows.map((row) => this.competitorKey(row)));
+    const labelOnlyRows = [...labels.entries()].filter(([key]) => !summaryKeys.has(key)).map(([, label]) => label.row);
+    const rows = [...summaryRows, ...labelOnlyRows];
     const eventOutput = this.ensureEvent(output, definition);
+    const eventName = `FICR event ${definition.eventCode} (${definition.eventGender})`;
+    if (rows.length === 0) {
+      this.warn(`${eventName}: no result (neither the event summary nor any subcategory returned a row).`);
+    } else if (summaryRows.length === 0) {
+      this.warn(`${eventName}: the event summary is empty, so its ${labelOnlyRows.length} rows come from the subcategories ` +
+        'only (a swimmer in no subcategory answer may be missing).');
+    } else if (labelOnlyRows.length > 0) {
+      this.warn(`${eventName}: ${labelOnlyRows.length} rows only in the subcategories (not in the event summary): kept.`);
+    }
     let unlabelled = 0;
     rows.forEach((row) => {
       const label = labels.get(this.competitorKey(row));
@@ -195,7 +207,7 @@ class FicrCrawler {
       if (result) this.addResult(eventOutput, result);
     });
     if (unlabelled > 0) {
-      this.warn(`FICR event ${definition.eventCode} (${definition.eventGender}): ${unlabelled} rows only in the event summary ` +
+      this.warn(`${eventName}: ${unlabelled} rows only in the event summary ` +
         '(no subcategory returned them): their category is left to Data-Fix.');
     }
     return eventOutput;

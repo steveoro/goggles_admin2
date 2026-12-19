@@ -301,6 +301,39 @@ describe('FicrCrawler', () => {
         .to.include({ category: 'M80', source_category: '80X' });
     });
 
+    // A copy of a fixture with one result answer replaced (a summary missing a row, or empty).
+    function withAnswer(data, key, rows) {
+      const copy = JSON.parse(JSON.stringify(data));
+      copy.results[key].data.results = rows;
+      return copy;
+    }
+
+    it('keeps a row that only a subcategory returns and warns about it', async () => {
+      const summary = overlap.results['AAX/1/*'].data.results.filter((row) => row.Conc !== 646);
+      const output = await crawl(withAnswer(overlap, 'AAX/1/*', summary), overlapUrl);
+      const results = output.events[0].results;
+
+      expect(results).to.have.lengthOf(2);
+      expect(results.find((result) => result.source_competitor_id === 646)).to.include({ category: 'M80', source_category: '80X' });
+      expect(output.crawlerWarnings.join(' ')).to.match(/200DO \(X\): 1 rows only in the subcategories/);
+    });
+
+    it('takes the subcategory rows and warns when the event summary is empty', async () => {
+      const output = await crawl(withAnswer(boundary, 'AAX/21/*', []), boundaryUrl);
+      const results = output.events[0].results;
+
+      expect(results.map((result) => result.source_competitor_id).sort()).to.deep.equal([14, 30]);
+      expect(output.crawlerWarnings.join(' ')).to.match(/1500SL \(X\): the event summary is empty/);
+    });
+
+    it('warns when an individual event has no row at all', async () => {
+      let data = withAnswer(boundary, 'AAX/21/*', []);
+      Object.keys(data.results).filter((key) => key.startsWith('AAX/21/')).forEach((key) => { data = withAnswer(data, key, []); });
+      const output = await crawl(data, boundaryUrl);
+
+      expect(output.crawlerWarnings.join(' ')).to.match(/1500SL \(X\): no result/);
+    });
+
     it('attaches the history laps to the result of the same competitor and adds no result', async () => {
       const results = (await crawl(boundary, boundaryUrl)).events[0].results;
       const laps = results.find((result) => result.source_competitor_id === 49).laps;
