@@ -28,6 +28,8 @@ en:
         pdf_extract_skipped: "Result PDF not extracted automatically"
         calendar_linked: "Calendar linked to a FIN event"
         results_handover: "Meeting switched from its structure-only review to its results"
+      external_watch:
+        checked: "FICR and Go&Swim event lists checked"
       fin:
         watch_changed: "FIN events page changed"
         watch_acknowledged: "FIN events page change acknowledged"

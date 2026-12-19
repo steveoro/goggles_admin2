@@ -1,0 +1,31 @@
+# frozen_string_literal: true
+
+require 'net/http'
+
+module ExternalWatch
+  #
+  # = ExternalWatch::Http
+  #
+  # One JSON GET of a site's public list (no credentials, no cookies). Never raises: answers [json, nil] or
+  # [nil, error text] (status other than 2xx, a body that is not JSON, a timeout, a connection error).
+  #
+  module Http
+    TIMEOUT = 30
+
+    module_function
+
+    def get_json(url, timeout: TIMEOUT)
+      uri = URI(url)
+      response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https', open_timeout: timeout, read_timeout: timeout) do |http|
+        http.get(uri.request_uri, 'Accept' => 'application/json')
+      end
+      return [nil, "HTTP #{response.code}"] unless response.is_a?(Net::HTTPSuccess)
+
+      [JSON.parse(response.body.to_s), nil]
+    rescue JSON::ParserError
+      [nil, 'the answer is not JSON']
+    rescue StandardError => e
+      [nil, "#{e.class}: #{e.message}".truncate(200)]
+    end
+  end
+end

@@ -142,6 +142,14 @@ class SeasonBoardController < ApplicationController # rubocop:disable Metrics/Cl
     redirect_to(season_board_path)
   end
 
+  # [POST] "Check FICR / Go&Swim" (0.20.32): queues the operator check of the two sites' event lists (ExternalWatchJob;
+  # an answer younger than 10 minutes is reused).
+  def external_check
+    ExternalWatchJob.perform_later(origin: 'operator')
+    flash[:info] = I18n.t('season_board.external_watch.started')
+    redirect_to(season_board_path)
+  end
+
   # [POST] Links the FIN event of the row to an existing (orphan) calendar row.
   def link
     row = find_row

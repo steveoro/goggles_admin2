@@ -65,6 +65,7 @@ Rails.application.routes.draw do
   post 'season_board/hold', to: 'season_board#hold', as: 'season_board_hold'
   post 'season_board/handover', to: 'season_board#handover', as: 'season_board_handover'
   post 'season_board/prepare_all', to: 'season_board#prepare_all', as: 'season_board_prepare_all'
+  post 'season_board/external_check', to: 'season_board#external_check', as: 'season_board_external_check'
   post 'automation/switch', to: 'automation#switch', as: 'automation_switch'
 
   # Sources area (phase 15): season-aware file lists, manual crawls (SourceCrawlJob), PDF scans (PdfScanJob), manifest

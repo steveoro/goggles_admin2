@@ -3,6 +3,10 @@ it:
     title: 'Plancia stagione'
     nav: 'Plancia stagione'
     back_to_board: 'Torna alla Plancia stagione'
+    external_watch:
+      check: 'Controlla FICR / Go&Swim'
+      check_tooltip: 'Legge ora gli elenchi degli eventi di FICR e Go&Swim e li abbina ai meeting della plancia (una risposta di meno di 10 minuti viene riusata)'
+      started: 'Controllo di FICR e Go&Swim accodato: gli abbinamenti compaiono nella plancia in pochi secondi.'
     header:
       season: 'Stagione %{description}'
       last_checked: 'Calendario FIN controllato: %{time}'

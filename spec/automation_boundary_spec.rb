@@ -162,6 +162,20 @@ RSpec.describe 'Automation boundary' do # rubocop:disable RSpec/DescribeClass
       .to include("raise Stop.new('refused', crawl_not_chosen) if @origin == 'auto' && crawl_not_chosen")
   end
 
+  # 0.20.32: the daily check of the FICR and Go&Swim lists sends a request only with the opt-in switch
+  # 'auto_external_watch' on; the operator's Check now is the only other caller.
+  it 'gates the automatic check of the external sites behind the opt-in auto_external_watch switch' do
+    expect(DataFix::Automation::OPT_IN).to include(:auto_external_watch)
+    expect(DataFix::Automation.enabled?(:auto_external_watch)).to be false
+    expect(Rails.root.join('app/jobs/external_watch_job.rb').read)
+      .to include("return :refused if @origin == 'auto' && !DataFix::Automation.enabled?(:auto_external_watch)")
+    callers = Rails.root.glob('app/**/*.rb').flat_map do |file|
+      path = file.relative_path_from(Rails.root).to_s
+      file.readlines.filter_map { |line| path if line.chomp.sub(/#(?!\{).*\z/, '').match?(/\bExternalWatch::Run\.call\b/) }
+    end
+    expect(callers.uniq).to eq(%w[app/jobs/external_watch_job.rb])
+  end
+
   # P10: the layout profile draft (deterministic draft, optional LLM proposal) is queued only by an operator click on
   # the profile review of a PDF; it saves nothing (the operator saves the reviewed profile).
   it 'enqueues PdfProfileDraftJob only from the Sources PDF profiles controller' do

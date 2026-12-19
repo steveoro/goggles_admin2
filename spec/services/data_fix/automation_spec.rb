@@ -4,8 +4,8 @@ require 'rails_helper'
 
 RSpec.describe DataFix::Automation do
   it 'is on by default (no stored setting), but for the opt-in automatic result-PDF extraction' do
-    expect(described_class::SWITCHES.map { |switch| described_class.enabled?(switch) }).to eq([true, true, true, true, false, false])
-    expect(described_class::OPT_IN).to eq(%i[auto_pdf_extract auto_crawl_fallback])
+    expect(described_class::SWITCHES.map { |switch| described_class.enabled?(switch) }).to eq([true, true, true, true, false, false, false])
+    expect(described_class::OPT_IN).to eq(%i[auto_pdf_extract auto_crawl_fallback auto_external_watch])
     expect(described_class).not_to be_paused
   end
 
@@ -21,7 +21,7 @@ RSpec.describe DataFix::Automation do
 
   it 'turns every sub-switch off with the master switch (their stored values kept)' do
     described_class.store!(:enabled, false)
-    expect(described_class.switches.map(&:state)).to eq(%w[off paused paused paused off off])
+    expect(described_class.switches.map(&:state)).to eq(%w[off paused paused paused off off off])
     expect(described_class.stored(:auto_prepare)).to be true
   end
 
@@ -31,7 +31,7 @@ RSpec.describe DataFix::Automation do
       allow(ENV).to receive(:fetch).with('ADMIN2_AUTOMATION', '').and_return(value)
       described_class.store!(:auto_pdf_extract, true)
       expect(described_class).to be_env_off
-      expect(described_class::SWITCHES.map { |switch| described_class.enabled?(switch) }).to eq([false, false, false, false, false, false])
+      expect(described_class::SWITCHES.map { |switch| described_class.enabled?(switch) }).to eq([false, false, false, false, false, false, false])
     end
   end
 
@@ -91,8 +91,8 @@ RSpec.describe DataFix::Automation do
 
   it 'fails closed: a switch that cannot be read (e.g. a locked ops DB) is off' do
     allow(Ops::Setting).to receive(:fetch).and_raise(ActiveRecord::StatementInvalid, 'database is locked')
-    expect(described_class::SWITCHES.map { |switch| described_class.enabled?(switch) }).to eq([false, false, false, false, false, false])
-    expect(described_class.switches.map(&:state)).to eq(%w[off off off off off off])
+    expect(described_class::SWITCHES.map { |switch| described_class.enabled?(switch) }).to eq([false, false, false, false, false, false, false])
+    expect(described_class.switches.map(&:state)).to eq(%w[off off off off off off off])
   end
 
   it 'refuses an unknown switch' do

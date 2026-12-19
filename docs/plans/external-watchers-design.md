@@ -1,6 +1,6 @@
 # External results watchers (FICR, Go&Swim): design
 
-Status: **draft, waiting for the operator's approval** (written 2026-12-19 while the operator was away, after the W1 and G1 spikes; builder check done, its questions settled below as my calls). Backlog items W2-W7 and G2-G3 (`docs/plans/results-sources-backlog.md`, sections 2 and 3). Nothing of it is built before the approval.
+Status: **draft, waiting for the operator's approval** (written 2026-12-19 while the operator was away, after the W1 and G1 spikes; builder check done, its questions settled below as my calls). Built meanwhile with every outward-facing path off by default: E1 (listings, matcher, store, Check button, the opt-in daily check) in 0.20.32. Backlog items W2-W7 and G2-G3 (`docs/plans/results-sources-backlog.md`, sections 2 and 3). Nothing of it is built before the approval.
 
 ## Why
 

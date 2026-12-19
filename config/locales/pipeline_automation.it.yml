@@ -63,6 +63,9 @@ it:
       auto_crawl_fallback:
         label: 'Preparazione automatica di un crawl di un provider'
         help: "Spento per impostazione predefinita. Prepara automaticamente (passi 1-5, mai il commit) il crawl FICR o Go&Swim collegato a una riga della plancia, il ripiego di un meeting il cui PDF dei risultati non viene letto. Va acceso per un provider solo dopo che i suoi crawl hanno superato il confronto di parità con il DB. Un crawl FIN o una lettura del PDF dello stesso meeting hanno sempre la precedenza; il pulsante Prepara della riga continua a funzionare."
+      auto_external_watch:
+        label: 'Controllo giornaliero dei risultati FICR e Go&Swim'
+        help: 'Spento per impostazione predefinita. Una volta al giorno legge gli elenchi degli eventi di FICR e Go&Swim (una richiesta per sito e anno) e abbina ogni evento a un meeting della stagione della plancia, così un meeting con i risultati su quei siti viene trovato il giorno stesso. Legge soltanto gli elenchi: nessun crawl, nessuna preparazione. Spento: solo il pulsante Controlla FICR / Go&Swim della plancia invia le richieste.'
     pdf_extract:
       reasons:
         lt4_exists: 'già estratto (il suo file LT4 è in results.new o in results.done)'

@@ -63,6 +63,9 @@ en:
       auto_crawl_fallback:
         label: 'Automatic preparation of a provider crawl'
         help: "Off by default. Prepares by itself (steps 1-5, never the commit) the FICR or Go&Swim crawl linked to a board row, the fallback of a meeting whose result PDF is not read. Turn it on for a provider only after its crawls pass the parity check against the DB. A FIN crawl or a PDF reading of the same meeting always comes first; the row Prepare button keeps working."
+      auto_external_watch:
+        label: 'Daily check of FICR and Go&Swim results'
+        help: 'Off by default. Once a day, reads the FICR and Go&Swim event lists (one request per site and year) and matches each event with a meeting of the board season, so a meeting whose results are on those sites is found the same day. It only reads the lists: no crawl, no prepare. Off: only the Check FICR / Go&Swim button of the board sends the requests.'
     pdf_extract:
       reasons:
         lt4_exists: 'already extracted (its LT4 file is in results.new or results.done)'

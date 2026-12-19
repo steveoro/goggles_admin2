@@ -3,6 +3,10 @@ en:
     title: 'Season board'
     nav: 'Season board'
     back_to_board: 'Back to Season board'
+    external_watch:
+      check: 'Check FICR / Go&Swim'
+      check_tooltip: 'Reads the FICR and Go&Swim event lists now and matches them with the board meetings (an answer younger than 10 minutes is reused)'
+      started: 'FICR and Go&Swim check queued: the matches show on the board in a few seconds.'
     header:
       season: 'Season %{description}'
       last_checked: 'FIN calendar last checked: %{time}'

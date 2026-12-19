@@ -1,0 +1,34 @@
+# frozen_string_literal: true
+
+module Ops
+  #
+  # = Ops::ExternalListing
+  #
+  # One event of the FICR or Go&Swim lists (ops DB, table 'external_listings'; 0.20.32), stored by ExternalWatch::Run:
+  # what the site says (title, dates, town, results URL) and how it matched the FIN rows of the season
+  # (ExternalWatch::Matcher: verdict, fin_event_id, candidates). Status:
+  # - 'new': re-scored at every run (a FIN row that appears later, or whose dates change, is found then);
+  # - 'confirmed' (the operator chose the row) / 'dismissed' (not a FIN meeting, or not this one): never re-scored;
+  # - 'crawled': its crawl ended done (never re-scored either).
+  #
+  class ExternalListing < ApplicationRecord
+    self.table_name = 'external_listings'
+
+    SITES = %w[ficr goandswim].freeze
+    VERDICTS = %w[sure probable ambiguous unmatched].freeze
+    STATUSES = %w[new confirmed dismissed crawled].freeze
+
+    validates :site, inclusion: { in: SITES }
+    validates :external_id, :title, :url, :first_date, :last_date, :first_seen_at, :last_seen_at, :season_id, presence: true
+    validates :external_id, uniqueness: { scope: :site }
+    validates :verdict, inclusion: { in: VERDICTS }
+    validates :status, inclusion: { in: STATUSES }
+
+    scope :for_season, ->(season_id) { where(season_id: season_id.to_i) }
+    scope :undecided, -> { where(status: 'new') }
+
+    def undecided? = status == 'new'
+
+    def candidate_ids = Array(candidates).map(&:to_s)
+  end
+end

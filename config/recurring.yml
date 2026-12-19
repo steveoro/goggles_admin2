@@ -8,6 +8,12 @@ default: &default
     class: FedernuotoWatchJob
     queue: default
     schedule: every hour at minute 30
+  # External results watchers (0.20.32): once a day, the FICR and Go&Swim event lists matched with the board meetings
+  # (ExternalWatchJob, origin 'auto' by default: a no-op unless the opt-in switch 'auto_external_watch' is on)
+  external_watch:
+    class: ExternalWatchJob
+    queue: default
+    schedule: every day at 7:40am
   # Season board: automatic re-crawl of past meetings still without results, every 3 hours at minute 15 (0.20.8;
   # each row waits 6 h during the 7 days after the meeting, then 20 h: SeasonBoard::ResultsCheck)
   # (see SeasonRecheckJob; runs on the single-thread 'background' worker)

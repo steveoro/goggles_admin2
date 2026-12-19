@@ -7,6 +7,10 @@
                 form_class: 'd-inline', id: 'btn-season-board-check') do
       %i.fa-solid.fa-rotate{ 'aria-hidden' => 'true' }
       = t('federnuoto_watch.check.now')
+    = button_to(season_board_external_check_path, method: :post, class: 'btn btn-sm btn-outline-secondary', form_class: 'd-inline',
+                id: 'btn-season-board-external-check', title: t('season_board.external_watch.check_tooltip')) do
+      %i.fa-solid.fa-magnifying-glass{ 'aria-hidden' => 'true' }
+      = t('season_board.external_watch.check')
 
 %section#season-board
   %p.small.text-body-secondary.mb-2
