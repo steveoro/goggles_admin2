@@ -22,6 +22,7 @@ const {
   parseSplits,
   relayCategory,
   relayLegCount,
+  rowOutcome,
   splitAthleteName,
   splitRelayMembers,
   strokeCode,
@@ -65,7 +66,6 @@ class GoAndSwimCrawler {
 
   resetCrawlState() {
     this.warnings = [];
-    this.noShowCount = 0;
     this.fiftyProbes = 0;
     this.fiftySplits = null; // null = undecided; true/false after probing
     this.relayResults = [];
@@ -111,7 +111,6 @@ class GoAndSwimCrawler {
     if (!output.events.length) throw new Error(`Go&Swim meeting ${eventId} has no results`);
     this.resolveRelayMembers(output);
     this.fillHeader(output, header, crawledRaces);
-    if (this.noShowCount) this.warn(`${this.noShowCount} no-show row(s) (status N) skipped`);
     this.stripInternalFields(output);
     return output;
   }
@@ -233,19 +232,16 @@ class GoAndSwimCrawler {
 
   async normalizeResultRow({ row, race, definition, output }) {
     const status = clean(row.raceStatus).toUpperCase();
-    if (status === 'N') {
-      this.noShowCount += 1;
-      return null;
-    }
-
     const name = normalizeAthleteName(row.athleteName);
     const disqualified = status === 'S';
-    let timing = disqualified ? null : convertTiming(row.raceTime);
-    if (!disqualified && timing === null) {
+    const outcome = rowOutcome(row.raceTime);
+    const timing = disqualified ? null : outcome.timing;
+    if (!disqualified && status !== 'N' && timing === null) {
       this.warn(`Row with status "${status}" and no valid time ("${clean(row.raceTime)}") kept without timing: ${name} (${this.label(definition, row)})`);
     }
     const position = Number(row.finalPosition);
-    const ranking = timing && Number.isInteger(position) && position > 0 && position < UNRANKED_POSITION ? position : null;
+    const ranked = timing && !outcome.outOfRace && Number.isInteger(position) && position > 0 && position < UNRANKED_POSITION;
+    const ranking = ranked ? position : null;
     const teamName = clean(row.clubName);
     const heat = parseInt(row.internalGroupNr, 10);
     const common = {
@@ -258,7 +254,10 @@ class GoAndSwimCrawler {
       team_points: null,
       meeting_points: null,
       disqualified,
-      nation: nullable(row.nation)
+      nation: nullable(row.nation),
+      // no-shows (status N) are kept like the result PDF prints them, with their marker (Data-Fix: rank 0, not disqualified)
+      ...(outcome.marker && !timing ? { status: outcome.marker } : {}),
+      ...(outcome.outOfRace ? { out_of_race: true } : {})
     };
     const sourceFields = {
       source_category: nullable(row.categoryId),

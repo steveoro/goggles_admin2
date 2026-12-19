@@ -40,7 +40,7 @@ module PdfResults
       end
 
       def relays(candidates, truths)
-        pairing = pair_up(candidates, truths) { |cand, truth| same_relay?(cand, truth) }
+        pairing = pair_up(candidates, truths, first: ->(cand, truth) { cand[:category] == truth[:category] }) { |cand, truth| same_relay?(cand, truth) }
         outcome(%i[relay_recall relay_extra], pairing, candidates, truths)
         pairing.pairs.each do |cand, truth|
           @who = "#{@code} #{truth[:label]}"
@@ -59,16 +59,21 @@ module PdfResults
       end
 
       # Greedy pairing in candidate order; the block tells whether two entries are the same competitor. Among several
-      # fits: the same name, then the same timing.
-      def pair_up(candidates, truths)
+      # fits: the same name, then the same timing. With +first+ (a lambda of two entries), the pairs it also accepts are
+      # made in a pass before the others (a relay of the same category before another relay of its team: GoAndSwim
+      # prints a no-show relay the crawl leaves out).
+      def pair_up(candidates, truths, first: nil, &same)
         remaining = truths.dup
         pairs = []
-        extras = []
-        candidates.each do |cand|
-          truth = remaining.select { |other| yield(cand, other) }.min_by { |other| [other[:name] == cand[:name] ? 0 : 1, other[:time] == cand[:time] ? 0 : 1] }
-          truth ? pairs << [cand, remaining.delete(truth)] : extras << cand
-        end
+        rest = first ? candidates.reject { |cand| pick(cand, remaining, pairs) { |one, other| yield(one, other) && first.call(one, other) } } : candidates
+        extras = rest.reject { |cand| pick(cand, remaining, pairs, &same) }
         Pairing.new(pairs:, extras:, missing: remaining)
+      end
+
+      # Pairs +cand+ with the best remaining truth the block accepts (moved from +remaining+ to +pairs+); => the pair or nil.
+      def pick(cand, remaining, pairs)
+        truth = remaining.select { |other| yield(cand, other) }.min_by { |other| [other[:name] == cand[:name] ? 0 : 1, other[:time] == cand[:time] ? 0 : 1] }
+        truth && (pairs << [cand, remaining.delete(truth)]).last
       end
 
       def same_relay?(cand, truth) = prefix?(cand[:relay_key], truth[:relay_key]) || prefix?(cand[:team], truth[:team])

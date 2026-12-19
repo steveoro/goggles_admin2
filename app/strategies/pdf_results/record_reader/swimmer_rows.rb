@@ -18,24 +18,61 @@ module PdfResults
     # - the values go to the fields of the swimmer by column (the lower label first: NAZ over ANNO); what fits no free
     #   field is unused.
     #
+    # With +relay.swimmer_rows.marker+ (GoAndSwim: "~ NAME", the years in a column of their own, one per line from the
+    # first swimmer on, while the first name wraps with its leg time in brackets, "( 00'28"12 )"):
+    #
+    # - a swimmer row is a line opening with the marker, up to the swimmers of the relay event (4 for a 4x50, else
+    #   +relay.swimmer_rows.count+);
+    # - a line after a swimmer row, until the last swimmer, continues it (#continued?): its text is the rest of the name;
+    # - the marker and the words in brackets are read and left out of the name;
+    # - the values of the swimmer fields (the years) pair with the swimmers in print order, whatever their line, from the
+    #   first line below the relay row on (#take_values!: a relay name wrapped to that line carries the first year);
+    #   one more than the swimmers is unused.
+    #
     class SwimmerRows
-      # +unused+: the Array collecting the words no field takes (FieldSheet#unused).
-      def initialize(profile:, unused:)
+      # +unused+: the Array collecting the words no field takes (FieldSheet#unused); +relay+: false for an individual
+      # record (no line of it is a swimmer line); +legs+: the swimmers of the relay event (4 for a 4x50) or nil.
+      def initialize(profile:, unused:, relay: true, legs: nil)
         @profile = profile
         @unused = unused
+        @relay = relay
         @rows = []
         @fields = profile.relay_swimmer_fields - [:name]
+        @marker = profile.relay_swimmer_marker
+        @limit = (legs if @marker && legs&.positive?) || profile.relay_swimmer_count
+        @values = Hash.new { |hash, field| hash[field] = [] }
+        @bracket = false
       end
 
       delegate :size, to: :@rows
-      def full? = size >= @profile.relay_swimmer_count
+      def full? = size >= @limit
 
       # True when +cells+ (LineCells of a relay continuation line) is a swimmer row.
       def row?(cells)
-        return false if full? || cells.text_cells.empty?
+        return false if !@relay || full? || cells.text_cells.empty?
+        return marked?(cells) if @marker
 
         cells.typed_cells.any? { |cell| swimmer_column?(cells, cell) } || cells.text_cells.any? { |cell| trailing_value?(cell.words) }
       end
+
+      # True when +cells+ continues the last swimmer row of a relay whose rows open with the marker (see the class
+      # notes): a swimmer row was read, the relay is not full and the line does not open with the marker.
+      def continued?(cells) = marker? && @rows.any? && !full? && !marked?(cells)
+
+      # Marker mode, before the first swimmer row: moves the swimmer-field values of the relay line +cells+ (below the
+      # relay row) to their queue, out of the line; => the cells moved (none in the other modes or after a swimmer row).
+      def take_values!(cells)
+        return [] unless marker? && @rows.empty?
+
+        taken = cells.typed_cells.select { |cell| cells.fields(cell.column).any? { |field| swimmer_value?(field, cell) } }
+        taken.each { |cell| queue(cell, cells) }
+        cells.cells.replace(cells.cells - taken)
+        taken
+      end
+
+      # True when +cells+ is a swimmer row or continues one, in marker mode (its text is no text of the relay row's
+      # columns: RecordBuilder keeps the left edges of those for the wrapped team).
+      def marked_line?(cells) = marker? && (row?(cells) || continued?(cells))
 
       # True when +cells+ completes the last swimmer row (see the class notes).
       def tail?(cells)
@@ -48,6 +85,8 @@ module PdfResults
 
       # Reads the swimmer row +cells+ (its name peeled of a trailing value by +sheet+, a FieldSheet).
       def read(cells, sheet)
+        return (@rows << { name: [] }) && continue(cells) if @marker
+
         fields = {}
         text = cells.text_cells.flat_map { |cell| sheet.peel(cell, cells, target: fields, allowed: @profile.relay_swimmer_fields) }
         cells.typed_cells.each { |cell| take(cell, cells, fields) }
@@ -57,10 +96,53 @@ module PdfResults
       # Completes the last swimmer row with the tail line +cells+.
       def complete(cells) = cells.typed_cells.each { |cell| take(cell, cells, @rows.last) }
 
+      # Adds the line +cells+ (#continued?) to the last swimmer row (its laps are read by Laps).
+      def add(cells) = continue(cells)
+
       # The Records::RelaySwimmers read.
-      def to_a = @rows.map { |fields| Assembler.swimmer(fields.transform_values { |words| words.map(&:text).join(' ') }) }
+      def to_a = rows.map { |fields| Assembler.swimmer(fields.transform_values { |words| words.map(&:text).join(' ') }) }
 
       private
+
+      def marker? = @relay && !@marker.nil?
+
+      # Adds the line +cells+ to the last swimmer row (marker mode): its text to the name, but the marker and the words
+      # in brackets; its swimmer-field values to their queue.
+      def continue(cells)
+        cells.text_cells.flat_map(&:words).each { |word| take_text(word) }
+        cells.typed_cells.each { |cell| queue(cell, cells) }
+      end
+
+      # The rows, each with the values of its rank in print order (marker mode).
+      def rows
+        return @rows unless @marker
+
+        @rows.each_with_index.map do |row, index|
+          @values.each_with_object(row.dup) { |(field, list), fields| fields[field] = list[index] if list[index] }
+        end
+      end
+
+      def marked?(cells) = cells.line.words.first&.text == @marker
+
+      # A word of the text of a swimmer row (marker mode): the marker opening it and a bracketed group are read, the rest
+      # is the name.
+      def take_text(word)
+        text = word.text
+        opens = text.start_with?('(')
+        @bracket = true if opens
+        inside = @bracket || (text == @marker && @rows.last[:name].empty?)
+        @bracket = false if text.end_with?(')')
+        @rows.last[:name] << word unless inside || opens
+      end
+
+      def swimmer_value?(field, cell) = @fields.include?(field) && FieldTypes.accepts?(field, cell.text)
+
+      def queue(cell, cells)
+        field = cells.fields(cell.column).reverse.find { |name| swimmer_value?(name, cell) }
+        return @unused.concat(cell.words) unless field && @values[field].size < @limit
+
+        @values[field] << cell.words
+      end
 
       # True when the line holds typed values and nothing else (no text, lap or timing).
       def values_only?(cells) = cells.text_cells.empty? && cells.laps.empty? && cells.timing.empty? && cells.typed_cells.any?

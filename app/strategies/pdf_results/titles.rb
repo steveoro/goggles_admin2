@@ -9,6 +9,9 @@ module PdfResults
   # Parser::SessionDate).
   #
   module Titles
+    # A lone mark printed before an event title (Go&Swim: ". 50 STILE LIBERO ..."), dropped before reading it.
+    LEADING_MARK_RE = /\A[.·•*] (?=\d)/
+
     module_function
 
     RELAY_RE = /(?<phases>\d)\s?x\s?(?<len>\d{2,3})/i
@@ -33,7 +36,7 @@ module PdfResults
     # Misti/Mista/Mixed/"Maschi e Femmine" => X (and "Mistaffetta" => X), nil when the title doesn't say.
     # Distances must be valid ones (Lt4Builder::VALID_DISTANCES); relays are 4, 6 or 8 phases.
     def event(text)
-      str = text.to_s.gsub(/\s+/, ' ').strip
+      str = text.to_s.gsub(/\s+/, ' ').strip.sub(LEADING_MARK_RE, '')
       return if str.empty?
 
       length, relay, tail, mixed_prefix = split_length(str)

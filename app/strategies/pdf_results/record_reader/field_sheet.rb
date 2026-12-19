@@ -46,9 +46,13 @@ module PdfResults
         PEELABLE[type] || (:nation_or_category if sums && FieldTypes::RELAY_SUM_RE.match?(word.text))
       end
 
-      # +append+: continuation.text == :append.
-      def initialize(append:)
+      # +append+: continuation.text == :append; +peel+: fields a trailing word may be peeled into with no column for
+      # them in the header (Profile#peel_fields); +stacked+: continuation.stacked == :by_values (#restack!).
+      def initialize(append:, peel: [], stacked: false)
         @append = append
+        @peel = peel
+        @stacked = stacked
+        @stacks = nil
         @values = {}
         @unused = []
         @markers = []
@@ -59,8 +63,13 @@ module PdfResults
 
       # Adds the text and typed cells of +line_cells+ (LineCells); +sums+: the anchor line of a relay (its name may end
       # with the age sum).
-      def add_line(line_cells, sums: false)
+      # +wrap+: the text of the line continues the last text label of its column with a value (a wrapped relay name),
+      # instead of filling the next free one.
+      def add_line(line_cells, sums: false, wrap: false)
+        @stacks ||= line_cells.stacks
         line_cells.cells.each do |cell|
+          next if wrap && append_wrapped(cell, line_cells)
+
           line_cells.text_column?(cell.column) ? add_text(cell, line_cells, sums) : add_typed(cell, line_cells)
         end
       end
@@ -79,11 +88,23 @@ module PdfResults
         values[to] = values.delete(from)
       end
 
+      # With +stacked+ (GoAndSwim): a text label stacked under another (the team under the name) starts on the line of
+      # the value stacked at its depth in another column (the points under the time); its words printed above that line
+      # continue the label above (a name wrapped over two lines, its second line above the team's). Nothing moves when
+      # no such value was read or when every word of the label lies above it.
+      def restack!
+        return unless @stacked && @stacks
+
+        @stacks.each do |stack|
+          stack.each_cons(2).with_index(1) { |(upper, lower), depth| restack_pair(upper, lower, depth) }
+        end
+      end
+
       # The words of +cell+ (a text cell) left once a trailing year / category / nation code has been moved to +target+
       # (a Hash field => words: the record values by default), among the +allowed+ fields (default: those of the line's
       # header).
       def peel(cell, line_cells, target: values, allowed: nil, sums: false)
-        allowed ||= line_cells.all_fields
+        allowed ||= line_cells.all_fields + @peel
         words = cell.words.dup
         while words.size > 1 && (field = peel_field(words, line_cells, target, sums))
           break unless allowed.include?(field)
@@ -104,6 +125,32 @@ module PdfResults
         return unused.concat(words) unless @append && labels.any?
 
         values[labels.last] = values[labels.last] + words
+      end
+
+      # Appends the text +cell+ to the last text label of its column with a value (a wrapped relay name); nil when the
+      # cell is no text or no label of its column has a value.
+      def append_wrapped(cell, line_cells)
+        return unless line_cells.text_column?(cell.column)
+
+        filled = line_cells.fields(cell.column).reverse.find { |field| FieldTypes.text?(field) && key?(field) }
+        filled && (values[filled] = values[filled] + peel(cell, line_cells))
+      end
+
+      def restack_pair(upper, lower, depth)
+        return unless [upper, lower].all? { |field| FieldTypes.text?(field) && key?(field) }
+
+        top = row_top(depth)
+        above = top ? values[lower].select { |word| word.center_y < top } : []
+        return if above.empty? || above.size == values[lower].size
+
+        values[upper] += above
+        values[lower] -= above
+      end
+
+      # The top of the value read for a typed label at +depth+ of its column (the points), or nil.
+      def row_top(depth)
+        field = @stacks.filter_map { |stack| stack[depth] }.find { |name| !FieldTypes.text?(name) && key?(name) }
+        field && values[field].first.top
       end
 
       # +words+ of a swimmer name without a closing out-of-race marker, which goes to #markers.

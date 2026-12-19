@@ -122,7 +122,9 @@ module PdfResults
       def rank_marker = Tokens.out_of_race?(@sheet[:rank]) ? @sheet.values[:rank] : []
 
       # The words no field takes (a name on a relay row with a relay-name value included).
-      def unused_words = @sheet.unused + ((@relay && @sheet.key?(:relay_name) && @sheet.values[:name]) || [])
+      def unused_words
+        (@sheet.unused + ((@relay && @sheet.key?(:relay_name) && @sheet.values[:name]) || [])).reject { |word| @profile.dropped_word?(word.text) }
+      end
 
       def words_note(label, words) = words.any? && "#{label}: #{words.map(&:text).join(' ')}"
     end

@@ -58,12 +58,17 @@ module PdfResults
       @lap_label = compile(data.dig('header', 'lap_labels'))
       @sections = build_sections(data['sections'] || {}).freeze
       @ignore = Array(data['ignore']).map { |source| compile(source) }.freeze
+      @drop = Array(data.dig('record', 'drop')).map { |source| compile(source) }.freeze
     end
 
     # The validated profile as a Hash with string keys (what Profile.from_hash accepts).
     def to_h = @data
 
     def header_labels = Array(@data.dig('detect', 'header_labels'))
+
+    # :even when the printed laps divide the event's distance evenly whatever their lap labels say (GoAndSwim prints a
+    # 50 m grid of labels, but an 800 m in a 50 m pool every 100 m: RecordReader::Laps), else nil (the labels decide).
+    def lap_spacing = @data.dig('header', 'lap_spacing')&.to_sym
     def page_text = @page_text ||= Array(@data.dig('detect', 'page_text')).map { |source| compile(source) }
     def footer_text = @footer_text ||= Array(@data.dig('detect', 'footer_text')).map { |source| compile(source) }
 
@@ -73,6 +78,15 @@ module PdfResults
 
     # Fields whose band may hold the value that starts a record (default: rank).
     def anchor_fields = symbols(@data.dig('record', 'anchor')).presence || [:rank]
+
+    # True for a word of a record that carries nothing and is dropped wherever it is (+record.drop+: GoAndSwim prints
+    # ",0" before the points of every row), so it is neither a value nor an unused word.
+    def dropped_word?(text) = @drop.any? { |pattern| self.class.match(pattern, text) }
+    def dropped_words(words) = words.select { |word| dropped_word?(word.text) }
+
+    # Fields a trailing typed word of a text cell may be moved into although the header prints no column for them
+    # (+record.peel+: GoAndSwim prints the nation after the name, with no label): RecordReader::FieldSheet#peel.
+    def peel_fields = symbols(@data.dig('record', 'peel'))
 
     # Fields whose band may hold a status token instead of a value (default: timing).
     def status_fields = symbols(@data.dig('record', 'status_in')).presence || [:timing]
@@ -104,8 +118,17 @@ module PdfResults
 
     # The header label telling a relay table (relay.when.header_has), or nil.
     def relay_label = @data.dig('relay', 'when', 'header_has')
+
+    # True when the header +bands+ (Geometry::ColumnBands) hold the relay label (+relay.when.header_has+).
+    def relay_header?(bands)
+      label = relay_label && Geometry::LabelMatcher.normalize(relay_label)
+      label && bands.label_bands.any? { |band| Geometry::LabelMatcher.normalize(band.key) == label }
+    end
+
     def relay_swimmer_count = @data.dig('relay', 'swimmer_rows', 'count') || 4
     def relay_swimmer_fields = symbols(@data.dig('relay', 'swimmer_rows', 'fields')).presence || %i[name year nation_or_category]
+    # The word opening each relay swimmer row (+relay.swimmer_rows.marker+, GoAndSwim "~"), or nil: RecordReader::SwimmerRows.
+    def relay_swimmer_marker = @data.dig('relay', 'swimmer_rows', 'marker')
 
     def default_gender = (@data.dig('defaults', 'gender') || 'from_event_or_category').to_sym
     def default_category = (@data.dig('defaults', 'category') || 'from_row_or_section').to_sym

@@ -182,8 +182,37 @@ Expected: 0 rows on one side only (the 7 of the design gone), category and rank 
 - [ ] **Step 3:** Docs (`crawler/README.md` FICR section: the known issue becomes the fix; `docs/plans/results-sources-backlog.md` K1, K5), CHANGELOG 0.20.28, `lib/version.rb` PATCH '28'; `cd crawler && npm test`; full suite alone; commit by path.
 - [ ] **Step 4:** Final review of D2 (fresh opus reviewer), one fix pass, ledger.
 
+## D3 (0.20.29): the `goandswim` profile and Go&Swim parity (K5 for Go&Swim)
+
+Found on the two PDFs (De Akker, 50 m pool, 183 pages; Coopernuoto, 25 m pool, 235 pages; "Elaborato da GoAndSwim"; one page per event, category and gender): the deterministic draft reads 1,221 records of Coopernuoto but misses what follows, each a small reader change (generic, checked by `pdf_results:regress`) or a profile key:
+
+- the event title is printed after a lone "." (". 50 STILE LIBERO MASTER 80 FEMMINILE - Serie"): `Titles.event` reads the title without it;
+- the category is printed in the title ("MASTER 80", relays "100-119"): a `sections.category` pattern also matches a title line, which then sets both;
+- unranked rows ("Non part", "Squalif" in the ARRIVO column, the reason "- Falsa partenza" below) have no rank: they must start a record; "Squalif" is not a known status yet;
+- laps: the header prints a 50 m grid of lap labels, but an 800 m in a 50 m pool prints its laps every 100 m (seven cumulative times, the crawl agrees), a 400 m in a 25 m pool every 50 m: the printed laps divide the distance evenly (profile key `header.lap_spacing: even`);
+- relays (Coopernuoto only): a relay row, then the four swimmers marked "~", the first one's leg time wrapped in brackets over two lines, the years one line lower. Read the relay row (team, band, time, laps) in this delivery; the swimmer rows if the reader can take them without a new rule, else ruled and left to a later delivery.
+
+### Task 7: Reader changes for the Go&Swim layout
+
+**Files:** `app/strategies/pdf_results/titles.rb`, `tokens.rb`, `record_reader/page_walker.rb` (title + category), `record_reader/laps.rb` + `record_builder.rb` (even spacing), `profile/schema.rb` + `profile.rb` (`header.lap_spacing`), their specs; `docs/pdf_processing/result_extraction.md`.
+
+- [ ] **Step 1: failing specs:** `Titles.event('. 50 STILE LIBERO MASTER 80 FEMMINILE - Serie')` gives `50SL`/`F`; `Tokens.status('Squalif')` is `'DSQ'`; a page walker spec where a title line matching the category pattern sets the event and the category; a laps spec where seven cumulative times of an 800 m with `even` get 100..700 m whatever their bands; the schema accepts `lap_spacing: even` and refuses another value.
+- [ ] **Step 2:** run them — Expected: FAIL. **Step 3:** implement. **Step 4:** run them — Expected: PASS; `rake pdf_results:regress` — Expected: no PDF changes (no other profile prints a lone "." title, "Squalif", or uses the new key).
+
+### Task 8: The `goandswim` profile
+
+**Files:** `app/strategies/pdf_results/profiles/goandswim.yml` (version 1), a TSV page fixture per layout (individual with laps, unranked rows, relay) through `rake pdf_results:fixture` with FFaker names, an extraction spec on them.
+
+- [ ] **Step 1:** draft (`PdfResults::ProfileDraft`), then edit: detect by the footer, header labels (`ATLETA` name, `ANNO` year, `ARRIVO` timing, `SOCIETA` team stacked, `PUNTI` score), the title with the category, anchors for unranked rows, `lap_spacing: even`, the relay block.
+- [ ] **Step 2:** `rake pdf_results:extract ... out=<scratch>` on both PDFs — Expected: anchors equal records, coverage ≥ 98% per page, no error; then the specs on the fixtures.
+
+### Task 9: Measure and ship 0.20.29
+
+- [ ] **Step 1:** `compare_crawl imported=1` of each PDF against its Go&Swim crawl (`results.done/262`) — Expected: no row on one side only, every other difference explained.
+- [ ] **Step 2:** `docs/crawler/goandswim_parity.md`; `DataFix::CrawlParity::PASSED['goandswim']` with the kinds that passed; `pdf_results:regress`; CHANGELOG 0.20.29, `lib/version.rb` PATCH '29'; full suite alone; commit by path.
+- [ ] **Step 3:** Final review of D3 (fresh opus reviewer), one fix pass, ledger.
+
 ## Later deliveries (planned when they start)
 
-- **D3 (0.20.29). The `goandswim` profile and Go&Swim parity (K5 for Go&Swim).** A layout profile drafted from the Coopernuoto and De Akker PDFs on the profile review page, read with `pdf_results:regress`; `compare_crawl imported=1` on the two pairs; Go&Swim added to the passed-providers list if it passes.
 - **D4 (0.20.30). The link (K6, first half).** Calendar row picker for a provider crawl on the Sources crawler tab (`_meta.fin_event_id` in the crawl request and the LT4), `SeasonBoard::DiskIndex` reading it, the name-match proposal for an unlinked crawl, the `auto_crawl_fallback` switch (off) gating `auto_prepare` for linked provider crawls.
 - **D5 (0.20.31). The rule (K6, second half).** `DataFix::SourceChoice` with its reason codes, `RowRules` and the planner, Phase 1 `_meta.source_choice`, the Step 1 card, the board flag, the commit summary line, a PDF turning good before the commit.

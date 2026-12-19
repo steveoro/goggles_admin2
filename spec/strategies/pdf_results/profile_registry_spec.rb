@@ -64,8 +64,12 @@ RSpec.describe PdfResults::ProfileRegistry, type: :strategy do
       end
     end
 
-    it 'detects no profile on deakker_p1 (a layout with no profile yet)' do
-      expect(described_class.detect(lines_of('deakker_p1'))).to be_nil
+    it 'detects the goandswim profile on deakker_p1 (by its footer)' do
+      expect(described_class.detect(lines_of('deakker_p1'))&.id).to eq('goandswim')
+    end
+
+    it 'detects no profile on nomatch_p1 (deakker_p1 without its footer: a layout with no profile)' do
+      expect(described_class.detect(lines_of('nomatch_p1'))).to be_nil
     end
 
     it 'needs the page text, not only the header labels' do

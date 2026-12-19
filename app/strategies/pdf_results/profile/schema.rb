@@ -60,7 +60,9 @@ module PdfResults
     #   a line holding a note past the timing column keeps the rest as text: RecordBuilder;
     # - relay swimmer rows need a swimmer-field value in a swimmer-field column or standing apart at the end of the name;
     #   a line of swimmer-field values only completes the last swimmer row (the FICR year line); a word touching the
-    #   column on its left that takes it is placed without a spill note: SwimmerRows, LineCells::Spilling;
+    #   column on its left that takes it is placed without a spill note: SwimmerRows, LineCells::Spilling; with
+    #   +relay.swimmer_rows.marker+ (GoAndSwim "~") a swimmer row opens with the marker instead, the lines up to the
+    #   next one continue its name, and the swimmer-field values pair with the swimmers in print order;
     # - a relay whose header has no relay-name column takes the name printed on its relay row as relay name: Assembler;
     # - a swim printed twice in one listing is kept once, preferring the heading that tells the gender; listings merge
     #   only when the laps both print agree, the gendered heading giving category and gender: EventBook;
@@ -77,15 +79,17 @@ module PdfResults
         'id' => :string, 'name' => :string, 'version' => :integer,
         'detect' => { 'header_labels' => [:list, :string], 'page_text' => [:list, :regexp], 'footer_text' => [:list, :regexp] },
         'meeting' => { 'name_lines' => :integer, 'pool' => :regexp, 'place_date' => :regexp },
-        'header' => { 'labels' => :labels, 'lap_labels' => :regexp },
+        'header' => { 'labels' => :labels, 'lap_labels' => :regexp, 'lap_spacing' => [:enum, %w[even]] },
         'sections' => { 'event' => :section, 'category' => :section, 'heat' => :section, 'unranked' => :section, 'ranking' => :ranking,
                         'skip' => :section },
         'ignore' => [:list, :regexp],
         'record' => {
-          'anchor' => :fields, 'status_in' => :fields,
-          'continuation' => { 'laps' => :laps, 'text' => [:enum, %w[append]], 'note' => [:enum, %w[dsq_reason]] }
+          'anchor' => :fields, 'status_in' => :fields, 'drop' => [:list, :regexp], 'peel' => :fields,
+          'continuation' => { 'laps' => :laps, 'text' => [:enum, %w[append]], 'note' => [:enum, %w[dsq_reason]],
+                              'stacked' => [:enum, %w[by_values]] }
         },
-        'relay' => { 'when' => { 'header_has' => :string }, 'swimmer_rows' => { 'count' => :integer, 'fields' => :fields } },
+        'relay' => { 'when' => { 'header_has' => :string },
+                     'swimmer_rows' => { 'count' => :integer, 'fields' => :fields, 'marker' => :string } },
         'defaults' => {
           'gender' => [:enum, %w[from_event_or_category from_category none]],
           'category' => [:enum, %w[from_row_or_section from_row none]]

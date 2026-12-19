@@ -11,7 +11,9 @@ module PdfResults
     # record). A token in a lap band takes the length the bands give it at the row's level, row / 2
     # (Geometry::ColumnBands#lap_length: the label stacked at that level, or the band's own on the bands of a lap row,
     # which RecordBuilder reads the lines of that level under: #next_level); one with no band is unassigned. A relay leg
-    # (swimmer row n) passes its timings as unassigned with the length n x leg.
+    # (swimmer row n) passes its timings as unassigned with the length n x leg; with +rows+ (GoAndSwim, whose relay swimmer
+    # lines carry the record's own lap rows: the deltas on the first swimmer's line, a 4x200's second cumulative row on
+    # the line below, its deltas on the second swimmer's) a swimmer line is the next lap row instead.
     #
     # Packed lap tokens (#packed: DBMEETING's '-50m00.35.21(35,21)', one word per lap) give the length, the cumulative
     # time and its delta at once: the solver then checks each delta against its own lap only (LapSolver::Paired).
@@ -24,9 +26,13 @@ module PdfResults
     class Laps
       attr_reader :full_distance_word
 
-      def initialize(event:, page:)
+      # +even+: the printed laps divide the distance evenly, whatever their labels (Profile#lap_spacing, GoAndSwim);
+      # +rows+: the relay swimmer lines print lap rows, not legs (Profile#relay_swimmer_marker, GoAndSwim).
+      def initialize(event:, page:, even: false, rows: false)
         @event = event
         @page = page
+        @even = even
+        @rows = rows
         @row = 0
         @cumulative = []
         @deltas = []
@@ -73,17 +79,25 @@ module PdfResults
       end
 
       # The timings of relay swimmer row +index+ (1-based): two timings, the second not smaller, are the leg time and
-      # the relay time at the end of the leg ("50 m" and "Totale"); anything else is left to the solver.
+      # the relay time at the end of the leg ("50 m" and "Totale"); anything else is left to the solver. With +rows+ the
+      # laps of the line are the next lap row (a delta row's word in the timing column: the final lap's delta).
+      # => the words of the timing column left unread.
       def leg(cells, index)
-        length = leg_length && (leg_length * index)
-        return leg_times(cells.laps, length) unless leg_pair?(cells.laps)
+        return lap_row(cells) if @rows
 
-        @deltas << candidate(cells.laps.first, length)
-        @cumulative << candidate(cells.laps.last, length)
+        length = leg_length && (leg_length * index)
+        if leg_pair?(cells.laps)
+          @deltas << candidate(cells.laps.first, length)
+          @cumulative << candidate(cells.laps.last, length)
+        else
+          leg_times(cells.laps, length)
+        end
+        cells.timing
       end
 
       # LapSolver::Outcome for the final time +final+ (text or nil), its flags on the record's page.
       def solve(final)
+        respace! if @even
         solver = @paired ? LapSolver::Paired : LapSolver
         outcome = solver.call(cumulative: @cumulative, deltas: @deltas, unassigned: @unassigned, final:, event_length:)
         outcome.flags.each { |flag| flag.page = @page }
@@ -91,6 +105,25 @@ module PdfResults
       end
 
       private
+
+      def lap_row(cells)
+        return cells.timing if cells.laps.empty?
+
+        next_row(cells) ? final_delta(cells.timing) : cells.timing
+      end
+
+      # Even spacing: n cumulative times are the laps at length x 1/(n+1) .. n/(n+1); the deltas take the same steps
+      # (the last one, when printed, is the final lap's). Left as the labels gave them when the steps are not whole
+      # metres or the counts do not fit.
+      def respace!
+        length = event_length
+        count = @cumulative.any? ? @cumulative.size + 1 : @deltas.size
+        return unless length && count > 1 && (length % count).zero? && @deltas.size <= count
+
+        step = length / count
+        @cumulative.map!.with_index(1) { |lap, index| lap.with(length: step * index) }
+        @deltas.map!.with_index(1) { |lap, index| lap.with(length: step * index) }
+      end
 
       def leg_pair?(laps)
         first, last = laps.map { |lap| Tokens.timing_hundredths(lap.word.text) }

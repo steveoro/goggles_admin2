@@ -74,6 +74,48 @@ RSpec.describe PdfResults::Profile, type: :strategy do
     end
   end
 
+  describe 'words dropped wherever they are (record.drop, GoAndSwim)' do
+    it 'tells a dropped word, none by default, and refuses a bad regexp' do
+      profile = described_class.from_hash(minimal.merge(record: { anchor: 'rank', drop: ['^,\\d+$'] }))
+      expect([profile.dropped_word?(',0'), profile.dropped_word?('661')]).to eq([true, false])
+      expect(described_class.from_hash(minimal).dropped_word?(',0')).to be(false)
+      expect(invalid_message(minimal.merge(record: { drop: ['(unclosed'] }))).to start_with("'record.drop.0' is not a valid regexp")
+    end
+  end
+
+  describe 'fields peeled from a text cell with no column (record.peel, GoAndSwim)' do
+    it 'reads the fields, none by default, and refuses an unknown field' do
+      expect(described_class.from_hash(minimal.merge(record: { peel: ['nation_or_category'] })).peel_fields).to eq([:nation_or_category])
+      expect(described_class.from_hash(minimal).peel_fields).to eq([])
+      expect(invalid_message(minimal.merge(record: { peel: ['shoe_size'] }))).to start_with("'record.peel.0' must be one of the fields")
+    end
+  end
+
+  describe 'stacked text starting on the line of its row values (record.continuation.stacked, GoAndSwim)' do
+    it 'reads the value, none by default, and refuses another' do
+      stacked = minimal.merge(record: minimal[:record].merge(continuation: { stacked: 'by_values' }))
+      expect(described_class.from_hash(stacked).continuation(:stacked)).to eq(:by_values)
+      expect(described_class.from_hash(minimal).continuation(:stacked)).to be_nil
+      expect(invalid_message(minimal.merge(record: minimal[:record].merge(continuation: { stacked: 'sideways' })))).to include('record.continuation.stacked')
+    end
+  end
+
+  describe 'relay swimmer rows opened by a marker (relay.swimmer_rows.marker, GoAndSwim)' do
+    it 'reads the marker, none by default' do
+      expect(described_class.from_hash(minimal.merge(relay: { swimmer_rows: { marker: '~' } })).relay_swimmer_marker).to eq('~')
+      expect(described_class.from_hash(minimal).relay_swimmer_marker).to be_nil
+    end
+  end
+
+  describe 'evenly spaced laps (header.lap_spacing, GoAndSwim)' do
+    it 'reads even, refuses another value and is nil by default' do
+      header = minimal[:header]
+      expect(described_class.from_hash(minimal.merge(header: header.merge(lap_spacing: 'even'))).lap_spacing).to eq(:even)
+      expect(invalid_message(minimal.merge(header: header.merge(lap_spacing: 'labels')))).to start_with("'header.lap_spacing' must be one of")
+      expect(described_class.from_hash(minimal).lap_spacing).to be_nil
+    end
+  end
+
   describe 'packed lap tokens (record.continuation.laps.token)' do
     let(:token) { '^-(?<len>\d{2,4})m(?<timing>\d{2}\.\d{2}\.\d{2})\((?<delta>[\d,]*)\)$' }
 

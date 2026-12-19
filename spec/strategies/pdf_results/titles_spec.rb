@@ -18,6 +18,9 @@ RSpec.describe PdfResults::Titles do
       '800 STILE LIBERO FEMMINE' => ['800', 'SL', 'F', false, '800SL'],
       '800 STILE LIBERO MASCHI GARA 1 / TURNO 1' => ['800', 'SL', 'M', false, '800SL'],
       '800 STILE LIBERO MASTER 70 FEMMINILE - Serie' => ['800', 'SL', 'F', false, '800SL'],
+      # (Go&Swim prints a lone '.' before its event titles, 0.20.29)
+      '. 50 STILE LIBERO MASTER 80 FEMMINILE - Serie LIVELLO D' => ['50', 'SL', 'F', false, '50SL'],
+      '. 4X50 MISTI STAFFETTA MASTER 100-119 MISTI - Serie LIVELLO D' => ['4x50', 'MI', 'X', true, '4X50MI'],
       '4X50 MISTI STAFFETTA MASTER 240-279 MISTI - Serie' => ['4x50', 'MI', 'X', true, '4X50MI'],
       '4X50m Misti Master Misti' => ['4x50', 'MI', 'X', true, '4X50MI'],
       '4x50 m Stile Libero - Master Maschi' => ['4x50', 'SL', 'M', true, '4X50SL'],

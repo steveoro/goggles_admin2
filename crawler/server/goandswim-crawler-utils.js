@@ -58,6 +58,17 @@ function convertTiming(value) {
   return hundredths === null ? null : formatTiming(hundredths);
 }
 
+// The outcome of a result row from its printed race time: the time; a time followed by "Fuori Gara" is a swim out of
+// race (its time kept, never ranked); any other text without a time ("Non part", "Squalif.", "Rit.") is the outcome
+// marker the site prints, which Data-Fix reads as it reads a result PDF's (Import::ResultOutcome).
+function rowOutcome(raceTime) {
+  const text = clean(raceTime);
+  const outOfRace = text.match(/^(\S+)\s+fuori\s+gara$/i);
+  const timing = convertTiming(outOfRace ? outOfRace[1] : text);
+  if (timing) return { timing, outOfRace: Boolean(outOfRace), marker: null };
+  return { timing: null, outOfRace: false, marker: text || null };
+}
+
 function strokeCode(styleId) {
   const value = clean(styleId).toUpperCase();
   return STROKES[value] || value;
@@ -215,6 +226,7 @@ function dateRange(startDate, endDate) {
 }
 
 module.exports = {
+  rowOutcome,
   buildLaps,
   buildRelayLaps,
   convertTiming,

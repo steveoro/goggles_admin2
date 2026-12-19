@@ -26,6 +26,8 @@ module PdfResults
         'header.labels' => 'label as printed => {"field": FIELD, "align": "left"|"right"} (or just FIELD); a label printed ' \
                            'twice on one line is keyed "LABEL#2"; every header word you do not need: field "ignore"',
         'header.lap_labels' => 'regexp of the lap column labels with a named group "len" ("^(?<len>\\d{2,4}) ?m$")',
+        'header.lap_spacing' => '"even": the laps are spread evenly over the distance whatever their labels say (GoAndSwim prints ' \
+                                'the 800 m laps every 100 m under 50 m labels)',
         'sections' => 'lines that are not result rows and set the context of the rows under them',
         'sections.event' => '{"match": "event_title"}: the engine reads the event titles itself ("50 m Stile Libero Femmine"); ' \
                             '{"match": regexp} only limits it to the lines matching the regexp',
@@ -40,17 +42,24 @@ module PdfResults
         'record' => 'how one result record is read',
         'record.anchor' => 'field(s) whose cell starts a new record (usually ["rank"]; add "lane" when unranked rows have a lane only)',
         'record.status_in' => 'fields whose cell may hold a status instead of a value (["timing", "rank"])',
+        'record.drop' => 'anchored regexps of the words no field takes that are read as nothing (a ",0" printed before the points)',
+        'record.peel' => 'fields a trailing word of a name may be moved into although the header has no column for them ' \
+                         '(["nation_or_category"]: a nation code printed after the name)',
         'record.continuation' => 'what the lines under a record row hold',
         'record.continuation.laps' => '"delta_row" (lap times on the row, deltas on the next line in the same columns) or ' \
                                       '{"token": regexp with the named groups len, timing (and delta) of one packed lap word}',
         'record.continuation.text' => '"append": text under a text column continues that cell (wrapped team names)',
         'record.continuation.note' => '"dsq_reason": text under a disqualified row is its reason',
+        'record.continuation.stacked' => '"by_values": a text label stacked under another (team under name) starts on the line of ' \
+                                         'the value stacked like it (points under time); text above that line continues the name',
         'relay' => 'relay tables',
         'relay.when' => 'when a table is a relay table',
         'relay.when.header_has' => 'the header label printed only over relay tables ("STAFFETTA")',
         'relay.swimmer_rows' => 'the rows of the relay swimmers under each relay row',
         'relay.swimmer_rows.count' => 'swimmers per relay (4)',
         'relay.swimmer_rows.fields' => 'fields printed on each swimmer row, left to right',
+        'relay.swimmer_rows.marker' => 'the word opening each swimmer row ("~"): the lines up to the next one continue the name, ' \
+                                       'the years pair with the swimmers in print order',
         'defaults' => 'how gender and category are found',
         'defaults.gender' => 'from_event_or_category | from_category | none',
         'defaults.category' => 'from_row_or_section | from_row | none'

@@ -71,6 +71,8 @@ module PdfResults
       # The fields of +column+ (stack order); every field of the line's header.
       def fields(column) = @fields_of.fetch(column, [])
       def all_fields = @fields_of.values.flatten.uniq
+      # The fields of each column, top label first ([[:name, :team], [:timing, :score], ...]).
+      def stacks = @fields_of.values
       def text_column?(column) = FieldTypes.text?(fields(column).first)
 
       # Spills the runs held as #notes like any other rejected text (the record did not take them as its note).
@@ -121,12 +123,19 @@ module PdfResults
 
       # The timings and statuses of the timing column; what they reject goes to a label stacked under the timing one
       # when it takes it (the FICR "FINA" points printed under "Arrivo"), else it is rejected.
+      # A status printed in two words ("Non part": GoAndSwim) is taken whole when no word of the cell is a timing.
       def timing_words(band, words)
+        return @timing.concat(words) && used.concat(words) && [] if status_words?(words)
+
         accepted, rejected = words.partition { |word| FieldTypes.accepts?(:timing, word.text) }
         @timing.concat(accepted)
         used.concat(accepted)
         stacked = fields(band).drop(1) - [:ignore]
         rejected.empty? || stacked.empty? ? rejected : typed_words(band, rejected, stacked)
+      end
+
+      def status_words?(words)
+        words.size > 1 && words.none? { |word| Tokens.timing?(word.text) } && !Tokens.status(words.map(&:text).join(' ')).nil?
       end
 
       def text_words(band, words)

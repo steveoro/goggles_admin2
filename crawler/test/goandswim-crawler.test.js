@@ -371,11 +371,13 @@ describe('GoAndSwimCrawler', () => {
     expect(output.teams).to.have.property('ASD POLISPORTIVA RICCIONE APS');
 
     const individual = output.events[1];
-    expect(individual.results).to.have.length(3); // MANTOVANI (no-show) dropped
+    expect(individual.results).to.have.length(4); // MANTOVANI kept as a no-show, as the result PDF prints it
     expect(individual.results[0]).to.include({ swimmer: 'M|BENZI|CLAUDIO|1981|RINASCITA TEAM ROMAGNA', standard_points: 848.68 });
-    expect(output.crawlerWarnings).to.have.length(2);
+    const noShow = individual.results.find((result) => result.swimmer.includes('|MANTOVANI|'));
+    expect(noShow).to.include({ timing: null, ranking: null, disqualified: false, status: 'Non part' });
+    expect(output.crawlerWarnings).to.have.length(1);
     expect(output.crawlerWarnings.join('\n')).to.match(/ASD POLISPORTIVA RICCIONE APS/);
-    expect(output.crawlerWarnings.join('\n')).to.match(/1 no-show row/);
+    expect(output.crawlerWarnings.join('\n')).not.to.match(/no-show/);
   });
 
   it('reuses the individual swimmer key for relay members of the same team', async () => {
@@ -455,7 +457,7 @@ describe('GoAndSwimCrawler', () => {
     ]);
   });
 
-  it('applies the disqualified, no-show and unknown-status row rules', async () => {
+  it('keeps the disqualified, no-show and unknown-status rows with the outcome the site prints', async () => {
     const realRow = fixture.results['9a5eac5a2fb842b1a80b910e2aa98f27'][0];
     const dsq = { ...clone(realRow), eventRaceMemberId: 'DSQ', raceTime: 'Squalif.', finalPosition: 1000, raceStatus: 'S' };
     const noShow = clone(fixture.results['9a5eac5a2fb842b1a80b910e2aa98f27'][3]);
@@ -474,12 +476,33 @@ describe('GoAndSwimCrawler', () => {
     expect(apiClient.calls.loadResults).to.deep.equal(['9a5eac5a2fb842b1a80b910e2aa98f27', 'EMPTY']);
     expect(apiClient.calls.loadSplits).to.deep.equal([]); // no timing, no splits
     expect(output.events).to.have.length(1);
-    const [dsqResult, oddResult] = output.events[0].results;
-    expect(output.events[0].results).to.have.length(2);
-    expect(dsqResult).to.include({ disqualified: true, timing: null, ranking: null });
-    expect(oddResult).to.include({ disqualified: false, timing: null, ranking: null, source_calculation_flag: 'F' });
+    const [dsqResult, noShowResult, oddResult] = output.events[0].results;
+    expect(output.events[0].results).to.have.length(3);
+    expect(dsqResult).to.include({ disqualified: true, timing: null, ranking: null, status: 'Squalif.' });
+    expect(noShowResult).to.include({ disqualified: false, timing: null, ranking: null, status: 'Non part' });
+    expect(oddResult).to.include({ disqualified: false, timing: null, ranking: null, status: 'Rit.', source_calculation_flag: 'F' });
     expect(output.crawlerWarnings.join('\n')).to.match(/status "R"/);
-    expect(output.crawlerWarnings.join('\n')).to.match(/1 no-show row/);
+    expect(output.crawlerWarnings.join('\n')).not.to.match(/no-show/);
+  });
+
+  it('keeps the time of a relay swum out of race ("Fuori Gara"), flagged and never ranked', async () => {
+    const relayRace = race({ eventRaceId: 'REL', eventRaceDescription: '4X50 MISTI STAFFETTA MASTER 100-119 MISTI', categoryId: 'M100', sex: 'X' });
+    const relayRow = row({
+      eventRaceMemberId: 'RR1', athleteName: 'TEAM ONE', categoryId: 'M100', raceTime: '02\'28"10 Fuori Gara', finalPosition: 9,
+      point: 0, point2: 0, relayTeamMembers: 'ROSSI ANNA<br/>DE LUCA MARIO<br/>BIANCHI EVA<br/>VERDI UGO'
+    });
+    const { crawler } = stubCrawler({
+      races: [relayRace],
+      results: { REL: [relayRow] },
+      splits: { RR1: '00\'40"00-01\'20"00-01\'55"00-02\'28"10-' }
+    });
+
+    const output = await crawler.crawlFromApi({ eventId: 'E1' });
+    const result = output.events[0].results[0];
+    expect(result).to.include({ timing: '2\'28.10', ranking: null, out_of_race: true, disqualified: false });
+    expect(result).not.to.have.property('status');
+    expect(result.laps.map((lap) => lap.delta)).to.deep.equal(['40.00', '40.00', '35.00', '33.10']);
+    expect((output.crawlerWarnings || []).join('\n')).not.to.match(/Fuori Gara/);
   });
 
   it('keeps the crawl going when the splits of one swimmer cannot be loaded', async () => {

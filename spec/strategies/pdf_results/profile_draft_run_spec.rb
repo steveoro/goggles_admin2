@@ -32,14 +32,13 @@ RSpec.describe PdfResults::ProfileDraftRun do
   end
 
   it 'keeps the LLM proposal when its trial scores higher, and says so' do
-    better = PdfResults::ProfileDraft.call(words, id: 'go_swim').profile.deep_dup
-    better['ignore'] = Array(better['ignore']) + ['^\. \d+ ', '^SOCIETA$', '^PUNTI$']
+    better = YAML.safe_load_file(Rails.root.join('app/strategies/pdf_results/profiles/goandswim.yml')).merge('id' => 'go_swim')
     allow(client).to receive(:generate).and_return(better)
     outcome = described_class.call(pdf_path: '/x/a.pdf', id: 'go_swim', engine: 'ollama', client:, words:)
     expect(outcome.dig('llm', 'status')).to eq('ok')
     expect(outcome.dig('llm', 'trial', 'score')).to be > outcome.dig('draft', 'trial', 'score')
     expect(outcome).to include('winner' => 'llm')
-    expect(YAML.safe_load(outcome['yaml'])['ignore']).to include('^SOCIETA$')
+    expect(YAML.safe_load(outcome['yaml']).dig('record', 'drop')).to include('^,0$')
   end
 
   it 'keeps the draft when the LLM gives nothing usable' do

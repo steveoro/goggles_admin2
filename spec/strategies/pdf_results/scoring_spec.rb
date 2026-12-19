@@ -155,6 +155,16 @@ RSpec.describe PdfResults::Scoring do
     expect(measures(report)[:name_prefix][:total]).to eq(0)
   end
 
+  # GoAndSwim prints a team's no-show relay of a band the crawl leaves out: it must not take the relay of another band.
+  it 'pairs the relays of one team with the one of their category first, the others after' do
+    truths = [relay('TEAM A', '80-99', "2'02.48"), relay('TEAM A', '100-119', "2'00.27")]
+    no_show = relay('TEAM A', '160-199', nil).merge('ranking' => nil)
+    report = described_class.call(lt4(relays: [no_show] + truths), lt4(relays: truths))
+    expect(measures(report)[:relay_recall]).to include(matched: 2, total: 2)
+    expect(measures(report)[:relay_extra]).to include(matched: 1, total: 3)
+    expect(measures(report)[:relay_time]).to include(matched: 2, total: 2)
+  end
+
   it 'matches a relay by its relay name, a truncated one included, before its team' do
     relays = [relay('CLUB NUOTO 2', '100-119', "1'51.44"), relay('CLUB NUOTO 1', '100-119', "2'00.00", rank: 2)]
     printed = [relay('CLUB NUOTO', '100-119', "2'00.00").merge('relay_name' => 'CLUB NUOTO 1'),

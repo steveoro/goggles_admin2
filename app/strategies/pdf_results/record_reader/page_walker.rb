@@ -11,7 +11,8 @@ module PdfResults
     # 2. ignored lines, sections (category, heat, unranked) and meeting lines are taken whole;
     # 3. an anchor line (a value of the right type in an anchor band: a rank, a lane, a status, '-'; or a lane printed
     #    left of the first text band where the header has no column for it) starts a record;
-    # 4. a line that is not an anchor is an event title when Titles.event reads it (+sections.event+);
+    # 4. a line that is not an anchor is an event title when Titles.event reads it (+sections.event+); a category heading
+    #    that is also an event title opens the event and sets its category (Go&Swim);
     # 5. any other line continues the open record when it follows it closely (CONTINUATION_GAP median word heights,
     #    one more per lap row of the header while the record has no timing nor status: Niagara prints the final time of
     #    a 1500 m without laps on the line of the FINALE label, the lap rows above it left blank; see
@@ -97,6 +98,8 @@ module PdfResults
           @index = index
           next skip(line) if @state.context.skipping && SkipRule.skipped?(line, kind) { event_title(line) }
 
+          next take_title_and_category(line, kind) if title_with_category?(line, kind)
+
           TAKEN_WHOLE.include?(kind&.type) ? take(line, kind) : read(line, kind)
         end
         @stat
@@ -157,6 +160,17 @@ module PdfResults
 
         close
         @state.context.enter_event(@state.book.open(line.text, info))
+      end
+
+      # A category heading that is also an event title (Go&Swim prints the category in the title: ". 50 STILE LIBERO
+      # MASTER 80 FEMMINILE - Serie"): the line opens the event, then sets its category.
+      def title_with_category?(line, kind)
+        kind&.type == :section && kind.rule.kind == :category && !event_title(line).nil?
+      end
+
+      def take_title_and_category(line, kind)
+        take_title(line, event_title(line))
+        @state.context.enter(:category, section_value(kind))
       end
 
       def repeated_category?(kind)

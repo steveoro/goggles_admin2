@@ -1,0 +1,49 @@
+# GoAndSwim ("Elaborato da GoAndSwim  Pagina N di M" on every page): one page per event, category and gender, the title
+# after a lone "." with the category in it (". 50 STILE LIBERO MASTER 80 FEMMINILE - Serie  LIVELLO D", relays
+# "4X50 MISTI STAFFETTA MASTER 100-119 MISTI - Serie"); name over team (stacked labels), the points under the time;
+# unranked rows print "Non part" or "Squalif" in the ARRIVO column, the reason ("- Falsa partenza") on a line below;
+# laps: cumulative times on the name row, deltas on the team row, printed evenly over the distance whatever the 50 m
+# grid of lap labels says (an 800 m in a 50 m pool prints every 100 m).
+id: goandswim
+name: "GoAndSwim results"
+version: 1
+detect:
+  footer_text: ['^Elaborato da GoAndSwim\b']
+meeting:
+  name_lines: 2
+  pool: '\b[Vv]asca:? (?:da |di )?(?<pool>25|50)\b'
+header:
+  labels:
+    POS:     {field: rank}
+    ATLETA:  {field: name, align: left}
+    ANNO:    {field: year}
+    ARRIVO:  {field: timing, align: right}
+    SOCIETA: {field: team, align: left}
+    PUNTI:   {field: score}
+  lap_labels: '^(?<len>\d{2,4}) ?m$'
+  lap_spacing: even
+sections:
+  event:    {match: event_title}
+  category: {match: '(?<cat>MASTER \d{2}|\d{2,3}-\d{2,3}) \S+ - Serie\b'}
+ignore:
+  - '^Luogo: '
+  - '^RISULTATI$'
+  - '^Data: \d+/\d+/\d+ Vasca: \d+$'
+  - '^Elaborato da GoAndSwim\b'
+record:
+  anchor: [rank, timing]
+  # ",0" before the points of every row (a lone "0" after them in Ravenna 2026); a lone "-" under every 800 m row
+  drop: ['^,0$', '^0$', '^-$']
+  peel: [nation_or_category]
+  status_in: [timing, rank]
+  # a name wrapped over two lines prints its second line above the team, which starts on the line of the points
+  continuation: {laps: delta_row, text: append, note: dsq_reason, stacked: by_values}
+relay:
+  # "~ NAME" per swimmer, the years one per line from the first swimmer on (the first name wraps with its leg time in
+  # brackets), the team again with the points under the last one
+  swimmer_rows:
+    fields: [name, year]
+    marker: '~'
+defaults:
+  gender: from_event_or_category
+  category: from_row_or_section

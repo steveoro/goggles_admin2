@@ -19,7 +19,9 @@ module PdfResults
     # - A time printed under the lap label of the event's full distance is the final time when the timing column prints
     #   none (FICR: a disqualified row keeps its time in the last lap column, the crawlers keep it as the result time).
     # - Relays (header label +relay.when.header_has+, or a relay event): the lines below the relay row are swimmer rows
-    #   (up to +relay.swimmer_rows.count+, see SwimmerRows), their timings relay legs.
+    #   (up to +relay.swimmer_rows.count+, see SwimmerRows), their timings relay legs. With +relay.swimmer_rows.marker+
+    #   the text of a line below the relay row carrying the first swimmer year continues the relay name (GoAndSwim
+    #   prints a long relay name over two lines, the years starting on the second one).
     # - A text-only line after a record with a status is the DSQ note (+continuation.note: dsq_reason+), unless it starts
     #   where the text above it in the same column starts (a wrapped team: FICR "MANTOVA NUOTO" / "MASTER ASD" under an
     #   NP row; a FIN note is indented); so is the text printed within or after the timing column of a line with a
@@ -38,10 +40,11 @@ module PdfResults
         @profile = profile
         @context = context
         @page = page
-        @sheet = FieldSheet.new(append: profile.continuation(:text) == :append)
-        @laps = Laps.new(event: context.event, page:)
+        @sheet = FieldSheet.new(append: profile.continuation(:text) == :append, peel: profile.peel_fields,
+                                stacked: profile.continuation(:stacked) == :by_values)
+        @laps = Laps.new(event: context.event, page:, even: profile.lap_spacing == :even, rows: !profile.relay_swimmer_marker.nil?)
         @fields_of = {}.compare_by_identity
-        @swimmers = SwimmerRows.new(profile:, unused: @sheet.unused)
+        @swimmers = SwimmerRows.new(profile:, unused: @sheet.unused, relay: relay? == :yes, legs: context.event&.length.to_s[/\A(\d+)x/i, 1]&.to_i)
         @text_lefts = {}
         @words = []
         @spills = []
@@ -61,17 +64,20 @@ module PdfResults
           index.zero? ? read_anchor(cells) : read_continuation(cells)
         end
         @sheet.set(:timing, [@laps.full_distance_word]) if @laps.full_distance_word
+        @sheet.restack! # (continuation.stacked: a name wrapped above the team)
         Assembler.new(sheet: @sheet, context: @context, profile: @profile, relay: relay?).result(**parts)
       end
 
       private
 
+      # (the words the profile drops count as read: Profile#dropped_word?)
       def parts
-        { page: @page, laps: @laps.solve(@sheet[:timing]), swimmers: @swimmers.to_a, words: @words, spills: @spills }
+        words = @words + @profile.dropped_words(@sheet.unused)
+        { page: @page, laps: @laps.solve(@sheet[:timing]), swimmers: @swimmers.to_a, words:, spills: @spills }
       end
 
       def collect(cells)
-        cells.text_cells.each { |cell| @text_lefts[cell.column] = cell.left unless cell.spilled }
+        cells.text_cells.each { |cell| @text_lefts[cell.column] = cell.left unless cell.spilled } unless @swimmers.marked_line?(cells)
         @words.concat(cells.used)
         @spills.concat(cells.spills)
         @sheet.unused.concat(cells.unused)
@@ -101,11 +107,11 @@ module PdfResults
 
       def read_continuation(cells)
         @sheet.unused.concat(cells.leading)
-        return read_swimmer(cells) if swimmer_row?(cells)
-        return @swimmers.complete(cells) if relay? == :yes && @swimmers.tail?(cells)
+        return read_swimmer(cells) if @swimmers.row?(cells) || @swimmers.continued?(cells)
+        return @swimmers.complete(cells) if @swimmers.tail?(cells)
 
         delta = lap_row?(cells) && @laps.next_row(cells)
-        @sheet.add_line(cells)
+        @sheet.add_line(cells, wrap: @swimmers.take_values!(cells).any?) # (a wrapped relay name carries the first year)
         delta ? @sheet.unused.concat(@laps.final_delta(cells.timing)) : read_timing(cells.timing)
       end
 
@@ -114,28 +120,24 @@ module PdfResults
       end
 
       # The first timing-band value of the record is the final time (or a status); later ones are unused.
+      # The first word of the timing column is the timing (or its status); a status printed in two words ("Non part",
+      # LineCells#timing_words) is taken whole.
       def read_timing(words)
         return if words.empty?
         return @sheet.unused.concat(words) if @sheet.key?(:timing)
 
-        @sheet.set(:timing, words.first(1))
-        @sheet.unused.concat(words.drop(1))
+        taken = words.size > 1 && Tokens.status(words.map(&:text).join(' ')) && Tokens.status(words.first.text).nil? ? words : words.first(1)
+        @sheet.set(:timing, taken)
+        @sheet.unused.concat(words - taken)
       end
 
-      def relay? = @relay ||= relay_header? || @context.event&.relay ? :yes : :no
+      def relay? = @relay ||= @profile.relay_header?(@entries.first.last) || @context.event&.relay ? :yes : :no
 
-      def relay_header?
-        label = @profile.relay_label && Geometry::LabelMatcher.normalize(@profile.relay_label)
-        label && @entries.first.last.label_bands.any? { |band| Geometry::LabelMatcher.normalize(band.key) == label }
-      end
-
-      # A relay continuation line with a name and a value of a swimmer field (SwimmerRows#row?).
-      def swimmer_row?(cells) = relay? == :yes && @swimmers.row?(cells)
-
+      # A swimmer row, or a line continuing a marked one (SwimmerRows#continued?): its laps are a relay leg, or the next
+      # lap row of the record when the rows are marked (Laps +rows+).
       def read_swimmer(cells)
-        @swimmers.read(cells, @sheet)
-        @laps.leg(cells, @swimmers.size)
-        @sheet.unused.concat(cells.timing)
+        @swimmers.row?(cells) ? @swimmers.read(cells, @sheet) : @swimmers.add(cells)
+        @sheet.unused.concat(@laps.leg(cells, @swimmers.size))
       end
 
       # A line with no timing and no typed value but in a spill (a DSQ note reaching under NAZ), after a record with a
@@ -146,7 +148,7 @@ module PdfResults
         return false unless note_open? && status?
         return false if valued?(cells)
 
-        !wrapped?(cells) && !swimmer_row?(cells)
+        !wrapped?(cells) && !@swimmers.row?(cells) && !@swimmers.marked_line?(cells)
       end
 
       # True when the profile reads DSQ notes and the record has none yet.

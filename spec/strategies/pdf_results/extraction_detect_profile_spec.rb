@@ -33,7 +33,7 @@ RSpec.describe PdfResults::Extraction, type: :strategy do
   end
 
   it 'answers nil when no profile reads the PDF' do
-    stub_words('deakker_p1')
+    stub_words('nomatch_p1')
     expect(described_class.new(pdf_path:).detected_profile_id).to be_nil
   end
 

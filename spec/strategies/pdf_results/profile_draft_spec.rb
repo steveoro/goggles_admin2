@@ -85,10 +85,17 @@ RSpec.describe PdfResults::ProfileDraft do
     expect(profile.dig('relay', 'swimmer_rows', 'fields')).to include('name')
   end
 
-  it 'notes the Go&Swim event titles printed after a mark, which the engine does not read' do
-    draft = draft_of(%w[deakker_p1], nil)
-    expect(draft.notes.join).to include('titles printed after a mark')
+  it 'reads the Go&Swim event titles printed after a lone "." (Titles drops the mark): no title note', :aggregate_failures do
+    draft = draft_of(%w[deakker_p1], 'goandswim')
+    expect(draft.profile.dig('sections', 'event', 'match')).to eq('event_title')
+    expect(draft.notes.join).not_to include('no event title recognised')
     expect { PdfResults::Profile.from_hash(draft.profile) }.not_to raise_error
+  end
+
+  it 'notes the event titles printed after a mark the engine does not read ("#")' do
+    pages = tsv_pages('deakker_p1').map { |page| page.map { |word| word.text == '.' ? word.with(text: '#') : word } }
+    draft = described_class.call(pages, id: 'drafted', known_profiles: [])
+    expect(draft.notes.join).to include("titles printed after a mark ('# 50")
   end
 
   it 'gives a valid minimal profile for pages without any results table' do
