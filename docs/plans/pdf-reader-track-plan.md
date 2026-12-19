@@ -443,6 +443,7 @@ Pulled forward on 2026-12-18: the 4° Trofeo Christmas Swim 2026, prepared by th
 
 **Interfaces:**
 - `LineCells`: in the column whose top field is `:name`, a last word that `Tokens.out_of_race?` takes, after at least one other word, is a marker (`#markers`, used), not part of the cell. A team or relay-name cell keeps its words (a club may end in "FC").
+- Revised after the final review: the rule lives in `FieldSheet#add_text` (the cell's free label is `:name`, not the relay anchor line), not in `LineCells` (the column's top field): most layouts stack the team under the name in one column, and a team ending in "FC" lost it there.
 - Nothing else changes: `Assembler#flags` already turns the markers into the `:out_of_race` flag, `Lt4Writer::RowBuilder#outcome` into `out_of_race: true`, and `EventBook#merge` carries the flags of a merged copy.
 
 - [x] Tests first, RED: the Lazio NON CLASSIFICATI row reads the name without "FC", the `:out_of_race` flag and out of race in the LT4 row; the Flegreo heat-sheet row the same; a team ending in "FC" keeps it (unit spec on `LineCells`).
@@ -452,7 +453,7 @@ Pulled forward on 2026-12-18: the 4° Trofeo Christmas Swim 2026, prepared by th
 
 - [x] Regress against the 0.20.24 baseline: the 10 names lose their "FC" and are out of race (Flegreo's ROSATI newly; the 9 others were already, in a NON CLASSIFICATI section); 5 merged copies elsewhere gain the `out_of_race` warning only (Friuli 4, Cultura dello Sport 2026 1); nothing else changes.
 - [x] `compare_db` for the committed meetings among the five PDFs (all five committed): every paired row equal in identity, category, time and team; out of race differs where the DB stores the swim as a ranked one (Flegreo, Lazio ×4, Liguria ×1), FREGOLI and BROIDO are not in the DB. Seen, older than F2: the Liguria 2025 PDF holds the 8 March day only (the DB meeting both days).
-- [ ] Docs, backlog F2 done, CHANGELOG, version 0.20.25, full suite, commit on `main`; fresh review, one fix pass.
+- [x] Docs, backlog F2 done, CHANGELOG, version 0.20.25, full suite, commit on `main`; fresh review, one fix pass (the rule moved to `FieldSheet`).
 
 **Done when:** no individual name of any PDF of seasons 242, 252 and 262 ends in "FC" or a category code, the 10 rows are out of race in their LT4, and the regress shows no other change.
 

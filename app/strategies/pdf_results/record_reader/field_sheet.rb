@@ -18,7 +18,12 @@ module PdfResults
     #   its field when the header has that field, the record has no value for it and no column of the line takes it (a
     #   relay swimmer row: the fields of +relay.swimmer_rows+).
     #
-    # Besides the values: #unused (words no field takes) and #markers (out-of-race marker words, LineCells#markers).
+    # - an out-of-race marker closing the swimmer name ("FC": FIN prints it right after the name, inside the name column,
+    #   "ROSSI Mario  FC USA 1961") is a marker, not a part of the name; a team or a relay name keeps it (the label the
+    #   cell fills decides, not its column: the team is stacked under the name in most layouts).
+    #
+    # Besides the values: #unused (words no field takes) and #markers (out-of-race marker words, LineCells#markers, and
+    # the one closing a swimmer name).
     #
     class FieldSheet
       PEELABLE = { year: :year, category: :nation_or_category, nation: :nation_or_category }.freeze
@@ -94,10 +99,19 @@ module PdfResults
         words = peel(cell, line_cells, sums:)
         labels = line_cells.fields(cell.column).select { |field| FieldTypes.text?(field) }
         free = labels.find { |field| !key?(field) }
+        words = unmarked(words) if free == :name && !sums
         return values[free] = words if free
         return unused.concat(words) unless @append && labels.any?
 
         values[labels.last] = values[labels.last] + words
+      end
+
+      # +words+ of a swimmer name without a closing out-of-race marker, which goes to #markers.
+      def unmarked(words)
+        return words unless words.size > 1 && Tokens.out_of_race?(words.last.text)
+
+        markers << words.last
+        words[0...-1]
       end
 
       def add_typed(cell, line_cells)

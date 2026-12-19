@@ -99,6 +99,26 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(assigned).to eq(words)
     end
 
+    # The pages of +name+ with the word +from+ (on the line at +top+, any line when nil) printed +to+.
+    def reprinted(name, from, to, top: nil)
+      tsv_pages(name).map do |words|
+        words.map { |word| word.text == from && (top.nil? || (word.top - top).abs < 1) ? word.with(text: to) : word }
+      end
+    end
+
+    {
+      'a FIN team stacked under the name (Campania p. 1)' => ['campania_p1', 'asd', 185.4, 'PERES Salvatore', :team, 'C.S.Portici FC'],
+      'a FICR team stacked under the name (Indoor p. 24)' => ['indoor_p24', 'SSD', 173.5, 'STROMAN LORENZA', :team, 'SPORTS AND EVENTS FC'],
+      'a FICR relay name read from the name column (Verolanuova p. 46)' => ['verolanuova_p46', 'FRANCIACOR', nil, "ACQUARE' FRANCIACORTA ASD", :relay_name,
+                                                                            "ACQUARE' FC"]
+    }.each do |label, (fixture, from, top, who, field, expected)|
+      it "keeps an \"FC\" ending #{label}", :aggregate_failures do
+        result = tsv_result(described_class.call(reprinted(fixture, from, 'FC', top:)), who)
+        expect(result[field]).to eq(expected)
+        expect(result.flags.map(&:code)).not_to include(:out_of_race)
+      end
+    end
+
     it 'keeps an "FC" ending a team name (Flegreo p. 76, "Caravaggio S.V. Aqua FC")', :aggregate_failures do
       pages = tsv_pages('flegreo_p76').map do |words|
         words.map { |word| word.text == 'ssd' && words.any? { |other| other.text == 'Caravaggio' && (other.top - word.top).abs < 1 } ? word.with(text: 'FC') : word }

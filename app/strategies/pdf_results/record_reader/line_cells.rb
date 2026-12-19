@@ -10,8 +10,7 @@ module PdfResults
     # - a word in a lap band is a lap timing; a word in the timing band a timing or a status; words of an +ignore+ band
     #   are used and dropped;
     # - a text band (name, team...) gives one cell; its trailing timings are lap timings with no band (FIN continuation
-    #   pages print the laps without their labels, inside the team column); an out-of-race marker closing a swimmer name
-    #   cell (the "FC" FIN prints right after the name) is a marker, not a part of the name;
+    #   pages print the laps without their labels, inside the team column);
     # - a typed band (year, NAZ, rank...) gives a cell when one of the labels of its column accepts the value;
     # - a word of a text column whose right edge reaches into the typed column on its right that takes its value
     #   (a right-aligned "13" under BATT) belongs to that column (Straddle);
@@ -133,15 +132,9 @@ module PdfResults
       def text_words(band, words)
         trailing = words.reverse.take_while { |word| Tokens.timing?(word.text) }.reverse
         trailing.each { |word| add_lap(word, nil) }
-        kept = words - trailing
-        mark(kept.pop) if name_marker?(band, kept)
-        add_cell(band, kept)
+        add_cell(band, words - trailing)
         []
       end
-
-      # True when the last of +words+ (a swimmer name cell, after a name) is an out-of-race marker: the "FC" FIN prints
-      # right after the name, inside the name column ("ROSSI Mario  FC USA 1961"). A team or relay name keeps it.
-      def name_marker?(band, words) = words.size > 1 && fields(band).first == :name && Tokens.out_of_race?(words.last.text)
 
       # The whole cell when a label of the column takes it, else its first word taken by one (the rest is rejected).
       def typed_words(band, words, fields)
