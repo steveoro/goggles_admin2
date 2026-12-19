@@ -107,10 +107,12 @@ RSpec.describe PdfResults::Validation, type: :strategy do
     end
 
     it 'flags a name cut short (FICR cuts names), not a short name that only starts the other one' do
-      cut = ok_result(name[0, name.size - 3], '2', '22:00.00')
+      full = name # (long enough for its cut to keep Tokens::CUT_NAME_MIN characters, whatever the random name)
+      full = "#{full} #{FFaker::NameIT.first_name.upcase}" while full.size < PdfResults::Tokens::CUT_NAME_MIN + 3
+      cut = ok_result(full[0, full.size - 3], '2', '22:00.00')
       short = ok_result('ROSSI', '3', '23:00.00')
       longer = ok_result('ROSSINI MARIO', '4', '23:00.00')
-      validate([pdf_event('1500 m Stile Libero Maschi', [ok_result(name, '1', '22:00.00'), cut, short, longer])])
+      validate([pdf_event('1500 m Stile Libero Maschi', [ok_result(full, '1', '22:00.00'), cut, short, longer])])
 
       expect(codes_of([cut, short, longer])).to eq([['duplicate_swim'], [], []])
     end
