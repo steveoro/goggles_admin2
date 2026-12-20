@@ -265,6 +265,37 @@ RSpec.describe SeasonBoard::RowComponent, type: :component do
     end
   end
 
+  describe 'external listings (0.20.33)' do
+    # (the clock of this spec: 2026-11-08)
+    let(:open_row) { build_row(fin_event_id: '150645', state: :structure_committed, first_date: Date.new(2026, 11, 1)) }
+    let(:ficr) { external_listing!(external_id: '2026/22/2000', first_date: Date.new(2026, 11, 1)) }
+
+    def render_with(row, external)
+      render_inline(described_class.new(row:, orphans: [], csrf_token: 'tok123', external:))
+    end
+
+    it 'flags a row without results that a FICR listing matches, and offers its crawl (the CSRF token in the form)' do
+      page = render_with(open_row, [ficr])
+      expect(page.at_css('[data-flag="external_ficr"]').text).to include(I18n.t('season_board.flags.external_ficr'))
+      form = page.at_css("form[action='/season_board/external_listings/#{ficr.id}/crawl']")
+      expect(form.text).to include(I18n.t('season_board.external_watch.crawl.ficr'))
+      expect(form.at_css('input[name=authenticity_token]')['value']).to eq('tok123')
+      expect(page.at_css("a[href='#{ficr.url}'][target=_blank]")).to be_present
+    end
+
+    it 'shows neither the flag nor the crawl on a row with results, and no crawl before the meeting starts' do
+      expect(render_with(open_row.with(state: :committed_with_results), [ficr]).at_css('[data-flag^="external_"]')).to be_nil
+      future = external_listing!(external_id: '2026/22/1', first_date: Date.new(2026, 11, 22))
+      page = render_with(open_row, [future])
+      expect(page.at_css('[data-flag="external_ficr"]')).to be_present
+      expect(page.at_css('form[action*="/external_listings/"]')).to be_nil
+    end
+
+    it 'disables the crawl while the row is busy' do
+      expect(render_with(open_row.with(busy: true), [ficr]).at_css('form[action*="/external_listings/"] button')['disabled']).to be_present
+    end
+  end
+
   describe 'activity badges' do
     def activity_text(crawl: nil, extract: nil, busy: false)
       render_row(build_row(busy:, next_action: action(:crawl), activity: { crawl:, extract: })).text

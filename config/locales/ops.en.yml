@@ -30,6 +30,8 @@ en:
         results_handover: "Meeting switched from its structure-only review to its results"
       external_watch:
         checked: "FICR and Go&Swim event lists checked"
+        confirmed: "FICR / Go&Swim listing confirmed for a meeting"
+        dismissed: "FICR / Go&Swim listing dismissed"
       fin:
         watch_changed: "FIN events page changed"
         watch_acknowledged: "FIN events page change acknowledged"

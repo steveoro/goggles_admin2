@@ -11,6 +11,9 @@ const helmet = require("helmet")
 const { WebSocketServer } = require('ws')
 const app = express()
 
+// Only the crawler server writes crawler-status.json (CrawlUtil.updateStatus; see statusWritable in utility.js):
+process.env.CRAWLER_SERVER = '1'
+
 // Setup environment variables into process.env:
 var dotenv = require('dotenv')
 var dotenvExpand = require('dotenv-expand')

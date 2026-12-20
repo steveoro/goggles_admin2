@@ -178,6 +178,34 @@ RSpec.describe SeasonBoard::Scheduler do
   end
 
   # P11b: the only automatic enqueue point of PdfExtractJob (called by SeasonBoard::PdfExtractPlanner only).
+  describe '.provider_crawl! (0.20.33)' do
+    let(:ficr_url) { 'https://nuoto.ficr.it/#/NUO/programma/x/2026/22/2000' }
+
+    def provider_request(kind: 'ficr', url: ficr_url) = Sources::CrawlRequest.from(kind:, season_id: 262, url:, fin_event_id: fin_id)
+
+    it "queues the operator's crawl under the request key, linked to the row's FIN id" do
+      req = provider_request
+      expect { expect(described_class.provider_crawl!(request: req)).to be true }
+        .to have_enqueued_job(SourceCrawlJob).with(hash_including(kind: 'ficr', url: ficr_url, fin_event_id: fin_id, season_id: 262, key: req.key,
+                                                                  origin: 'operator'))
+      expect(activity_log.entry(req.key, :crawl)).to have_attributes(status: :queued, origin: :manual, url: ficr_url)
+      expect(SeasonBoard::Snapshot).to have_received(:invalidate!).with(262)
+    end
+
+    it 'queues an automatic one behind the operator, with origin auto' do
+      expect { described_class.provider_crawl!(request: provider_request, origin: :auto) }
+        .to have_enqueued_job(SourceCrawlJob).with(hash_including(origin: 'auto')).at_priority(described_class::AUTO_PRIORITY)
+    end
+
+    it 'refuses another kind, an invalid URL and a crawl already queued' do
+      expect(described_class.provider_crawl!(request: Sources::CrawlRequest.from(kind: 'microplus', season_id: 262, url: 'https://x.microplustiming.com/a.php')))
+        .to be false
+      expect(described_class.provider_crawl!(request: provider_request(url: 'https://example.com/x'))).to be false
+      described_class.provider_crawl!(request: provider_request)
+      expect { expect(described_class.provider_crawl!(request: provider_request)).to be false }.not_to have_enqueued_job(SourceCrawlJob)
+    end
+  end
+
   describe '.pdf_extract!' do
     let(:pdf_path) { '/data/pdfs/262/2026-11-08-meeting-res.pdf' }
 

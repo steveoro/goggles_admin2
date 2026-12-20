@@ -170,6 +170,29 @@ RSpec.describe SourceCrawlJob do
     expect(activity_log.entry(req.key, :crawl)).to be_done
   end
 
+  # 0.20.33: the crawl of a FICR / Go&Swim listing marks the listing crawled once it brought files.
+  describe 'a crawl of an external listing' do
+    let(:ficr_url) { 'https://nuoto.ficr.it/#/NUO/programma/x/2026/22/2000' }
+    let(:ficr_request) { request(kind: 'ficr', url: ficr_url, fin_event_id: '150645') }
+
+    it 'marks the listing of the crawled URL as crawled when the crawl brought files' do
+      listing = external_listing!(external_id: '2026/22/2000', season_id:)
+      crawler.on_pull = -> { write_result('2026-11-22-Noci-lt4.json') }
+      perform(ficr_request)
+      expect(listing.reload.status).to eq('crawled')
+    end
+
+    it 'leaves the listing as it was when the crawl brought nothing, and never touches a dismissed one' do
+      listing = external_listing!(external_id: '2026/22/2000', season_id:)
+      perform(ficr_request)
+      expect(listing.reload.status).to eq('new')
+      listing.update!(status: 'dismissed')
+      crawler.on_pull = -> { write_result('2026-11-22-Noci-lt4.json') }
+      perform(ficr_request)
+      expect(listing.reload.status).to eq('dismissed')
+    end
+  end
+
   it 'records no FIN entry for a failed crawl' do
     crawler.pull_result = CrawlerClient::Result.new(ok: false, code: 400, body: nil, error: 'Missing season_id')
     perform

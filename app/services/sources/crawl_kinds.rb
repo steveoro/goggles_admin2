@@ -29,6 +29,8 @@ module Sources
     KINDS = %w[calendar calendar_results fin_meeting microplus ficr goandswim].freeze
     # Kinds taking a meeting URL (one free-form form each on the crawler tab).
     URL_KINDS = %w[fin_meeting microplus ficr goandswim].freeze
+    # The timing providers whose crawl may be linked to a board row (0.20.30, `_meta.fin_event_id`).
+    PROVIDER_KINDS = %w[ficr goandswim].freeze
     # Kinds crawling the (slow, throttled) FIN server: the job pauses after them.
     FIN_KINDS = %w[calendar calendar_results fin_meeting].freeze
 

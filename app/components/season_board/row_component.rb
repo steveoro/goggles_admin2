@@ -51,16 +51,18 @@ module SeasonBoard
     #   (pass Builder::Result#link_candidates: the calendars without a FIN id yet)
     # - csrf_token: form authenticity token (the forms are rendered inside a component, which
     #   can't build it by itself); when +nil+ the forms are rendered without it
-    def initialize(row:, orphans: [], csrf_token: nil)
+    # - external: the Ops::ExternalListing rows matched with this row (0.20.33, ExternalWatch::BoardListings)
+    def initialize(row:, orphans: [], csrf_token: nil, external: [])
       super()
       @row = row
       @orphans = orphans
       @csrf_token = csrf_token
+      @external = external
     end
 
     protected
 
-    attr_reader :row, :orphans, :csrf_token
+    attr_reader :row, :orphans, :csrf_token, :external
 
     def action
       row.next_action
@@ -83,9 +85,8 @@ module SeasonBoard
     end
 
     # Flags displayed as badges (:busy is shown by the activity badges, so it's skipped here)
-    def shown_flags
-      row.flags - [:busy]
-    end
+    # (+ the FICR / Go&Swim flags of the matched listings, 0.20.33)
+    def shown_flags = row.flags - [:busy] + ExternalWatch::BoardListings.flags_for(row, external)
 
     # Badge class of a flag (warning flags stand out)
     def flag_css(flag)

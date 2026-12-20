@@ -19,6 +19,7 @@ en:
       data_fix_sessions: "Data-Fix sessions"
       fin_change: "FIN calendar"
       fin_notice: "FIN calendar notices"
+      external_matches: "FICR and Go&Swim matches"
       drift: "DB sync"
       stale_goggle_cups: "GoggleCup rankings"
     builder:
@@ -110,6 +111,13 @@ en:
         other: "FIN calendar changed (%{count} rows)"
       open_board: "Open board"
       progress: "%{done} of %{total} changed meetings with a link already in the pipeline: the alert closes by itself after the last one."
+    external_matches:
+      title: "%{site}: is \"%{title}\" the meeting \"%{name}\"?"
+      detail_probable: "%{dates}%{town}; same dates, but not enough in common to be sure (name, town, edition)."
+      detail_twin: "%{dates}%{town}; another %{site} listing fits this meeting too: confirm the right one, dismiss the other."
+      detail_ambiguous: "%{dates}%{town}; %{count} meetings of the board fit as well: confirm the right one."
+      confirm: "Confirm"
+      dismiss: "Not this one"
     fin_notice:
       title: "FIN calendar: %{parts}"
       removed:

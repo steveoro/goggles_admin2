@@ -7,6 +7,24 @@ it:
       check: 'Controlla FICR / Go&Swim'
       check_tooltip: 'Legge ora gli elenchi degli eventi di FICR e Go&Swim e li abbina ai meeting della plancia (una risposta di meno di 10 minuti viene riusata)'
       started: 'Controllo di FICR e Go&Swim accodato: gli abbinamenti compaiono nella plancia in pochi secondi.'
+      flash:
+        confirmed: 'Confermato: "%{name}" è questo meeting.'
+        dismissed: 'Scartato: "%{name}" non verrà più mostrato.'
+        not_confirmed: "Non confermato: l'evento è già stato deciso, o quel meeting non è tra i suoi candidati."
+        not_matched: "Nessun crawl: l'evento non è abbinato a un meeting (confermalo prima)."
+        no_row: "Nessun crawl: il meeting dell'evento non è più nella plancia."
+        has_results: 'Nessun crawl: il meeting ha già i risultati (nel DB, su disco o in revisione).'
+        not_started: 'Nessun crawl: il meeting non è ancora iniziato.'
+        crawl_queued: 'Crawl di "%{name}" accodato: comparirà sulla sua riga della plancia, poi la regola delle fonti decide cosa preparare.'
+        crawl_busy: 'Il crawl di "%{name}" è già in coda o in corso.'
+      crawl:
+        ficr: 'Crawl da FICR'
+        goandswim: 'Crawl da Go&Swim'
+      crawl_tooltip: 'Scarica "%{title}" (%{date}) da %{site}, collegato a questo meeting'
+      open_listing: 'Apri su %{site}'
+      sites:
+        ficr: 'FICR'
+        goandswim: 'Go&Swim'
     header:
       season: 'Stagione %{description}'
       last_checked: 'Calendario FIN controllato: %{time}'
@@ -89,6 +107,8 @@ it:
       crawl_fallback: 'crawl al posto del PDF'
       crawl_offered: 'crawl proposto'
       pdf_turned_good: 'PDF letto bene'
+      external_ficr: 'risultati su FICR'
+      external_goandswim: 'risultati su Go&Swim'
     flag_tooltips:
       busy: 'Un crawl o un''estrazione è in coda o in corso'
       crawl_failed: "L'ultimo tentativo di crawl è fallito"
@@ -111,6 +131,8 @@ it:
       crawl_fallback: 'Un crawl FICR o Go&Swim collegato a questa riga prende il posto del suo PDF dei risultati (letto con errori, non letto da alcun profilo di layout, fallito o assente). Il PDF torna la fonte appena viene letto bene; la scheda del Passo 1 di Data-Fix dice perché.'
       crawl_offered: 'Un crawl FICR o Go&Swim è collegato a questa riga, ma la regola delle fonti non lo sceglie: il suo PDF dei risultati non è ancora letto (leggilo nei PDF delle Sorgenti), o il provider non ha superato la misura di parità. Non si prepara nulla da solo; Rivedi i risultati prepara comunque il crawl.'
       pdf_turned_good: 'Il PDF dei risultati di questo meeting ora è letto bene, mentre il crawl che ne ha preso il posto è in revisione. Se nessun passo è stato modificato e la preparazione automatica è attiva, l''automazione passa al PDF da sola; altrimenti premi "Passa al PDF". Il file del crawl resta come riserva.'
+      external_ficr: 'FICR elenca questo meeting (trovato da "Controlla FICR / Go&Swim"). Una volta iniziato, "Crawl da FICR" ne scarica i risultati, collegati a questa riga; il PDF dei risultati resta al primo posto (regola delle fonti).'
+      external_goandswim: 'Go&Swim elenca questo meeting (trovato da "Controlla FICR / Go&Swim"). Una volta iniziato, "Crawl da Go&Swim" ne scarica i risultati, collegati a questa riga; il PDF dei risultati resta al primo posto (regola delle fonti).'
     counts:
       mir: 'MIR'
       mrr: 'MRR'

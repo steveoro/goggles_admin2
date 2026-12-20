@@ -23,7 +23,8 @@ Rails.application.config.to_prepare do
     Inbox::Sources::AutomationPaused,
     Inbox::Sources::PdfNeedsProfile, # (result PDFs whose extraction found no layout profile)
     Inbox::Sources::PdfProfileOutdated, # (0.20.15: sources extracted by an older version of their layout profile)
-    Inbox::Sources::StaleGoggleCups # (0.20.10: GoggleCups whose stored ranking the new results change)
+    Inbox::Sources::StaleGoggleCups, # (0.20.10: GoggleCups whose stored ranking the new results change)
+    Inbox::Sources::ExternalMatches # (0.20.33: FICR / Go&Swim listings matched only by a doubt, until confirmed or dismissed)
   ].each { |source| Inbox::Registry.register(source) }
 
   # 07: the SQL Outbox registry replaces the disk-derived pending SQL list in the same slot

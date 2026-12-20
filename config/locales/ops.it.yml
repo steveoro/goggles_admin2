@@ -30,6 +30,8 @@ it:
         results_handover: "Meeting passato dalla revisione della sola struttura ai suoi risultati"
       external_watch:
         checked: "Elenchi degli eventi FICR e Go&Swim controllati"
+        confirmed: "Evento FICR / Go&Swim confermato per un meeting"
+        dismissed: "Evento FICR / Go&Swim scartato"
       fin:
         watch_changed: "Pagina eventi FIN cambiata"
         watch_acknowledged: "Modifica della pagina eventi FIN segnata come vista"

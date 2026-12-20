@@ -26,6 +26,10 @@ module Ops
 
     scope :for_season, ->(season_id) { where(season_id: season_id.to_i) }
     scope :undecided, -> { where(status: 'new') }
+    # Matched with a board row (0.20.33): sure and undecided, or confirmed by the operator, or crawled.
+    scope :matched, -> { where.not(fin_event_id: nil).merge(where(status: %w[confirmed crawled]).or(where(status: 'new', verdict: 'sure'))) }
+    # Waiting for the operator (0.20.33): probable or ambiguous, undecided.
+    scope :doubtful, -> { undecided.where(verdict: %w[probable ambiguous]) }
 
     def undecided? = status == 'new'
 

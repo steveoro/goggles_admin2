@@ -186,6 +186,15 @@ RSpec.describe SeasonBoardController do
       end
     end
 
+    # 0.20.33: the FICR / Go&Swim listings matched with a row, read from the ops DB at each render.
+    it 'GET /season_board shows the flag of a listing matched with a row still without results' do
+      external_listing!(fin_event_id: '1', season_id: season.id)
+      get(season_board_path, params: { locale: 'en' })
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body.at_css('#season-board-row-1 [data-flag="external_ficr"]')).to be_present
+    end
+
     describe 'GET /season_board with filters' do
       it 'shows the hidden rows with the toggles' do
         get(season_board_path(show_unlinked: 1, show_done: 1, locale: 'en'))

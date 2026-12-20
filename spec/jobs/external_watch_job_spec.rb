@@ -11,6 +11,7 @@ RSpec.describe ExternalWatchJob do
   before(:each) do
     allow(SeasonBoard::Builder).to receive(:latest_season).and_return(season)
     allow(ExternalWatch::Run).to receive(:call).and_return(summary)
+    allow(SeasonBoard::Notifier).to receive(:ping)
   end
 
   it 'refuses an automatic run while the opt-in switch auto_external_watch is off (the default): no request at all' do
@@ -25,6 +26,7 @@ RSpec.describe ExternalWatchJob do
     expect(ExternalWatch::Run).to have_received(:call).with(season:, reuse_within: nil)
     expect(Ops::Event.order(:id).last).to have_attributes(kind: 'external_watch.checked', actor: 'system', season_id: 262,
                                                           data: include('ficr' => include('listings' => 17, 'sure' => 11)))
+    expect(SeasonBoard::Notifier).to have_received(:ping) # (0.20.33: the open boards reload their rows and flags)
   end
 
   it 'refuses an automatic run with the master switch off, even with auto_external_watch on' do

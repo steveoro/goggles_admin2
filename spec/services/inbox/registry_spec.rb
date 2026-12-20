@@ -14,7 +14,7 @@ RSpec.describe Inbox::Registry do
   it 'registers the v1 sources in order (config/initializers/inbox.rb)' do
     expect(described_class.keys).to eq(%i[blockers failed_jobs pending_sql board_rows unmatched_sources data_fix_sessions fin_change fin_notice
                                           drift health ready_to_commit needs_review prepare_failed extraction_gave_up automation_paused pdf_needs_profile
-                                          pdf_profile_outdated stale_goggle_cups])
+                                          pdf_profile_outdated stale_goggle_cups external_matches])
   end
 
   it 'replaces a source in place, keeping its position (phase 07: :pending_sql)' do

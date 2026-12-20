@@ -153,8 +153,18 @@ function updateStatus(detail = '', terseState = 'OK, running', progress = 0, tot
     progress: progress,
     total: total
   }
-  writeJSONFile(statusPathname(), status)
+  if (statusWritable()) writeJSONFile(statusPathname(), status)
   return terseState
+}
+
+/**
+ * @returns {Boolean} true when this process may write the status file: the crawler server (CRAWLER_SERVER, set by
+ *          server/index.js), or a run that points the file elsewhere (CRAWLER_STATUS_PATH, e.g. the test suite). A
+ *          script that loads a crawler by itself only logs its progress: it never leaves a fake "OK, running" in the
+ *          file the admin app reads (19 Dec 2026: a review probe did).
+ */
+function statusWritable() {
+  return Boolean(process.env.CRAWLER_STATUS_PATH) || process.env.CRAWLER_SERVER === '1'
 }
 
 /**

@@ -19,6 +19,7 @@ it:
       data_fix_sessions: "sessioni Data-Fix"
       fin_change: "calendario FIN"
       fin_notice: "note sul calendario FIN"
+      external_matches: "abbinamenti FICR e Go&Swim"
       drift: "sync DB"
       stale_goggle_cups: "classifiche GoggleCup"
     builder:
@@ -110,6 +111,13 @@ it:
         other: "Calendario FIN cambiato (%{count} righe)"
       open_board: "Apri la plancia"
       progress: "%{done} dei %{total} meeting modificati con un link sono già nella pipeline: l'avviso si chiude da solo dopo l'ultimo."
+    external_matches:
+      title: "%{site}: \"%{title}\" è il meeting \"%{name}\"?"
+      detail_probable: "%{dates}%{town}; stesse date, ma non abbastanza in comune per esserne certi (nome, città, edizione)."
+      detail_twin: "%{dates}%{town}; anche un altro evento %{site} corrisponde a questo meeting: conferma quello giusto, scarta l'altro."
+      detail_ambiguous: "%{dates}%{town}; %{count} meeting della plancia corrispondono allo stesso modo: conferma quello giusto."
+      confirm: "Conferma"
+      dismiss: "Non è questo"
     fin_notice:
       title: "Calendario FIN: %{parts}"
       removed:

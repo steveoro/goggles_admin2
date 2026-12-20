@@ -9,7 +9,7 @@ The results crawlers currently support:
 - **FICR results** — FICR JSON services with LT4 JSON output (Sources crawl kind `ficr`).
 - **Go&Swim results** — Go&Swim public JSON API with LT4 JSON output (Sources crawl kind `goandswim`).
 
-All crawlers write artifacts under `crawler/data/` and report asynchronous progress through `crawler-status.json`: the Rails pages and status pill read that file, the Rails crawl jobs poll `GET /status`. (The server still broadcasts the status on its own WebSocket every second; nothing in the Rails app listens to it any more.)
+All crawlers write artifacts under `crawler/data/` and report asynchronous progress through `crawler-status.json`: the Rails pages and status pill read that file, the Rails crawl jobs poll `GET /status`. Only the crawler server writes the file (`CRAWLER_SERVER`, set by `server/index.js`), or a run that points it elsewhere with `CRAWLER_STATUS_PATH` (the test suite does): a script that loads a crawler by itself only logs its progress to the console. (The server still broadcasts the status on its own WebSocket every second; nothing in the Rails app listens to it any more.)
 
 ## Common server setup
 

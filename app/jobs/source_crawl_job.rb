@@ -66,6 +66,7 @@ class SourceCrawlJob < ApplicationJob # rubocop:disable Metrics/ClassLength
     activity_log.start!(@key, kind: :crawl, url: @request.target, label: @label)
     message = crawl!
     record_board_crawls
+    mark_external_listing_crawled
     # (0.10.104: tidy-up of this crawl's redundant output and of the calendar folder; never raises, never fails the crawl)
     message = Sources::CrawlTidy.after_crawl(@request, new_files: @new_files, since: @started_at, data_root: root, own_key: @key, message:,
                                                        on_report: ->(report) { @tidy = report })
@@ -188,6 +189,19 @@ class SourceCrawlJob < ApplicationJob # rubocop:disable Metrics/ClassLength
     activity_log.record_many!(fin_ids, kind: :crawl, status: :done, origin:, message: @label, started_at: @started_at) if fin_ids.any?
   rescue StandardError => e
     Rails.logger.warn("[SourceCrawlJob] board crawl entries not recorded: #{e.class}: #{e.message}")
+  end
+
+  # (0.20.33) The FICR / Go&Swim listing of the crawled URL (Ops::ExternalListing, the external watchers) turns
+  # 'crawled' once the crawl brought files; a dismissed listing stays dismissed. Never raises.
+  def mark_external_listing_crawled
+    return unless Sources::CrawlKinds::PROVIDER_KINDS.include?(@request.kind) && @new_files.any?
+
+    Ops.safely do
+      next unless Ops.available?
+
+      Ops::ExternalListing.where(site: @request.kind, url: @request.url.to_s).where.not(status: %w[dismissed crawled])
+                          .find_each { |listing| listing.update!(status: 'crawled') }
+    end
   end
 
   # A '<base>.json' of results.new holding LT2 data (what the FIN crawler writes): not an LT4 working copy, a phase

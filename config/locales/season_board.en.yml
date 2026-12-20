@@ -7,6 +7,24 @@ en:
       check: 'Check FICR / Go&Swim'
       check_tooltip: 'Reads the FICR and Go&Swim event lists now and matches them with the board meetings (an answer younger than 10 minutes is reused)'
       started: 'FICR and Go&Swim check queued: the matches show on the board in a few seconds.'
+      flash:
+        confirmed: 'Confirmed: "%{name}" is this meeting.'
+        dismissed: 'Dismissed: "%{name}" will not be shown again.'
+        not_confirmed: 'Not confirmed: the listing was already decided, or that meeting is not one of its candidates.'
+        not_matched: 'Not crawled: the listing is not matched with a meeting (confirm it first).'
+        no_row: 'Not crawled: the meeting of the listing is no longer on the board.'
+        has_results: 'Not crawled: the meeting already has results (in the DB, on disk or in review).'
+        not_started: 'Not crawled: the meeting has not started yet.'
+        crawl_queued: 'Crawl of "%{name}" queued: it will show on its board row, then the source rule decides what is prepared.'
+        crawl_busy: 'The crawl of "%{name}" is already queued or running.'
+      crawl:
+        ficr: 'Crawl from FICR'
+        goandswim: 'Crawl from Go&Swim'
+      crawl_tooltip: 'Crawls "%{title}" (%{date}) from %{site}, linked to this meeting'
+      open_listing: 'Open on %{site}'
+      sites:
+        ficr: 'FICR'
+        goandswim: 'Go&Swim'
     header:
       season: 'Season %{description}'
       last_checked: 'FIN calendar last checked: %{time}'
@@ -89,6 +107,8 @@ en:
       crawl_fallback: 'crawl stands in'
       crawl_offered: 'crawl offered'
       pdf_turned_good: 'PDF reads well'
+      external_ficr: 'results on FICR'
+      external_goandswim: 'results on Go&Swim'
     flag_tooltips:
       busy: 'A crawl or an extraction is queued or running'
       crawl_failed: 'The latest crawl attempt failed'
@@ -111,6 +131,8 @@ en:
       crawl_fallback: 'A FICR or Go&Swim crawl linked to this row stands in for its result PDF (read with errors, not read by any layout profile, failed, or missing). The PDF becomes the source again once it reads well; the Data-Fix Step 1 card says why.'
       crawl_offered: 'A FICR or Go&Swim crawl is linked to this row, but the source rule does not choose it: its result PDF is not read yet (read it in the Sources PDFs), or the provider did not pass the parity measure. Nothing is prepared by itself; Review results prepares the crawl anyway.'
       pdf_turned_good: 'The result PDF of this meeting now reads well while the crawl that stood in for it is in review. With no step edited and Auto-prepare on, the automation switches to the PDF by itself; otherwise press "Switch to the PDF". The crawl file stays as the fallback.'
+      external_ficr: 'FICR lists this meeting (found by "Check FICR / Go&Swim"). Once it has started, "Crawl from FICR" crawls its results, linked to this row; the result PDF stays first (source rule).'
+      external_goandswim: 'Go&Swim lists this meeting (found by "Check FICR / Go&Swim"). Once it has started, "Crawl from Go&Swim" crawls its results, linked to this row; the result PDF stays first (source rule).'
     counts:
       mir: 'MIR'
       mrr: 'MRR'

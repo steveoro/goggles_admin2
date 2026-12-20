@@ -18,7 +18,7 @@ module SeasonBoard
   #
   # Nothing here enqueues a commit or a push (see spec/automation_boundary_spec.rb).
   #
-  class Scheduler
+  class Scheduler # rubocop:disable Metrics/ClassLength -- (0.20.33) the one place that enqueues the board jobs
     # Prepare modes of DataFixPrepareJob.
     PREPARE_MODES = %w[prepare rebuild_stale refresh_new_entities].freeze
 
@@ -62,6 +62,25 @@ module SeasonBoard
       record_and_enqueue(log, request.key, season_id: season.id, kind: :crawl, origin: auto ? :auto : :manual, url: request.target,
                                            label: request.label) do
         (auto ? SourceCrawlJob.set(priority: AUTO_CALENDAR_PRIORITY) : SourceCrawlJob).perform_later(**args)
+      end
+      true
+    end
+
+    # (0.20.33) Enqueues a SourceCrawlJob for the provider crawl +request+ (a Sources::CrawlRequest of kind 'ficr' or
+    # 'goandswim' carrying the row's fin_event_id, so the crawl arrives linked to its board row). Logged under the
+    # request key; false when the request is invalid or the same crawl is already queued or running.
+    # - origin: :manual (an operator click) or :auto (refused by the job unless its switches are on).
+    def self.provider_crawl!(request:, origin: :manual) # rubocop:disable Naming/PredicateMethod
+      return false unless Sources::CrawlKinds::PROVIDER_KINDS.include?(request.kind) && request.valid?
+
+      log = ActivityLog.new
+      return false if log.busy?(request.key, kind: :crawl)
+
+      auto = origin.to_s == 'auto'
+      args = request.to_job_args.merge(key: request.key, label: request.label, origin: auto ? 'auto' : 'operator')
+      record_and_enqueue(log, request.key, season_id: request.season_id, kind: :crawl, origin: auto ? :auto : :manual, url: request.target,
+                                           label: request.label) do
+        (auto ? SourceCrawlJob.set(priority: AUTO_PRIORITY) : SourceCrawlJob).perform_later(**args)
       end
       true
     end

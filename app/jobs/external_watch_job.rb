@@ -31,6 +31,7 @@ class ExternalWatchJob < ApplicationJob
 
     summary = ExternalWatch::Run.call(season:, reuse_within: @origin == 'operator' ? ExternalWatch::Run::REUSE_WITHIN : nil)
     record_event(season, summary)
+    SeasonBoard::Notifier.ping # (0.20.33: the open boards reload their rows, so the new flags show)
     summary
   end
 
