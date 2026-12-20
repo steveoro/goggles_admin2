@@ -16,19 +16,29 @@ module PdfResults
     #
     # The evidence comes from the document itself: at least MIN_EVIDENCE individual 100 m results holding laps, every
     # one of them exactly one lap at 50 m. Without it (no 100 m event, a 100 m swim printing its splits every 25 m, too
-    # few rows) nothing changes. Relays are never touched.
+    # few rows) nothing changes. Relays are never touched. In practice the evidence holds in most PDFs of every profile
+    # (no PDF on disk prints more than one split on a 100 m swim, 0.20.41): what decides is a value on a 50 m swim, so
+    # a new profile whose 50 m swims print real 25 m splits while its 100 m swims print only the 50 m one would lose
+    # them (none among the 387 PDFs read).
+    #
+    # The row flags sit far down the LT4 warnings and the report's flagged rows (both cut): one document flag
+    # (:fifty_splits), put first, sums the rows, their pages and the values up (final review of 0.20.41).
     #
     module FiftySplits
       MIN_EVIDENCE = 5
       FLAG = :lap_not_a_split
+      SUMMARY = :fifty_splits
+      SUMMARY_VALUES = 12
 
       module_function
 
-      # +events+: the Records::Event list of the document; => +events+, the 50 m results settled in place.
-      def settle(events)
+      # +events+: the Records::Event list of the document; => +events+, the 50 m results settled in place. +flags+: the
+      # document flags, the summary put first.
+      def settle(events, flags: nil)
         return events unless fifty_meter_splits?(events)
 
-        individual(events, '50').each { |result| drop_laps(result) if Array(result.laps).any? }
+        dropped = individual(events, '50').select { |result| Array(result.laps).any? }.map { |result| drop_laps(result) }
+        flags&.unshift(summary(dropped)) if dropped.any?
         events
       end
 
@@ -42,13 +52,26 @@ module PdfResults
         events.reject(&:relay).select { |event| event.length.to_s == length }.flat_map(&:results)
       end
 
+      # => [page, values printed]
       def drop_laps(result)
         times = result.laps.filter_map { |lap| lap.timing || lap.delta }.join(', ')
         result.laps = []
         result.flags = Array(result.flags) + [
-          Records::Flag.new(code: FLAG, severity: :warn, page: nil,
+          Records::Flag.new(code: FLAG, severity: :warn, page: result.page,
                             message: "value printed on a 50 m swim of a meeting with 50 m splits: #{times} (not a lap)")
         ]
+        [result.page, times]
+      end
+
+      # One flag for the document: how many values, on which pages, which ones (the most frequent first).
+      def summary(dropped)
+        pages = dropped.filter_map(&:first).minmax.uniq.join('-')
+        values = dropped.map(&:last).tally.sort_by { |value, count| [-count, value] }
+        shown = values.first(SUMMARY_VALUES).map { |value, count| count > 1 ? "#{value} ×#{count}" : value }
+        shown << "#{values.size - SUMMARY_VALUES} more" if values.size > SUMMARY_VALUES
+        Records::Flag.new(code: SUMMARY, severity: :warn, page: nil,
+                          message: "#{dropped.size} values printed on 50 m swims of a meeting with 50 m splits, not stored as laps " \
+                                   "(pages #{pages}): #{shown.join(', ')}")
       end
     end
   end

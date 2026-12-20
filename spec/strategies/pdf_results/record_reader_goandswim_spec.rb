@@ -284,6 +284,8 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(printed_row(document).laps).to eq([])
       expect(printed_row(document).flags.map(&:code)).to eq([:lap_not_a_split])
       expect(printed_row(document).flags.first.message).to include("00'32\"72")
+      expect(printed_row(document).flags.first.page).to eq(258)
+      expect(document.flags.first).to have_attributes(code: :fifty_splits, message: include("00'32\"72"))
     end
 
     it 'stays a 25 m lap without that evidence (the 50 m page alone)' do

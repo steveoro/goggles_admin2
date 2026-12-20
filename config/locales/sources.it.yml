@@ -134,6 +134,7 @@ it:
           lap_unplaced: "tempo di frazione senza parziale"
           lap_spacing: "parziali non equidistanti: distanze dalle intestazioni"
           lap_not_a_split: "valore stampato su una gara di 50 m di un meeting con parziali ai 50 m: non è un parziale"
+          fifty_splits: "valori sulle gare di 50 m di un meeting con parziali ai 50 m non salvati come parziali (riepilogo)"
           name_or_team: "nome o società su due righe: verificarli"
           rank_order: "posizione fuori dall'ordine dei tempi"
           year: "anno di nascita non plausibile"

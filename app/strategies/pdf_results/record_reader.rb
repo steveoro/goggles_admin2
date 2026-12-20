@@ -53,7 +53,7 @@ module PdfResults
     private
 
     # The passes over the whole document (see the class comment).
-    def settle(events) = FiftySplits.settle(NameOrTeam.settle(events))
+    def settle(events) = FiftySplits.settle(NameOrTeam.settle(events), flags: @state.flags)
 
     def read_page(words, page)
       lines = Geometry::LineBuilder.call(words)

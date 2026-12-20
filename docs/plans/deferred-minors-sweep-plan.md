@@ -257,7 +257,7 @@ The E1 (0.20.32) and E2 + E3 (0.20.33-0.20.34) sections of `docs/plans/deferred-
 - [x] CHANGELOG 0.20.40, `lib/version.rb` PATCH '40', the E1 / E2 + E3 lines removed from deferred-minors (or kept with their ruling), docs (`docs/season_board.md` external watchers section).
 - [x] Focus groups `--tag external_watch --tag guards --tag crawls`, rubocop on the changed files; commit; final review (opus); one fix pass; commit.
 
-## 0.20.41: PDF reader, a time printed on a 50 m swim of a meeting with 50 m splits
+## 0.20.41: PDF reader, a value printed on a 50 m swim of a meeting with 50 m splits
 
 Steve's ruling of 2026-12-20 (the Emilia-Romagna 2025 regionals, 25 m pool, timing plates on one side only): when a PDF shows that its splits are taken every 50 m, a time printed on a 50 m swim is not a lap. The longer swims already get 50 m laps (`Laps#respace!`, even spacing: a 100 m printing 1 split gets it at 50 m). In the 15 GoAndSwim PDFs of seasons 242-262, every 100 m swim with splits prints exactly one; only Emilia 2025 prints a time on 9 of its 50 m swims (all 50 m butterfly, each 0.07-4.15 s faster than the final, which ranks and points follow). No per-row warning for 50 m laps in a 25 m pool (every row of every 25 m GoAndSwim PDF); no lap-length button until a mixed case shows up (none in the 15 PDFs).
 
@@ -277,7 +277,7 @@ Data-Fix minors move to 0.20.42.
 
 **Interfaces:** `PdfResults::RecordReader::FiftySplits.settle(events) -> events` (Records::Event list, results changed in place); `MIN_EVIDENCE = 5`; flag code `:lap_not_a_split` (severity :warn), message naming the printed time(s).
 
-- [ ] RED: with 5+ individual 100 m results each holding exactly one lap at 50 m, a 50 m individual result with laps loses them and gets one `:lap_not_a_split` warning naming the printed time; a 50 m result without laps gets nothing.
-- [ ] RED: unchanged when one 100 m result holds 3 laps (25 m step), when fewer than MIN_EVIDENCE 100 m results hold laps, for a relay of 4x50 m, and when there is no 100 m event.
-- [ ] GREEN, then `pdf_results:regress seasons=182,192,202,212,222,232,242,252,262` against the 0.20.38 baseline: only the 9 Emilia 2025 rows change (laps dropped, warning), plus the goandswim version bump.
-- [ ] Focus groups `--tag pdf_parsing --tag guards`; rubocop; CHANGELOG 0.20.41, PATCH '41'; commit; final review (opus); one fix pass.
+- [x] RED: with 5+ individual 100 m results each holding exactly one lap at 50 m, a 50 m individual result with laps loses them and gets one `:lap_not_a_split` warning naming the printed time; a 50 m result without laps gets nothing.
+- [x] RED: unchanged when one 100 m result holds 3 laps (25 m step), when fewer than MIN_EVIDENCE 100 m results hold laps, for a relay of 4x50 m, and when there is no 100 m event.
+- [x] GREEN, then `pdf_results:regress seasons=182,192,202,212,222,232,242,252,262` against the 0.20.38 baseline: only the 9 Emilia 2025 rows change (laps dropped, warning), plus the goandswim version bump.
+- [x] Focus groups `--tag pdf_parsing --tag guards`; rubocop; CHANGELOG 0.20.41, PATCH '41'; commit; final review (opus); one fix pass.

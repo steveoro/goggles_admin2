@@ -24,7 +24,7 @@ Fixed in 0.20.38 (F4, F6 + F3, F1, F2, `goandswim`). Kept by a ruling, with a sp
 
 ### Found by the 0.20.41 regression run
 
-- `dbmeeting` reads the value printed between the time and the score of a 50 m row (the rank points "10,00", "8,00", ... of the Master Christmas 2025; the "0,00" of out-of-race rows in the Toscana regionals) into the lap band, as a 25 m lap. Since 0.20.41 `RecordReader::FiftySplits` drops them (all 7 such PDFs show the 50 m split evidence), but a DBMEETING PDF without 100 m swims would still read them: give the profile the points column. None reached the DB (the committed meetings have no 25 m lap on a 50 m swim).
+- `dbmeeting` reads the value printed between the time and the score of a 50 m row (the rank points "10,00", "8,00", ... of the Master Christmas 2025; the "0,00" of out-of-race rows in the Toscana regionals) into the lap band, as a 25 m lap. Since 0.20.41 `RecordReader::FiftySplits` drops them (all 7 such PDFs show the 50 m split evidence), but a DBMEETING PDF without 100 m swims would still read them: give the profile the points column, with a DBMEETING fixture (a 50 m row printing "10,00": dropped with the 50 m split evidence, kept without), which 0.20.41 does not have (final review). None reached the DB (the committed meetings have no 25 m lap on a 50 m swim).
 
 Left by the 0.20.38 final review:
 

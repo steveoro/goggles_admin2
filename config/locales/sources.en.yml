@@ -134,6 +134,7 @@ en:
           lap_unplaced: "lap time with no lap"
           lap_spacing: "laps not evenly spaced: distances from the labels"
           lap_not_a_split: "value printed on a 50 m swim of a meeting with 50 m splits: not a lap"
+          fifty_splits: "values on 50 m swims of a meeting with 50 m splits not stored as laps (summary)"
           name_or_team: "name or team printed over two lines: check both"
           rank_order: "rank out of time order"
           year: "implausible birth year"
