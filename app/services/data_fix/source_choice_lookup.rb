@@ -6,8 +6,8 @@ module DataFix
   #
   # 0.20.31: the source rule (DataFix::SourceChoice) of one Data-Fix source, for Phase 1 ('_meta.source_choice'), the
   # Step 1 card (DataFix::SourceChoiceComponent) and the prepare job's backstop. The Season board decides the same rule
-  # per row (SeasonBoard::Builder); this lookup sees one file and its folder only, so it does not look for a FIN results
-  # crawl of the same row (which the board would prepare instead).
+  # per row (SeasonBoard::SourceChoices); this lookup sees one file and its folder only (the board's row may hold files
+  # of other folders).
   #
   # .call(source_path) → a SourceChoice::Choice, or nil when the rule does not cover the source:
   # - a provider crawl (FICR, Go&Swim) linked to a FIN event: weighed against the result PDFs of that event
@@ -59,7 +59,7 @@ module DataFix
 
     # True when the folder of +path+ holds a results file of +fin_event_id+ that is neither a provider crawl nor the LT4
     # of one of the row's result PDFs (+readings+), nor a step file or a backup copy: a FIN results crawl, as
-    # SeasonBoard::Builder#fin_results_crawl? counts it.
+    # SeasonBoard::SourceChoices counts it (a legacy-scan LT2 with a typed FIN id too: 0.20.39 final review).
     def fin_results_crawl?(path, fin_event_id, readings)
       pdf_lt4_names = readings.filter_map { |reading| PdfResults::ExtractionPaths.lt4_path_for(reading.pdf_path)&.basename&.to_s }
       path.dirname.glob('*.json').any? do |other|
@@ -67,7 +67,7 @@ module DataFix
         next false if other == path || match.nil? || match[:phase] || match[:backup] || pdf_lt4_names.include?(other.basename.to_s)
 
         facts = probe.call(other.to_s, full: false)
-        facts[:fin_event_id] == fin_event_id && !provider?(facts) && !facts[:pdf_derived] && probe.call(other.to_s, full: true)[:has_results]
+        facts[:fin_event_id] == fin_event_id && !provider?(facts) && probe.call(other.to_s, full: true)[:has_results]
       end
     end
 

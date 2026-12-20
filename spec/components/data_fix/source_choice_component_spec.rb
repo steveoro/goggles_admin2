@@ -78,6 +78,16 @@ RSpec.describe DataFix::SourceChoiceComponent, type: :component do
     expect(page).to have_no_css("form[action='/season_board/handover']")
   end
 
+  # (0.20.39 final review) the handover switches only to a PDF whose error count is known (ResultsHandover#pdf_turned_good?)
+  it 'offers no switch for a PDF chosen with an unknown error count' do
+    allow(SeasonBoard::Builder).to receive(:latest_season).and_return(GogglesDb::Season.find(262))
+    crawl!
+    pdf!(errors: nil)
+    render_for(crawl_path)
+    expect(page).to have_css('#data-fix-source-choice[data-source-choice="pdf"]')
+    expect(page).to have_no_css("form[action='/season_board/handover']")
+  end
+
   it 'offers no switch for a crawl of another season than the board one' do
     allow(SeasonBoard::Builder).to receive(:latest_season).and_return(GogglesDb::Season.find(252))
     crawl!

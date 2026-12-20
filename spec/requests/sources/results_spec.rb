@@ -133,6 +133,28 @@ RSpec.describe 'Sources results' do
     expect(row.text).to include(I18n.t('season_board.activity.prepare_queued'))
   end
 
+  # (0.20.39, D5 M6; final review) the pipeline state goes on the source the board's rule chooses (SeasonBoard::SourceChoices)
+  it 'shows the pipeline state of a row on the crawl the rule chooses over a PDF read with errors', :aggregate_failures do
+    results = [{ 'eventCode' => '50SL', 'results' => [{ 'timing' => '30.00' }] }]
+    crawl = write_data('results.new/242/ficr-lt4.json', { '_meta' => { 'fin_event_id' => '150091' }, 'layoutType' => 4,
+                                                          'meetingURL' => 'https://nuoto.ficr.it/#/NUO/x', 'events' => results }.to_json)
+    pdf_lt4 = write_data('results.new/242/m-res-lt4.json', { '_meta' => { 'source' => 'pdf_profile' }, 'layoutType' => 4, 'meetingURL' => fin_url,
+                                                             'events' => results }.to_json)
+    pdf = write_data('pdfs/242/m-res.pdf', '%PDF')
+    write_data('pdfs/242/downloads.json', { 'version' => 1, 'files' => { 'm-res.pdf' => { 'meetingURL' => fin_url } } }.to_json)
+    PdfResults::ScanState.start!(pdf.to_s, {}, engine: 'profile')
+    PdfResults::ScanState.finish_extraction!(pdf.to_s, PdfResults::Extraction::Result.new(status: :ok, message: 'm', lt4_path: nil, profile_id: 'fin',
+                                                                                          report: { 'errors' => 3 }))
+    { 'ficr' => crawl, 'm-res' => pdf_lt4 }.each do |base, path|
+      source = FactoryBot.create(:ops_pipeline_source, season_id: 242, base:, source_path: path.to_s)
+      FactoryBot.create(:ops_pipeline_run, pipeline_source: source, kind: 'prepare', origin: 'operator', status: 'queued', subject_key: base)
+    end
+
+    get(sources_results_path(season_id: 242))
+    expect(row_for('ficr-lt4.json').text).to include(I18n.t('season_board.activity.prepare_queued'))
+    expect(row_for('m-res-lt4.json').text).not_to include(I18n.t('season_board.activity.prepare_queued'))
+  end
+
   it 'shows the pipeline state of a prepared non-FIN source with its next step' do
     source = FactoryBot.create(:ops_pipeline_source, season_id: 242, base: '2025-06-24-Riccione', source_path: microplus.to_s,
                                                      stage: 'needs_review', review_phase: 2, review_count: 3)

@@ -84,7 +84,8 @@ module DataFix
 
     # (0.20.39) The FIN event of the crawl when the card offers the board row's "Switch to the PDF" (POST
     # season_board/handover: SeasonBoard::ResultsHandover moves the crawl's steps to the backup folder, then the PDF's
-    # LT4 is prepared), else nil: on the crawl, the rule choosing the PDF, the crawl in the folder of the board's season.
+    # LT4 is prepared), else nil: on the crawl, the rule choosing the PDF with a known error count (as the handover
+    # requires: ResultsHandover#pdf_turned_good?), the crawl in the folder of the board's season.
     def switch_fin_event_id
       return @switch_fin_event_id if defined?(@switch_fin_event_id)
 
@@ -92,7 +93,7 @@ module DataFix
     end
 
     def switch_offered?
-      on_crawl? && choice.pdf? && File.basename(File.dirname(@source_path)) == SeasonBoard::Builder.latest_season&.id.to_s
+      on_crawl? && choice.pdf? && choice.pdf_checked && File.basename(File.dirname(@source_path)) == SeasonBoard::Builder.latest_season&.id.to_s
     end
 
     def crawler_warnings = crawl_facts[:warnings]

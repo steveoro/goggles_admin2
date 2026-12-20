@@ -60,6 +60,21 @@ RSpec.describe DataFix::SourceChoiceLookup do
     expect(lookup(lt4)).to be_nil
   end
 
+  # (0.20.39 final review) the card follows the board: the LT4 of a PDF with no reading of the row (an alias copy
+  # extracted by hand) is a results source the board counts as a FIN results crawl (SeasonBoard::SourceChoices), so
+  # neither takes the rule
+  it 'covers no source of a row whose folder holds the LT4 of a PDF the row does not read, as the board', :aggregate_failures do
+    path = write!('ficr-lt4.json', '_meta' => { 'fin_event_id' => '150091' }, 'layoutType' => 4, 'meetingURL' => 'https://nuoto.ficr.it/#/NUO/x',
+                                   'events' => [{ 'eventCode' => '50SL', 'results' => [{ 'timing' => '30.00' }] }])
+    lt4 = pdf!
+    write!('m-res-copy-lt4.json', 'layoutType' => 4, 'meetingURL' => fin_url, '_meta' => { 'source' => 'pdf_profile' },
+                                  'events' => [{ 'eventCode' => '50SL', 'results' => [{ 'timing' => '30.00' }] }])
+    board = SeasonBoard::SourceChoices.new(season_id: 262, data_dir: root).apply!(SeasonBoard::DiskIndex.new(season_id: 262, data_dir: root).for('150091'))
+
+    expect(board.source_choice).to be_nil
+    expect([lookup(path), lookup(lt4)]).to eq([nil, nil])
+  end
+
   it 'still covers the crawl next to a result-free FIN crawl (a meeting crawled before its results), a phase file or a backup' do
     path = crawl!
     write!('2026-11-08-m.json', 'layoutType' => 2, 'meetingURL' => fin_url, 'sections' => [], '_meta' => { 'meeting_only' => true })

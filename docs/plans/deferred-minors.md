@@ -38,6 +38,12 @@ Fixed in 0.20.39, but one line kept by a ruling:
 
 - a linked crawl in review blocks the clean-up of the FIN entry's result-free LT2 (`Cleanup::Safety#entry_refusal` checks every base of the entry): kept, the conservative side (the LT2 moves once the crawl's review ends or it is committed; no data at risk, one redundant file left in `results.new` meanwhile).
 
+### Left by the 0.20.39 final review
+
+- `Sources::CrawlLink#link!` answers "the source is being built" also when the ops DB cannot be read (`busy_base_refusal` reason `:ops_unavailable`): give that reason its own text.
+- `crawler/server/utility.js` `withFinEventLink` reads every `*-lt4.json` of the season folder in full (`linkOfSameMeeting`) even when the crawl request carries a FIN id: read only the head, or skip the scan when an id is given (negligible today: 54 sources, 13 MB at most).
+- (pre-existing) `docs/season_board.md` says a row whose PDF LT4 has an unknown error count "waits for Switch to the PDF on the row", but the row never offers it (`:pdf_turned_good` needs a known error count, as `ResultsHandover` does): let the forced handover take an unknown count, or correct the doc.
+
 ## External watchers
 
 ### Listings and matcher (E1, 0.20.32)
