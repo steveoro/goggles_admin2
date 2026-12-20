@@ -68,7 +68,7 @@ it:
         help: 'Spento per impostazione predefinita. Una volta al giorno legge gli elenchi degli eventi di FICR e Go&Swim (una richiesta per sito e anno) e abbina ogni evento a un meeting della stagione della plancia, così un meeting con i risultati su quei siti viene trovato il giorno stesso. Legge soltanto gli elenchi: nessun crawl, nessuna preparazione. Spento: solo il pulsante Controlla FICR / Go&Swim della plancia invia le richieste.'
       auto_external_crawl:
         label: 'Crawl automatico degli abbinamenti FICR e Go&Swim'
-        help: "Spento per impostazione predefinita. Scarica da solo i risultati FICR o Go&Swim di un meeting abbinato con certezza (mai uno dubbio) una volta concluso, quando la riga della plancia non ha risultati da nessuna parte: un crawl per riga, mai due volte lo stesso evento, entro il limite dei crawl automatici. Il crawl arriva collegato alla sua riga; il PDF dei risultati resta al primo posto (regola delle fonti). Spento: solo i pulsanti Crawl da FICR / Go&Swim scaricano."
+        help: "Spento per impostazione predefinita. Scarica da solo i risultati FICR o Go&Swim di un meeting abbinato con certezza (mai uno dubbio) una volta concluso, quando la riga della plancia non ha risultati da nessuna parte: un crawl per riga, mai due volte lo stesso evento, entro il limite dei crawl automatici. Il crawl arriva collegato alla sua riga; il PDF dei risultati resta al primo posto (regola delle fonti). I crawl seguono ogni controllo degli elenchi: quello giornaliero (interruttore sopra) o il pulsante Controlla FICR / Go&Swim della plancia. Spento: solo i pulsanti Crawl da FICR / Go&Swim scaricano."
     pdf_extract:
       reasons:
         lt4_exists: 'già estratto (il suo file LT4 è in results.new o in results.done)'

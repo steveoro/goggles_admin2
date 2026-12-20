@@ -83,6 +83,16 @@ RSpec.describe 'Season board external listings' do
         expect(response).to redirect_to(season_board_path(anchor: 'season-board-row-150645'))
       end
 
+      # (0.20.39 deferred, E2) an invalid request is not "already queued or running"
+      it "says why a crawl request is invalid (a URL its site's kind refuses), never that it is already queued", :aggregate_failures do
+        listing = external_listing!(external_id: '2026/22/2000', url: 'https://example.org/not-a-ficr-page')
+
+        expect { post(season_board_external_crawl_path(listing)) }.not_to have_enqueued_job(SourceCrawlJob)
+        expect(flash[:warning]).to eq(I18n.t('season_board.external_watch.flash.crawl_invalid', name: listing.title,
+                                                                                                problems: I18n.t('sources.crawl.errors.invalid_url_ficr')))
+        expect(flash[:warning]).not_to eq(I18n.t('season_board.external_watch.flash.crawl_busy', name: listing.title))
+      end
+
       it 'refuses a doubtful listing, a meeting not started yet, or a row that has results' do
         doubtful = external_listing!(external_id: '1', verdict: 'probable')
         future = external_listing!(external_id: '2', first_date: Date.new(2027, 1, 10))

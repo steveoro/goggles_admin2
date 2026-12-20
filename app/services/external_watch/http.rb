@@ -8,15 +8,18 @@ module ExternalWatch
   #
   # One JSON GET of a site's public list (no credentials, no cookies). Never raises: answers [json, nil] or
   # [nil, error text] (status other than 2xx, a body that is not JSON, a timeout, a connection error).
+  # (0.20.40) The check runs on the one-thread 'default' worker: a site that hangs holds it OPEN_TIMEOUT + READ_TIMEOUT
+  # per request at most (three requests: about a minute and a quarter).
   #
   module Http
-    TIMEOUT = 30
+    OPEN_TIMEOUT = 10
+    READ_TIMEOUT = 15
 
     module_function
 
-    def get_json(url, timeout: TIMEOUT)
+    def get_json(url, open_timeout: OPEN_TIMEOUT, read_timeout: READ_TIMEOUT)
       uri = URI(url)
-      response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https', open_timeout: timeout, read_timeout: timeout) do |http|
+      response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https', open_timeout:, read_timeout:) do |http|
         http.get(uri.request_uri, 'Accept' => 'application/json')
       end
       return [nil, "HTTP #{response.code}"] unless response.is_a?(Net::HTTPSuccess)

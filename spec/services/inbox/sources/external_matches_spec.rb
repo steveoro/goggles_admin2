@@ -26,6 +26,16 @@ RSpec.describe Inbox::Sources::ExternalMatches do
     expect(item.secondary_action).to have_attributes(path: "/season_board/external_listings/#{listing.id}/dismiss", http_method: :post)
   end
 
+  # (0.20.39 deferred, E2) the newest MAX_ITEMS doubtful listings all on rows with results must not hide the others
+  it 'asks about an older listing of an open row even when the newest ones are all on rows with results' do
+    old = external_listing!(verdict: 'probable', fin_event_id: '150646', first_seen_at: Time.zone.parse('2026-12-01 10:00'))
+    (described_class::MAX_ITEMS + 2).times do |index|
+      external_listing!(verdict: 'probable', fin_event_id: '150647', candidates: ['150647'], first_seen_at: Time.zone.parse('2026-12-18 10:00') + index.minutes)
+    end
+
+    expect(described_class.new.items(context).map(&:key)).to eq(["external_match:#{old.id}:150646"])
+  end
+
   it 'asks once per candidate row of an ambiguous listing (rows no longer on the board skipped)' do
     listing = external_listing!(verdict: 'ambiguous', fin_event_id: nil, candidates: %w[150645 150646 999])
     items = described_class.new.items(context)

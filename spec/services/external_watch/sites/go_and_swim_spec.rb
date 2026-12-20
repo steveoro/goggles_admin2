@@ -31,6 +31,22 @@ RSpec.describe ExternalWatch::Sites::GoAndSwim do
     expect(described_class.new.listings(season).listings.map(&:title)).to include("2^ Trofeo sotto l'albero di Natale")
   end
 
+  # (0.20.39 deferred, E1) an empty list or a season-key format change is not a quiet season
+  it 'gives an error for an empty list and for a list whose season keys are all of another format', :aggregate_failures do
+    stub_request(:get, url).to_return(status: 200, body: '[]')
+    expect(described_class.new.listings(season)).to have_attributes(listings: [], error: a_string_including('empty list'))
+
+    stub_request(:get, url).to_return(status: 200, body: [{ 'eventId' => 'a1', 'eventDescription' => 'X', 'startDate' => '2026-11-28',
+                                                            'swimSeasonId' => '2026/2027' }].to_json)
+    expect(described_class.new.listings(season)).to have_attributes(listings: [], error: a_string_including('season keys'))
+  end
+
+  it 'stays ok, with no listing, for a list holding other seasons only' do
+    stub_request(:get, url).to_return(status: 200, body: [{ 'eventId' => 'a1', 'eventDescription' => 'X', 'startDate' => '2025-11-28',
+                                                            'swimSeasonId' => '25-26' }].to_json)
+    expect(described_class.new.listings(season)).to have_attributes(listings: [], error: nil)
+  end
+
   it 'gives an error and no listing on an error page, HTML or a non-list answer' do
     [
       -> { stub_request(:get, url).to_return(status: 500, body: 'oops') },

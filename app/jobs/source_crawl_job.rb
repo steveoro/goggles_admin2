@@ -122,11 +122,35 @@ class SourceCrawlJob < ApplicationJob # rubocop:disable Metrics/ClassLength
 
   # An automatic run of a kind outside AUTO_KINDS, or with its switch (AUTO_SWITCHES, or the master one) off or
   # unreadable, is refused before anything starts (raises Failure: the queued entry is closed as failed).
+  # (0.20.40) A refused automatic provider crawl never ran: its listings get their attempt back (#release_external_listings).
   def refuse_automatic!
     return unless automatic?
     raise Failure, I18n.t('sources.crawl.auto_kind_refused', kind: @request.kind) unless AUTO_KINDS.include?(@request.kind)
+    return if DataFix::Automation.enabled?(AUTO_SWITCHES.fetch(@request.kind))
 
-    raise Failure, I18n.t('pipeline_automation.reasons.automation_paused') unless DataFix::Automation.enabled?(AUTO_SWITCHES.fetch(@request.kind))
+    release_external_listings(@request.kind, @request.url)
+    raise Failure, I18n.t('pipeline_automation.reasons.automation_paused')
+  end
+
+  # (0.20.40) A DB restore drops the job: an automatic provider crawl gives its listings their attempt back (ops DB only).
+  def skipped_by_db_restore
+    args = arguments.first.to_h.symbolize_keys
+    release_external_listings(args[:kind].to_s, args[:url]) if args[:origin].to_s == 'auto'
+  end
+
+  # An 'external_watch.auto_crawl_released' event for each listing of the provider crawl (+kind+, +url+) not crawled nor
+  # dismissed: ExternalWatch::CrawlPlanner may try it again (never raises).
+  def release_external_listings(kind, url)
+    return unless Sources::CrawlKinds::PROVIDER_KINDS.include?(kind) && url.present?
+
+    Ops.safely do
+      next unless Ops.available?
+
+      Ops::ExternalListing.where(site: kind, url: url.to_s).where.not(status: %w[dismissed crawled]).find_each do |listing|
+        Ops.record_event!(kind: ExternalWatch::CrawlPlanner::RELEASED_KIND, actor: 'job', season_id: listing.season_id, subject_type: 'external_listing',
+                          subject_key: listing.id, data: { 'site' => kind, 'url' => url.to_s, 'fin_event_id' => listing.fin_event_id })
+      end
+    end
   end
 
   # The end message of a calendar run: the new files, unless no new calendar CSV with data rows came (an empty or

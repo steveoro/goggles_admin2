@@ -10,9 +10,13 @@ module ExternalWatch
   # - a listing seen for the first time is stored with its verdict; an undecided one ('new') is matched again at
   #   every run (a FIN row that appears later is found then; a sure match whose row is gone turns unmatched);
   # - a confirmed, dismissed or crawled listing only gets its site data and last_seen_at refreshed;
-  # - a site that fails (error page, timeout, unexpected answer) leaves its stored listings as they are.
+  # - a site that fails (error page, timeout, unexpected answer, a save error: 0.20.40) leaves its stored listings as they
+  #   are; the other sites are summed up as usual;
+  # - (0.20.40) with no FIN row to match (an empty or missing board summary), the stored undecided listings keep their
+  #   verdict (no evidence against it); a new listing is stored unmatched and matched again at the next run.
   # The last answer of each site is kept in the ops snapshot 'external_watch:<site>:<season id>' (listings and error);
-  # with reuse_within (Check now: 10 minutes) a younger answer without error is used instead of a new request.
+  # with reuse_within (Check now: 10 minutes) a younger answer without error and with listings (0.20.40) is used
+  # instead of a new request.
   # Without the ops DB it does nothing (Summary#error). Never raises.
   #
   class Run
@@ -57,6 +61,7 @@ module ExternalWatch
     end
 
     def run_site(site, matcher)
+      reused = false
       result, reused = answer_of(site)
       return site_summary(site, [], error: result.error, reused:) unless result.ok?
 
@@ -64,6 +69,9 @@ module ExternalWatch
         result.listings.map { |listing| store!(listing, matcher) }.tap { |stored| demote_twins!(stored) }
       end
       site_summary(site, records, error: nil, reused:)
+    rescue StandardError => e
+      Rails.logger.error("[ExternalWatch::Run] #{site}: #{e.class}: #{e.message}")
+      site_summary(site, [], error: "#{e.class}: #{e.message}".truncate(200), reused:)
     end
 
     def site_summary(site, records, error:, reused:)
@@ -92,7 +100,7 @@ module ExternalWatch
       record = Ops::Snapshot.read(key)
       return unless record && record.taken_at > @now - @reuse_within && record.payload['error'].nil?
 
-      Array(record.payload['listings']).map { |hash| listing_from(hash) }
+      Array(record.payload['listings']).map { |hash| listing_from(hash) }.presence
     end
 
     def payload_of(listing)
@@ -116,7 +124,7 @@ module ExternalWatch
       record.assign_attributes(title: listing.title, first_date: listing.first_date, last_date: listing.last_date, town: listing.town,
                                url: listing.url, season_id: @season.id, last_seen_at: @now)
       record.first_seen_at ||= @now
-      if record.new_record? || record.undecided?
+      if record.new_record? || (record.undecided? && matcher.rows?)
         match = matcher.call(listing)
         record.assign_attributes(verdict: match.verdict.to_s, fin_event_id: match.fin_event_id, candidates: match.candidates)
       end

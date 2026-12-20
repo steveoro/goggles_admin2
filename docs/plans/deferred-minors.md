@@ -2,7 +2,7 @@
 
 The Minor findings of the final reviews of the PDF reader track, the crawl fallback and the external watchers, left unfixed by the review rule (Critical and Important fixed, Minor deferred). Moved here from the plans' working ledgers (git-ignored) on 2026-12-20 so they survive. Pick any for a sweep; none loses data today.
 
-The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37, the PDF reader in 0.20.38, the crawls and the crawl fallback in 0.20.39.
+The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37, the PDF reader in 0.20.38, the crawls and the crawl fallback in 0.20.39, the external watchers in 0.20.40.
 
 ## PDF rake tasks
 
@@ -46,23 +46,11 @@ Fixed in 0.20.39, but one line kept by a ruling:
 
 ## External watchers
 
-### Listings and matcher (E1, 0.20.32)
+Fixed in 0.20.40, but three lines kept by a ruling:
 
-- names.rb Roman numerals followed by ^ º ª ("II^ Trofeo Abruzzo") are not read (missed edition: safe direction).
-- SEASONAL misses inflected forms (invernali, estivi, primaverili, natalizia, ...), so they count as distinctive words.
-- an empty site answer (Go&Swim [] or a season-key format change) is ok? with 0 listings and reused for 10 minutes.
-- a board with no FIN rows re-scores every undecided listing to unmatched (flags flicker).
-- FICR Place dates that disagree with Data are used silently (such a listing ends unmatched).
-- a save error in the second site reports sites: [] although the first site was stored; rescue per site.
-- the default worker has 1 thread; 30 s open + 30 s read timeouts can hold it ~3 minutes; use 10-15 s.
-
-### Automatic crawl and PDF vs crawl card (E2 + E3, 0.20.33-0.20.34)
-
-- inbox limit before the open-rows filter can starve questions (external_matches.rb ~29).
-- planner trace fails open on an ops read error; trace written at queue time, a refused/skipped job uses up the one attempt.
-- misleading "already queued" flash when the crawl request is invalid (external_listings_controller ~41).
-- comparison card field names and report in English in the Italian UI; no code version in the cache key; a failing comparison is not cached; crawl file parsed twice on a cold cache.
-- auto_external_crawl help does not say crawls follow a check (with auto_external_watch off, only the operator's Check).
+- the comparison card's full text report (the `<details>` under the card) stays in English: it is the `pdf_results:compare_crawl` report, shared with the terminal; its summary line, field names included, follows the page language.
+- the crawl file is parsed twice on a cold cache (the card's facts and the comparison, each cached per file version): once per file change, not per page.
+- the "Needs you" source reads every doubtful listing of the season (a few dozen at most) before keeping the first 10 open questions.
 
 ## Data-Fix
 

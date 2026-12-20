@@ -159,6 +159,16 @@ it:
         summary: 'PDF contro crawl: %{paired} risultati appaiati, %{only_pdf} solo nel PDF, %{only_crawl} solo nel crawl'
         different: '; campi diversi: %{fields}'
         same: '; i risultati appaiati coincidono'
+        fields:
+          time: 'tempo'
+          category: 'categoria'
+          rank: 'posizione'
+          gender: 'sesso'
+          team: 'squadra'
+          name: 'nome'
+          dsq: 'squalifica'
+          laps: 'passaggi'
+          relay_time: 'tempo staffetta'
     pdf_profile_outdated:
       title: 'Estratto con una versione precedente del suo profilo di layout (%{profile} v%{from}, ora v%{to}).'
       text: 'Estrai di nuovo %{name} con la v%{to}: si ricostruiscono solo gli step i cui dati cambiano con la nuova estrazione, insieme agli step che ne dipendono; gli altri restano come sono, modifiche comprese.'

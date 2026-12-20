@@ -33,6 +33,7 @@ it:
         confirmed: "Evento FICR / Go&Swim confermato per un meeting"
         dismissed: "Evento FICR / Go&Swim scartato"
         auto_crawl_queued: "Crawl automatico di un abbinamento certo FICR / Go&Swim accodato"
+        auto_crawl_released: "Crawl automatico di un abbinamento FICR / Go&Swim non eseguito (rifiutato o scartato): si può ritentare"
       fin:
         watch_changed: "Pagina eventi FIN cambiata"
         watch_acknowledged: "Modifica della pagina eventi FIN segnata come vista"

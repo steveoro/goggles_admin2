@@ -81,9 +81,34 @@ RSpec.describe ExternalWatch::Run do
 
   it 'turns a sure listing whose row is gone back to unmatched' do
     run!
-    run!(rows: [])
+    run!(rows: [saronno])
 
     expect(listing('2026/22/2000')).to have_attributes(verdict: 'unmatched', fin_event_id: nil, candidate_ids: [])
+  end
+
+  # (0.20.39 deferred, E1) an empty board (no FIN rows: a failed or missing summary) is no evidence against a match
+  it 'keeps the verdicts of the undecided listings when the board has no FIN rows, and stores a new listing unmatched', :aggregate_failures do
+    run!(sites: %w[ficr])
+    Ops::ExternalListing.where(site: 'ficr', external_id: '2026/67/10621').delete_all
+
+    run!(rows: [], at: now + 1.day, sites: %w[ficr])
+
+    expect(listing('2026/22/2000')).to have_attributes(verdict: 'sure', fin_event_id: '150645', candidate_ids: ['150645'], last_seen_at: now + 1.day)
+    expect(listing('2026/67/10621')).to have_attributes(verdict: 'unmatched', first_seen_at: now + 1.day)
+  end
+
+  # (0.20.39 deferred, E1) one site failing to save never hides the other's outcome
+  it 'sums up each site on its own when the second one fails to save', :aggregate_failures do
+    allow(Ops::ExternalListing).to receive(:find_or_initialize_by).and_call_original
+    allow(Ops::ExternalListing).to receive(:find_or_initialize_by).with(hash_including(site: 'goandswim')).and_raise(ActiveRecord::StatementInvalid,
+                                                                                                                     'disk I/O error')
+
+    summary = run!
+
+    expect(summary.error).to be_nil
+    expect(summary.ok?).to be(false)
+    expect(summary.sites.map { |site| [site.site, site.listings, site.error.present?] }).to eq([['ficr', 17, false], ['goandswim', 0, true]])
+    expect(summary.sites.last.error).to include('disk I/O error')
   end
 
   it 'keeps the stored listings of a site that fails, and says why' do
@@ -103,6 +128,17 @@ RSpec.describe ExternalWatch::Run do
     expect(a_request(:get, ficr2026)).to have_been_made.once
     expect(a_request(:get, gas_url)).to have_been_made.once
     expect(listing('2026/22/2000').last_seen_at).to eq(now + 5.minutes)
+  end
+
+  # (0.20.39 deferred, E1) an answer without listings for the season is asked again (a site or format hiccup)
+  it 'never reuses a stored answer without listings' do
+    other_season = [{ 'eventId' => 'a1', 'eventDescription' => 'X', 'startDate' => '2025-11-28', 'swimSeasonId' => '25-26' }]
+    stub_request(:get, gas_url).to_return(body: other_season.to_json)
+    expect(run!(sites: %w[goandswim]).sites.first).to have_attributes(listings: 0, error: nil)
+    stub_request(:get, gas_url).to_return(body: Rails.root.join('spec/fixtures/external_watch/goandswim-eventlist.json').read)
+    summary = run!(at: now + 5.minutes, reuse_within: 10.minutes, sites: %w[goandswim])
+
+    expect([summary.sites.first.reused, summary.sites.first.listings]).to eq([false, 25])
   end
 
   it 'asks again when the stored answer is older' do

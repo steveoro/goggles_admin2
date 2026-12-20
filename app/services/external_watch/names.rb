@@ -9,7 +9,8 @@ module ExternalWatch
   #   title shares (STOP: 'trofeo', 'master', 'città', ...) nor the SEASONAL ones;
   # - #seasonal_words: the seasonal words ('natale', 'christmas', ...): many meetings of a month share them, so they
   #   count only next to another signal (the town or the edition);
-  # - #edition: the edition number ('25°', '1^', '1ª', a leading '7 ', a Roman 'XXI' / 'XVIII°'), nil without one;
+  # - #edition: the edition number ('25°', '1^', '1ª', a leading '7 ', a Roman 'XXI' / 'XVIII°' / 'II^' / 'IIIª'), nil
+  #   without one;
   # - #not_masters?: a title naming a youth, lifesaving or para meeting (NOT_MASTERS) and not 'master' (0.20.32 review:
   #   such a meeting is never sure, however well it fits the dates, the town and a word).
   #
@@ -19,8 +20,10 @@ module ExternalWatch
       edizione ediz prova tappa manifestazione swim swimming gara gare nazionale internazionale circuito circuit cup
       trophy club sport asd ssd della delle dello degli del dei di da the and con per sotto
     ].freeze
-    SEASONAL = %w[natale natalizio christmas xmas winter inverno invernale estate estivo estiva summer primavera autunno
-                  befana capodanno pasqua carnevale].freeze
+    # (0.20.40) with their inflected forms; never 'pasquale' (a first name: 'Memorial Pasquale ...').
+    SEASONAL = %w[natale natalizio natalizia natalizi natalizie christmas xmas winter inverno invernale invernali estate estivo
+                  estiva estivi estive summer primavera primaverile primaverili autunno autunnale autunnali befana capodanno pasqua
+                  carnevale].freeze
     NOT_MASTERS = %w[
       esordienti ragazzi categoria cadetti junior juniores assoluti assoluto squadre salvamento lifesaving fisdir finp propaganda
       giovanili disabili paralimpico paralimpici
@@ -28,7 +31,7 @@ module ExternalWatch
     MASTERS = %w[master masters].freeze
     ORDINAL = /(\d{1,3})\s*[°ºª^]/
     LEADING_NUMBER = /\A\s*(\d{1,3})\s+\p{Alpha}/
-    ROMAN = /\A\s*([IVXLC]+)(?:°|\s)|\b([IVXLC]+)°/
+    ROMAN = /\A\s*([IVXLC]+)(?:[°ºª^]|\s)|\b([IVXLC]+)[°ºª^]/
     VALID_ROMAN = /\A(?=[IVXLC])C{0,3}(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})\z/
     ROMAN_VALUES = { 'I' => 1, 'V' => 5, 'X' => 10, 'L' => 50, 'C' => 100 }.freeze
 

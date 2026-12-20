@@ -17,6 +17,7 @@ en:
         not_started: 'Not crawled: the meeting has not started yet.'
         crawl_queued: 'Crawl of "%{name}" queued: it will show on its board row, then the source rule decides what is prepared.'
         crawl_busy: 'The crawl of "%{name}" is already queued or running.'
+        crawl_invalid: 'The crawl of "%{name}" cannot be queued: %{problems}.'
       crawl:
         ficr: 'Crawl from FICR'
         goandswim: 'Crawl from Go&Swim'

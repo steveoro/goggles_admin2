@@ -197,3 +197,61 @@ Reference: the regress baselines saved at 0.20.38 (no reader change is planned h
 ### Task 19: docs and release
 
 - [ ] CHANGELOG 0.20.39, PATCH '39', the D1/D2/Go&Swim/D4/D5 lines out of `deferred-minors.md` (or kept with their rulings); focus groups `crawls`, `data_import`, `pdf_parsing`, `guards`, mocha, rubocop; final review (opus), one fix pass, commit on main.
+
+## 0.20.40: external watchers
+
+The E1 (0.20.32) and E2 + E3 (0.20.33-0.20.34) sections of `docs/plans/deferred-minors.md`. Specs never reach the sites (WebMock / fake `http:`). Focus groups: `--tag external_watch --tag guards` (i18n parity), plus `spec/services/data_fix/crawl_comparison_summary_spec.rb` and `spec/components/data_fix/source_choice_component_spec.rb` (crawls).
+
+### Review Focus (0.20.40)
+
+1. A site answer with listings is matched, stored and reused exactly as before (same verdicts, same 10-minute reuse).
+2. An edition written with `°` (Arabic or Roman) and the seasonal words already listed give the same signals as before.
+3. A run with board rows re-scores the undecided listings as before; confirmed / dismissed / crawled ones are never re-scored.
+4. A planner pass with a readable ops DB queues the same crawls as before (one per row, budget, never twice a listing that was crawled or failed).
+5. The inbox shows the same questions when fewer than MAX_ITEMS doubtful listings exist.
+
+### Task 20: edition and seasonal words (E1 names.rb)
+
+**Files:** `app/services/external_watch/names.rb`, `spec/services/external_watch/names_spec.rb`
+
+- [ ] RED/GREEN: `Names.edition('II^ Trofeo Abruzzo') == 2`, `'XVIIIº Memorial' == 18`, `'IIIª Coppa' == 3`, `'XXI° Trofeo' == 21` (as today), `'Trofeo Città di X' == nil`.
+- [ ] RED/GREEN: `Names.seasonal_words` takes the inflected forms (`invernali`, `estivi`, `estive`, `estivo`, `primaverile`, `primaverili`, `autunnale`, `autunnali`, `natalizia`, `natalizie`, `natalizi`) and `Names.words` no longer lists them; `pasquale` stays a distinctive word (a first name: "Memorial Pasquale ...").
+
+### Task 21: site readers and timeouts (E1 sites, http)
+
+**Files:** `app/services/external_watch/sites/{ficr,go_and_swim}.rb`, `app/services/external_watch/http.rb`, their specs
+
+- [ ] RED/GREEN: Go&Swim `[]` is a failed SiteResult ("empty list"); a non-empty list where no entry has a season key like `26-27` is failed ("unexpected season keys"); a list with other seasons only stays ok with 0 listings.
+- [ ] RED/GREEN: a FICR entry whose Place dates disagree with `Data` gets the widest span of the two (first = min, last = max): the matcher sees both days (an event longer than MAX_SURE_DAYS is probable at most).
+- [ ] RED/GREEN: `Http::OPEN_TIMEOUT == 10`, `Http::READ_TIMEOUT == 15`, passed to `Net::HTTP.start`.
+
+### Task 22: the run (E1 run.rb)
+
+**Files:** `app/services/external_watch/run.rb`, `spec/services/external_watch/run_spec.rb`
+
+- [ ] RED/GREEN: a stored answer with 0 listings is not reused (a new request).
+- [ ] RED/GREEN: with no FIN rows (empty board), a stored undecided listing keeps its verdict and candidates; a new listing is stored unmatched (re-scored at the next run).
+- [ ] RED/GREEN: a save error on the second site leaves the first site's summary (with its counts) and gives the second an error; `Summary#ok?` false.
+
+### Task 23: planner, inbox, controller, switch help (E2)
+
+**Files:** `app/services/external_watch/crawl_planner.rb`, `app/jobs/source_crawl_job.rb`, `app/services/inbox/sources/external_matches.rb`, `app/controllers/external_listings_controller.rb`, `config/locales/{season_board,pipeline_automation}.{en,it}.yml`, specs
+
+- [ ] RED/GREEN: the planner queues nothing when the trace cannot be read (ops read error): fail closed.
+- [ ] RED/GREEN: an automatic provider crawl refused at start (switch off) records `external_watch.auto_crawl_released` for its listings (site + url, not crawled/dismissed); the planner counts a listing attempted only when its last `auto_crawl_queued` is newer than its last `auto_crawl_released`. A DB-restore skip of an automatic provider crawl does the same (`skipped_by_db_restore`, ops DB only).
+- [ ] RED/GREEN: the inbox shows the doubtful listings of open rows even when the MAX_ITEMS newest are on rows with results (filter before the limit).
+- [ ] RED/GREEN: an invalid crawl request (e.g. a listing URL the site's kind refuses) flashes "crawl_invalid" naming the problems, never "already queued or running".
+- [ ] `auto_external_crawl` help (en/it): the crawls follow each check: the daily one (switch above) or the board's Check button.
+
+### Task 24: the comparison card (E3)
+
+**Files:** `app/services/data_fix/crawl_comparison_summary.rb`, `app/components/data_fix/source_choice_component.rb`, `config/locales/data_fix_pipeline.{en,it}.yml`, specs
+
+- [ ] RED/GREEN: the card's "fields" names come from i18n (`data_fix.source_choice.comparison.fields.<field>`, falling back to the field name); Italian labels in `it`.
+- [ ] RED/GREEN: a comparison that raises is cached as nil (the second call does not compare again).
+- Ruling candidates: the full text report stays in English (it is the `pdf_results:compare_crawl` report, shared with the terminal); the crawl file parsed twice on a cold cache stays (each read cached per file version).
+
+### Task 25: docs and release
+
+- [ ] CHANGELOG 0.20.40, `lib/version.rb` PATCH '40', the E1 / E2 + E3 lines removed from deferred-minors (or kept with their ruling), docs (`docs/season_board.md` external watchers section).
+- [ ] Focus groups `--tag external_watch --tag guards --tag crawls`, rubocop on the changed files; commit; final review (opus); one fix pass; commit.

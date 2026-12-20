@@ -54,4 +54,11 @@ RSpec.describe DataFix::CrawlComparisonSummary do
     allow(PdfResults::CrawlComparison).to receive(:call).and_raise(KeyError, 'events')
     expect(summary).to be_nil
   end
+
+  # (0.20.39 deferred, E3) the stepper renders the card on every step page: a failing pair is not compared again
+  it 'remembers a failing comparison for the same pair of file versions' do
+    allow(PdfResults::CrawlComparison).to receive(:call).and_raise(KeyError, 'events')
+    2.times { expect(summary).to be_nil }
+    expect(PdfResults::CrawlComparison).to have_received(:call).once
+  end
 end

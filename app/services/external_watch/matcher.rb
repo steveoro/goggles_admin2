@@ -33,6 +33,9 @@ module ExternalWatch
       @rows = rows.select { |row| row.fin_event_id.present? && row.first_date }
     end
 
+    # True when there is a FIN row to match with (ExternalWatch::Run re-scores the stored listings only then).
+    def rows? = @rows.any?
+
     def call(listing)
       signals = @rows.select { |row| overlap?(listing, row) }.map { |row| signals_of(listing, row) }
       strong = sure_possible?(listing) ? signals.select(&:strong?) : []

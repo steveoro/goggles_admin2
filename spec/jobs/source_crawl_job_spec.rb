@@ -407,6 +407,30 @@ RSpec.describe SourceCrawlJob do
                                                                         message: I18n.t('pipeline_automation.reasons.automation_paused'))
       end
 
+      # (0.20.39 deferred, E2) the planner's one attempt is given back: the refused crawl never ran
+      it 'releases the listings of an automatic FICR crawl refused at start, so the planner may try them again', :aggregate_failures do
+        url = 'https://nuoto.ficr.it/#/NUO/programma/x/2026/22/2000'
+        listing = external_listing!(url:)
+        crawled = external_listing!(url:, external_id: '2026/22/2001', status: 'crawled')
+        ficr = request(kind: 'ficr', url:, fin_event_id: '150645')
+        described_class.perform_now(**ficr.to_job_args, key: '150645', label: ficr.label, origin: 'auto')
+
+        released = Ops::Event.where(kind: ExternalWatch::CrawlPlanner::RELEASED_KIND)
+        expect(released.pluck(:subject_type, :subject_key)).to eq([['external_listing', listing.id.to_s]])
+        expect(released.pluck(:subject_key)).not_to include(crawled.id.to_s)
+      end
+
+      it 'releases the listings of an automatic provider crawl dropped by a DB restore, and nothing for an operator one' do
+        url = 'https://risultati.goandswim.it/evento/1234'
+        listing = external_listing!(site: 'goandswim', url:)
+        gas = request(kind: 'goandswim', url:, fin_event_id: '150645')
+        described_class.new(**gas.to_job_args, key: '150645', label: gas.label, origin: 'operator').send(:skipped_by_db_restore)
+        expect(Ops::Event.where(kind: ExternalWatch::CrawlPlanner::RELEASED_KIND)).to be_empty
+
+        described_class.new(**gas.to_job_args, key: '150645', label: gas.label, origin: 'auto').send(:skipped_by_db_restore)
+        expect(Ops::Event.where(kind: ExternalWatch::CrawlPlanner::RELEASED_KIND).pluck(:subject_key)).to eq([listing.id.to_s])
+      end
+
       it 'runs an automatic Go&Swim crawl with auto_external_crawl on, whatever auto_calendar says' do
         DataFix::Automation.store!(:auto_external_crawl, true)
         DataFix::Automation.store!(:auto_calendar, false)

@@ -26,8 +26,10 @@ module Inbox
         return [] unless summary
 
         names = summary.rows.select { |row| ExternalWatch::BoardListings.open?(row) }.to_h { |row| [row.fin_event_id.to_s, row.name] }
-        listings = Ops.safely([]) { Ops::ExternalListing.for_season(summary.season_id).doubtful.order(first_seen_at: :desc).limit(MAX_ITEMS).to_a }
-        listings.flat_map { |listing| items_for(listing, names) }.first(MAX_ITEMS)
+        # (0.20.40) every doubtful listing of the season (a few dozen at most), filtered on the open rows before the limit:
+        # the newest ones, all on rows that have results by now, never hide an older question
+        listings = Ops.safely([]) { Ops::ExternalListing.for_season(summary.season_id).doubtful.order(first_seen_at: :desc).to_a }
+        listings.lazy.flat_map { |listing| items_for(listing, names) }.first(MAX_ITEMS)
       end
 
       private

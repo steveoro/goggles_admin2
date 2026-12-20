@@ -12,7 +12,9 @@ module ExternalWatch
     #
     # The titles and places come double-encoded (UTF-8 read as Latin-1: '25Â°Trofeo Master CittÃ  di ...'): they are
     # decoded once more when that gives valid UTF-8. The place line holds the town and both dates
-    # ('Noci,  Dal 22/11/2026 al 22/11/2026'); without them, the first date ('Data') is both.
+    # ('Noci,  Dal 22/11/2026 al 22/11/2026'); without them, the first date ('Data') is both. (0.20.40) When 'Data' falls
+    # outside the place dates, the listing spans both (the matcher then sees either day; a span longer than
+    # Matcher::MAX_SURE_DAYS is never sure).
     #
     class Ficr
       SITE = 'ficr'
@@ -77,7 +79,11 @@ module ExternalWatch
         match = place.match(DATES)
         first = parse_date(match ? match[1] : first_text)
         last = match ? parse_date(match[2]) : first
-        [first, last && first && last >= first ? last : first]
+        last = first unless last && first && last >= first
+        data = parse_date(first_text)
+        return [first, last] unless data && first
+
+        [[first, data].min, [last, data].max]
       end
 
       def parse_date(text)

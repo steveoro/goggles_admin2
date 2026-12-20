@@ -17,6 +17,7 @@ it:
         not_started: 'Nessun crawl: il meeting non è ancora iniziato.'
         crawl_queued: 'Crawl di "%{name}" accodato: comparirà sulla sua riga della plancia, poi la regola delle fonti decide cosa preparare.'
         crawl_busy: 'Il crawl di "%{name}" è già in coda o in corso.'
+        crawl_invalid: 'Il crawl di "%{name}" non si può accodare: %{problems}.'
       crawl:
         ficr: 'Crawl da FICR'
         goandswim: 'Crawl da Go&Swim'

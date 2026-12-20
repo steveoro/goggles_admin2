@@ -73,6 +73,28 @@ RSpec.describe ExternalWatch::CrawlPlanner do
     expect { expect(plan!).to eq([]) }.not_to have_enqueued_job(SourceCrawlJob).with(hash_including(url: other.url))
   end
 
+  # (0.20.39 deferred, E2) the trace decides "never twice": unreadable, it must not read as "never tried"
+  it 'queues nothing when the trace of the earlier attempts cannot be read' do
+    external_listing!
+    allow(Ops::Event).to receive(:where).and_call_original
+    allow(Ops::Event).to receive(:where).with(hash_including(kind: described_class::EVENT_KIND)).and_raise(ActiveRecord::StatementInvalid, 'disk I/O error')
+
+    expect { expect(plan!).to eq([]) }.not_to have_enqueued_job(SourceCrawlJob)
+  end
+
+  # (0.20.39 deferred, E2) a crawl refused at start (switch turned off meanwhile) or dropped by a DB restore never ran
+  it 'tries again a listing whose automatic crawl was released after its last queueing, not before', :aggregate_failures do
+    listing = external_listing!
+    plan!
+    activity_log.finish!(Sources::CrawlRequest.from(kind: 'ficr', season_id: 262, url: listing.url, fin_event_id: '150645').key, kind: :crawl, status: :failed)
+    travel(1.minute)
+    Ops.record_event!(kind: described_class::RELEASED_KIND, actor: 'job', season_id: 262, subject_type: 'external_listing', subject_key: listing.id)
+    travel(1.minute)
+
+    expect { expect(plan!).to eq(['150645']) }.to have_enqueued_job(SourceCrawlJob).with(hash_including(url: listing.url))
+    expect { expect(plan!).to eq([]) }.not_to have_enqueued_job(SourceCrawlJob)
+  end
+
   it 'queues one crawl per row (FICR first) and no more than the crawl budget allows' do
     external_listing!(external_id: '1', site: 'goandswim')
     external_listing!(external_id: '2')

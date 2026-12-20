@@ -11,13 +11,17 @@ module ExternalWatch
   # - of a meeting already ended (last date before today: the whole meeting is online);
   # - whose board row has no results anywhere (ExternalWatch::BoardListings.open?) and no crawl queued or running;
   # - never crawled automatically before (the trace: one 'external_watch.auto_crawl_queued' event per listing; a crawl
-  #   that brought nothing is not retried by itself, the row's "Crawl from ..." button stays);
+  #   that brought nothing is not retried by itself, the row's "Crawl from ..." button stays). (0.20.40) A crawl that never
+  #   ran gives its attempt back: SourceCrawlJob writes 'external_watch.auto_crawl_released' when it refuses an automatic
+  #   provider crawl at start (switch turned off meanwhile) or a DB restore drops it; a listing is attempted while its
+  #   last queued event is newer than its last released one. A trace that cannot be read queues nothing (fail closed);
   # one per row (FICR before Go&Swim), at most SeasonBoard::CrawlBudget.remaining (the automatic crawls outstanding
   # stay below its ceiling). The crawl arrives linked to its row; the source rule still puts the result PDF first.
   # Returns the FIN event ids queued. Never raises.
   #
   class CrawlPlanner
     EVENT_KIND = 'external_watch.auto_crawl_queued'
+    RELEASED_KIND = 'external_watch.auto_crawl_released'
 
     def self.call(**options) = new(**options).call
 
@@ -34,7 +38,7 @@ module ExternalWatch
       return [] unless DataFix::Automation.enabled?(:auto_external_crawl)
 
       @queued = []
-      plan(SeasonBoard::CrawlBudget.remaining(@activity_log, now: @now))
+      plan(SeasonBoard::CrawlBudget.remaining(@activity_log, now: @now)) if attempted
       @queued
     rescue StandardError => e
       Rails.logger.error("[ExternalWatch::CrawlPlanner] #{e.class}: #{e.message}")
@@ -63,11 +67,19 @@ module ExternalWatch
       @rows_by_id ||= (@rows || SeasonBoard::Snapshot.fetch(@season)&.rows || []).index_by { |row| row.fin_event_id.to_s }
     end
 
+    # The listing ids (Strings) attempted: their last queued event newer than their last released one; nil when the
+    # trace cannot be read.
     def attempted
-      @attempted ||= Ops.safely(Set.new) do
-        Ops::Event.where(kind: EVENT_KIND, subject_type: 'external_listing').pluck(:subject_key).to_set
+      return @attempted if defined?(@attempted)
+
+      @attempted = Ops.safely do
+        queued = last_event_ids(EVENT_KIND)
+        released = last_event_ids(RELEASED_KIND)
+        queued.select { |key, id| id > released[key].to_i }.keys.to_set
       end
     end
+
+    def last_event_ids(kind) = Ops::Event.where(kind:, subject_type: 'external_listing').group(:subject_key).maximum(:id)
 
     def crawlable?(listing)
       row = rows_by_id[listing.fin_event_id]

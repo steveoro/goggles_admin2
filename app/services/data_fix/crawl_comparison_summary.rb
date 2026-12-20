@@ -12,7 +12,8 @@ module DataFix
   # - text: the full text report (PdfResults::CrawlComparison::Formatter, the first 30 differences).
   # Cached (Rails.cache) per version of the two files (path, mtime, size) and of the report
   # (PdfResults::CrawlComparison::REPORT_VERSION): a page render compares them once.
-  # Returns nil when a file is missing or unreadable, or the comparison fails (never raises).
+  # Returns nil when a file is missing or unreadable, or the comparison fails (never raises; 0.20.40: a failing pair is
+  # remembered as nil for the same file versions, the stepper renders the card on every step page).
   #
   class CrawlComparisonSummary
     Summary = Data.define(:rows, :different, :text)
@@ -25,7 +26,7 @@ module DataFix
       key = cache_key(pdf_lt4_path, crawl_path)
       return unless key
 
-      cache.fetch(key) { compare(pdf_lt4_path, crawl_path) }
+      cache.fetch(key) { compare_or_nil(pdf_lt4_path, crawl_path) }
     rescue StandardError => e
       Rails.logger.warn("[DataFix::CrawlComparisonSummary] #{e.class}: #{e.message}")
       nil
@@ -42,6 +43,14 @@ module DataFix
       nil
     end
     private_class_method :cache_key
+
+    def self.compare_or_nil(pdf_lt4_path, crawl_path)
+      compare(pdf_lt4_path, crawl_path)
+    rescue StandardError => e
+      Rails.logger.warn("[DataFix::CrawlComparisonSummary] #{e.class}: #{e.message}")
+      nil
+    end
+    private_class_method :compare_or_nil
 
     def self.compare(pdf_lt4_path, crawl_path)
       report = PdfResults::CrawlComparison.call(JSON.parse(File.read(pdf_lt4_path)), JSON.parse(File.read(crawl_path)))

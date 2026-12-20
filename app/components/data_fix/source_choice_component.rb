@@ -109,7 +109,12 @@ module DataFix
     end
 
     # The fields that differ, as 'time 2, team 1'.
-    def comparison_fields = comparison.different.map { |field, count| "#{field} #{count}" }.join(', ')
+    # The fields that differ, named in the page language (0.20.40; the field name itself when it has no label).
+    def comparison_fields
+      comparison.different.map do |field, count|
+        "#{t("data_fix.source_choice.comparison.fields.#{field.to_s.parameterize(separator: '_')}", default: field.to_s)} #{count}"
+      end.join(', ')
+    end
 
     # The relay results of the crawl without a category (Data-Fix cannot stage them).
     def relays_without_category = crawl_facts[:relays_without_category]

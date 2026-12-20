@@ -138,10 +138,21 @@ RSpec.describe DataFix::SourceChoiceComponent, type: :component do
     allow(DataFix::CrawlComparisonSummary).to receive(:call).and_return(summary)
     [crawl_path, pdf_lt4].each do |source|
       details = render_for(source).at_css('details#data-fix-source-choice-comparison')
-      expect(details.at_css('summary').text).to include('9', '1', '2', 'time 2')
+      expect(details.at_css('summary').text).to include('9', '1', '2', "#{I18n.t('data_fix.source_choice.comparison.fields.time')} 2")
       expect(details.at_css('pre').text).to eq('Rows table')
     end
     expect(DataFix::CrawlComparisonSummary).to have_received(:call).with(pdf_lt4_path: pdf_lt4, crawl_path:).twice
+  end
+
+  # (0.20.39 deferred, E3) the field names of the summary line follow the UI language
+  it 'names the fields that differ in the language of the page' do
+    crawl!
+    pdf!
+    summary = DataFix::CrawlComparisonSummary::Summary.new(rows: { pdf: 10, crawl: 11, paired: 9, only_pdf: 1, only_crawl: 2 },
+                                                           different: { 'time' => 2, 'relay time' => 1, 'unknown' => 3 }, text: 'Rows table')
+    allow(DataFix::CrawlComparisonSummary).to receive(:call).and_return(summary)
+    text = I18n.with_locale(:it) { render_for(crawl_path).at_css('details#data-fix-source-choice-comparison summary').text }
+    expect(text).to include('tempo 2', 'tempo staffetta 1', 'unknown 3')
   end
 
   it 'shows no comparison without the PDF LT4' do

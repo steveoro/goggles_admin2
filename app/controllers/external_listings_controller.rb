@@ -45,6 +45,9 @@ class ExternalListingsController < ApplicationController
     return answer(:warning, "season_board.external_watch.flash.#{refusal}", season_board_path) if refusal
 
     request = Sources::CrawlRequest.from(kind: @listing.site, season_id: @listing.season_id, url: @listing.url, fin_event_id: @listing.fin_event_id)
+    problems = request_problems(request)
+    return answer(:warning, 'season_board.external_watch.flash.crawl_invalid', season_board_path, name: @listing.title, problems:) if problems
+
     queued = SeasonBoard::Scheduler.provider_crawl!(request:, origin: :manual)
     flash[queued ? :notice : :warning] = I18n.t("season_board.external_watch.flash.#{queued ? 'crawl_queued' : 'crawl_busy'}", name: @listing.title)
     redirect_to(season_board_path(anchor: SeasonBoard::ActionPaths.row_dom_id(@listing.fin_event_id)))
@@ -68,6 +71,12 @@ class ExternalListingsController < ApplicationController
   def board_row
     season = SeasonBoard::Builder.latest_season
     season && SeasonBoard::Snapshot.fetch(season)&.rows&.find { |row| row.fin_event_id.to_s == @listing.fin_event_id.to_s }
+  end
+
+  # (0.20.40) The problems of an invalid crawl request, as one localized text (nil when valid): never "already queued" for
+  # a request the scheduler refuses as invalid.
+  def request_problems(request)
+    request.errors.map { |key| I18n.t("sources.crawl.errors.#{key}") }.join(', ').presence
   end
 
   def crawl_refusal(row)

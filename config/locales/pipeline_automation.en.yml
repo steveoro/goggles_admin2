@@ -68,7 +68,7 @@ en:
         help: 'Off by default. Once a day, reads the FICR and Go&Swim event lists (one request per site and year) and matches each event with a meeting of the board season, so a meeting whose results are on those sites is found the same day. It only reads the lists: no crawl, no prepare. Off: only the Check FICR / Go&Swim button of the board sends the requests.'
       auto_external_crawl:
         label: 'Automatic crawl of the FICR and Go&Swim matches'
-        help: "Off by default. Crawls by itself the FICR or Go&Swim results of a meeting matched for sure (never a doubtful one) once it has ended, when the board row has no results anywhere: one crawl per row, never twice the same listing, within the automatic crawl budget. The crawl arrives linked to its row; the result PDF still comes first (source rule). Off: only the Crawl from FICR / Go&Swim buttons crawl."
+        help: "Off by default. Crawls by itself the FICR or Go&Swim results of a meeting matched for sure (never a doubtful one) once it has ended, when the board row has no results anywhere: one crawl per row, never twice the same listing, within the automatic crawl budget. The crawl arrives linked to its row; the result PDF still comes first (source rule). The crawls follow each check of the lists: the daily one (switch above) or the board's Check FICR / Go&Swim button. Off: only the Crawl from FICR / Go&Swim buttons crawl."
     pdf_extract:
       reasons:
         lt4_exists: 'already extracted (its LT4 file is in results.new or results.done)'

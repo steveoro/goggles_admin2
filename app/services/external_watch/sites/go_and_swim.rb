@@ -9,12 +9,15 @@ module ExternalWatch
     # site's home page): one request answers every event since 2016, each with its season ('26-27'); only those of
     # the season are kept. The list has no place ('location' is '-'). Seasons 24-25 and 25-26 held exactly 100 events
     # in December 2026: the list may be capped (ExternalWatch::Run notes a season with exactly CAP_HINT events).
+    # (0.20.40) An empty list, or one whose season keys all have another format, is an error (the site changed): never
+    # a quiet season with no events.
     #
     class GoAndSwim
       SITE = 'goandswim'
       LIST_URL = 'https://risultati.goandswim.it/GasRestApi/publicevent/geteventlist'
       RESULTS_URL = 'https://risultati.goandswim.it/evento/%<id>s'
       CAP_HINT = 100
+      SEASON_KEY = /\A\d{2}-\d{2}\z/
 
       def initialize(http: Http)
         @http = http
@@ -30,12 +33,22 @@ module ExternalWatch
         return SiteResult.failed("Go&Swim: #{error}") if error
         return SiteResult.failed('Go&Swim: unexpected answer (not a list)') unless json.is_a?(Array)
 
+        entries = json.grep(Hash)
+        problem = list_problem(entries)
+        return SiteResult.failed("Go&Swim: #{problem}") if problem
+
         key = self.class.season_key(season)
-        SiteResult.new(listings: json.grep(Hash).select { |entry| entry['swimSeasonId'].to_s == key }.filter_map { |entry| listing_of(entry, key) }
-                                     .uniq(&:external_id), error: nil)
+        SiteResult.new(listings: entries.select { |entry| entry['swimSeasonId'].to_s == key }.filter_map { |entry| listing_of(entry, key) }
+                                        .uniq(&:external_id), error: nil)
       end
 
       private
+
+      def list_problem(entries)
+        return 'empty list' if entries.empty?
+
+        'unexpected season keys (none like 26-27)' if entries.none? { |entry| entry['swimSeasonId'].to_s.match?(SEASON_KEY) }
+      end
 
       def listing_of(entry, key)
         id = entry['eventId'].to_s.strip

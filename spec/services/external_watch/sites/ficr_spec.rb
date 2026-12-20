@@ -44,6 +44,16 @@ RSpec.describe ExternalWatch::Sites::Ficr do
     expect([listing.first_date, listing.last_date]).to eq([Date.new(2026, 12, 19), Date.new(2026, 12, 20)])
   end
 
+  # (0.20.39 deferred, E1) the place line and 'Data' disagree: the listing spans both, so the matcher sees either day
+  it 'spans both the place dates and the Data date when they disagree' do
+    entry = { 'Year' => 2026, 'TeamCode' => 7, 'ID' => 3, 'Data' => '15/11/2026', 'Place' => 'Noci,  Dal 22/11/2026 al 22/11/2026',
+              'Description' => '3° Trofeo Noci' }
+    stub_request(:get, url2026).to_return(status: 200, body: { code: 200, status: true, message: '', data: [entry] }.to_json)
+    listing = described_class.new.listings(season).listings.sole
+
+    expect([listing.first_date, listing.last_date]).to eq([Date.new(2026, 11, 15), Date.new(2026, 11, 22)])
+  end
+
   it 'gives an error and no listing when a year answers an error page, HTML or nothing' do
     [
       -> { stub_request(:get, url2027).to_return(status: 503, body: 'down') },
