@@ -160,13 +160,12 @@ module PdfResults
       # "... SPO" / "... SPORT"); after a space, it is the rest of the name only when made of words (WholeName), else
       # something glued to the cell and the shorter form is kept (a category code "81M", an "FC" marker, a heading).
       def whole_name(existing, incoming)
-        legs = (Array(existing.swimmers) + Array(incoming.swimmers)).filter_map { |leg| leg.name.to_s.squish.upcase.presence }
         %i[name relay_name team].each do |field|
           mine = existing[field].to_s.squish
           theirs = incoming[field].to_s.squish
           next if mine.empty? || theirs.empty? || mine == theirs || !Tokens.same_or_cut_name?(mine, theirs)
 
-          existing[field] = WholeName.call(mine, theirs, legs:)
+          existing[field] = WholeName.call(mine, theirs)
         end
       end
 

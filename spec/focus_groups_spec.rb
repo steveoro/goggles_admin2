@@ -19,6 +19,14 @@ RSpec.describe FocusGroups do
     'spec/services/external_watch/matcher_spec.rb' => %i[external_watch],
     'spec/services/external_watch/sites/ficr_spec.rb' => %i[external_watch ficr],
     'spec/services/shell/navigation_spec.rb' => %i[guards],
+    'spec/requests/data_fix_controller_phase3_spec.rb' => %i[data_import],
+    'spec/services/phase3/relay_merge_service_spec.rb' => %i[data_import],
+    'spec/services/phase1_nested_param_parser_spec.rb' => %i[data_import],
+    'spec/data_fix_issue_labels_spec.rb' => %i[data_import],
+    'spec/strategies/recompute/wrong_ranks_spec.rb' => %i[data_import],
+    'spec/strategies/pdf_results/crawl_comparison/imported_spec.rb' => %i[pdf_parsing crawls],
+    'spec/services/data_fix/category_recomputer_spec.rb' => %i[data_import crawls],
+    'spec/services/external_watch/sites/go_and_swim_spec.rb' => %i[external_watch goandswim],
     'spec/services/season_board/state_resolver_spec.rb' => [],
     'spec/services/drift/fingerprint_spec.rb' => []
   }.each do |path, tags|

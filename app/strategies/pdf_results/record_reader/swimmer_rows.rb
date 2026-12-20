@@ -12,7 +12,9 @@ module PdfResults
     #   (peeled as FieldSheet does it: a nation code only when it stands apart, so "FRANCIACORTA ASD", the end of a
     #   wrapped team, is no swimmer; only the last word, so the team line "FITNESS CENTER 2021 SSD" under a FICR relay
     #   row is none either); a DSQ note, a wrapped team or the delta row of the relay (the points under the final time)
-    #   have none;
+    #   have none; also a line of text only starting where the name of the last swimmer row starts, while the relay
+    #   lacks swimmers: a swimmer printed without year nor category (9° Trofeo Flegreo 2024, p. 84: read into the relay
+    #   name before, the relay with three swimmers);
     # - a tail line holds no text, only values of swimmer fields the last swimmer row lacks: it completes that row (FICR
     #   prints the year of each relay swimmer on the line below the name);
     # - the values go to the fields of the swimmer by column (the lower label first: NAZ over ANNO); what fits no free
@@ -57,7 +59,7 @@ module PdfResults
         return false if !@relay || full? || cells.text_cells.empty?
         return marked?(cells) if @marker
 
-        cells.typed_cells.any? { |cell| swimmer_column?(cells, cell) } || cells.text_cells.any? { |cell| trailing_value?(cell.words) }
+        valued?(cells) || aligned_name?(cells)
       end
 
       # True when +cells+ continues the last swimmer row of a relay whose rows open with the marker (see the class
@@ -152,6 +154,20 @@ module PdfResults
       end
 
       def marked?(cells) = cells.line.words.first&.text == @marker
+
+      # True when +cells+ holds a swimmer-field value in a column of that field or at the end of a name.
+      def valued?(cells)
+        cells.typed_cells.any? { |cell| swimmer_column?(cells, cell) } || cells.text_cells.any? { |cell| trailing_value?(cell.words) }
+      end
+
+      # True when +cells+ holds one text cell only, starting where the name of the last swimmer row starts (see the
+      # class notes).
+      def aligned_name?(cells)
+        name = @rows.last&.dig(:name)&.first
+        return false unless name && text_only?(cells) && cells.text_cells.one?
+
+        (cells.line.left - name.left).abs <= Geometry::BandLayout::EDGE_TOLERANCE
+      end
 
       # True when the text of +cells+ opens with the first words (two at most) of the relay name: the team printed again.
       def team_line?(cells)

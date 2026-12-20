@@ -19,8 +19,8 @@
 # copy of the first layout's header): before, the lane went into the name and the time was unread.
 # Version 6: a heat heading may carry the gender ("Serie 04 Femmine", "Serie 08 Maschi": 12° Trofeo Nuoto Master
 # Canottieri Baldesio 2026): before, its rows got no heat and the heading was an unknown line. Also reader changes: two
-# rows of one listing are one swim only with equal names, a relay name glued to a swimmer keeps the team form, and an
-# "NP" / "SQ" in the heat-position cell of a row with no time is its status.
+# rows of one listing are one swim only with equal names, and an "NP" / "SQ" in the heat-position cell of a row with no
+# time is its status.
 id: ficr
 name: "FICR results (Federazione Italiana Cronometristi)"
 version: 6

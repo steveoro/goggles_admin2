@@ -14,10 +14,13 @@
 # the heading became a team or a note. Version 6: no new key; the reader (0.20.23) merges the copies of a swim printed
 # in three listings or with a cut or glued name, keeps the clean name ("... 81M", "... FC" left out), and tells two
 # swims of one key apart by their lanes, so the FIN extractions are made again. Version 7: no new key; the "FC" printed
-# right after a swimmer name is read as the out-of-race marker, not a part of the name (0.20.25).
+# right after a swimmer name is read as the out-of-race marker, not a part of the name (0.20.25). Version 8: no new
+# key; reader changes (0.20.38): a relay swimmer printed without year nor category (a name-only line aligned with the
+# swimmer rows) is a swimmer, not a part of the relay name (9° Trofeo Flegreo 2024); two rows of one listing are one
+# swim only with equal names; merged copies keep one flag per code and message.
 id: fin
 name: "FIN regional results (heats and riepilogo)"
-version: 7
+version: 8
 detect:
   header_labels: [POS, "COGNOME E NOME", NAZ, ARRIVO]
   page_text: ['^Risultati$']

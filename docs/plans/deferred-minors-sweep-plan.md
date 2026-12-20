@@ -118,7 +118,7 @@ Reference: the baselines saved at 0.20.37 (`tmp/pdf_regress/*.json`, every seaso
 
 **Files:** `app/strategies/pdf_results/record_reader/event_book.rb`, `swim_key.rb`, `tokens.rb` specs.
 - [x] RED: a relay name whose longer copy ends with one of the relay's swimmers ("<team> <SURNAME Name>") keeps the team form; two copies equal apart from case keep the existing copy's casing; two different swimmers of one listing, one name the start of the other, same year and time, are both kept; unit specs for `Tokens.same_or_cut_name?` and `SwimKey`.
-- [x] GREEN: `whole_of` refuses a tail that is a swimmer of the record; equal sizes keep the existing name; `repeat_of` (same listing) needs the exact name (a listing prints every name at one width; the cut-name rule stays for the earlier listings).
+- [x] GREEN: `whole_of` refuses a tail that is a swimmer of the record (withdrawn by the final review: on the real Flegreo page the glued swimmer is the relay's fourth, printed with no year, never read as a leg; fixed instead in `SwimmerRows`, a name-only line aligned with the swimmer rows, with a spec on that page); equal sizes keep the existing name; `repeat_of` (same listing) needs the exact name (a listing prints every name at one width; the cut-name rule stays for the earlier listings).
 - [x] The status read in a heat-position cell: decided when the code is read (a fallback status or a flag), with its spec.
 
 ### Task 10: flags of merged copies and the stacked cells (F2)
@@ -139,4 +139,4 @@ Reference: the baselines saved at 0.20.37 (`tmp/pdf_regress/*.json`, every seaso
 
 ### Task 13: docs and release
 
-- [ ] CHANGELOG 0.20.38, version PATCH '38', profile version notes, `result_extraction.md`, the reader lines out of `deferred-minors.md`; regress on every season; focus groups `pdf_parsing`, `data_import` and `guards`, rubocop; final review (opus), one fix pass, commit on main.
+- [x] CHANGELOG 0.20.38, version PATCH '38', profile version notes, `result_extraction.md`, the reader lines out of `deferred-minors.md`; regress on every season; focus groups `pdf_parsing`, `data_import` and `guards`, rubocop; final review (opus), one fix pass, commit on main.

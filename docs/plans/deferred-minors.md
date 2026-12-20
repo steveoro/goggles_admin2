@@ -22,6 +22,14 @@ Fixed in 0.20.38 (F4, F6 + F3, F1, F2, `goandswim`). Kept by a ruling, with a sp
 - GoAndSwim relay years stay paired with the swimmers in print order (the years column does not sit on the swimmers' lines); a relay with some members' years printed and others none now gets a `year` warning.
 - a GoAndSwim relay printed without "~" rows (not in the PDFs on disk) and the third title line of the Emilia-Romagna regionals (warnings only): no generic rule from the layout.
 
+Left by the 0.20.38 final review:
+
+- `Assembler#heat_rank_status` reads a status in the heat-position cell whatever the profile's `status_in` (fin's second POS column too), and an "NP" there overrides the `NC` of a "Non Classificati" section; no row of the corpus does either.
+- the relay `year` warning names the last member even when an earlier member's year is the one missing (years paired in print order).
+- `LineCells#drop_laps` sits between `#fields` and `#all_fields`: the comment above it belongs to `#all_fields`.
+- `EventBook#keep_one` drops the flags of the repeated copy (before 0.20.38 too).
+- 12° Trofeo Canottieri Baldesio 2026: the 100 m "Master Misti" events read 198 rows with no heat and no gender (pages 90-92 among others; the same before 0.20.38).
+
 ## FICR and Go&Swim crawls, crawl fallback
 
 ### Category rule for provider crawls (D1, 0.20.27)
@@ -99,3 +107,10 @@ Fixed in 0.20.38 (F4, F6 + F3, F1, F2, `goandswim`). Kept by a ruling, with a sp
 - two new keys equal once normalised (case or punctuation only) are neither joined nor asked (two teams).
 - the exact-name commit preflight check still looks up an alias key's name (a false "would duplicate team" if a DB team has the cut name).
 
+
+## Spec focus groups
+
+Left by the 0.20.38 final review (`spec/support/focus_groups.rb`):
+
+- `:microplus` tags no spec; `:fin` misses `record_reader_spec.rb` and `record_reader/line_cells_spec.rb` (FIN fixtures, no "fin" in the file names) and takes the system spec `fin_watch_alert_spec.rb` (needs Chrome; `SKIP_SYSTEM=1` skips it).
+- the last example of `spec/focus_groups_spec.rb` passes even without the `define_derived_metadata` hook installed.

@@ -30,22 +30,6 @@ RSpec.describe PdfResults::RecordReader::EventBook, type: :strategy do
   end
 
   describe 'the whole name of a swim printed in two listings' do
-    let(:team) { 'Caravaggio S.V. Aqua ssd' }
-
-    # Flegreo 2024: one copy of a relay prints its first swimmer glued to the team cell.
-    it "keeps the team form of a relay name whose longer copy ends with one of the relay's swimmers", :aggregate_failures do
-      glued = "#{team} #{legs.first.name}"
-      [[glued, team], [team, glued]].each do |(first, second)|
-        book = described_class.new
-        event = nil
-        [first, second].each do |relay_name|
-          event = book.open('title', relay_info)
-          book.add(event, result(relay_name:, team:, timing: "2'10.00", lane: '3', swimmers: legs), summary: false)
-        end
-        expect(event.results.map(&:relay_name)).to eq([team]), "#{first} / #{second}"
-      end
-    end
-
     it 'still takes the whole team name a copy cuts short' do
       event = listings(relay_info, result(relay_name: 'Amici Nuoto', team: 'Amici Nuoto', timing: "2'10.00", lane: '3', swimmers: legs),
                        result(relay_name: 'Amici Nuoto VVF Modena', team: 'Amici Nuoto VVF Modena', timing: "2'10.00", lane: '3', swimmers: legs))

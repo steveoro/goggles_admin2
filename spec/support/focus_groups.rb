@@ -18,13 +18,16 @@ module FocusGroups
     pdf_parsing: [%r{\Aspec/strategies/pdf_results/}, %r{\Aspec/tasks/pdf_results_}, %r{/pdf_[^/]*_spec\.rb\z}, %r{_pdf_[^/]*_spec\.rb\z},
                   %r{\Aspec/requests/sources/pdf}],
     data_import: [%r{\Aspec/services/data_fix/}, %r{\Aspec/strategies/import/}, %r{\Aspec/(requests|components|views)/data_fix/},
+                  %r{\Aspec/requests/data_fix_}, %r{\Aspec/data_fix_}, %r{\Aspec/services/phase\d}, %r{\Aspec/strategies/recompute/},
                   %r{\Aspec/helpers/data_fix}, %r{\Aspec/jobs/data_fix_}, %r{\Aspec/tasks/import_}, %r{/lt4_data_fix_spec\.rb\z}],
-    crawls: [%r{crawl[^/]*_spec\.rb\z}, %r{\Aspec/strategies/crawler}],
+    crawls: [%r{crawl[^/]*_spec\.rb\z}, %r{\Aspec/strategies/crawler}, %r{/crawl_comparison/}, %r{/category_recomputer_spec\.rb\z}],
     external_watch: [/external_/],
     guards: [%r{/(automation_boundary|queue_names|navigation|i18n_parity|stimulus_identifiers|bs4_leftovers|data_fix_inline_handlers|
                base_grid_headers|iso_date_fields)_spec\.rb\z}x]
   }.freeze
   SOURCES = %w[fin ficr goandswim niagara dbmeeting microplus].freeze
+  # Other spellings of a source in the file names ("go_and_swim_spec.rb").
+  SOURCE_ALIASES = { 'go_and_swim' => 'goandswim' }.freeze
 
   module_function
 
@@ -32,7 +35,8 @@ module FocusGroups
   def tags_for(path)
     relative = path.to_s.delete_prefix('./')
     areas = AREAS.select { |_tag, patterns| patterns.any? { |pattern| relative.match?(pattern) } }.keys
-    words = File.basename(relative, '_spec.rb').split(/[_\d]+/) + File.dirname(relative).split('/')
+    name = SOURCE_ALIASES.reduce(File.basename(relative, '_spec.rb')) { |text, (from, to)| text.gsub(from, to) }
+    words = name.split(/[_\d]+/) + File.dirname(relative).split('/')
     areas + SOURCES.select { |source| words.include?(source) }.map(&:to_sym)
   end
 end
