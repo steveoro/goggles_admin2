@@ -12,16 +12,16 @@ State on 2026-12-20 (code at 0.20.35): every reader and tooling item is done but
 | F2 | Swims read twice in 8 FIN/FICR PDFs (`duplicate_swim`, 882 flags; 939 in 9 before 0.20.20) | reader fix | done: flags gone in 0.20.23 (with F6), the `fin` name-cell "FC" in 0.20.25 |
 | F3 | 7° Trofeo Gonzaga PDF read poorly | reader fix | done (0.20.23, with F6) |
 | F4 | Small FIN/FICR reader oddities | reader fix | done (0.20.22); four new oddities left (see F4) |
-| F5 | Team keys cut at two widths | Data-Fix | idea |
+| F5 | Team keys cut at two widths | Data-Fix | approved 2026-12-20, next: merged by Phase 2 like the swimmers (automatic for two keys bound to one team or two new teams one cut short; a red Step 2 question for a new key and a bound one) |
 | F6 | Coppa FIN Calabria 2ª tappa PDF: a second FICR layout | reader fix | done (0.20.23): the layout is in most FICR PDFs |
 | F7 | One PDF holding two meetings (Coppa FIN Calabria 1ª + 2ª tappa) | reader fix | later |
 | F8 | Older layouts as exceptions on a shared base profile (section variants by season) | reader design | measured (2026-12-19): one season variant found (FICR records before 2022-23), 23 older PDFs of other families unread; waits on a need (older seasons checked against their PDFs) |
 | T1 | `rake pdf_results:regress`: read every PDF, compare with a baseline | tooling | done (0.20.21) |
 | T2 | `rake pdf_results:compare_crawl`: PDF LT4 against a crawl LT4 | tooling | done (0.20.26) |
-| K1-K6 | FICR crawler as a reliable fallback | development | done: K3 (0.20.27), K2 and K4 already done by Data-Fix, K1 and K5 for FICR (0.20.28: passed for individual results, relays without category), the `goandswim` profile and K5 for Go&Swim (0.20.29: passed for individual results and relays), K6 (0.20.30 the link and the `auto_crawl_fallback` switch, 0.20.31 the source rule); open question for the operator: FICR relays without category or swimmers (import them from the PDF by hand, or as mixed relays?); plan `docs/plans/crawl-fallback-plan.md` |
+| K1-K6 | FICR crawler as a reliable fallback | development | done: K3 (0.20.27), K2 and K4 already done by Data-Fix, K1 and K5 for FICR (0.20.28: passed for individual results, relays without category), the `goandswim` profile and K5 for Go&Swim (0.20.29: passed for individual results and relays), K6 (0.20.30 the link and the `auto_crawl_fallback` switch, 0.20.31 the source rule); FICR relays without category or swimmers: decided 2026-12-20, left out when no other source gives their category and members (no guesses), as the Step 1 card already lists them; plan `docs/plans/crawl-fallback-plan.md` |
 | W1-W7 | FICR archive watcher | development | in progress: W1 spike done (2026-12-19), W2-W3 and the Check button done (0.20.32: listings matched and stored), W4 done (0.20.33: board flags, "Needs you" questions, **Crawl from FICR**), W5 and W7 done (0.20.34: the opt-in automatic crawl of the sure matches, the "PDF vs crawl" line on the source card instead of a report file; W6 = the K6 source rule, 0.20.31); design `docs/plans/external-watchers-design.md` (approved 2026-12-20: both switches off by default, Go&Swim without a town stays probable), plan `docs/plans/external-watchers-plan.md` |
 | G1-G4 | Go&Swim archive watcher | development | in progress: G1 spike done (2026-12-19), G2 done with W2 (0.20.32), G3 with W4 (0.20.33: **Crawl from Go&Swim**) and W5 (0.20.34, automatic crawl); G4 done with K5 (0.20.29) |
-| S1-S6 | Season workspace (other and past seasons) | development | idea; S5 (the external matcher on a past season) after S1-S4 (operator, 2026-12-20) |
+| S1-S6 | Season workspace (other and past seasons) | development | idea, postponed to a brainstorm with the operator (2026-12-20): the FIN calendar as the base of every season, maybe a season selector on the board with a two-year calendar of every federation; S5 after S1-S4 |
 
 ## Operator queue (no code)
 
@@ -129,7 +129,9 @@ Measured 2026-12-19 (`pdf_results:regress seasons=182,192,202,212,222,232 save=1
 - `fin`, `niagara` and `dbmeeting` show no season step: their flag rates in 182-232 are of the same order as in 242-262.
 Nothing waits on it: these seasons were imported from their FIN crawls. It pays off only if older seasons are checked against their PDFs (`compare_db`, S1-S6).
 
-### F5. Team keys cut at two widths (*idea*)
+### F5. Team keys cut at two widths (approved 2026-12-20)
+
+Operator's rule (2026-12-20): as for the swimmers after the 0.20.35 review. Phase 2 merges two team keys of one source on its own when both are bound to the same team, or both are new teams and one name is the other cut by the column width (15+ characters, the whole one kept); a new key that is a bound key's name cut short (or the other way round) is a red blocking question on its Step 2 card. Built before the minors sweep (`docs/plans/deferred-minors.md`, approved whole the same day); the season board brainstorm comes after the sweep, the O6 operator run after F5.
 
 0.20.12 handles a swimmer printed under two keys at commit and in Step 3, but the cause is upstream: Phase 2 gets two team keys for one team ("All Round Sport & Wellne" / "All Round Sport & Wellnes", "ASD RARI NANTES Flegrea" / "ASD RN Flegrea": 43 swimmer pairs at the invernale). Idea: Phase 2 proposes to merge a team key into another of the same source when one is a prefix of the other (or they bind to the same team id), and rewrites the swimmer, badge and result keys of the phase files once. Fewer cards to review, no twin keys at all. Needs care with operator edits of the phase files.
 
@@ -202,6 +204,8 @@ Proposal: a separate page, **Season workspace** (`/seasons/:id/workspace`, sideb
 - **S4. Season choice**: one setting per operator (ops setting, like `sources.season_id`), so Sources and the workspace open on the same season.
 - **S5. External results**: for a past season, W1-W2 and G1-G2 run on demand from the workspace (a FICR or Go&Swim listing of that season's years), to find results never imported. After S1-S4 (operator, 2026-12-20).
 - **S6. Done when**: for season 252 (closed) the page lists what is in, missing and to fix without any manual lookup, and the numbers match the health report and the disk.
+
+**Operator's direction (2026-12-20), to brainstorm before any design:** the FIN calendar is the base list of meetings in every season. A later redesign of the season board itself could replace the separate page: a season selector, and one calendar per sporting year pair ("2025-2026", "2026-2027", ...) that gathers the meetings of every season falling in that range, whatever the federation, each meeting with a short badge of its federation (FIN, FINA, LEN, CSI, UISP) in a colour per season type (goggles_main may already do something similar for the season type). It touches the board pages and its background jobs (planner, re-checks and watchers are built around the latest FIN season), so it waits for that brainstorm; S5 comes after S1-S4.
 
 ## Order suggested
 
