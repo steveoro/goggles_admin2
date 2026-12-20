@@ -1,6 +1,6 @@
 # External results watchers (FICR, Go&Swim): design
 
-Status: **draft, waiting for the operator's approval** (written 2026-12-19 while the operator was away, after the W1 and G1 spikes; builder check done, its questions settled below as my calls). Built meanwhile with every outward-facing path off by default or behind an operator click: E1 (listings, matcher, store, Check button, the opt-in daily check) in 0.20.32, with the matcher made stricter after its final review (a town counts once, seasonal words only with the same edition; youth meetings, events longer than 4 days and two listings of one site on one row are never sure); E2 (board flags, "Needs you" questions, **Crawl from ...**) in 0.20.33; E3 (the opt-in automatic crawl `auto_external_crawl`, provider crawls keyed by the row, the "PDF vs crawl" line on the Step 1 source card) in 0.20.34. Backlog items W2-W7 and G2-G3 (`docs/plans/results-sources-backlog.md`, sections 2 and 3).
+Status: **approved by the operator on 2026-12-20** (written 2026-12-19 while the operator was away, after the W1 and G1 spikes; builder check done, its questions settled below as my calls; the operator's answers are under "Questions for the operator"). Built with every outward-facing path off by default or behind an operator click: E1 (listings, matcher, store, Check button, the opt-in daily check) in 0.20.32, with the matcher made stricter after its final review (a town counts once, seasonal words only with the same edition; youth meetings, events longer than 4 days and two listings of one site on one row are never sure); E2 (board flags, "Needs you" questions, **Crawl from ...**) in 0.20.33; E3 (the opt-in automatic crawl `auto_external_crawl`, provider crawls under their own activity key, never the row's FIN crawl slot, the "PDF vs crawl" line on the Step 1 source card) in 0.20.34. Backlog items W2-W7 and G2-G3 (`docs/plans/results-sources-backlog.md`, sections 2 and 3).
 
 ## Why
 
@@ -44,6 +44,6 @@ Table and column names, the score weights (tuned on the recorded season-262 answ
 
 ## Questions for the operator
 
-1. **Switches**: the daily check and the automatic crawl of sure matches are two switches, both off by default (with both off, only **Check now** sends a request). Fine, or should the daily check be on by default, like the FIN watcher?
-2. **Go&Swim without a town**: a sure Go&Swim match needs the same dates, a distinctive word and the edition number; everything else is probable (one click). Fine?
-3. **Past seasons** (S5): the same matcher on demand from the season workspace, for the Go&Swim list (which carries the season) and the FICR years of that season. Worth it now, or after S1-S4?
+1. **Switches**: the daily check and the automatic crawl of sure matches are two switches, both off by default (with both off, only **Check now** sends a request). Fine, or should the daily check be on by default, like the FIN watcher? **Answer (2026-12-20): fine, both off by default.**
+2. **Go&Swim without a town**: a sure Go&Swim match needs the same dates, a distinctive word and the edition number; everything else is probable (one click). Fine? **Answer (2026-12-20): fine.**
+3. **Past seasons** (S5): the same matcher on demand from the season workspace, for the Go&Swim list (which carries the season) and the FICR years of that season. Worth it now, or after S1-S4? **Answer (2026-12-20): after S1-S4.**

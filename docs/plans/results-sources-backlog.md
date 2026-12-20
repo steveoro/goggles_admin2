@@ -2,7 +2,7 @@
 
 Open work found while fixing the 4° Campionato Italiano Master invernale and the Campionato Indoor (0.20.11-0.20.13, 2026-12-12), plus four development ideas: a FICR crawler that can stand in for the PDF, watchers for the FICR and Go&Swim result archives, and a season workspace for past or other seasons. Nothing here is scheduled yet; each item says what is known, where it lives and what is still to check. Items marked *idea* need a design pass with the operator before any code.
 
-State checked again on 2026-12-18 (code at 0.20.20: profiles `fin` v4, `ficr` v2, `niagara` v1): the PDFs of F1-F6 read again with the current code (output outside `crawler/data`), the operation history and the Outbox. Only the operator queue moved; no reader, tooling or development item has started.
+State on 2026-12-20 (code at 0.20.35): every reader and tooling item is done but F5, F7 and F8; the FICR crawl fallback and both external watchers are built (their automatic parts behind switches, off by default); the season workspace is the one development item left. The review minors left by 0.20.21-0.20.34 are in `docs/plans/deferred-minors.md`.
 
 | Id | Item | Kind | Status |
 |---|---|---|---|
@@ -19,9 +19,9 @@ State checked again on 2026-12-18 (code at 0.20.20: profiles `fin` v4, `ficr` v2
 | T1 | `rake pdf_results:regress`: read every PDF, compare with a baseline | tooling | done (0.20.21) |
 | T2 | `rake pdf_results:compare_crawl`: PDF LT4 against a crawl LT4 | tooling | done (0.20.26) |
 | K1-K6 | FICR crawler as a reliable fallback | development | done: K3 (0.20.27), K2 and K4 already done by Data-Fix, K1 and K5 for FICR (0.20.28: passed for individual results, relays without category), the `goandswim` profile and K5 for Go&Swim (0.20.29: passed for individual results and relays), K6 (0.20.30 the link and the `auto_crawl_fallback` switch, 0.20.31 the source rule); open question for the operator: FICR relays without category or swimmers (import them from the PDF by hand, or as mixed relays?); plan `docs/plans/crawl-fallback-plan.md` |
-| W1-W7 | FICR archive watcher | development | in progress: W1 spike done (2026-12-19), W2-W3 and the Check button done (0.20.32: listings matched and stored), W4 done (0.20.33: board flags, "Needs you" questions, **Crawl from FICR**), W5 and W7 done (0.20.34: the opt-in automatic crawl of the sure matches, the "PDF vs crawl" line on the source card instead of a report file; W6 = the K6 source rule, 0.20.31); design `docs/plans/external-watchers-design.md` (draft, to approve), plan `docs/plans/external-watchers-plan.md` |
+| W1-W7 | FICR archive watcher | development | in progress: W1 spike done (2026-12-19), W2-W3 and the Check button done (0.20.32: listings matched and stored), W4 done (0.20.33: board flags, "Needs you" questions, **Crawl from FICR**), W5 and W7 done (0.20.34: the opt-in automatic crawl of the sure matches, the "PDF vs crawl" line on the source card instead of a report file; W6 = the K6 source rule, 0.20.31); design `docs/plans/external-watchers-design.md` (approved 2026-12-20: both switches off by default, Go&Swim without a town stays probable), plan `docs/plans/external-watchers-plan.md` |
 | G1-G4 | Go&Swim archive watcher | development | in progress: G1 spike done (2026-12-19), G2 done with W2 (0.20.32), G3 with W4 (0.20.33: **Crawl from Go&Swim**) and W5 (0.20.34, automatic crawl); G4 done with K5 (0.20.29) |
-| S1-S6 | Season workspace (other and past seasons) | development | idea |
+| S1-S6 | Season workspace (other and past seasons) | development | idea; S5 (the external matcher on a past season) after S1-S4 (operator, 2026-12-20) |
 
 ## Operator queue (no code)
 
@@ -200,7 +200,7 @@ Proposal: a separate page, **Season workspace** (`/seasons/:id/workspace`, sideb
 - **S2. Deep scan**: a `SeasonScanJob` on the `maintenance` queue builds the snapshot (`Ops::Snapshot` `season_scan:<id>`) from the existing indexes (`SeasonBoard::DbIndex`, `DiskIndex`), the health findings of the season, `PdfResults::DbComparison` for each meeting with a result PDF and its extraction report, the Outbox registry, and W3 when it exists. **Scan** button and the time of the last scan; the page reads only the snapshot.
 - **S3. Actions**: the board's actions (crawl, extract, prepare, open in Data-Fix, open in Sources) and the health **Fix** buttons, every one an operator click: no automation on a season that is not the board's. Same guards (`Drift::Gate`, `DataFix::Guards`).
 - **S4. Season choice**: one setting per operator (ops setting, like `sources.season_id`), so Sources and the workspace open on the same season.
-- **S5. External results**: for a past season, W1-W2 and G1-G2 run on demand from the workspace (a FICR or Go&Swim listing of that season's years), to find results never imported.
+- **S5. External results**: for a past season, W1-W2 and G1-G2 run on demand from the workspace (a FICR or Go&Swim listing of that season's years), to find results never imported. After S1-S4 (operator, 2026-12-20).
 - **S6. Done when**: for season 252 (closed) the page lists what is in, missing and to fix without any manual lookup, and the numbers match the health report and the disk.
 
 ## Order suggested
