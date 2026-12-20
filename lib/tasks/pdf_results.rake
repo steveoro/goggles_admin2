@@ -284,7 +284,10 @@ namespace :pdf_results do # rubocop:disable Metrics/BlockLength
       exit 1 if missing.any?
 
       seasons.each do |season|
-        stored_pdfs[season] = baseline.read(season).fetch('pdfs')
+        pdfs = baseline.read(season).fetch('pdfs')
+        raise TypeError, "'pdfs' is a #{pdfs.class}" unless pdfs.is_a?(Hash)
+
+        stored_pdfs[season] = pdfs
       rescue JSON::ParserError, KeyError, TypeError, NoMethodError => e
         warn "Baseline of season #{season} unreadable: #{baseline.path(season)} (#{e.class}; run with save=1 again)"
         exit 1
@@ -300,7 +303,8 @@ namespace :pdf_results do # rubocop:disable Metrics/BlockLength
       current = runner.summaries(season) { |name, summary| puts formatter.progress_line(index += 1, total, name, summary) }
       if save && current.empty?
         not_saved << season
-        warn "Baseline not written: no PDF found for season #{season} in pdfs/ or pdfs.done/ (#{baseline.path(season)} kept)"
+        kept = baseline.exist?(season) ? "#{baseline.path(season)} kept" : 'no baseline file for it'
+        warn "Baseline not written: no PDF found for season #{season} in pdfs/ or pdfs.done/ (#{kept})"
         next "Season #{season}: no PDF, baseline not written"
       end
       next "Baseline written: #{baseline.write(season, current)}" if save

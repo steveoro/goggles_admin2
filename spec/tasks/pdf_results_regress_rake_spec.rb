@@ -100,12 +100,14 @@ RSpec.describe 'pdf_results:regress' do # rubocop:disable RSpec/DescribeClass
     expect(PdfResults::Extraction).not_to have_received(:call)
   end
 
-  it 'refuses a corrupt baseline before reading any PDF, naming its season' do
-    File.write(File.join(baseline_root, '242.json'), '{"pdfs": ')
+  it 'refuses a corrupt baseline before reading any PDF, naming its season', :aggregate_failures do
     allow(PdfResults::Extraction).to receive(:call)
-    status = nil
-    expect { status = run_task(seasons: '242').last }.to output(a_string_including('Baseline of season 242 unreadable')).to_stderr
-    expect(status).to eq(1)
+    ['{"pdfs": ', '{"pdfs": null}', '{"pdfs": []}', '[]'].each do |content|
+      File.write(File.join(baseline_root, '242.json'), content)
+      status = nil
+      expect { status = run_task(seasons: '242').last }.to output(a_string_including('Baseline of season 242 unreadable')).to_stderr
+      expect(status).to eq(1)
+    end
     expect(PdfResults::Extraction).not_to have_received(:call)
   end
 
@@ -119,5 +121,10 @@ RSpec.describe 'pdf_results:regress' do # rubocop:disable RSpec/DescribeClass
     expect(File.read(good)).to eq('{"pdfs":{"x.pdf":{"status":"ok"}}}')
     expect(out).to include('Baseline written:')
     expect(File).to exist(File.join(baseline_root, '242.json'))
+  end
+
+  it 'says no baseline was written, not kept, for a season with no PDF and no baseline' do
+    expect { run_task(seasons: '252', save: '1') }.to output(a_string_including('no PDF found for season 252').and(a_string_matching(/\A(?!.*kept)/m))).to_stderr
+    expect(Dir.children(baseline_root)).to be_empty
   end
 end

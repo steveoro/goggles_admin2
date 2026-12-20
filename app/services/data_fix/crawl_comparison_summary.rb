@@ -10,7 +10,8 @@ module DataFix
   # - rows: the results (individual + relays) of each side: { pdf:, crawl:, paired:, only_pdf:, only_crawl: };
   # - different: the fields with differences among the paired results ({ 'time' => 2 }, only the non-zero ones);
   # - text: the full text report (PdfResults::CrawlComparison::Formatter, the first 30 differences).
-  # Cached (Rails.cache) per version of the two files (path, mtime, size): a page render compares them once.
+  # Cached (Rails.cache) per version of the two files (path, mtime, size) and of the report
+  # (PdfResults::CrawlComparison::REPORT_VERSION): a page render compares them once.
   # Returns nil when a file is missing or unreadable, or the comparison fails (never raises).
   #
   class CrawlComparisonSummary
@@ -35,7 +36,8 @@ module DataFix
         stat = File.stat(path.to_s)
         [File.expand_path(path.to_s), stat.mtime.to_f, stat.size]
       end
-      ['data_fix/crawl_comparison_summary', CACHE_VERSION, Digest::SHA1.hexdigest(stats.to_json)].join('/')
+      ['data_fix/crawl_comparison_summary', CACHE_VERSION, PdfResults::CrawlComparison::REPORT_VERSION,
+       Digest::SHA1.hexdigest(stats.to_json)].join('/')
     rescue SystemCallError
       nil
     end

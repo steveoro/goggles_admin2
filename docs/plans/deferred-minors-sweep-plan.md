@@ -89,3 +89,54 @@ Each later delivery gets its task list here when it starts (the code it touches 
 - [ ] Related groups (`spec/strategies/pdf_results`, `spec/tasks/pdf_results_*`), then the full suite alone, rubocop on the changed files.
 - [ ] `pdf_results:regress` on every season (the reader is unchanged: 0 changed expected, apart from the cleaned messages).
 - [ ] Final review (opus), one fix pass, commit on main.
+
+---
+
+## 0.20.38: the PDF reader
+
+Reference: the baselines saved at 0.20.37 (`tmp/pdf_regress/*.json`, every season with PDFs, reader unchanged since 0.20.36). Each task that touches the reader ends with `pdf_results:regress` on the seasons it can change (`only=` while iterating), the whole set before the commit; every changed row is explained in the ledger.
+
+### Review Focus (0.20.38)
+
+1. A team or relay name whose real tail is a capital word plus a capitalised one ("Amici Nuoto VVF Modena", "Team Lombardia Nuoto MGM Sport") must keep its tail.
+2. Two swims of one listing with the same name, year and time (FICR's over-80 repeat) must still be merged; two different swimmers whose names start alike must not.
+3. A heat heading without a gender ("Serie 05", "» segue Serie 06") reads as before.
+4. A lap line with no status reads as before; a status on the anchor line is still the record's status.
+5. A relay with all its years printed pairs each year with its swimmer as before.
+
+### Task 7: FICR heat headings with the gender (F4)
+
+**Files:** `app/strategies/pdf_results/profiles/ficr.yml` (version 6), a ficr reader spec.
+- [ ] RED: "Serie 02 Femmine" / "Serie 01 Maschi" lines give their rows the heat and are no unknown lines.
+- [ ] GREEN: the `heat` pattern takes an optional gender word. Regress: Baldesio 2026 (166 lines) and every ficr PDF.
+
+### Task 8: a riepilogo with BATT / CRS columns keeps a lane-only row in its "Non classificati" section (F4)
+
+**Files:** TSV fixture of Sicilia 2025 p. 75 (record-holder names replaced with FFaker names), a fin reader spec. Test only: pins the current reading.
+
+### Task 9: whole names and repeats (F6 + F3)
+
+**Files:** `app/strategies/pdf_results/record_reader/event_book.rb`, `swim_key.rb`, `tokens.rb` specs.
+- [ ] RED: a relay name whose longer copy ends with one of the relay's swimmers ("<team> <SURNAME Name>") keeps the team form; two copies equal apart from case keep the existing copy's casing; two different swimmers of one listing, one name the start of the other, same year and time, are both kept; unit specs for `Tokens.same_or_cut_name?` and `SwimKey`.
+- [ ] GREEN: `whole_of` refuses a tail that is a swimmer of the record; equal sizes keep the existing name; `repeat_of` (same listing) needs the exact name (a listing prints every name at one width; the cut-name rule stays for the earlier listings).
+- [ ] The status read in a heat-position cell: decided when the code is read (a fallback status or a flag), with its spec.
+
+### Task 10: flags of merged copies and the stacked cells (F2)
+
+- [ ] RED/GREEN: `EventBook#merge` keeps one flag per [code, message].
+- [ ] Unit specs for `LineCells` and `FieldSheet` (test only).
+
+### Task 11: Niagara lap lines (F1)
+
+- [ ] RED/GREEN: a status token on a lap line ("SQU" under FINALE) is not read under the header bands (`RecordBuilder#lap_row_bands`).
+- [ ] The 800 m Pos band and `Laps#next_level`: fixed when a spec can show the wrong reading, else a ruling (output correct today, no corpus case).
+- [ ] Spec gaps: the extended gap ending on a status line (ASS / RIT), no extension once the record has a time.
+
+### Task 12: `goandswim` (0.20.29)
+
+- [ ] The bracketed first-leg time and the stray De Akker "53"36": no lap delta from either (RED/GREEN on fixtures of the two pages).
+- [ ] Relay years in print order, a relay without "~" rows, the third title line of the Emilia-Romagna regionals: fixed when the layout gives a generic rule, else a ruling.
+
+### Task 13: docs and release
+
+- [ ] CHANGELOG 0.20.38, version PATCH '38', profile version notes, `result_extraction.md`, the reader lines out of `deferred-minors.md`; regress on every season; related groups, full suite alone, rubocop; final review (opus), one fix pass, commit on main.

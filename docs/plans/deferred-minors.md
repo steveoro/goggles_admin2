@@ -4,6 +4,15 @@ The Minor findings of the final reviews of the PDF reader track, the crawl fallb
 
 The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37.
 
+## PDF rake tasks
+
+### Review of 0.20.37 (the sweep's first delivery)
+
+- `Extraction#failed` cuts a message at 300 characters before `Regress::Summary` cleans its PDF path: a failure message over 300 characters of a PDF moved between `pdfs/` and `pdfs.done/` is cut at another point and shows as changed (the one real case, Christmas Swim 2024, has 264).
+- `Summary::PDF_FOLDER_RE` also cuts an absolute path that is not the PDF when ".pdf" follows with no slash between ("/usr/bin/pdftotext failed on x.pdf"), and misses folders with spaces and relative paths; both sides are cleaned alike, so it never makes a false change.
+- the empty-field note of `compare_crawl` says "(the PDF has one in 1086)" for laps, where 1086 counts laps, not pairs.
+- the `CrawlComparison#same_name?` comment names only cut names; `Names.match_one` also takes names equal apart from spaces ("DE LUCA" / "DELUCA").
+
 ## PDF reader
 
 ### Small FIN/FICR oddities (F4, 0.20.22)

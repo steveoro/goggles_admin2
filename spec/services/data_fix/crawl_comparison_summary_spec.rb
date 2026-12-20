@@ -41,6 +41,14 @@ RSpec.describe DataFix::CrawlComparisonSummary do
     expect(PdfResults::CrawlComparison).to have_received(:call).twice
   end
 
+  # 0.20.37 changed the report (cut names equal, PDF-only laps counted): a card cached before must not keep the old counts.
+  it 'compares again when the report version of PdfResults::CrawlComparison changes' do
+    summary
+    stub_const('PdfResults::CrawlComparison::REPORT_VERSION', PdfResults::CrawlComparison::REPORT_VERSION + 1)
+    summary
+    expect(PdfResults::CrawlComparison).to have_received(:call).twice
+  end
+
   it 'gives nil when a file is missing or the comparison fails (never raises)' do
     expect(described_class.call(pdf_lt4_path: folder.join('none.json').to_s, crawl_path: crawl, cache:)).to be_nil
     allow(PdfResults::CrawlComparison).to receive(:call).and_raise(KeyError, 'events')
