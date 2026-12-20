@@ -38,6 +38,9 @@ require 'rails_helper'
 # - goandswim_ravenna_p79 (Ravenna 2026): 400 SL in a 50 m pool: row 2 prints its seven laps, rows 1 and 3 only some
 #   of them (6 and 4: not evenly spaced);
 # - goandswim_akker_p54 (De Akker 2026): 800 SL, a "Squalif" row with its note, the lone "-" of the 800 m rows below it;
+# - goandswim_emilia_p278 / p258 (Emilia-Romagna 2025, 25 m pool, splits every 50 m, 0.20.41): 100 FA, MASTER 20
+#   women, five rows printing one split each (at 50 m); 50 FA, MASTER 45 women, row 2 printing "00'32"72" before its
+#   final "00'35"00" (not a lap: the meeting takes no 25 m split);
 # - goandswim_sanmarino_p326 (San Marino 2026): 4x50 SL relays, title "MASTER 80-99 MISTI - Serie" (the band after
 #   "MASTER").
 RSpec.describe PdfResults::RecordReader, type: :strategy do
@@ -266,5 +269,25 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     flags = document.flags + tsv_results(document).flat_map(&:flags)
     expect(tsv_results(document).size).to eq(3)
     expect(flags.map(&:code)).not_to include(:unused_words)
+  end
+
+  # 0.20.41 (Steve's ruling of 2026-12-20, RecordReader::FiftySplits)
+  describe 'a time printed on a 50 m swim of a meeting whose splits are taken every 50 m' do
+    def printed_row(document) = tsv_results(document).find { |result| result.timing == "00'35\"00" }
+
+    it 'is no lap, named in a warning, once the 100 m swims of the PDF show the 50 m splits', :aggregate_failures do
+      document = tsv_document('goandswim_emilia_p278', 'goandswim_emilia_p258')
+      hundreds = document.events.find { |event| event.length == '100' }.results.select { |result| result.laps.any? }
+
+      expect(hundreds.map { |result| result.laps.map(&:length) }).to all(eq([50]))
+      expect(hundreds.size).to be >= PdfResults::RecordReader::FiftySplits::MIN_EVIDENCE
+      expect(printed_row(document).laps).to eq([])
+      expect(printed_row(document).flags.map(&:code)).to eq([:lap_not_a_split])
+      expect(printed_row(document).flags.first.message).to include("00'32\"72")
+    end
+
+    it 'stays a 25 m lap without that evidence (the 50 m page alone)' do
+      expect(tsv_laps(printed_row(tsv_document('goandswim_emilia_p258'))).map(&:first)).to eq([25])
+    end
   end
 end

@@ -7,9 +7,12 @@
 # Version 2 (same profile, reader changes): a relay's first leg time in brackets under the first swimmer's name is no
 # longer read as a lap delta (the printed 50 m delta was left unplaced, `lap_unplaced`); a lone time printed on the team
 # line of a swim with no laps (De Akker 2026, "53"36" under a 50 m) gives no lap but a `lap_unplaced` warning.
+# Version 3 (0.20.41, reader change): in a PDF whose 100 m swims all print one split, at 50 m (splits every 50 m, also
+# in a 25 m pool: Emilia-Romagna 2025), a time printed on a 50 m swim is no lap but a `lap_not_a_split` warning
+# (RecordReader::FiftySplits).
 id: goandswim
 name: "GoAndSwim results"
-version: 2
+version: 3
 detect:
   footer_text: ['^Elaborato da GoAndSwim\b']
 meeting:

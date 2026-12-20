@@ -22,6 +22,10 @@ Fixed in 0.20.38 (F4, F6 + F3, F1, F2, `goandswim`). Kept by a ruling, with a sp
 - GoAndSwim relay years stay paired with the swimmers in print order (the years column does not sit on the swimmers' lines); a relay with some members' years printed and others none now gets a `year` warning.
 - a GoAndSwim relay printed without "~" rows (not in the PDFs on disk) and the third title line of the Emilia-Romagna regionals (warnings only): no generic rule from the layout.
 
+### Found by the 0.20.41 regression run
+
+- `dbmeeting` reads the value printed between the time and the score of a 50 m row (the rank points "10,00", "8,00", ... of the Master Christmas 2025; the "0,00" of out-of-race rows in the Toscana regionals) into the lap band, as a 25 m lap. Since 0.20.41 `RecordReader::FiftySplits` drops them (all 7 such PDFs show the 50 m split evidence), but a DBMEETING PDF without 100 m swims would still read them: give the profile the points column. None reached the DB (the committed meetings have no 25 m lap on a 50 m swim).
+
 Left by the 0.20.38 final review:
 
 - `Assembler#heat_rank_status` reads a status in the heat-position cell whatever the profile's `status_in` (fin's second POS column too), and an "NP" there overrides the `NC` of a "Non Classificati" section; no row of the corpus does either.

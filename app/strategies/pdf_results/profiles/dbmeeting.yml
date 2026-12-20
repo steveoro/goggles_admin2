@@ -1,9 +1,13 @@
 # DBMEETING (Software -- "DBMEETING" -- by F.B.): one table per category ("Categoria M 20  Tempo Base: ..."), the
 # header printed again for each; FIN code, region; laps packed one word each ("-50m00.35.21(35,21)") on the lines
 # below the row; "nc" (not classified) and "fc" (out of race) in the rank column; a team ranking at the end.
+# Version 2 (0.20.41, reader change): these meetings take their splits every 50 m (every 100 m swim prints one, at
+# 50 m); the value printed on a 50 m swim between the time and the score (the rank points "10,00", "8,00", ... of the
+# Master Christmas 2025, the "0,00" of an out-of-race row), read as a 25 m lap before, is no lap but a
+# `lap_not_a_split` warning (RecordReader::FiftySplits).
 id: dbmeeting
 name: "DBMEETING results (category tables, packed laps)"
-version: 1
+version: 2
 detect:
   header_labels: ["Cl.", Codice, Atleta, "P.Tab"]
   page_text: ['^Categoria \S+ ?\d* Tempo Base:']

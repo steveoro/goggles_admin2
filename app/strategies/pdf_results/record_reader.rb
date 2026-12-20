@@ -21,7 +21,8 @@ module PdfResults
   # Bookkeeping: every Result keeps its page and the words it was built from; every page gets a Records::PageStat
   # (words, assigned words: those of records, headers, sections, titles, ignored and meeting lines; anchors; records).
   # Document flags: :no_profile (error), :unknown_line, :no_event, :heat_ranks; result flags: see Assembler and
-  # LapSolver.
+  # LapSolver. Two passes over the whole document settle what one page cannot: NameOrTeam (a name or team wrapped
+  # over lines) and FiftySplits (0.20.41: a time printed on a 50 m swim of a meeting whose splits are every 50 m).
   #
   class RecordReader
     State = Struct.new(:profile, :bands, :record, :context, :book, :meeting, :stats, :flags, :rankings, :ranking_bands, keyword_init: true)
@@ -43,13 +44,16 @@ module PdfResults
         read_page(Array(words), page_number)
       end
       PageWalker.close(@state)
-      events = NameOrTeam.settle(@state.book.finish.events)
+      events = settle(@state.book.finish.events)
       Records::Document.new(meeting: @state.meeting&.meeting || Records::Meeting.new, events:,
                             team_rankings: @state.rankings, pages: stats, profile_id: main_profile&.id, profile_version: main_profile&.version,
                             flags: @state.flags + @state.book.flags)
     end
 
     private
+
+    # The passes over the whole document (see the class comment).
+    def settle(events) = FiftySplits.settle(NameOrTeam.settle(events))
 
     def read_page(words, page)
       lines = Geometry::LineBuilder.call(words)
