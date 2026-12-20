@@ -18,6 +18,9 @@ module DataFix
       teams_state_cookie_scope = data_fix_review_cookie_scope(prefix: 'teams', file_path: @file_path)
 
       teams = Array(@phase2_data['teams'])
+      # (F5, 0.20.36) a team printed two ways: the cards are marked in memory, the open questions scream
+      twin_pairs = DataFix::TeamAliases.annotate!(teams)
+      flash.now[:alert] = { body: I18n.t('data_fix.flash.team_twins', count: twin_pairs), sticky: true } if twin_pairs.positive?
       apply_review_filters(
         collection: teams,
         prefix: 'teams',
@@ -106,6 +109,8 @@ module DataFix
 
       t = teams[team_index] || {}
       old_team_id = t['team_id'] # Capture before update for cascade detection
+      aliases_before = DataFix::TeamAliases.aliases(teams)
+      group_before = DataFix::TeamAliases.members(teams, team_key)
       # Saving the card confirms the row: it leaves the review filter (DataFix::ReviewRules)
       t['confirmed'] = true
 
@@ -115,7 +120,7 @@ module DataFix
       permitted = ActionController::Parameters.new
       if team_params.is_a?(ActionController::Parameters)
         permitted = team_params.permit(:team_id, :editable_name, :name, :name_variations, :city_id,
-                                       :team, :city, :area)
+                                       :team, :city, :area, :twin_answer)
 
         # Update team_id (from AutoComplete)
         if permitted.key?(:team_id)
@@ -127,6 +132,9 @@ module DataFix
         t['editable_name'] = sanitize_str(permitted[:editable_name]) if permitted.key?(:editable_name)
         t['name'] = sanitize_str(permitted[:name]) if permitted.key?(:name)
         t['name_variations'] = sanitize_str(permitted[:name_variations]) if permitted.key?(:name_variations)
+        # (F5, 0.20.36) the answer about a team printed two ways ('same:<key>', 'apart:<key>', 'clear:'; 'auto:' keeps
+        # an automatic pair as it is)
+        store_team_twin_answer!(t, teams, permitted[:twin_answer].to_s) if permitted.key?(:twin_answer)
       end
 
       city_widget_params = params["team_#{team_index}_city"]
@@ -145,6 +153,8 @@ module DataFix
       end
 
       teams[team_index] = t
+      # (F5, review of 0.20.36) binding a card whose group holds only new keys binds the whole group
+      group_bound = bind_new_group!(teams, t, group_before, old_team_id)
       # Keep team_affiliations in sync with team edits (team_id/manual selections)
       affiliations = Array(data['team_affiliations'])
       season_id = data['season_id'] || params[:season_id]
@@ -169,37 +179,35 @@ module DataFix
       end
       # Always overwrite with deterministic resolution (or nil) to avoid stale bindings.
       aff_row['team_affiliation_id'] = resolved_affiliation_id
+      bind_group_affiliations!(affiliations, group_bound.pluck('key'), t['team_id'], season_id, resolved_affiliation_id)
 
       data['team_affiliations'] = affiliations
       data['teams'] = teams
 
       meta = pfm.meta || {}
       pfm.write!(data: data, meta: meta)
+      # (F5, 0.20.36) when two keys became one team (or one team two keys) Phases 3 and 5 must be built again: their
+      # 'p2_aliases' input is recorded only by a build (DataFix::Pipeline::Digests), so they stay stale until then
+      aliases_changed = DataFix::TeamAliases.aliases(teams) != aliases_before
 
-      # Cascade team binding updates to Phase 3 badges and Phase 5 DataImport rows
+      # Cascade team binding updates to Phase 3 badges and Phase 5 DataImport rows (every key of a group bound together)
       phase3_path = source_resolver.default_phase_path_for(source_path, 3)
       new_team_id = t['team_id']
+      cascade_keys = [team_key] + group_bound.pluck('key')
       cascade_count = 0
       if File.exist?(phase3_path)
-        cascade_count = DataFix::TeamCascade.cascade_team_to_phase3(phase3_path, team_key, new_team_id, season_id)
+        cascade_count = cascade_keys.sum { |key| DataFix::TeamCascade.cascade_team_to_phase3(phase3_path, key, new_team_id, season_id).to_i }
         phase3_badges = Array(PhaseFileManager.new(phase3_path).data&.dig('badges'))
-        cascade_count += DataFix::TeamCascade.cascade_team_to_data_import_rows(
-          team_key,
-          new_team_id,
-          season_id,
-          phase_file_path: source_path,
-          phase2_affiliations: affiliations,
-          phase3_badges: phase3_badges
-        )
+        cascade_count += cascade_keys.sum do |key|
+          DataFix::TeamCascade.cascade_team_to_data_import_rows(key, new_team_id, season_id, phase_file_path: source_path,
+                                                                                             phase2_affiliations: affiliations, phase3_badges:).to_i
+        end
         restamp_after_cascade!(phases: [3, 5], keys: ['p2'])
       elsif old_team_id != new_team_id
-        cascade_count = DataFix::TeamCascade.cascade_team_to_data_import_rows(
-          team_key,
-          new_team_id,
-          season_id,
-          phase_file_path: source_path,
-          phase2_affiliations: affiliations
-        )
+        cascade_count = cascade_keys.sum do |key|
+          DataFix::TeamCascade.cascade_team_to_data_import_rows(key, new_team_id, season_id, phase_file_path: source_path,
+                                                                                             phase2_affiliations: affiliations).to_i
+        end
         restamp_after_cascade!(phases: [5], keys: ['p2'])
       end
       # Phase 2 saved: refresh the Phase 3 conflict hints (runner write, re-stamped; it may add hints to OTHER teams)
@@ -209,7 +217,7 @@ module DataFix
 
       respond_to do |format|
         # (phase 12) saved in place: the card, the team ranking, the stepper and the toasts are replaced
-        format.turbo_stream { render_team_saved(team_key:, cascade_info:, hints_before:) }
+        format.turbo_stream { render_team_saved(team_key:, cascade_info:, hints_before:, aliases_changed:) }
         format.html do
           flash[:info] = cascade_info if cascade_info
           # Preserve pagination and filter params
@@ -288,6 +296,45 @@ module DataFix
 
     private
 
+    # (F5, 0.20.36) Stores the answer of a Step 2 card about a team printed two ways (DataFix::TwinAnswers); "one team
+    # with" a key also drops the "two teams" answers between the two groups (the latest answer holds).
+    def store_team_twin_answer!(team, teams, answer)
+      choice, key = answer.split(':', 2)
+      if choice == 'same' && key.present?
+        own = DataFix::TeamAliases.members(teams, team['key'])
+        other = DataFix::TeamAliases.members(teams, key)
+        teams.each do |entry|
+          if own.include?(entry['key']) then other.each { |other_key| DataFix::TwinAnswers.drop_apart!(entry, other_key) }
+          elsif other.include?(entry['key']) then own.each { |own_key| DataFix::TwinAnswers.drop_apart!(entry, own_key) }
+          end
+        end
+      end
+      DataFix::TwinAnswers.store!(team, teams, answer)
+    end
+
+    # (F5, review of 0.20.36) The other entries of +group_keys+ (the group of +team+ before the save) bound to the team
+    # chosen on +team+ when they are all new: one team printed two ways follows its card. Returns them ([] when the
+    # team id did not change, the group has one key or another key of it is bound).
+    def bind_new_group!(teams, team, group_keys, old_team_id)
+      return [] if team['team_id'] == old_team_id || team['team_id'].blank? || group_keys.size < 2
+
+      others = teams.select { |entry| group_keys.include?(entry['key']) && !entry.equal?(team) }
+      return [] if others.any? { |entry| entry['team_id'].to_i.positive? }
+
+      others.each { |entry| entry['team_id'] = team['team_id'] }
+    end
+
+    # The affiliations of the +keys+ bound with a group (#bind_new_group!): the same team and affiliation id.
+    def bind_group_affiliations!(affiliations, keys, team_id, season_id, affiliation_id)
+      keys.each do |key|
+        row = affiliations.find { |candidate| candidate['team_key'] == key }
+        row ||= { 'team_key' => key, 'season_id' => season_id }.tap { |added| affiliations << added }
+        row['team_id'] = team_id
+        row['team_affiliation_id'] = affiliation_id
+        row['season_id'] ||= season_id
+      end
+    end
+
     # Phase 3 conflict hints of each team ({ key => [[candidate id, reason], ...] }).
     def conflict_hints_by_key(teams)
       Array(teams).to_h do |team|
@@ -300,11 +347,12 @@ module DataFix
     # the HTML path writes; the edit marker is written first, so that the replaced stepper shows it. Only the saved
     # card is replaced (the positions of the other cards on the page are not known here): when the harmonizer gave
     # other teams new Phase 3 hints, a warning names them and asks for a reload.
-    def render_team_saved(team_key:, cascade_info:, hints_before:)
+    def render_team_saved(team_key:, cascade_info:, hints_before:, aliases_changed: false)
       mark_phase_edited_now!
       set_api_url
       @phase2_data = PhaseFileManager.new(pipeline.phase_path(2)).data || {}
       teams = Array(@phase2_data['teams'])
+      twin_pairs = DataFix::TeamAliases.annotate!(teams)
       @team_key = team_key
       @team_hash = teams.find { |team| team['key'] == team_key } || {}
       @card_index = params[:card_index].presence&.to_i || teams.index(@team_hash).to_i
@@ -312,6 +360,8 @@ module DataFix
       flash.now[:info] = cascade_info if cascade_info
       changed = conflict_hints_by_key(teams).reject { |key, hints| key == team_key || hints == hints_before.fetch(key, []) }.keys
       flash.now[:warning] = I18n.t('data_fix.flash.team_hints_changed', count: changed.size, teams: changed.first(5).join(', ')) if changed.any?
+      flash.now[:warning] = I18n.t('data_fix.flash.team_aliases_changed') if aliases_changed
+      flash.now[:alert] = { body: I18n.t('data_fix.flash.team_twins', count: twin_pairs), sticky: true } if twin_pairs.positive?
       render 'data_fix/update_phase2_team'
     end
   end

@@ -20,6 +20,36 @@ RSpec.describe Import::Committers::Main do
                       timing_type_id: GogglesDb::TimingType::AUTOMATIC_ID)
   end
 
+  # F5 (0.20.36): a team printed two ways (DataFix::TeamAliases) is created once; every key of it resolves to its id.
+  describe '#commit_phase2_entities with a team printed two ways' do
+    let(:tmp_dir) { Dir.mktmpdir }
+    let(:src_path) { File.join(tmp_dir, 'test.json').tap { |p| File.write(p, '{}') } }
+    let(:whole) { "ZZ Polisportiva Fantasia #{SecureRandom.hex(3)} Acquatica" }
+    let(:cut) { whole.delete_suffix('ica') }
+
+    after(:each) { FileUtils.rm_rf(tmp_dir) }
+
+    def team_entry(key) = { 'key' => key, 'name' => key, 'editable_name' => key, 'team_id' => nil, 'city_id' => nil }
+
+    def affiliation(key) = { 'team_key' => key, 'season_id' => season.id, 'team_id' => nil, 'team_affiliation_id' => nil }
+
+    it 'inserts the canonical team and its affiliation only, the alias key taking the same id' do
+      PhaseFileManager.new(phase_path_for(src_path, 2)).write!(
+        data: { 'season_id' => season.id, 'teams' => [team_entry(cut), team_entry(whole)], 'team_affiliations' => [affiliation(cut), affiliation(whole)] },
+        meta: { 'generator' => 'test' }
+      )
+      committer = create_committer(src_path)
+      committer.send(:load_phase_files!)
+      committer.instance_variable_set(:@season_id, season.id) # (set by the meeting commit in a whole run)
+
+      expect { committer.send(:commit_phase2_entities) }
+        .to change(GogglesDb::Team, :count).by(1).and change(GogglesDb::TeamAffiliation, :count).by(1)
+      team_committer = committer.send(:team_committer)
+      expect(GogglesDb::Team.find(team_committer.resolve_id(whole)).name).to eq(whole)
+      expect(team_committer.resolve_id(cut)).to eq(team_committer.resolve_id(whole))
+    end
+  end
+
   describe '#hydrate_phase2_team_links_from_affiliations!' do
     let(:tmp_dir) { Dir.mktmpdir }
     let(:src_path) { File.join(tmp_dir, 'test.json').tap { |p| File.write(p, '{}') } }

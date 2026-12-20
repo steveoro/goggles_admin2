@@ -317,14 +317,18 @@ module Import
         return unless phase2_data
 
         teams_data = Array(phase2_data.dig('data', 'teams'))
-        affiliations_data = Array(phase2_data.dig('data', 'team_affiliations'))
+        # (F5, 0.20.36) a team printed two ways (DataFix::TeamAliases): only the canonical key is committed, the
+        # alias keys take its id; their affiliations are left out
+        team_aliases = DataFix::TeamAliases.aliases(teams_data)
+        affiliations_data = Array(phase2_data.dig('data', 'team_affiliations')).reject { |row| team_aliases.key?(row['team_key']) }
 
         # Commit all teams first (Team committer handles ID mapping internally)
         total = teams_data.size
         teams_data.each_with_index do |team_hash, idx|
-          team_committer.commit(team_hash)
+          team_committer.commit(team_hash) unless team_aliases.key?(team_hash['key'])
           broadcast_progress('Committing Teams...', idx + 1, total)
         end
+        team_aliases.each { |alias_key, canonical_key| team_committer.store_id(alias_key, team_committer.resolve_id(canonical_key)) }
         broadcast_progress('Committing Teams done.', total, total)
 
         # Then commit affiliations (TeamAffiliation committer handles ID mapping internally)

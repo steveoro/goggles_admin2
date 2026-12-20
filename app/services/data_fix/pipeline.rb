@@ -46,8 +46,8 @@ module DataFix
     # relay overwrite block, its preflight errors and the stored relays left beside a created twin; 5: Phase 3 swimmer
     # ids shared by two swimmers of the source, Phase 5 swimmers staged twice in a program; 6: Phase 3 keys of one
     # swimmer on two spellings of one team, a new swimmer under two keys counted once; 7: new swimmers that may be one,
-    # a new key that is a bound key's name cut short)
-    VERDICT_VERSION = 7
+    # a new key that is a bound key's name cut short; 8: a team printed two ways, Phase 2 question and alias keys)
+    VERDICT_VERSION = 8
     # Phase 3 fields of a re-resolved new swimmer (#refresh_new_swimmers!) taken as the solver returns them, removed
     # when it returns none (a flag of the previous resolution must not survive it): the meeting-roster binding
     # (Import::Solvers::MeetingRoster), its conflicts and the team cross-reference.
@@ -333,7 +333,8 @@ module DataFix
     end
 
     # Re-stamps a phase after a runner-made write (cascade, harmonizer, auto-verify): the new data digest (and the
-    # given input keys, all by default) are recorded, so the write is neither an edit nor a staleness.
+    # given input keys, all by default but Digests::BUILD_ONLY_INPUTS) are recorded, so the write is neither an edit nor
+    # a staleness.
     # Keeps 'by' (an adopted file stays adopted) and the operator edit marker.
     # +generation+: also records the current data_fix.db_generation (after a matches refresh).
     def restamp!(phase, keys: nil, generation: false) # rubocop:disable Naming/PredicateMethod
@@ -346,7 +347,7 @@ module DataFix
       previous = meta['built'].is_a?(Hash) ? meta['built'].deep_dup : nil
       built = previous ? meta['built'] : adopted_stamp(phase, payload)
       fresh = Digests.projections(phase, self)
-      fresh = fresh.slice(*Array(keys).map(&:to_s)) if keys
+      fresh = keys ? fresh.slice(*Array(keys).map(&:to_s)) : fresh.except(*Digests::BUILD_ONLY_INPUTS)
       built['digest'] = Digests.data_digest(payload, phase)
       built['inputs'] = (built['inputs'].is_a?(Hash) ? built['inputs'] : {}).merge(fresh)
       built['db_generation'] = db_generation if generation
@@ -403,7 +404,7 @@ module DataFix
 
       reasons = Digests.projections(phase, self).filter_map do |key, value|
         stored = built['inputs'][key]
-        next if stored.nil? || stored == value
+        next if stored == value || (stored.nil? && !Digests.legacy_stale?(key, self))
 
         { 'upstream' => Digests::INPUTS[key][:upstream], 'what' => Digests::INPUTS[key][:what], 'key' => key }
       end

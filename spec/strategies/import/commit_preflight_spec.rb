@@ -231,6 +231,34 @@ RSpec.describe Import::CommitPreflight do
     end
   end
 
+  # (F5, review of 0.20.36) Phases 3 and 5 built with other team groups than Phase 2 gives now: the commit would put a
+  # club's results on another team, or roll back on swimmer keys Phase 3 no longer has
+  describe 'the team groups (DataFix::TeamAliases)' do
+    before(:each) do
+      write_later_phases(programs: [program])
+      [3, 5].each { |phase| pipeline.restamp!(phase, keys: DataFix::Pipeline::Digests::INPUT_KEYS_BY_PHASE.fetch(phase)) }
+    end
+
+    def join_two_new_keys!
+      data = pipeline.phase_data(2).deep_dup
+      data['teams'] += [{ 'key' => 'ZZ Polisportiva Fantasia Acquatica', 'team_id' => nil },
+                        { 'key' => 'ZZ Polisportiva Fantasia Acquat', 'team_id' => nil }]
+      PhaseFileManager.new(pipeline.phase_path(2)).write!(data:, meta: { 'generator' => 'spec' })
+      pipeline.reload!
+    end
+
+    it 'is an error when Phase 3 or 5 was built with other team groups' do
+      join_two_new_keys!
+      error = described_class.new(pipeline:).call.errors.find { |row| row[:code] == 'team_groups_outdated' }
+      expect(error).to include(phase: 3)
+      expect(error[:message]).to include('3', '5')
+    end
+
+    it 'is no error with the groups the phases were built with' do
+      expect(codes(described_class.new(pipeline:).call.errors)).not_to include('team_groups_outdated')
+    end
+  end
+
   describe 'PDF-extracted sources' do
     def write_source_meta!(meta)
       source = JSON.parse(File.read(pipeline.source_path))

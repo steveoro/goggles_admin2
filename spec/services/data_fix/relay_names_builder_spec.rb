@@ -30,6 +30,18 @@ RSpec.describe DataFix::RelayNamesBuilder do
     expect(names["1-S4X50MI-120-159-M/T1-2'53.55#2"][2]).to eq('name' => 'SARA NERI', 'key' => 'NERI|SARA|1991')
   end
 
+  it 'finds the staged key of a relay whose team the source prints cut short (F5, 0.20.36: the Phase 2 aliases)' do
+    whole = 'ZZ Polisportiva Fantasia Acquatica'
+    cut = 'ZZ Polisportiva Fantasia Acquat'
+    write_source('layoutType' => 4, 'events' => [{ 'relay' => true, 'distance' => '4x50', 'stroke' => 'MI', 'eventGender' => 'M',
+                                                   'results' => [{ 'team' => cut, 'timing' => "2'53.55", 'laps' => laps_a }] }])
+    PhaseFileManager.new(DataFix::SourceResolver.new.default_phase_path_for(path, 2))
+                    .write!(data: { 'teams' => [{ 'key' => cut }, { 'key' => whole }] }, meta: { 'generator' => 'test' })
+    key = "1-S4X50MI-120-159-M/#{whole}-2'53.55"
+
+    expect(builder.build_from_source(path, Set[key]).keys).to eq([key])
+  end
+
   it 'still finds the LT2 keys, which have no prefix' do
     write_source('layoutType' => 2, 'sections' => [{ 'event_length' => '4X50', 'event_stroke' => 'MI', 'session_order' => 1,
                                                      'rows' => [{ 'relay' => true, 'team' => 'T1', 'timing' => "2'53.55", 'laps' => laps_a }] }])

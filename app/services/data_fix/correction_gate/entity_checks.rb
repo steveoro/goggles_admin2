@@ -43,14 +43,17 @@ module DataFix
 
       def phase3 = @pipeline.phase_data(3)
 
+      # (F5, 0.20.36: a key that is one team with another key creates nothing, DataFix::TeamAliases)
+      def team_aliases = @team_aliases ||= DataFix::TeamAliases.aliases(phase2['teams'])
+
       def new_teams
-        @new_teams ||= Array(phase2['teams']).reject { |team| team['team_id'].to_i.positive? }
+        @new_teams ||= Array(phase2['teams']).reject { |team| team['team_id'].to_i.positive? || team_aliases.key?(team['key']) }
                                              .map { |team| Problem.row(:new_team, staged: { team_key: team['key'] }, detail: team['name']) }
       end
 
       def new_affiliations
         @new_affiliations ||= Array(phase2['team_affiliations']).filter_map do |row|
-          next if row['team_affiliation_id'].to_i.positive? || existing_affiliation?(row)
+          next if row['team_affiliation_id'].to_i.positive? || team_aliases.key?(row['team_key']) || existing_affiliation?(row)
 
           Problem.row(:new_affiliation, staged: { team_key: row['team_key'] }, detail: row['season_id'].to_s)
         end

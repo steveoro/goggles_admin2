@@ -259,6 +259,32 @@ Two other differences of a crawled source need no change in the crawler: its ran
   to its LT2 sibling) into `data.team_scores`. Every ranked team gets a team entry, even when it has no results.
   The review page shows a collapsed "Team rankings (N)" card (rank, source key, matched team, points) with a
   warning badge on keys whose team entry is missing or new. Rebuilding Phase 2 rebuilds the list from the source.
+- **One team printed two ways (0.20.36, `DataFix::TeamAliases`).** A PDF may cut a team name at two widths ("All Round
+  Sport & Wellne" on the relay rows, "All Round Sport & Wellnes" on the individual ones): Phase 2 keeps both keys, and
+  decides on every read (never stored) which keys are one team:
+  - on the operator's answer first ("One team with <key>", `alias_of`);
+  - then on their own when both are bound to the same team, or both are new and one name is the other cut in the
+    middle of a word with at least 20 characters (normalised, `TeamAliases::AUTO_LENGTH`): the alias card shows a
+    yellow **Same team as another key** pill and its answer reads "One team with <key> (automatic)" (saved as no
+    answer); "Two teams: not <key>" splits them;
+  - never into a group holding two team ids or two keys called two teams (`not_twin_of`): that join alone is left
+    out, the rest of the group stays together.
+  The doubtful pairs need the operator: one key bound to a DB team and the other new with one name the other cut short
+  (at least 15 characters, `MeetingRoster::CUT_LENGTH`), two new keys cut between two words or under 20 characters,
+  and an answer that could not be joined. They show a red **SAME TEAM?** badge on both cards and a red sticky alert,
+  keep the cards in the review filter and block Phase 2 (`team_twins`) until answered (`DataFix::TwinAnswers`, shared
+  with the Step 3 swimmer answers; "One team with" also drops the "two teams" answers between the two groups).
+  Binding one card of a group whose other keys are all new binds the whole group (its affiliations and cascades
+  included): one team, nothing to rebuild.
+  The canonical key of a group is a bound one, else the longest name. Phases 3 and 5 read the source with the
+  canonical names (`TeamAliases.rewrite`, in memory: one swimmer key and one badge per swimmer, every staged row on the
+  canonical team key), the commit creates only the canonical team and its affiliation (the alias keys take its id), and
+  the correction gate counts no alias key as a new team. The groups are an input of Phases 3 and 5 of their own
+  (`p2_aliases`, `Digests::BUILD_ONLY_INPUTS`): recorded only by a build, never by a card save or a runner write, so an
+  answer that changes them leaves both stale until they are built again, and the commit preflight refuses the commit
+  meanwhile (`team_groups_outdated`). A Phase 3 or 5 built before 0.20.36 is stale only when a group holds a new key
+  (two keys of one bound team commit right as they are). The relay names of the Phase 3 relay-enrichment detector keep
+  the printed team (display only).
 
 ### Pre-Matching Pattern
 **Match Key**: `(season_id, team_id)`  

@@ -17,12 +17,14 @@ module DataFix
     # relay prefix, "#2", "#3"... appended to the second and later relays of a team with the same time and program),
     # LT2 keys have no prefix. A source relay is matched to the staged keys by event, team and time (never by
     # category or gender, which the build may have resolved differently from the source); the relays with the same
-    # event, team and time take the matching keys in source order. Display only.
+    # event, team and time take the matching keys in source order; a team printed two ways is matched under its
+    # canonical name (F5, 0.20.36: DataFix::TeamAliases of the Phase 2 file). Display only.
     def build_from_source(source_path, relay_import_keys)
       return {} unless File.exist?(source_path)
       return {} if relay_import_keys.blank?
 
       source_data = @source_resolver.parsed_source_json(source_path)
+      @team_aliases = team_aliases_for(source_path)
       result = {}
       claimed = Set.new
 
@@ -41,6 +43,14 @@ module DataFix
     end
 
     private
+
+    # { alias key => canonical key } of the Phase 2 teams next to +source_path+ ({} without a Phase 2 file).
+    def team_aliases_for(source_path)
+      phase2_path = @source_resolver.default_phase_path_for(source_path, 2)
+      return {} unless File.exist?(phase2_path)
+
+      DataFix::TeamAliases.aliases(PhaseFileManager.new(phase2_path).data&.dig('teams'))
+    end
 
     # [[normalized event code, relay row], ...] of the LT2 sections and the LT4 events, in source order.
     def source_relay_rows(source_data)
@@ -68,6 +78,7 @@ module DataFix
     # The first not yet claimed staged key (base key before its "#n" suffix) of the same event, team and time.
     def staged_key_for(relay_import_keys, claimed, event_code, row)
       team = (row['team'] || row['team_name'] || row['teamName']).to_s.strip
+      team = (@team_aliases || {}).fetch(team, team)
       tail = "/#{team}-#{row['timing'] || '0'}"
       event_pattern = /\A\d+-[SM]?#{Regexp.escape(event_code)}-/
       relay_import_keys.select { |key| claimed.exclude?(key) && key.match?(event_pattern) && key.sub(/#\d+\z/, '').end_with?(tail) }

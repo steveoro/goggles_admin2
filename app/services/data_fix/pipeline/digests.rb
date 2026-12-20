@@ -36,6 +36,7 @@ module DataFix
         'season' => { upstream: 0, what: 'season' },
         'p1' => { upstream: 1, what: 'meeting and sessions' },
         'p2' => { upstream: 2, what: 'team ids' },
+        'p2_aliases' => { upstream: 2, what: 'team keys printed two ways' },
         'p3' => { upstream: 3, what: 'swimmer and badge ids' },
         'p3_programs' => { upstream: 3, what: 'swimmer genders and categories' },
         'p4' => { upstream: 4, what: 'events' }
@@ -44,10 +45,14 @@ module DataFix
       INPUT_KEYS_BY_PHASE = {
         1 => %w[source season],
         2 => %w[source season],
-        3 => %w[source season p1 p2],
+        3 => %w[source season p1 p2 p2_aliases],
         4 => %w[source season p1],
-        5 => %w[source season p1 p2 p3 p3_programs p4]
+        5 => %w[source season p1 p2 p2_aliases p3 p3_programs p4]
       }.freeze
+
+      # (F5, review of 0.20.36) The inputs recorded only by a build (DataFix::Pipeline#stamp_built!, or an explicit
+      # +keys+ of #restamp!): the team groups decide the keys of Phases 3 and 5, which no cascade or runner write moves.
+      BUILD_ONLY_INPUTS = %w[p2_aliases].freeze
 
       # SHA256 of the canonical JSON (sorted keys, recursively) of +value+.
       def digest(value)
@@ -99,6 +104,21 @@ module DataFix
 
         affiliations = Array(data['team_affiliations']).to_h { |row| [row['team_key'].to_s, row['team_affiliation_id']] }
         digest('teams' => teams, 'affiliations' => affiliations)
+      end
+
+      # (F5, 0.20.36) The team groups of Phase 2 (DataFix::TeamAliases: two keys of one team build one key downstream).
+      def project_p2_aliases(_phase, pipeline)
+        digest(DataFix::TeamAliases.aliases(pipeline.phase_data(2)['teams']))
+      end
+
+      # True when +key+ is missing from the stamp of a phase built before it existed and that phase must be built
+      # again: for 'p2_aliases', a group holding a new key (two keys of one bound team commit right as they are, 0.20.12).
+      def legacy_stale?(key, pipeline)
+        return false unless key == 'p2_aliases'
+
+        teams = Array(pipeline.phase_data(2)['teams'])
+        bound = teams.select { |team| team.is_a?(Hash) && team['team_id'].to_i.positive? }.to_set { |team| team['key'] }
+        DataFix::TeamAliases.aliases(teams).any? { |alias_key, canonical_key| bound.exclude?(alias_key) || bound.exclude?(canonical_key) }
       end
 
       def project_p3(_phase, pipeline)

@@ -144,6 +144,66 @@ RSpec.describe DataFix::Pipeline do
       expect(pipeline.stale?(5)).to be_empty
     end
 
+    context 'with team keys printed two ways (F5, 0.20.36: DataFix::TeamAliases)' do
+      let(:alpha) { 'ZZ Alpha Fantasia Swim Club' }
+      let(:beta) { 'ZZ Beta Fantasia Swim Club' }
+
+      def add_teams!(*teams)
+        data = PhaseFileManager.new(pipeline.phase_path(2)).data
+        data['teams'] += teams
+        write_phase(2, data)
+      end
+
+      # (as a build stamps it: every input of the phase, the team groups included)
+      def stamp_as_built!(phase)
+        pipeline.restamp!(phase, keys: DataFix::Pipeline::Digests::INPUT_KEYS_BY_PHASE.fetch(phase))
+      end
+
+      def answer_same!
+        data = PhaseFileManager.new(pipeline.phase_path(2)).data
+        data['teams'].last['alias_of'] = alpha
+        write_phase(2, data)
+      end
+
+      it 'marks Phases 3 and 5 stale when two team keys become one team' do
+        add_teams!({ 'key' => alpha, 'team_id' => nil }, { 'key' => beta, 'team_id' => nil })
+        [3, 5].each { |phase| stamp_as_built!(phase) }
+        expect(pipeline.reload!.stale?(3)).to be_empty
+
+        answer_same!
+        expect(pipeline.stale?(3)).to contain_exactly(include('key' => 'p2_aliases'))
+        expect(pipeline.stale?(5)).to contain_exactly(include('key' => 'p2_aliases'))
+      end
+
+      # (review of 0.20.36) a later Step 2 save or runner write never re-stamps the team groups: stale until a rebuild
+      it 'keeps them stale after a cascade or runner re-stamp' do
+        add_teams!({ 'key' => alpha, 'team_id' => nil }, { 'key' => beta, 'team_id' => nil })
+        [3, 5].each { |phase| stamp_as_built!(phase) }
+        answer_same!
+        pipeline.restamp!(3) # (a runner write: refresh of the new swimmers)
+        pipeline.restamp!(5, keys: ['p2'])
+
+        expect(pipeline.reload!.stale?(3)).to contain_exactly(include('key' => 'p2_aliases'))
+        expect(pipeline.stale?(5)).to contain_exactly(include('key' => 'p2_aliases'))
+      end
+
+      # A phase built before 0.20.36 has no 'p2_aliases' input: stale only when a group holds a new key (two keys of
+      # one bound team commit right as they are, 0.20.12)
+      it 'judges a phase built before 0.20.36 by its groups with a new key' do
+        add_teams!({ 'key' => alpha, 'team_id' => 3 }, { 'key' => "#{alpha} Roma", 'team_id' => 3 })
+        [3, 5].each do |phase|
+          stamp_as_built!(phase)
+          payload = JSON.parse(File.read(pipeline.phase_path(phase)))
+          payload['_meta']['built']['inputs'].delete('p2_aliases')
+          File.write(pipeline.phase_path(phase), JSON.generate(payload))
+        end
+        expect(pipeline.reload!.stale?(3)).to be_empty
+
+        add_teams!({ 'key' => beta, 'team_id' => nil }, { 'key' => "#{beta} Roma", 'team_id' => nil, 'alias_of' => beta })
+        expect(pipeline.stale?(3).pluck('key')).to contain_exactly('p2', 'p2_aliases')
+      end
+    end
+
     it 'flags the new entities when the local DB was committed to since the build' do
       described_class.bump_db_generation!
       expect(pipeline.reload!.stale?(2)).to include(include('key' => 'db'))
@@ -245,10 +305,10 @@ RSpec.describe DataFix::Pipeline do
   end
 
   describe 'VERDICT_VERSION' do
-    it 'is 7 (3: the Phase 5 ranks, the overwrite actions counted by mode and the new preflight errors; 4: the relay overwrite block; ' \
+    it 'is 8 (3: the Phase 5 ranks, the overwrite actions counted by mode and the new preflight errors; 4: the relay overwrite block; ' \
        '5: swimmer ids shared by two swimmers, swimmers staged twice in a program; 6: one swimmer under two spellings of a team; ' \
-       '7: new swimmers that may be one, a new key that is a bound one cut short)' do
-      expect(described_class::VERDICT_VERSION).to eq(7)
+       '7: new swimmers that may be one, a new key that is a bound one cut short; 8: a team printed two ways)' do
+      expect(described_class::VERDICT_VERSION).to eq(8)
     end
 
     # (SeasonBoard::PipelineIndex judges the stored verdicts of a source nobody opens by it)

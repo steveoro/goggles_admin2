@@ -143,6 +143,8 @@ module Import
       @phase2_data = JSON.parse(File.read(phase2_path)) if File.exist?(phase2_path)
       @phase3_data = JSON.parse(File.read(phase3_path)) if File.exist?(phase3_path)
       @phase4_data = JSON.parse(File.read(phase4_path)) if File.exist?(phase4_path)
+      # (F5, 0.20.36) a team printed two ways is staged under its canonical name (DataFix::TeamAliases, in memory)
+      @source_data = DataFix::TeamAliases.rewrite(@source_data, DataFix::TeamAliases.aliases(@phase2_data&.dig('data', 'teams')))
 
       # Initialize data integrator for gender/category inference
       season = extract_season

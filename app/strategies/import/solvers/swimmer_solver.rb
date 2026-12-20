@@ -49,6 +49,8 @@ module Import
         phase2_path = opts[:phase2_path] || default_phase_path_for(source_path, 2)
         @phase1_data = File.exist?(phase1_path) ? JSON.parse(File.read(phase1_path)) : nil
         @phase2_data = File.exist?(phase2_path) ? JSON.parse(File.read(phase2_path)) : nil
+        # (F5, 0.20.36) a team printed two ways is read under its canonical name (DataFix::TeamAliases, in memory)
+        data_hash = DataFix::TeamAliases.rewrite(data_hash, DataFix::TeamAliases.aliases(@phase2_data&.dig('data', 'teams')))
         @meeting_roster = nil
         meeting_date = @phase1_data&.dig('data', 'header_date')
 

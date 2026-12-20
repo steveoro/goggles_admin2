@@ -22,6 +22,8 @@ en:
         shared_id_released: ID KEPT BY ANOTHER SWIMMER
         same_swimmer_as: SAME SWIMMER AS ANOTHER KEY
         new_swimmer_twin: 'SAME NEW SWIMMER?'
+        same_team_as: SAME TEAM AS ANOTHER KEY
+        team_twin: 'SAME TEAM?'
       sessions:
         header: Sessions (Meeting Sessions, Pools & Cities)
         total: 'Total sessions: %{count}'
@@ -41,6 +43,13 @@ en:
         verify_checking: Checking swimmer badges...
         verify_failed: Verification failed
         verify_empty: No matched swimmers found for this team in Phase 3.
+        same_team_as_title: 'The same team as %{key}, printed another way (one name the other cut short, or both bound to the same team): its swimmers, badges and results take that key, and the commit creates or binds one team.'
+        twin_title: 'Maybe the same team as: %{keys} (one name the other cut short). Say on the card whether they are one team or two: otherwise each key keeps its own swimmer cards, and two new keys become two teams.'
+        twin_answer: 'Same team as another card?'
+        twin_same: 'One team with %{key}'
+        twin_apart: 'Two teams: not %{key}'
+        twin_clear: '(no answer yet)'
+        twin_auto: 'One team with %{key} (automatic)'
       swimmers:
         none: No swimmers found. Adjust filters or rescan to rebuild the phase 3 file.
         review_help: '(needs you: unmatched + yellow/red matches + duplicate badges + team-mismatch auto-assignments + badge team changes)'
@@ -213,6 +222,7 @@ en:
       team_cascaded: 'Team updated. Cascaded team_id to %{count} downstream record(s).'
       swimmer_cascaded: 'Swimmer updated. Cascaded swimmer links to %{count} downstream record(s).'
       team_hints_changed: 'Saving updated the Phase 3 hints of %{count} other team(s) (%{teams}): reload the page to see them.'
+      team_aliases_changed: 'The team keys now group differently (one team printed two ways): Steps 3 and 5 must be built again; reload the page to see the other cards.'
       swimmer_added: Swimmer added
       cross_phase_review: 'Cross-phase review: %{summary}.'
       conflicts_detected: '%{count} conflict(s) detected'
@@ -220,6 +230,7 @@ en:
       hints_added: '%{count} hint candidate(s) added'
       duplicate_badges: '%{count} swimmer(s) show duplicate badges in season(s): %{seasons}'
       new_swimmer_twins: '%{count} pair(s) of new swimmers may be the same swimmer (red SAME NEW SWIMMER? badges): answer on their cards before going on, or the commit creates a duplicate swimmer.'
+      team_twins: '%{count} team(s) printed two ways may be one team (red SAME TEAM? badges): answer on their cards before going on.'
       badge_team_changes: '%{count} swimmer(s) change team against their season badge: %{pending} to review, %{moves} badge move(s), %{creates} new badge(s).'
       badge_team_change_saved: Badge choice saved.
       badge_team_change_stale: 'The badge situation changed meanwhile: nothing saved, check the swimmer again.'

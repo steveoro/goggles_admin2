@@ -53,6 +53,16 @@
           %small.badge{ class: aff_badge, title: 'Similar team detected but no alternative candidate - likely a false positive' }
             %i.fa.fa-exclamation-triangle{ 'aria-hidden': 'true' }
             SIMILAR TEAM IN SEASON
+      - if team_hash['same_team_as'].present?
+        -# (F5, 0.20.36, DataFix::TeamAliases#annotate!: its swimmers, badges and results take that key; one team committed)
+        %small.badge.text-bg-warning.data-fix-same-team-badge{ title: t('data_fix.wizard.teams.same_team_as_title', key: team_hash['same_team_as']) }
+          %i.fa-solid.fa-link{ 'aria-hidden': 'true' }
+          = t('data_fix.wizard.badges.same_team_as')
+      - if team_hash['twin_keys'].present?
+        -# (F5, 0.20.36: maybe the same team as another card, printed another way)
+        %strong.badge.text-bg-danger.data-fix-team-twin-badge{ title: t('data_fix.wizard.teams.twin_title', keys: team_hash['twin_keys'].join(', ')) }
+          %i.fa-solid.fa-triangle-exclamation{ 'aria-hidden': 'true' }
+          = t('data_fix.wizard.badges.team_twin')
       - if team_hash['confirmed'] == true
         %small.badge.text-bg-secondary.data-fix-confirmed-badge
           %i.fa-solid.fa-check{ 'aria-hidden': 'true' }
@@ -139,6 +149,14 @@
                                                    jwt: current_user.jwt))
           %small.form-text.text-body-secondary Clear search to unmatch city
 
+        - twin_choices = team_twin_choices(team_hash)
+        - if twin_choices.any?
+          -# (F5, 0.20.36: the answer about a team printed two ways, saved by "Save", DataFix::TwinAnswers)
+          .row.mt-2
+            .col-md-8
+              = label_tag("team_#{team_index}_twin_answer", t('data_fix.wizard.teams.twin_answer'), class: 'form-label fw-bold text-danger')
+              = select_tag('team[twin_answer]', options_for_select(team_twin_answer_options(team_hash), team_twin_answer_selected(team_hash)),
+                           class: 'form-select', id: "team_#{team_index}_twin_answer")
         -# Save button + "Verify via swimmers" (verify-team controller)
         %div{ data: verify_data }
           .d-flex.flex-wrap.align-items-center.gap-2.mt-3

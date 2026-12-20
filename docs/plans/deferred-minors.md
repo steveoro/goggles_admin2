@@ -1,4 +1,4 @@
-# Deferred minors (reviews of 0.20.21-0.20.35)
+# Deferred minors (reviews of 0.20.21-0.20.36)
 
 The Minor findings of the final reviews of the PDF reader track, the crawl fallback and the external watchers, left unfixed by the review rule (Critical and Important fixed, Minor deferred). Moved here from the plans' working ledgers (git-ignored) on 2026-12-20 so they survive. Pick any for a sweep; none loses data today.
 
@@ -124,3 +124,12 @@ The Minor findings of the final reviews of the PDF reader track, the crawl fallb
 
 - keys printed with two years, given the same name and year on their cards, do not block Phase 3 (the commit rolls back on `name_and_year`, a safe failure).
 - `better_new_twin` scans every entry for each new swimmer: Step 3 about 25% slower on a 2,000-swimmer meeting (memoize the identity per key, or group by last name and year first).
+
+### Team keys printed two ways (F5, 0.20.36)
+
+- Step 2 speed on hundreds of new team keys: the pair loops of `DataFix::TeamAliases` stay quadratic (norms computed once per read).
+- `TwinAnswers.store_apart!` writes `not_twin_of` on a bound swimmer card too (harmless, symmetric).
+- the commit summary's teams row and the team scores card count an alias key as new; "Verify via swimmers" is empty on an alias card.
+- two new keys equal once normalised (case or punctuation only) are neither joined nor asked (two teams).
+- the exact-name commit preflight check still looks up an alias key's name (a false "would duplicate team" if a DB team has the cut name).
+

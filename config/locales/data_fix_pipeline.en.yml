@@ -24,6 +24,7 @@ en:
         season: the season
         meeting_and_sessions: Step 1 (meeting and sessions)
         team_ids: Step 2 (team ids)
+        team_keys_printed_two_ways: Step 2 (team keys printed two ways)
         swimmer_and_badge_ids: Step 3 (swimmer and badge ids)
         swimmer_genders_and_categories: Step 3 (swimmer genders and categories)
         events: Step 4 (events)
@@ -50,6 +51,7 @@ en:
         too_many_new_teams: Too many new teams
         new_swimmer_incomplete: New swimmers without gender, year or category
         new_swimmer_twins: 'Two new swimmers of one team and year that may be the same swimmer: say on their cards whether they are one swimmer or two'
+        team_twins: 'A team printed two ways (one name the other cut short) that may be one team: say on its Step 2 card whether they are one team or two'
         badge_team_missing: Badges without a Step 2 team
         badge_team_changes: Swimmers changing team against their season badge
         swimmers_review: Swimmers to review
@@ -106,6 +108,7 @@ en:
         preflight_badge_team_choice_stale: 'Saved badge choices no longer valid: open Step 3'
         preflight_badge_team_changes_unconfirmed: Badge team changes not confirmed (the default applies)
         preflight_staging_outdated: 'Results staged with older rules: rebuild Step 5'
+        preflight_team_groups_outdated: 'Steps 3 and 5 were built with other team groups (a team printed two ways) than Step 2 gives now: build them again'
         preflight_pdf_extraction_outdated: 'Result PDF extracted by an older version (no outcome markers): extract the PDF again'
         preflight_ranks_stale: 'Ranks out of date with the current bindings or reconciliation actions: rebuild Step 5'
         preflight_preflight_failed: Preflight failed

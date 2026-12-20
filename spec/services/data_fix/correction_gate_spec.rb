@@ -198,6 +198,19 @@ RSpec.describe DataFix::CorrectionGate do
       expect(problems(result, 'new_teams')).to eq(['new_team'])
     end
 
+    # (F5, review of 0.20.36) a key that is one team with a bound key creates nothing
+    it "'new_teams': not for a key that is one team with a bound key (DataFix::TeamAliases)" do
+      bound = gate_phase2['teams'].first['key']
+      phase2 = gate_phase2.tap do |data|
+        data['teams'] << { 'key' => "#{bound} SSD", 'name' => "#{bound} SSD", 'team_id' => nil, 'alias_of' => bound }
+        data['team_affiliations'] << { 'team_key' => "#{bound} SSD", 'season_id' => meeting.season_id, 'team_id' => nil, 'team_affiliation_id' => nil }
+      end
+      write_gate_phase_files!(phase_data: { 2 => phase2 })
+      result = gate
+      expect(failed_keys(result)).not_to include('new_teams')
+      expect(result.outcome['entities']).to include('new_teams' => 0, 'new_affiliations' => 0)
+    end
+
     it "'badge_moves': a swimmer badged on another team of the season" do
       rossi = gate_swimmer(:rossi)
       phase3 = gate_phase3.tap do |data|

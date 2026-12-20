@@ -24,6 +24,7 @@ it:
         season: la stagione
         meeting_and_sessions: lo Step 1 (meeting e sessioni)
         team_ids: lo Step 2 (ID squadre)
+        team_keys_printed_two_ways: lo Step 2 (squadre stampate in due modi)
         swimmer_and_badge_ids: lo Step 3 (ID atleti e tessere)
         swimmer_genders_and_categories: lo Step 3 (sesso e categoria degli atleti)
         events: lo Step 4 (eventi)
@@ -50,6 +51,7 @@ it:
         too_many_new_teams: Troppe squadre nuove
         new_swimmer_incomplete: Nuovi atleti senza sesso, anno o categoria
         new_swimmer_twins: 'Due nuovi atleti della stessa squadra e anno che potrebbero essere lo stesso atleta: indica sulle loro schede se sono uno o due'
+        team_twins: 'Una squadra stampata in due modi (un nome l''altro troncato) che potrebbe essere una sola: indica sulla sua scheda dello Step 2 se sono una squadra o due'
         badge_team_missing: Tessere senza squadra dello Step 2
         badge_team_changes: Atleti che cambiano squadra rispetto al cartellino della stagione
         swimmers_review: Atleti da verificare
@@ -106,6 +108,7 @@ it:
         preflight_badge_team_choice_stale: 'Scelte sui cartellini non più valide: riaprire lo Step 3'
         preflight_badge_team_changes_unconfirmed: Cambi di squadra dei cartellini non confermati (si applica la scelta predefinita)
         preflight_staging_outdated: 'Risultati preparati con regole precedenti: ricostruire lo Step 5'
+        preflight_team_groups_outdated: 'Gli step 3 e 5 sono stati costruiti con altri gruppi di squadre (una squadra stampata in due modi) di quelli dello Step 2: ricostruiscili'
         preflight_pdf_extraction_outdated: 'PDF dei risultati estratto con una versione precedente (senza i marcatori di esito): estrarre di nuovo il PDF'
         preflight_ranks_stale: 'Posizioni non aggiornate rispetto agli abbinamenti o alle azioni di riconciliazione: ricostruire lo Step 5'
         preflight_preflight_failed: Preflight fallito

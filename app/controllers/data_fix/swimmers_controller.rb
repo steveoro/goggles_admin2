@@ -521,70 +521,12 @@ module DataFix
       end
     end
 
-    # (0.20.35) Stores the operator's answer of a new swimmer's card about a twin card (+answer+: 'same:<key>',
-    # 'apart:<key>' or 'clear:') so that the cards never disagree: 'alias_of' always names a card without one (the end
-    # of the chain, never a loop), 'not_twin_of' goes on both new cards, and the latest answer about a pair replaces
-    # the earlier one on either card. The other card may be bound to a DB swimmer.
+    # (0.20.35) The operator's answer of a new swimmer's card about a twin card ('same:<key>', 'apart:<key>' or
+    # 'clear:'), stored on both cards by DataFix::TwinAnswers. The other card may be bound to a DB swimmer.
     def store_twin_answer!(swimmer, swimmers, answer)
-      return unless swimmer['swimmer_id'].to_i <= 0 && swimmer['key'].present?
+      return unless swimmer['swimmer_id'].to_i <= 0
 
-      choice, key = answer.split(':', 2)
-      return clear_twin_answer!(swimmer, swimmers) if choice == 'clear'
-
-      other = swimmers.find { |entry| entry['key'].present? && entry['key'] == key && entry['key'] != swimmer['key'] }
-      return unless other
-
-      if choice == 'same' then store_same_answer!(swimmer, other, swimmers)
-      elsif choice == 'apart' then store_apart_answer!(swimmer, other, swimmers)
-      end
-    end
-
-    def store_same_answer!(swimmer, other, swimmers)
-      drop_not_twin!(swimmer, other['key'])
-      drop_not_twin!(other, swimmer['key'])
-      target = twin_root(other, swimmers)
-      # (+other+ already ends on this card: this card stays the one the others point at)
-      return swimmer.delete('alias_of') if target.nil? || target.equal?(swimmer)
-
-      swimmer['alias_of'] = target['key']
-      swimmers.each { |entry| entry['alias_of'] = target['key'] if entry['alias_of'] == swimmer['key'] }
-    end
-
-    def store_apart_answer!(swimmer, other, swimmers)
-      if twin_root(other, swimmers).equal?(swimmer)
-        other.delete('alias_of')
-      elsif twin_root(swimmer, swimmers).equal?(twin_root(other, swimmers))
-        swimmer.delete('alias_of')
-      end
-      swimmer['not_twin_of'] = Array(swimmer['not_twin_of']) | [other['key']]
-      other['not_twin_of'] = Array(other['not_twin_of']) | [swimmer['key']] if other['swimmer_id'].to_i <= 0
-    end
-
-    def clear_twin_answer!(swimmer, swimmers)
-      swimmer.delete('alias_of')
-      swimmer.delete('not_twin_of')
-      swimmers.each { |entry| drop_not_twin!(entry, swimmer['key']) if Array(entry['not_twin_of']).include?(swimmer['key']) }
-    end
-
-    # The card at the end of the 'alias_of' chain of +entry+ (+entry+ itself without one; nil on a loop).
-    def twin_root(entry, swimmers)
-      seen = []
-      current = entry
-      while current['alias_of'].present?
-        return nil if seen.include?(current['key'])
-
-        seen << current['key']
-        target = swimmers.find { |other| other['key'] == current['alias_of'] }
-        return current unless target
-
-        current = target
-      end
-      current
-    end
-
-    def drop_not_twin!(entry, key)
-      apart = Array(entry['not_twin_of']) - [key]
-      apart.empty? ? entry.delete('not_twin_of') : entry['not_twin_of'] = apart
+      DataFix::TwinAnswers.store!(swimmer, swimmers, answer)
     end
   end
 end

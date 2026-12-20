@@ -63,6 +63,8 @@ module DataFix
 
     # Review filter of the teams page: review rows + unconfirmed new teams.
     def team_in_review_filter?(team)
+      # (F5, 0.20.36: a team printed two ways whose card waits for the answer, DataFix::TeamAliases#annotate!)
+      return true if team['twin_keys'].present?
       return false if confirmed?(team)
 
       team_needs_review?(team) || team['team_id'].blank?

@@ -2,7 +2,7 @@
 
 Open work found while fixing the 4° Campionato Italiano Master invernale and the Campionato Indoor (0.20.11-0.20.13, 2026-12-12), plus four development ideas: a FICR crawler that can stand in for the PDF, watchers for the FICR and Go&Swim result archives, and a season workspace for past or other seasons. Nothing here is scheduled yet; each item says what is known, where it lives and what is still to check. Items marked *idea* need a design pass with the operator before any code.
 
-State on 2026-12-20 (code at 0.20.35): every reader and tooling item is done but F5, F7 and F8; the FICR crawl fallback and both external watchers are built (their automatic parts behind switches, off by default); the season workspace is the one development item left. The review minors left by 0.20.21-0.20.34 are in `docs/plans/deferred-minors.md`.
+State on 2026-12-20 (code at 0.20.36): every reader and tooling item is done but F7 and F8; the FICR crawl fallback and both external watchers are built (their automatic parts behind switches, off by default); the season workspace is the one development item left. The review minors left by 0.20.21-0.20.34 are in `docs/plans/deferred-minors.md`.
 
 | Id | Item | Kind | Status |
 |---|---|---|---|
@@ -12,7 +12,7 @@ State on 2026-12-20 (code at 0.20.35): every reader and tooling item is done but
 | F2 | Swims read twice in 8 FIN/FICR PDFs (`duplicate_swim`, 882 flags; 939 in 9 before 0.20.20) | reader fix | done: flags gone in 0.20.23 (with F6), the `fin` name-cell "FC" in 0.20.25 |
 | F3 | 7° Trofeo Gonzaga PDF read poorly | reader fix | done (0.20.23, with F6) |
 | F4 | Small FIN/FICR reader oddities | reader fix | done (0.20.22); four new oddities left (see F4) |
-| F5 | Team keys cut at two widths | Data-Fix | approved 2026-12-20, next: merged by Phase 2 like the swimmers (automatic for two keys bound to one team or two new teams one cut short; a red Step 2 question for a new key and a bound one) |
+| F5 | Team keys cut at two widths | Data-Fix | done 0.20.36 (`DataFix::TeamAliases`: automatic for two keys bound to one team or two new teams cut mid-word; a red Step 2 question for a new key and a bound one, or a cut between words; plan `docs/plans/team-key-aliases-plan.md`) |
 | F6 | Coppa FIN Calabria 2ª tappa PDF: a second FICR layout | reader fix | done (0.20.23): the layout is in most FICR PDFs |
 | F7 | One PDF holding two meetings (Coppa FIN Calabria 1ª + 2ª tappa) | reader fix | later |
 | F8 | Older layouts as exceptions on a shared base profile (section variants by season) | reader design | measured (2026-12-19): one season variant found (FICR records before 2022-23), 23 older PDFs of other families unread; waits on a need (older seasons checked against their PDFs) |
@@ -129,7 +129,7 @@ Measured 2026-12-19 (`pdf_results:regress seasons=182,192,202,212,222,232 save=1
 - `fin`, `niagara` and `dbmeeting` show no season step: their flag rates in 182-232 are of the same order as in 242-262.
 Nothing waits on it: these seasons were imported from their FIN crawls. It pays off only if older seasons are checked against their PDFs (`compare_db`, S1-S6).
 
-### F5. Team keys cut at two widths (approved 2026-12-20)
+### F5. Team keys cut at two widths (done 0.20.36)
 
 Operator's rule (2026-12-20): as for the swimmers after the 0.20.35 review. Phase 2 merges two team keys of one source on its own when both are bound to the same team, or both are new teams and one name is the other cut by the column width (15+ characters, the whole one kept); a new key that is a bound key's name cut short (or the other way round) is a red blocking question on its Step 2 card. Built before the minors sweep (`docs/plans/deferred-minors.md`, approved whole the same day); the season board brainstorm comes after the sweep, the O6 operator run after F5.
 

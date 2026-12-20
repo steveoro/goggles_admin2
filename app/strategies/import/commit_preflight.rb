@@ -32,7 +32,8 @@ module Import
   #   Import::Phase5Populator::BINDING_VERSION): an error (rebuild phase 5);
   # - a PDF-extracted source written before the outcome markers ('_meta.writer_version' lower than
   #   PdfResults::Lt4Writer::WRITER_VERSION): an error (extract the PDF again);
-  # - staged ranks out of date (Import::Phase5Steps::ProgramRanks.stale?): an error (rebuild phase 5).
+  # - staged ranks out of date (Import::Phase5Steps::ProgramRanks.stale?): an error (rebuild phase 5);
+  # - Phases 3 or 5 built with other team groups (DataFix::TeamAliases) than Phase 2 gives now: an error (rebuild them).
   #
   # Runs in the Phase 5 verdict, on the commit summary page and again at commit job start.
   #
@@ -59,10 +60,11 @@ module Import
       @warnings = []
     end
 
-    def call
+    def call # rubocop:disable Metrics/AbcSize
       check_fin_link
       check_exact_names
       check_badge_team_changes
+      check_team_groups
       unless pipeline.result_free?
         check_programs
         check_relays_not_staged
@@ -106,6 +108,16 @@ module Import
       return if row.nil? || row.meeting_id.nil? || row.meeting_id == phase1['id'].to_i
 
       error!(:fin_link_conflict, "FIN event #{fin_event_id} is already linked to meeting #{row.meeting_id} (calendar #{row.id})", phase: 1)
+    end
+
+    # (F5, review of 0.20.36) Phases 3 and 5 built with other team groups (DataFix::TeamAliases) than Phase 2 gives now:
+    # the commit would put a club's results on another team, or roll back on swimmer keys Phase 3 no longer has.
+    def check_team_groups
+      phases = [3, 5].select { |phase| pipeline.phase_exists?(phase) && pipeline.stale?(phase).any? { |reason| reason['key'] == 'p2_aliases' } }
+      return if phases.empty?
+
+      error!(:team_groups_outdated, "phases #{phases.join(' and ')} were built with other team groups than Step 2 gives now " \
+                                    '(a team printed two ways): build them again', phase: phases.first)
     end
 
     def check_exact_names # rubocop:disable Metrics/AbcSize
