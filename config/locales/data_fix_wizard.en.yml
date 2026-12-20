@@ -50,9 +50,9 @@ en:
         # (Import::Solvers::MeetingRoster: a printed name cut short, bound to the swimmer the meeting already has)
         name_cut_title: 'Printed as "%{printed}": bound to %{stored}, a swimmer of this meeting (or of its team) with the same year. The complete name is kept.'
         same_swimmer_as_title: 'The same swimmer as %{key} (same names and year, a team name printed two ways but bound to the same team in Step 2): the commit creates or binds one swimmer for both keys.'
-        twin_title: 'Maybe the same new swimmer as: %{keys} (same team, year and last name, one first name the start of the other). Say on the card whether they are one swimmer or two: the commit would otherwise create a duplicate, or fail on two equal names.'
+        twin_title: 'Maybe the same swimmer as: %{keys} (same team, year and last name, one first name the start of the other, or one name the other cut short). Say on the card whether they are one swimmer or two: the commit would otherwise create a duplicate, or fail on two equal names.'
         twin_answer: 'Same swimmer as another card?'
-        twin_same: 'One swimmer with %{key} (that card creates it)'
+        twin_same: 'One swimmer with %{key}'
         twin_apart: 'Two swimmers: not %{key}'
         twin_clear: '(no answer yet)'
         shared_id_released_title: 'Its best match is the swimmer bound to %{key}, a different swimmer of this source (twins, homonyms or a loose match): left without an id. Pick the right swimmer, or save it as new.'

@@ -50,9 +50,9 @@ it:
         # (Import::Solvers::MeetingRoster: nome stampato troncato, abbinato al nuotatore che il meeting ha già)
         name_cut_title: 'Stampato come "%{printed}": abbinato a %{stored}, nuotatore di questo meeting (o della sua squadra) con lo stesso anno. Il nome completo resta.'
         same_swimmer_as_title: "Lo stesso nuotatore di %{key} (stessi nomi e anno, il nome della squadra stampato in due modi ma associato alla stessa squadra nello Step 2): il commit crea o associa un solo nuotatore per entrambe le chiavi."
-        twin_title: 'Forse lo stesso nuovo nuotatore di: %{keys} (stessa squadra, anno e cognome, un nome l''inizio dell''altro). Indica sulla scheda se sono un nuotatore o due: altrimenti il commit crea un doppione, o fallisce su due nomi uguali.'
+        twin_title: 'Forse lo stesso nuotatore di: %{keys} (stessa squadra, anno e cognome, un nome l''inizio dell''altro, o un nome l''altro troncato). Indica sulla scheda se sono un nuotatore o due: altrimenti il commit crea un doppione, o fallisce su due nomi uguali.'
         twin_answer: 'Stesso nuotatore di un''altra scheda?'
-        twin_same: 'Un solo nuotatore con %{key} (lo crea quella scheda)'
+        twin_same: 'Un solo nuotatore con %{key}'
         twin_apart: 'Due nuotatori: non %{key}'
         twin_clear: '(nessuna risposta)'
         shared_id_released_title: 'La sua migliore corrispondenza è il nuotatore assegnato a %{key}, un altro nuotatore di questa sorgente (gemelli, omonimi o un abbinamento debole): lasciato senza ID. Scegliere il nuotatore giusto, o salvarlo come nuovo.'

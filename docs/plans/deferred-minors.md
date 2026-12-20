@@ -1,4 +1,4 @@
-# Deferred minors (reviews of 0.20.21-0.20.34)
+# Deferred minors (reviews of 0.20.21-0.20.35)
 
 The Minor findings of the final reviews of the PDF reader track, the crawl fallback and the external watchers, left unfixed by the review rule (Critical and Important fixed, Minor deferred). Moved here from the plans' working ledgers (git-ignored) on 2026-12-20 so they survive. Pick any for a sweep; none loses data today.
 
@@ -117,3 +117,10 @@ The Minor findings of the final reviews of the PDF reader track, the crawl fallb
 - misleading "already queued" flash when the crawl request is invalid (external_listings_controller ~41).
 - comparison card field names and report in English in the Italian UI; no code version in the cache key; a failing comparison is not cached; crawl file parsed twice on a cold cache.
 - auto_external_crawl help does not say crawls follow a check (with auto_external_watch off, only the operator's Check).
+
+## Data-Fix
+
+### Cut-name new swimmers (0.20.35)
+
+- keys printed with two years, given the same name and year on their cards, do not block Phase 3 (the commit rolls back on `name_and_year`, a safe failure).
+- `better_new_twin` scans every entry for each new swimmer: Step 3 about 25% slower on a 2,000-swimmer meeting (memoize the identity per key, or group by last name and year first).

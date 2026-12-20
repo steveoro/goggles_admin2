@@ -41,6 +41,8 @@ module Import
         @team_committer = team_committer
         @id_by_key = {} # swimmer_key → swimmer_id mapping
         @gender_by_key = {} # swimmer_key → gender_type_id committed (nil when unknown)
+        @created_ids = Set.new # (0.20.35) ids of the rows inserted in this run (the only ones a cut name may complete)
+        @apart_by_key = {} # (0.20.35) swimmer_key → the keys its card calls other swimmers ('not_twin_of')
       end
       # -----------------------------------------------------------------------
 
@@ -83,6 +85,7 @@ module Import
 
         swimmer_id = swimmer_hash['swimmer_id']
         attributes = normalize_attributes(swimmer_hash)
+        @apart_by_key[swimmer_key] = Array(swimmer_hash['not_twin_of']) if swimmer_hash['not_twin_of'].present?
 
         # Reuse existing row:
         existing_row = GogglesDb::Swimmer.find_by(id: swimmer_id) if swimmer_id.to_i.positive?
@@ -125,6 +128,7 @@ module Import
         end
 
         model_row.save!
+        @created_ids << model_row.id
         sql_log << SqlMaker.new(row: model_row).log_insert
         stats[:swimmers_created] += 1
         logger.log_success(entity_type: 'Swimmer', entity_id: model_row.id, action: 'created',
@@ -139,21 +143,28 @@ module Import
       private
 
       # The key committed in this run that is the same swimmer as +swimmer_key+ (gender +gender_type_id+), or nil: the
-      # operator's answer first (+alias_of+, the Phase 3 card 'alias_of', 0.20.35), then DataFix::SharedSwimmerIds.
+      # operator's answer first (+alias_of+, the Phase 3 card 'alias_of', 0.20.35), then DataFix::SharedSwimmerIds,
+      # never a key either card calls another swimmer ('not_twin_of'), and by the cut rule only a row inserted in this
+      # run (a DB swimmer takes a cut name's key on the operator's answer only).
       def same_swimmer_key(swimmer_key, gender_type_id, alias_of = nil)
         return alias_of if alias_of.present? && alias_of != swimmer_key && @id_by_key.key?(alias_of)
 
         team_ids = ->(team_key) { @team_committer&.resolve_id(team_key) }
-        @id_by_key.each_key.find do |key|
+        @id_by_key.find do |key, committed_id|
           committed_gender = @gender_by_key[key]
-          (committed_gender.nil? || gender_type_id.nil? || committed_gender == gender_type_id.to_i) &&
-            DataFix::SharedSwimmerIds.same_swimmer?(key, swimmer_key, team_ids:)
-        end
+          !apart?(key, swimmer_key) && (committed_gender.nil? || gender_type_id.nil? || committed_gender == gender_type_id.to_i) &&
+            DataFix::SharedSwimmerIds.same_swimmer?(key, swimmer_key, team_ids:, cut: @created_ids.include?(committed_id))
+        end&.first
+      end
+
+      def apart?(key_a, key_b)
+        Array(@apart_by_key[key_a]).include?(key_b) || Array(@apart_by_key[key_b]).include?(key_a)
       end
 
       # +swimmer_key+ takes the id committed for +same_key+ (no insert); logged and counted.
       # (0.20.35) When the row was created in this run under a name cut by the column width and +attributes+ carry the
-      # whole one, the row takes the whole names (the update goes in the SQL log after the insert).
+      # whole one, the row takes the whole names (the update goes in the SQL log after the insert); a DB swimmer the
+      # run did not insert is never renamed.
       def reuse_same_swimmer!(swimmer_key, same_key, attributes = {})
         swimmer_id = @id_by_key[same_key]
         complete_names!(swimmer_id, attributes)
@@ -168,6 +179,8 @@ module Import
 
       # Gives the swimmer +swimmer_id+ the names of +attributes+ when its stored "LAST FIRST" is them cut short.
       def complete_names!(swimmer_id, attributes)
+        return unless @created_ids.include?(swimmer_id)
+
         row = GogglesDb::Swimmer.find_by(id: swimmer_id)
         return unless row && attributes['complete_name'].present? &&
                       Import::Solvers::MeetingRoster.shortened?("#{row.last_name} #{row.first_name}", attributes['complete_name'])

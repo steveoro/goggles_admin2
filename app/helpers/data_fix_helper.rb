@@ -32,9 +32,11 @@ module DataFixHelper
       end
   end
 
-  # The stored answer of a Step 3 card (+swimmer_hash+), as an option value of #twin_answer_options.
+  # The stored answer of a Step 3 card (+swimmer_hash+), as an option value of #twin_answer_options; a fold made by the
+  # cut rule alone ('same_swimmer_cut') shows as "one swimmer with".
   def twin_answer_selected(swimmer_hash)
     return "same:#{swimmer_hash['alias_of']}" if swimmer_hash['alias_of'].present?
+    return "same:#{swimmer_hash['same_swimmer_as']}" if swimmer_hash['same_swimmer_cut']
 
     "apart:#{Array(swimmer_hash['not_twin_of']).first}" if swimmer_hash['not_twin_of'].present?
   end

@@ -180,6 +180,8 @@
             = select_tag('swimmer[gender_type_code]', options_for_select([%w[M M], %w[F F]], swimmer_hash['gender_type_code']),
                          include_blank: true, class: 'form-select', id: "swimmer_#{swimmer_index}_gender_type_code")
         - twin_choices = Array(swimmer_hash['twin_keys']) | [swimmer_hash['alias_of']].compact | Array(swimmer_hash['not_twin_of'])
+        -# (a fold made by the cut rule alone can be undone: "two swimmers")
+        - twin_choices |= [swimmer_hash['same_swimmer_as']] if swimmer_hash['same_swimmer_cut']
         - if swimmer_id.blank? && twin_choices.any?
           -# (0.20.35: the answer about a new swimmer that may be another card's, saved by "Save Swimmer")
           .row.mt-2

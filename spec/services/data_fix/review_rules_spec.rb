@@ -114,6 +114,13 @@ RSpec.describe DataFix::ReviewRules do
       expect(described_class.swimmer_needs_review?(resolved.except('confirmed'))).to be false
     end
 
+    it 'keeps a saved new swimmer in the review filter while its card waits for a twin answer (0.20.35 fix)' do
+      saved = { 'key' => 'M|ROSSI|MARIO|2004|T', 'swimmer_id' => nil, 'confirmed' => true }
+      expect(described_class.swimmer_in_review_filter?(saved)).to be false
+      expect(described_class.swimmer_in_review_filter?(saved.merge('twin_keys' => ['M|ROSSI|MARIO XY|2004|T']))).to be true
+      expect(described_class.swimmer_in_review_filter?(saved.merge('swimmer_id' => 9, 'twin_keys' => ['M|ROSSI|MARIO XY|2004|T']))).to be false
+    end
+
     it 'applies the new-entity shares' do
       expect(described_class.too_many_new_teams?([new_team] + Array.new(3) { { 'team_id' => 1 } })).to be false # 25%
       expect(described_class.too_many_new_teams?([new_team] + Array.new(2) { { 'team_id' => 1 } })).to be true

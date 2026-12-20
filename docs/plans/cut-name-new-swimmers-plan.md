@@ -6,6 +6,23 @@ program is merged by the PDF reader (`EventBook#whole_name`), and the commit reh
 stays; cost if wrong: two results of one swimmer in one program reach the commit summary instead of Phase 5.
 Ruling: no final complete_name+year guard in the committer: every equal-name pair is a Phase 3 block now.
 
+Final review (fresh opus reviewer, 2026-12-20, "with fixes"; fixes in a second 0.20.35 commit):
+- Fixed (Important): a DB swimmer was renamed when a new key with a longer name took its id; now only a row the commit
+  inserted is completed, and a new key is never folded onto a bound key by the cut alone (a twin pair to answer).
+- Fixed (Important): "Two swimmers" on one card could be overruled by "One swimmer" on the other; the answers are now
+  stored on both cards, the latest wins, and `alias_of` always names the end of a chain (no loop).
+- Fixed (re-graded Important, false merges): the cut rule now needs no other gender and a team on both keys; a card
+  folded by the cut alone offers "Two swimmers"; a saved card waiting for an answer stays in the review filter;
+  `VERDICT_VERSION` 7 (verdicts cached before 0.20.35 did not show the new block).
+- Ruling: twins of one team and year whose names are one a prefix of the other, both long (16+ characters), are still
+  folded automatically; no check that the two keys swam the same program. Cost if wrong: two real swimmers merged,
+  visible as the blue pill on the card, which now offers "Two swimmers".
+- Ruling: two keys bound by the solver to one DB swimmer, whole and cut, are not a shared-id question (unchanged).
+  Cost if wrong: a twin bound by a loose match keeps the other's id without the review.
+- Minor (deferred): keys printed with two years, given the same name and year on the cards, do not block (the commit
+  rolls back on `name_and_year`); `better_new_twin` scans every entry for each new swimmer (Step 3 slower on very
+  large meetings).
+
 ## The case
 
 Christmas Swim (season 262, `2026-12-13-4°_Trofeo_Christmas_Swim-res-lt4.json`): one NEW swimmer printed with the

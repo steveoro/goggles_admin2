@@ -162,5 +162,42 @@ RSpec.describe DataFix::SharedSwimmerIds do
     it 'does not count two keys of one bound swimmer (whole and cut) as a shared id' do
       expect(described_class.groups([entry(full_key, 42), entry(cut_key, 42)])).to be_empty
     end
+
+    # (0.20.35 review fixes)
+    it 'is not the same swimmer with another gender or without a team on one side' do
+      expect(described_class.same_swimmer?(full_key, cut_key.sub(/\AM\|/, 'F|'))).to be(false)
+      expect(described_class.same_swimmer?(full_key, cut_key.delete_suffix("|#{team}"))).to be(false)
+      expect(described_class.same_swimmer?(full_key, cut_key, cut: false)).to be(false)
+    end
+
+    it 'never folds a new key onto a bound key by the cut alone: the pair waits for the operator' do
+      entries = [entry(cut_key, 42), entry(full_key, nil)]
+      expect(described_class.annotate_same_swimmers!(entries)).to eq(0)
+      expect(described_class.new_swimmer_twins(entries)).to eq(["#{full_key} + #{cut_key}"])
+
+      entries.last['alias_of'] = cut_key
+      described_class.annotate_same_swimmers!(entries)
+      expect(entries.last['same_swimmer_as']).to eq(cut_key)
+      expect(described_class.new_swimmer_twins(entries)).to be_empty
+    end
+
+    it "keeps two new keys apart on the operator's 'two swimmers' answer, given on either card" do
+      [[entry(cut_key, nil).merge('not_twin_of' => [full_key]), entry(full_key, nil)],
+       [entry(cut_key, nil), entry(full_key, nil).merge('not_twin_of' => [cut_key])]].each do |entries|
+        expect(described_class.annotate_same_swimmers!(entries)).to eq(0)
+        expect(described_class.new_swimmer_twins(entries)).to be_empty
+      end
+    end
+
+    it 'flags a fold made by the cut alone, so that the card offers the other answer' do
+      entries = [entry(cut_key, nil), entry(full_key, nil)]
+      described_class.annotate_same_swimmers!(entries)
+      expect(entries.first['same_swimmer_cut']).to be(true)
+
+      same_names = [entry(full_key, nil), entry(full_key.sub('|2004|', '||'), nil)]
+      described_class.annotate_same_swimmers!(same_names)
+      expect(same_names.last['same_swimmer_as']).to eq(full_key)
+      expect(same_names.last).not_to have_key('same_swimmer_cut')
+    end
   end
 end

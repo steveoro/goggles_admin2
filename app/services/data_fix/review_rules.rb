@@ -109,6 +109,8 @@ module DataFix
     # Review filter of the swimmers page: review rows + unconfirmed new swimmers.
     def swimmer_in_review_filter?(swimmer)
       return true if badge_team_change_pending?(swimmer)
+      # (0.20.35: a new swimmer whose card waits for the answer about a twin card, DataFix::SharedSwimmerIds#annotate_twins!)
+      return true if swimmer['twin_keys'].present? && swimmer['swimmer_id'].blank?
       return false if confirmed?(swimmer)
 
       swimmer_needs_review?(swimmer) || swimmer['swimmer_id'].blank?

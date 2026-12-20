@@ -345,15 +345,19 @@ Phase 2 files without the key are valid: Phase 6 simply commits no team scores.
   (pill **Same swimmer as another key**, `same_swimmer_as`, computed in memory by `annotate_same_swimmers!`) and counted
   once among the new swimmers of the verdict. The commit creates it once (see *Phase 6*, swimmers).
 - **A name cut by the column width (0.20.35).** A new swimmer printed whole in one event and cut in another
-  (`FRANCESCO GIUSEPPE` / `FRANCESCO GIUS`) is one swimmer: same last name, same year (on both keys), same team, and
-  the shorter "LAST FIRST" a cut of the longer one with at least 15 characters (`MeetingRoster::CUT_LENGTH`). The cut
-  card points at the whole one (the longest name is the target); the commit creates the swimmer with the whole name
-  (when the cut key comes first, the row then takes the whole names, an UPDATE in the SQL log after the INSERT). Two new
-  swimmers of one team, year and last name that may still be one (a shorter first name, under the cut length, or two
-  cards given the same name) block Phase 3 (`new_swimmer_twins`): red **SAME NEW SWIMMER?** badge on both cards, a red
-  sticky alert, and on the card the choice "One swimmer with <key>" (`alias_of`: that card creates the swimmer, this
-  key takes its id; committed after it) or "Two swimmers: not <key>" (`not_twin_of`; refused for two equal names,
-  which the DB key `name_and_year` would reject).
+  (`FRANCESCO GIUSEPPE` / `FRANCESCO GIUS`) is one swimmer: same last name, same year and team (on both keys), no
+  other gender, and the shorter "LAST FIRST" a cut of the longer one with at least 15 characters
+  (`MeetingRoster::CUT_LENGTH`). The cut card points at the whole one (the longest name is the target) and offers "Two
+  swimmers" to undo it (`same_swimmer_cut`); the commit creates the swimmer with the whole name (when the cut key comes
+  first, the row it inserted then takes the whole names, an UPDATE in the SQL log after the INSERT; a DB swimmer is
+  never renamed). Two new swimmers of one team, year and last name that may still be one (a shorter first name, under
+  the cut length, or two cards given the same name), and a new key whose name is a bound swimmer's cut short or the
+  other way round (never folded onto a DB swimmer by the cut alone), block Phase 3 (`new_swimmer_twins`): red **SAME
+  NEW SWIMMER?** badge on the new card, a red sticky alert, the card kept in the review filter, and on the card the
+  choice "One swimmer with <key>" (`alias_of`: this key takes that card's id; committed after it) or "Two swimmers: not
+  <key>" (`not_twin_of`, written on both new cards and honoured by the commit; refused for two equal names, which the
+  DB key `name_and_year` would reject). The latest answer about a pair holds on both cards, and `alias_of` always names
+  the end of a chain of answers (never a loop).
 - **Saving a card** cascades its id, key and badge to the Phase 5 staged rows (`DataFix::SwimmerCascade`) of that
   swimmer only: a row matches by its key (exact or partial); its old or new swimmer id matches only a row without a
   key or with a key no other Phase 3 swimmer has (0.20.6: the id alone moved the twin's results to the saved swimmer).

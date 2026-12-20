@@ -57,6 +57,60 @@ RSpec.describe 'Data-Fix Step 3: new swimmers that may be one' do
     expect(stored_cards[short_key].keys).not_to include('alias_of', 'not_twin_of')
   end
 
+  # (0.20.35 review fixes)
+  def write_cards!(*cards)
+    PhaseFileManager.new(phase3_file).write!(data: { 'season_id' => season.id, 'swimmers' => cards, 'badges' => [] }, meta: { 'generator' => 'test' })
+  end
+
+  it "keeps both cards consistent: the latest answer wins on both, 'two swimmers' included" do
+    answer!(short_key, "apart:#{long_key}")
+    expect(stored_cards[long_key]).to include('not_twin_of' => [short_key])
+
+    answer!(long_key, "same:#{short_key}")
+    expect(stored_cards[long_key]).to include('alias_of' => short_key)
+    expect(stored_cards[long_key]).not_to have_key('not_twin_of')
+    expect(stored_cards[short_key]).not_to have_key('not_twin_of')
+
+    answer!(short_key, "apart:#{long_key}")
+    expect(stored_cards[long_key]).not_to have_key('alias_of')
+    expect(stored_cards[long_key]).to include('not_twin_of' => [short_key])
+  end
+
+  it 'stores the end of a chain of answers, and never a loop' do
+    third_key = "M|#{last_name}|#{first_name} XYZ|2004|ICOS SPORTING CLUB"
+    write_cards!(card(long_key, "#{first_name} XY"), card(short_key, first_name), card(third_key, "#{first_name} XYZ"))
+
+    answer!(short_key, "same:#{long_key}")
+    answer!(long_key, "same:#{third_key}")
+    expect(stored_cards[short_key]['alias_of']).to eq(third_key)
+    expect(stored_cards[long_key]['alias_of']).to eq(third_key)
+
+    answer!(third_key, "same:#{short_key}")
+    expect(stored_cards[third_key]).not_to have_key('alias_of')
+  end
+
+  it 'takes an answer naming a card bound to a DB swimmer' do
+    write_cards!(card(long_key, "#{first_name} XY").merge('swimmer_id' => 42), card(short_key, first_name))
+    answer!(short_key, "same:#{long_key}")
+    expect(stored_cards[short_key]).to include('alias_of' => long_key)
+  end
+
+  it "offers 'two swimmers' on a card folded by a cut name, 'one swimmer' selected" do
+    whole = []
+    whole << FFaker::NameIT.first_name.upcase.delete("'") while whole.join(' ').length < 20
+    whole = whole.join(' ')
+    cut = whole[0, whole.length - 3].strip
+    whole_key = "M|#{last_name}|#{whole}|2004|ICOS SPORTING CLUB"
+    cut_key = "M|#{last_name}|#{cut}|2004|ICOS SPORTING CLUB"
+    write_cards!(card(whole_key, whole), card(cut_key, cut))
+
+    get review_swimmers_path(file_path: source_file, phase3_v2: 1)
+    select = response.parsed_body.css('select[name="swimmer[twin_answer]"]')
+    expect(select.size).to eq(1)
+    expect(select.css('option').pluck('value')).to include("same:#{whole_key}", "apart:#{whole_key}")
+    expect(select.css('option[selected]').pluck('value')).to eq(["same:#{whole_key}"])
+  end
+
   it 'refuses a target that is not another new swimmer of the file' do
     answer!(short_key, 'same:M|NOBODY|X|2004|ICOS SPORTING CLUB')
     expect(stored_cards[short_key]).not_to have_key('alias_of')

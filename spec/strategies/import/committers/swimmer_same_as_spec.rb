@@ -124,6 +124,36 @@ RSpec.describe Import::Committers::Swimmer do
       expect { committer.commit(named_hash(cut_key, whole_first)) }.not_to change(GogglesDb::Swimmer, :count)
       expect(committer.resolve_id(cut_key)).to eq(whole_id)
     end
+
+    # (0.20.35 review fixes)
+    context 'when the cut key is bound to a DB swimmer' do
+      let!(:existing) do
+        FactoryBot.create(:swimmer, last_name:, first_name: cut_first, complete_name: "#{last_name} #{cut_first}", year_of_birth: 2006,
+                                    gender_type: GogglesDb::GenderType.female)
+      end
+
+      before(:each) { committer.commit(named_hash(cut_key, cut_first).merge('swimmer_id' => existing.id)) }
+
+      it "gives the whole key its id on the operator's answer, and never renames it" do
+        expect { committer.commit(named_hash(whole_key, whole_first).merge('alias_of' => cut_key)) }.not_to change(GogglesDb::Swimmer, :count)
+        expect(committer.resolve_id(whole_key)).to eq(existing.id)
+        expect(existing.reload.complete_name).to eq("#{last_name} #{cut_first}")
+        expect(sql_log.join("\n")).not_to include('UPDATE `swimmers`')
+      end
+
+      it "inserts the whole key without the operator's answer (no fold onto a DB swimmer by the cut alone)" do
+        expect { committer.commit(named_hash(whole_key, whole_first)) }.to change(GogglesDb::Swimmer, :count).by(1)
+        expect(existing.reload.complete_name).to eq("#{last_name} #{cut_first}")
+      end
+    end
+
+    it "keeps two swimmers on the operator's 'two swimmers' answer, stored on the card committed first" do
+      whole_id = committer.commit(named_hash(whole_key, whole_first).merge('not_twin_of' => [cut_key]))
+
+      expect { committer.commit(named_hash(cut_key, cut_first)) }.to change(GogglesDb::Swimmer, :count).by(1)
+      expect(committer.resolve_id(cut_key)).not_to eq(whole_id)
+      expect(GogglesDb::Swimmer.find(whole_id).complete_name).to eq("#{last_name} #{whole_first}")
+    end
   end
 
   describe 'Import::Committers::Main#commit_order' do

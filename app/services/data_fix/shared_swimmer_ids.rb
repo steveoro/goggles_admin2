@@ -15,14 +15,17 @@ module DataFix
   # team names match when they are equal (case and spacing ignored) or when +team_ids+ (team key => team id: the
   # Phase 2 binding, #team_ids_for, or anything answering #[] such as a lambda) gives both the same team id. The
   # gender is ignored. (0.20.35) Two keys are also the same swimmer when one name is the other cut by the column width
-  # of the source (Christmas Swim 2026: 'FRANCESCO GIUS' / 'FRANCESCO GIUSEPPE'): same last name, same year (present on
-  # both sides), same team, and the shorter "LAST FIRST" is Import::Solvers::MeetingRoster.shortened? of the longer one
-  # with at least MeetingRoster::CUT_LENGTH characters.
+  # of the source (Christmas Swim 2026: 'FRANCESCO GIUS' / 'FRANCESCO GIUSEPPE'): same last name, same year and team
+  # (present on both sides), no other gender, and the shorter "LAST FIRST" is Import::Solvers::MeetingRoster.shortened?
+  # of the longer one with at least MeetingRoster::CUT_LENGTH characters (+cut: false+ leaves this rule out). A new key
+  # never takes a bound key's id by the cut alone (the pair is a twin pair, below), and never when the operator called
+  # them two swimmers ('not_twin_of' on either card).
   #
   # Two NEW swimmers of one team and year that may still be one (#new_swimmer_twins: a shorter first name that is a
-  # prefix of the other, or two cards the operator gave the same name) need the operator's answer on Step 3: the card
-  # 'alias_of' => <the other key> (the same swimmer: one row is created, the other key takes its id) or
-  # 'not_twin_of' => [<keys>] (two swimmers; never for two equal names, which the DB key 'name_and_year' refuses).
+  # prefix of the other, or two cards the operator gave the same name), and a new key that is a bound key's name cut
+  # short (or the other way round), need the operator's answer on Step 3: the card 'alias_of' => <the other key> (the
+  # same swimmer: one row is created or bound, the other key takes its id) or 'not_twin_of' => [<keys>] (two swimmers;
+  # never for two equal names, which the DB key 'name_and_year' refuses).
   #
   # Used by Import::Solvers::SwimmerSolver (an automatic build keeps the id on one swimmer only), by
   # DataFix::Pipeline#refresh_new_swimmers!, by DataFix::Verdicts::Phase3 (review item until the operator confirms
@@ -58,7 +61,7 @@ module DataFix
     end
 
     # True when the two swimmer keys can be the same source swimmer (see the module comment).
-    def same_swimmer?(key_a, key_b, team_ids: nil)
+    def same_swimmer?(key_a, key_b, team_ids: nil, cut: true)
       return true if key_a == key_b
 
       identity_a = identity(key_a)
@@ -66,13 +69,15 @@ module DataFix
       return false if identity_a.nil? || identity_b.nil?
 
       same_names = identity_a[0, 2] == identity_b[0, 2] && (identity_a[2].nil? || identity_b[2].nil? || identity_a[2] == identity_b[2])
-      (same_names || width_cut?(identity_a, identity_b)) && same_team?(key_a, key_b, identity_a[3], identity_b[3], team_ids)
+      same_names ||= cut && width_cut?(identity_a, identity_b) && [gender_of(key_a), gender_of(key_b)].compact.uniq.size < 2
+      same_names && same_team?(key_a, key_b, identity_a[3], identity_b[3], team_ids)
     end
 
     # (0.20.35) True when one of two identities ([LAST, FIRST, year, TEAM]) is the other with its name cut by the
-    # column width: same last name and year, the shorter "LAST FIRST" a cut of the longer one, CUT_LENGTH or longer.
+    # column width: same last name and year, both with a team, the shorter "LAST FIRST" a cut of the longer one,
+    # CUT_LENGTH or longer.
     def width_cut?(identity_a, identity_b)
-      return false unless identity_a[0] == identity_b[0] && identity_a[2] && identity_a[2] == identity_b[2]
+      return false unless identity_a[0] == identity_b[0] && identity_a[2] && identity_a[2] == identity_b[2] && identity_a[3] && identity_b[3]
 
       short, long = ["#{identity_a[0]} #{identity_a[1]}", "#{identity_b[0]} #{identity_b[1]}"].sort_by(&:length)
       short.length >= Import::Solvers::MeetingRoster::CUT_LENGTH && Import::Solvers::MeetingRoster.shortened?(short, long)
@@ -100,10 +105,12 @@ module DataFix
       pairs.size
     end
 
-    # The unanswered pairs of #new_swimmer_twins, as [entry, entry].
+    # The unanswered pairs of #new_swimmer_twins, as [entry, entry]: two new entries, or a new entry and a bound one
+    # whose names are one cut by the column width (the new key never takes a DB swimmer's id by the cut alone).
     def twin_pairs(swimmers, team_ids: nil)
-      fresh = Array(swimmers).select { |swimmer| swimmer['swimmer_id'].to_i <= 0 && swimmer['key'].present? }
-      fresh.combination(2).select { |entry_a, entry_b| twins?(entry_a, entry_b, team_ids) && !answered?(entry_a, entry_b) }
+      fresh, bound = Array(swimmers).select { |swimmer| swimmer['key'].present? }.partition { |swimmer| swimmer['swimmer_id'].to_i <= 0 }
+      pairs = fresh.combination(2).select { |entry_a, entry_b| twins?(entry_a, entry_b, team_ids) } + bound_cut_pairs(fresh, bound, team_ids)
+      pairs.reject { |entry_a, entry_b| answered?(entry_a, entry_b) }
     end
 
     # { swimmer_id => [phase 3 swimmer entries] } for each id held by two swimmers that are not the same one.
@@ -124,16 +131,21 @@ module DataFix
 
     # Marks each new swimmer (no id) of +swimmers+ (Phase 3 entries, changed in place) that is the same swimmer as
     # another entry with 'same_swimmer_as' => the key of that entry: a bound one first (the commit gives the new key
-    # its id), else the first new one in the list (the commit creates that one and gives the others its id). Any
-    # other entry loses the mark. Returns the number of marked entries. In memory only (Step 3 page, Phase 3 verdict).
+    # its id), else the first new one in the list (the commit creates that one and gives the others its id); with
+    # 'same_swimmer_cut' => true when only the cut rule made them one (the card offers "two swimmers"). Any other entry
+    # loses the marks. Returns the number of marked entries. In memory only (Step 3 page, Phase 3 verdict).
     def annotate_same_swimmers!(swimmers, team_ids: nil)
       entries = Array(swimmers)
-      entries.each { |swimmer| swimmer.delete('same_swimmer_as') }
+      entries.each { |swimmer| swimmer.except!('same_swimmer_as', 'same_swimmer_cut') }
       entries.each_with_index.count do |swimmer, index|
         next false if swimmer['swimmer_id'].to_i.positive?
 
         twin = same_swimmer_of(entries, swimmer, index, team_ids)
-        twin ? swimmer['same_swimmer_as'] = twin['key'] : false
+        next false unless twin
+
+        swimmer['same_swimmer_as'] = twin['key']
+        swimmer['same_swimmer_cut'] = true unless twin['key'] == swimmer['alias_of'] || same_swimmer?(twin['key'], swimmer['key'], team_ids:, cut: false)
+        true
       end
     end
 
@@ -163,8 +175,9 @@ module DataFix
     end
 
     # The entry +swimmer+ (new, at +index+) is the same swimmer as: the entry its 'alias_of' names (the operator's
-    # answer), else a bound entry, else the new one with the longest name (the whole one of a cut name; on equal
-    # lengths an earlier one), so the commit creates the swimmer with the whole name.
+    # answer), else a bound entry (not by the cut rule alone), else the new one with the longest name (the whole one
+    # of a cut name; on equal lengths an earlier one), so the commit creates the swimmer with the whole name; never an
+    # entry the operator called another swimmer (#apart?).
     def same_swimmer_of(entries, swimmer, index, team_ids)
       key = swimmer['key']
       return nil if key.blank?
@@ -172,9 +185,38 @@ module DataFix
       alias_target = entries.find { |other| other['key'].present? && other['key'] != key && other['key'] == swimmer['alias_of'] }
       return alias_target if alias_target
 
-      same = ->(other) { other['key'].present? && other['key'] != key && same_swimmer?(other['key'], key, team_ids:) }
-      entries.find { |other| other['swimmer_id'].to_i.positive? && same.call(other) } ||
-        better_new_twin(entries, key, index, same)
+      same = lambda do |other, cut|
+        other['key'].present? && other['key'] != key && !apart?(swimmer, other) && same_swimmer?(other['key'], key, team_ids:, cut:)
+      end
+      entries.find { |other| other['swimmer_id'].to_i.positive? && same.call(other, false) } ||
+        better_new_twin(entries, key, index, ->(other) { same.call(other, true) })
+    end
+
+    # True when the operator called the two entries two swimmers ('not_twin_of' on either card).
+    def apart?(entry_a, entry_b)
+      Array(entry_a['not_twin_of']).include?(entry_b['key']) || Array(entry_b['not_twin_of']).include?(entry_a['key'])
+    end
+
+    # The gender part of a swimmer key, upcased (nil when the key has none).
+    def gender_of(key)
+      first = key.to_s.split('|').first.to_s
+      first.match?(/\A[MF]\z/i) ? first.upcase : nil
+    end
+
+    # [new entry, bound entry] of +fresh+ and +bound+ whose names are one cut by the column width (same last name, year,
+    # team and gender), the bound entries looked up by last name and year.
+    def bound_cut_pairs(fresh, bound, team_ids)
+      by_name = bound.group_by { |entry| identity(entry['key'])&.values_at(0, 2) }
+      fresh.flat_map do |entry|
+        identity_a = identity(entry['key'])
+        next [] unless identity_a
+
+        Array(by_name[identity_a.values_at(0, 2)]).filter_map do |bound_entry|
+          identity_b = identity(bound_entry['key'])
+          [entry, bound_entry] if width_cut?(identity_a, identity_b) && same_gender?(entry, bound_entry) &&
+                                  same_team?(entry['key'], bound_entry['key'], identity_a[3], identity_b[3], team_ids)
+        end
+      end
     end
 
     # The new entry of +entries+ that +same+ (a lambda) says is the swimmer of +key+ (at +index+) with a longer name,
@@ -211,7 +253,7 @@ module DataFix
       return true if entry_a['same_swimmer_as'] == entry_b['key'] || entry_b['same_swimmer_as'] == entry_a['key']
       return false if same_complete_name?(entry_a, entry_b)
 
-      Array(entry_a['not_twin_of']).include?(entry_b['key']) || Array(entry_b['not_twin_of']).include?(entry_a['key'])
+      apart?(entry_a, entry_b)
     end
 
     def same_gender?(entry_a, entry_b)
