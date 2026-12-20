@@ -183,12 +183,14 @@ RSpec.describe SeasonBoard::Scheduler do
 
     def provider_request(kind: 'ficr', url: ficr_url) = Sources::CrawlRequest.from(kind:, season_id: 262, url:, fin_event_id: fin_id)
 
-    it "queues the operator's crawl under the row's FIN id (the row shows it and is busy meanwhile), linked to the row" do
+    # (final review of 0.20.34: never in the row's FIN crawl slot, which the FIN checks read as a FIN crawl)
+    it "queues the operator's crawl under its own key, linked to the row, leaving the row's FIN crawl slot alone" do
       req = provider_request
       expect { expect(described_class.provider_crawl!(request: req)).to be true }
-        .to have_enqueued_job(SourceCrawlJob).with(hash_including(kind: 'ficr', url: ficr_url, fin_event_id: fin_id, season_id: 262, key: fin_id,
+        .to have_enqueued_job(SourceCrawlJob).with(hash_including(kind: 'ficr', url: ficr_url, fin_event_id: fin_id, season_id: 262, key: req.key,
                                                                   origin: 'operator'))
-      expect(activity_log.entry(fin_id, :crawl)).to have_attributes(status: :queued, origin: :manual, url: ficr_url)
+      expect(activity_log.entry(req.key, :crawl)).to have_attributes(status: :queued, origin: :manual, url: ficr_url)
+      expect(activity_log.entry(fin_id, :crawl)).to be_nil
       expect(SeasonBoard::Snapshot).to have_received(:invalidate!).with(262)
     end
 

@@ -61,6 +61,16 @@ RSpec.describe 'Season board external listings' do
         expect(listing.reload).to have_attributes(status: 'dismissed', decided_by: user.id)
         expect(Ops::Event.order(:id).last).to have_attributes(kind: 'external_watch.dismissed', subject_key: listing.id.to_s)
       end
+
+      # (final review of 0.20.34: "Not this one" on one candidate row's question must not drop the listing)
+      it 'drops only the row answered of an ambiguous listing, and the listing once no candidate is left' do
+        listing = external_listing!(verdict: 'ambiguous', fin_event_id: nil, candidates: %w[150645 150646])
+        post(season_board_external_dismiss_path(listing), params: { fin_event_id: '150646' })
+        expect(listing.reload).to have_attributes(status: 'new', candidates: ['150645'])
+
+        post(season_board_external_dismiss_path(listing), params: { fin_event_id: '150645' })
+        expect(listing.reload).to have_attributes(status: 'dismissed')
+      end
     end
 
     describe 'POST crawl' do

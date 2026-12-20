@@ -40,7 +40,7 @@ module Inbox
             title: t(:title, site: I18n.t("season_board.external_watch.sites.#{listing.site}"), title: listing.title, name: names[fin_event_id]),
             detail: detail_of(listing, candidates.size), subject: { fin_event_id:, external_listing_id: listing.id },
             action: action(t(:confirm), url_helpers.season_board_external_confirm_path(listing), http_method: :post, params: { fin_event_id: }),
-            secondary_action: action(t(:dismiss), url_helpers.season_board_external_dismiss_path(listing), http_method: :post),
+            secondary_action: action(t(:dismiss), url_helpers.season_board_external_dismiss_path(listing), http_method: :post, params: { fin_event_id: }),
             since: listing.first_seen_at
           )
         end

@@ -25,8 +25,16 @@ class ExternalListingsController < ApplicationController
   end
 
   # [POST] season_board/external_listings/:id/dismiss
+  # With a fin_event_id ("Not this one" on one candidate row's question): only that row leaves the candidates; the
+  # listing is dismissed once none is left (final review of 0.20.34).
   def dismiss
-    decide!('dismissed')
+    row_id = params[:fin_event_id].to_s
+    remaining = @listing.candidate_ids - [row_id]
+    if row_id.present? && @listing.candidate_ids.include?(row_id) && remaining.any?
+      @listing.update!(candidates: remaining, fin_event_id: (@listing.fin_event_id.to_s == row_id ? nil : @listing.fin_event_id))
+    else
+      decide!('dismissed')
+    end
     answer(:notice, 'season_board.external_watch.flash.dismissed', root_path, name: @listing.title)
   end
 

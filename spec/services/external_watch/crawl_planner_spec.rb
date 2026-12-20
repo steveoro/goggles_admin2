@@ -24,12 +24,14 @@ RSpec.describe ExternalWatch::CrawlPlanner do
 
   def plan! = described_class.call(season:, rows:, activity_log:)
 
-  it 'queues the crawl of a sure listing of an ended meeting whose row has no results, keyed by the row, and leaves a trace' do
+  it 'queues the crawl of a sure listing of an ended meeting whose row has no results, under its own key, and leaves a trace' do
     listing = external_listing!(external_id: '2026/22/2000')
 
+    request_key = Sources::CrawlRequest.from(kind: 'ficr', season_id: season.id, url: listing.url, fin_event_id: '150645').key
     expect { expect(plan!).to eq(['150645']) }
-      .to have_enqueued_job(SourceCrawlJob).with(hash_including(kind: 'ficr', url: listing.url, fin_event_id: '150645', key: '150645', origin: 'auto'))
-    expect(activity_log.reload!.entry('150645', :crawl)).to have_attributes(status: :queued, origin: :auto, url: listing.url)
+      .to have_enqueued_job(SourceCrawlJob).with(hash_including(kind: 'ficr', url: listing.url, fin_event_id: '150645', key: request_key, origin: 'auto'))
+    expect(activity_log.reload!.entry(request_key, :crawl)).to have_attributes(status: :queued, origin: :auto, url: listing.url)
+    expect(activity_log.entry('150645', :crawl)).to be_nil # (the row's FIN crawl slot, final review of 0.20.34)
     expect(Ops::Event.order(:id).last).to have_attributes(kind: 'external_watch.auto_crawl_queued', subject_type: 'external_listing',
                                                           subject_key: listing.id.to_s, season_id: 262)
   end

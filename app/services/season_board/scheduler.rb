@@ -67,18 +67,18 @@ module SeasonBoard
     end
 
     # (0.20.33) Enqueues a SourceCrawlJob for the provider crawl +request+ (a Sources::CrawlRequest of kind 'ficr' or
-    # 'goandswim' carrying the row's fin_event_id, so the crawl arrives linked to its board row). Logged under the row's
-    # FIN event id (0.20.34; the request key without one): the row shows the crawl and is busy meanwhile, an automatic
-    # one counts in SeasonBoard::CrawlBudget, and no second crawl of the row (FIN or provider) starts meanwhile. False
-    # when the request is invalid or the row (or the same crawl) already has a crawl queued or running.
+    # 'goandswim' carrying the row's fin_event_id, so the crawl arrives linked to its board row). Logged under the
+    # request key, never in the row's FIN crawl slot (the FIN checks, CrawlPlanner / FedernuotoWatch::Parity /
+    # SeasonRecheckJob / the failed-jobs inbox, read that slot as a FIN crawl: final review of 0.20.34). False when the
+    # request is invalid, the same crawl is already queued or running, or the row's FIN crawl is.
     # - origin: :manual (an operator click) or :auto (ExternalWatch::CrawlPlanner; refused by the job unless its
     #   switches are on).
     def self.provider_crawl!(request:, origin: :manual) # rubocop:disable Naming/PredicateMethod
       return false unless Sources::CrawlKinds::PROVIDER_KINDS.include?(request.kind) && request.valid?
 
       log = ActivityLog.new
-      key = request.fin_event_id.presence || request.key
-      return false if log.busy?(key, kind: :crawl)
+      key = request.key
+      return false if [key, request.fin_event_id].compact_blank.any? { |busy_key| log.busy?(busy_key, kind: :crawl) }
 
       auto = origin.to_s == 'auto'
       args = request.to_job_args.merge(key:, label: request.label, origin: auto ? 'auto' : 'operator')
