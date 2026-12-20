@@ -2,7 +2,7 @@
 
 Open work found while fixing the 4° Campionato Italiano Master invernale and the Campionato Indoor (0.20.11-0.20.13, 2026-12-12), plus four development ideas: a FICR crawler that can stand in for the PDF, watchers for the FICR and Go&Swim result archives, and a season workspace for past or other seasons. Nothing here is scheduled yet; each item says what is known, where it lives and what is still to check. Items marked *idea* need a design pass with the operator before any code.
 
-State on 2026-12-20 (code at 0.20.36): every reader and tooling item is done but F7 and F8; the FICR crawl fallback and both external watchers are built (their automatic parts behind switches, off by default); the season workspace is the one development item left. The review minors left by 0.20.21-0.20.34 are in `docs/plans/deferred-minors.md`.
+State on 2026-12-20 (code at 0.20.41): every reader and tooling item is done but F7 and F8; the FICR crawl fallback and both external watchers are built (their automatic parts behind switches, off by default); the season workspace is the one development item left. The review minors left by 0.20.21-0.20.36 are being fixed by the deferred-minors sweep (`docs/plans/deferred-minors-sweep-plan.md`, list `docs/plans/deferred-minors.md`): PDF rake tasks (0.20.37), PDF reader (0.20.38), crawls and the crawl fallback (0.20.39), external watchers (0.20.40) done; a reader change asked by the operator on the way (F9, 0.20.41); the Data-Fix minors and the spec focus groups are left (0.20.42, code already mapped in the sweep plan).
 
 | Id | Item | Kind | Status |
 |---|---|---|---|
@@ -15,12 +15,13 @@ State on 2026-12-20 (code at 0.20.36): every reader and tooling item is done but
 | F5 | Team keys cut at two widths | Data-Fix | done 0.20.36 (`DataFix::TeamAliases`: automatic for two keys bound to one team or two new teams cut mid-word; a red Step 2 question for a new key and a bound one, or a cut between words; plan `docs/plans/team-key-aliases-plan.md`) |
 | F6 | Coppa FIN Calabria 2ª tappa PDF: a second FICR layout | reader fix | done (0.20.23): the layout is in most FICR PDFs |
 | F7 | One PDF holding two meetings (Coppa FIN Calabria 1ª + 2ª tappa) | reader fix | later |
+| F9 | Values printed on 50 m swims of meetings that split every 50 m (Emilia-Romagna 2025; the DBMEETING rank points read as 25 m laps) | reader fix | done (0.20.41, `RecordReader::FiftySplits`); the DBMEETING points column itself is in `deferred-minors.md` |
 | F8 | Older layouts as exceptions on a shared base profile (section variants by season) | reader design | measured (2026-12-19): one season variant found (FICR records before 2022-23), 23 older PDFs of other families unread; waits on a need (older seasons checked against their PDFs) |
 | T1 | `rake pdf_results:regress`: read every PDF, compare with a baseline | tooling | done (0.20.21) |
 | T2 | `rake pdf_results:compare_crawl`: PDF LT4 against a crawl LT4 | tooling | done (0.20.26) |
 | K1-K6 | FICR crawler as a reliable fallback | development | done: K3 (0.20.27), K2 and K4 already done by Data-Fix, K1 and K5 for FICR (0.20.28: passed for individual results, relays without category), the `goandswim` profile and K5 for Go&Swim (0.20.29: passed for individual results and relays), K6 (0.20.30 the link and the `auto_crawl_fallback` switch, 0.20.31 the source rule); FICR relays without category or swimmers: decided 2026-12-20, left out when no other source gives their category and members (no guesses), as the Step 1 card already lists them; plan `docs/plans/crawl-fallback-plan.md` |
-| W1-W7 | FICR archive watcher | development | in progress: W1 spike done (2026-12-19), W2-W3 and the Check button done (0.20.32: listings matched and stored), W4 done (0.20.33: board flags, "Needs you" questions, **Crawl from FICR**), W5 and W7 done (0.20.34: the opt-in automatic crawl of the sure matches, the "PDF vs crawl" line on the source card instead of a report file; W6 = the K6 source rule, 0.20.31); design `docs/plans/external-watchers-design.md` (approved 2026-12-20: both switches off by default, Go&Swim without a town stays probable), plan `docs/plans/external-watchers-plan.md` |
-| G1-G4 | Go&Swim archive watcher | development | in progress: G1 spike done (2026-12-19), G2 done with W2 (0.20.32), G3 with W4 (0.20.33: **Crawl from Go&Swim**) and W5 (0.20.34, automatic crawl); G4 done with K5 (0.20.29) |
+| W1-W7 | FICR archive watcher | development | done (0.20.32-0.20.34, review minors fixed in 0.20.40): W1 spike done (2026-12-19), W2-W3 and the Check button done (0.20.32: listings matched and stored), W4 done (0.20.33: board flags, "Needs you" questions, **Crawl from FICR**), W5 and W7 done (0.20.34: the opt-in automatic crawl of the sure matches, the "PDF vs crawl" line on the source card instead of a report file; W6 = the K6 source rule, 0.20.31); design `docs/plans/external-watchers-design.md` (approved 2026-12-20: both switches off by default, Go&Swim without a town stays probable), plan `docs/plans/external-watchers-plan.md` |
+| G1-G4 | Go&Swim archive watcher | development | done (0.20.29-0.20.34, review minors fixed in 0.20.40): G1 spike done (2026-12-19), G2 done with W2 (0.20.32), G3 with W4 (0.20.33: **Crawl from Go&Swim**) and W5 (0.20.34, automatic crawl); G4 done with K5 (0.20.29) |
 | S1-S6 | Season workspace (other and past seasons) | development | idea, postponed to a brainstorm with the operator (2026-12-20): the FIN calendar as the base of every season, maybe a season selector on the board with a two-year calendar of every federation; S5 after S1-S4 |
 
 ## Operator queue (no code)
@@ -209,4 +210,12 @@ Proposal: a separate page, **Season workspace** (`/seasons/:id/workspace`, sideb
 
 ## Order suggested
 
-The reader items (T1, F4, F1, F2, F6 + F3, T2, in this order) are designed in `docs/plans/pdf-reader-track-design.md` and planned in `docs/plans/pdf-reader-track-plan.md`. T1 first (it guards every reader fix), then F1 and F2 (Buonconsiglio first: 869 of its 882 flags); T2 before K1-K6; O6 whenever the operator likes (decided); W1 and G1 are short spikes that decide whether W2-W7 and G2-G4 are worth building; S1-S6 can start any time and later show the W and G results.
+Next, in this order (2026-12-20):
+
+1. **0.20.42**: the Data-Fix minors (cut-name swimmers of 0.20.35, team keys of 0.20.36) and the spec focus groups, as listed in `docs/plans/deferred-minors.md`; the code of each line is mapped in the sweep plan ("0.20.42 notes").
+2. **The whole suite once** (`SKIP_SYSTEM=1 bundle exec rspec`), at the end of the sweep.
+3. **O6**: the operator's rank recompute of the other federations' seasons.
+4. **S1-S6**: the season board brainstorm with the operator (the FIN calendar as the base of every season), once no deferred minor is left.
+5. Later: F7 (one PDF holding two meetings), F8 (season variants of a layout, when a second one shows up), the DBMEETING points column (`deferred-minors.md`).
+
+The reader track (T1, F4, F1, F2, F6 + F3, T2) is done; its design and plan stay in `docs/plans/pdf-reader-track-design.md` and `docs/plans/pdf-reader-track-plan.md`.
