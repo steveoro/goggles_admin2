@@ -11,7 +11,16 @@ RSpec.describe Sources::CrawlKinds do
       expect(described_class.provider_of("#{described_class::FIN_RESULTS_BASE_URL}150097:x.html")).to eq('fin_meeting')
     end
 
+    it 'names the provider from the host alone: a stored URL with a raw space or a bare event page still has one' do
+      expect(described_class.provider_of('https://nuoto.ficr.it/#/NUO/tempi/Trofeo Test/2026/29/27/AAX/1')).to eq('ficr')
+      expect(described_class.provider_of('HTTPS://Nuoto.Ficr.it/')).to eq('ficr')
+      expect(described_class.provider_of('https://risultati.goandswim.it/evento/abc def')).to eq('goandswim')
+      expect(described_class.provider_of("#{described_class::FIN_RESULTS_BASE_URL}150097:x y.html")).to eq('fin_meeting')
+    end
+
     it 'gives nil for any other URL or none' do
+      expect(described_class.provider_of('https://nuoto.ficr.it.example.test/x')).to be_nil
+      expect(described_class.provider_of('ftp://nuoto.ficr.it/x')).to be_nil
       expect(described_class.provider_of('https://example.test/x')).to be_nil
       expect(described_class.provider_of('')).to be_nil
       expect(described_class.provider_of(nil)).to be_nil

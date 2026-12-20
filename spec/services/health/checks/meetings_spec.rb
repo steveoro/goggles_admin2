@@ -48,6 +48,25 @@ RSpec.describe Health::Checks::Meetings do
       expect(by_check('meetings.no_results.unflagged')).to be_empty
     end
 
+    # (0.20.39, D5 M6) the source rule of the Season board (DataFix::SourceChoice), not the newest non-crawl source
+    it 'points at the crawl the source rule chooses over a PDF read with errors', :aggregate_failures do
+      empty = meeting
+      FactoryBot.create(:calendar, season:, meeting: empty, results_code: '150003')
+      stub_const('SeasonBoardDiskFixtures::SEASON_DIR', season.id.to_s)
+      crawl = write_json('results.new', 'ficr-lt4.json', { '_meta' => { 'fin_event_id' => '150003' } }.merge(lt4_hash(results: true))
+        .merge('meetingURL' => 'https://nuoto.ficr.it/#/NUO/x'))
+      pdf = File.realpath(write_file('pdfs', 'm-res.pdf'))
+      write_json('pdfs', 'downloads.json', { 'version' => 1, 'files' => { 'm-res.pdf' => { 'meetingURL' => results_url('150003') } } })
+      write_json('results.new', 'm-res-lt4.json', lt4_hash(fin_id: '150003', results: true))
+      PdfResults::ScanState.start!(pdf, {}, engine: 'profile')
+      PdfResults::ScanState.finish_extraction!(pdf, PdfResults::Extraction::Result.new(status: :ok, message: 'm', lt4_path: nil, profile_id: 'fin',
+                                                                                       report: { 'errors' => 3 }))
+
+      list = by_check('meetings.no_results.source_on_disk')
+      expect(list.map(&:subject_id)).to eq([empty.id])
+      expect(list.first.payload['disk']).to include('base' => 'ficr', 'review_path' => crawl)
+    end
+
     it 'does not report a relay-only meeting, a cancelled one, nor one with a cancelled calendar' do
       relay_only = meeting
       health_add_mrr(relay_only)

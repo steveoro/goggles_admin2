@@ -38,6 +38,9 @@ module PdfResults
       # The profile with +id+, or nil.
       def find(id) = all.find { |profile| profile.id == id.to_s }
 
+      # { id => version } of the profiles on disk (#current: a version bump made outside this process included).
+      def versions = current.all.to_h { |profile| [profile.id, profile.version] }
+
       # The profile matching the page whose lines are +lines+ (Geometry::Line or String), or nil.
       def detect(lines, profiles: all)
         texts = lines.map { |line| line.respond_to?(:text) ? line.text : line.to_s }

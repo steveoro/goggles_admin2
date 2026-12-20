@@ -240,8 +240,14 @@ class GoAndSwimCrawler {
     if (!disqualified && status !== 'N' && timing === null) {
       this.warn(`Row with status "${status}" and no valid time ("${clean(row.raceTime)}") kept without timing: ${name} (${this.label(definition, row)})`);
     }
+    // The no-show status with a time: the site says both; the time is kept (Data-Fix ranks every program), no rank.
+    const noShowTimed = status === 'N' && timing !== null;
+    if (noShowTimed) {
+      this.warn(`Row with status "N" (no-show) and a time ("${clean(row.raceTime)}") kept with its time, unranked: ${name} (${this.label(definition, row)})`);
+    }
     const position = Number(row.finalPosition);
-    const ranked = timing && !outcome.outOfRace && Number.isInteger(position) && position > 0 && position < UNRANKED_POSITION;
+    const ranked = timing && !noShowTimed && !outcome.outOfRace && Number.isInteger(position) && position > 0 &&
+      position < UNRANKED_POSITION;
     const ranking = ranked ? position : null;
     const teamName = clean(row.clubName);
     const heat = parseInt(row.internalGroupNr, 10);

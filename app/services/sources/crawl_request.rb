@@ -32,7 +32,7 @@ module Sources
     # The FIN event id given to a provider crawl (ficr, goandswim): digits only, leading zeros dropped; else nil.
     def self.provider_fin_event_id(kind, value)
       text = value.to_s.strip
-      text.sub(/\A0+(?=\d)/, '') if %w[ficr goandswim].include?(kind) && text.match?(/\A\d+\z/)
+      text.sub(/\A0+(?=\d)/, '') if CrawlKinds::PROVIDER_KINDS.include?(kind) && text.match?(/\A\d+\z/)
     end
 
     # The default 'Eventi' calendar crawl of a season (0.10.103): the request of the crawler tab's FIN calendar form left

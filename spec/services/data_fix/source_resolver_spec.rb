@@ -356,6 +356,36 @@ RSpec.describe DataFix::SourceResolver, type: :service do
       expect(resolved_data['_meta']).to include(mark)
     end
 
+    it 'counts the skipped categories in its log line (a swimmer without a year of birth keeps its band)' do
+      write_json(ficr_path, ficr_crawl(year: nil, category: 'M60'))
+      allow(Rails.logger).to receive(:info).and_call_original
+
+      resolver.resolve_working_source_path(ficr_path)
+
+      expect(Rails.logger).to have_received(:info).with(/Normalized result categories .* 2 skipped/)
+    end
+
+    it 'leaves a FICR crawl with no swimmers (relays only) untouched, with no warning' do
+      data = ficr_crawl(year: 1962, category: 'M60').merge('swimmers' => {})
+      data['events'].shift
+      write_json(ficr_path, data)
+      before_content = File.read(ficr_path)
+      allow(Rails.logger).to receive(:warn).and_call_original
+
+      resolver.resolve_working_source_path(ficr_path)
+
+      expect(File.read(ficr_path)).to eq(before_content)
+      expect(Rails.logger).not_to have_received(:warn).with(/category normalization skipped/)
+    end
+
+    it 'takes a FICR meetingURL with a raw space as a FICR crawl' do
+      write_json(ficr_path, ficr_crawl(year: 1962, category: 'M60', url: 'https://nuoto.ficr.it/#/NUO/tempi/Trofeo Test/2026/29/27/AAX/1'))
+
+      resolver.resolve_working_source_path(ficr_path)
+
+      expect(resolved_data.dig('events', 0, 'results', 0, 'category')).to eq('M65')
+    end
+
     it 'leaves a crawl of another site with season codes untouched' do
       write_json(ficr_path, ficr_crawl(year: 1962, category: 'M60', url: "#{Sources::CrawlKinds::FIN_RESULTS_BASE_URL}150097:x.html"))
       before_content = File.read(ficr_path)

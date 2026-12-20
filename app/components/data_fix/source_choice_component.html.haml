@@ -11,6 +11,11 @@
     - if other_path
       = link_to(helpers.review_sessions_path(file_path: other_path, phase_v2: 1), class: 'btn btn-sm btn-outline-primary', id: "link-#{id}-other") do
         = other_label
+    - if switch_fin_event_id
+      = button_to(t('season_board.actions.switch_to_pdf'), helpers.season_board_handover_path, method: :post,
+                  params: { fin_event_id: switch_fin_event_id }, form_class: 'd-inline-block', id: "button-#{id}-switch",
+                  form: { data: { turbo_frame: '_top', turbo_confirm: t('season_board.actions.switch_to_pdf_confirm') } },
+                  class: 'btn btn-sm btn-warning', title: t('season_board.actions.switch_to_pdf_tooltip'))
   - if on_crawl? && (crawler_warnings.any? || relays_without_category.positive?)
     .small.mt-2
       - if relays_without_category.positive?

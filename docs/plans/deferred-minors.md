@@ -2,7 +2,7 @@
 
 The Minor findings of the final reviews of the PDF reader track, the crawl fallback and the external watchers, left unfixed by the review rule (Critical and Important fixed, Minor deferred). Moved here from the plans' working ledgers (git-ignored) on 2026-12-20 so they survive. Pick any for a sweep; none loses data today.
 
-The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37, the PDF reader in 0.20.38.
+The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37, the PDF reader in 0.20.38, the crawls and the crawl fallback in 0.20.39.
 
 ## PDF rake tasks
 
@@ -32,45 +32,11 @@ Left by the 0.20.38 final review:
 
 ## FICR and Go&Swim crawls, crawl fallback
 
-### Category rule for provider crawls (D1, 0.20.27)
-
-- the normalisation log line does not count the skipped categories (a FICR swimmer without a year of birth keeps FICR's band silently, the file is marked).
-- Final (D1): minor (no change needed after fix 1): PHASES.md/CHANGELOG "rebuilt only when a category changed" — accurate now, wording extended with the fix.
-- Final (D1): minor (deferred to the D2 docs pass): design line 28 still says SICA was printed twice in the PDF (the spike says not).
-- a FICR crawl with no swimmers makes CategoryRecomputer raise InvalidSource on every request (rescued, logged, never marked).
-- provider_of uses the full valid_url? (a FICR meetingURL with raw spaces would not be recognised); a host-only check would be sturdier. All files on disk are percent-encoded.
-
-### FICR crawler parity, `compare_crawl imported=1` (D2, 0.20.28)
-
-- competitorKey without Conc keys by name+year only (homonyms in two teams share a label; results don't merge, the swimmer key has the team).
-- the history fallback by swimmer can put laps on the wrong swim for a swimmer with two entries in one event and no NumConc; NumConc compared with === (ints in every recorded payload).
-- the individual addResult key conc|Conc|heat lacks the swimmer (Conc looks meeting-wide; two same-code FICR events merged into one LT4 event could collide); the no-Conc key lacks the heat (pre-existing).
-- Imported without dates skips the recompute but the rake still prints "categories by its rule"; a blank category that survives is ranked as its own group (Phase 5 would compute it from the year of birth).
-- Imported raises CategoryRecomputer::InvalidSource on a crawl with no swimmers (relays only): the rake dies with a backtrace.
-- mocha gaps (rows without Conc, a history matching no result, the staffetta redirect) and spec/tasks/pdf_results_compare_crawl_rake_spec.rb not extended for imported=1.
-- CHANGELOG "times equal but for two wrong times" leaves out the Solidarietà DSQ printed without a time (in ficr_parity.md).
-
-### Go&Swim crawler (0.20.29)
-
-- Go&Swim crawler: a status N row with a time is kept as ranked; no individual "Fuori Gara" test.
-
 ### Crawl link and `auto_crawl_fallback` (D4, 0.20.30)
 
-- an archived (results.done, not committed) linked crawl counts for RowRules :results_archived and stops the automatic PDF extraction
-- link! checks only the lease (not a pending commit/prepare run; Cleanup::Safety#busy_base_refusal would); an unexpected error (half-written JSON) gives a 500
-- link! accepts any provider-headed JSON of the season folder, phase files included (crafted POST only)
-- a linked crawl in review blocks the clean-up of the FIN entry's result-free LT2 (in_review/edited)
-- crawler: a re-crawl under another file name loses the link; a request with an id drops fin_event_link; writeOutput untested
-- %w[ficr goandswim] repeated in 4 places; crawl_link_spec's FIN case excluded by file name, not provider
+Fixed in 0.20.39, but one line kept by a ruling:
 
-### Source rule, PDF vs crawl choice (D5, 0.20.31)
-
-- M1 the Step 1 card has no Switch to the PDF button (its review link builds the PDF's Phase 1 next to the crawl review).
-- M2 an ok reading is trusted without checking its LT4 still exists (row stalls with no flag).
-- M4 the board fingerprint misses choice changes without an event (queued/started extraction, profile bump): display stale up to 10 min.
-- M5 the Step 1 card re-parses the crawl JSON on every stepper render (memoize via SourceResolver).
-- M6 Sources Results tab and Health meetings still use the 0.20.30 pick (bare DiskIndex without the choice).
-- M7 the card/Phase 1 meta can claim the crawl when the row also has a FIN results crawl (lookup does not see it).
+- a linked crawl in review blocks the clean-up of the FIN entry's result-free LT2 (`Cleanup::Safety#entry_refusal` checks every base of the entry): kept, the conservative side (the LT2 moves once the crawl's review ends or it is committed; no data at risk, one redundant file left in `results.new` meanwhile).
 
 ## External watchers
 

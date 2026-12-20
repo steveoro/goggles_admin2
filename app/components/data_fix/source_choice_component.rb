@@ -82,7 +82,20 @@ module DataFix
 
     def other_label = t("data_fix.source_choice.#{on_crawl? ? 'review_pdf_source' : 'review_crawl'}")
 
-    def crawler_warnings = Array(crawl_data['crawlerWarnings']).map(&:to_s)
+    # (0.20.39) The FIN event of the crawl when the card offers the board row's "Switch to the PDF" (POST
+    # season_board/handover: SeasonBoard::ResultsHandover moves the crawl's steps to the backup folder, then the PDF's
+    # LT4 is prepared), else nil: on the crawl, the rule choosing the PDF, the crawl in the folder of the board's season.
+    def switch_fin_event_id
+      return @switch_fin_event_id if defined?(@switch_fin_event_id)
+
+      @switch_fin_event_id = (SeasonBoard::SourceProbe.new.call(@source_path, full: false)[:fin_event_id] if switch_offered?)
+    end
+
+    def switch_offered?
+      on_crawl? && choice.pdf? && File.basename(File.dirname(@source_path)) == SeasonBoard::Builder.latest_season&.id.to_s
+    end
+
+    def crawler_warnings = crawl_facts[:warnings]
 
     # (0.20.34) The PDF against the crawl (DataFix::CrawlComparisonSummary), when both LT4 files exist; nil otherwise.
     def comparison
@@ -98,18 +111,30 @@ module DataFix
     def comparison_fields = comparison.different.map { |field, count| "#{field} #{count}" }.join(', ')
 
     # The relay results of the crawl without a category (Data-Fix cannot stage them).
-    def relays_without_category
-      Array(crawl_data['events']).select { |event| event.is_a?(Hash) && event['relay'] }
-                                 .sum { |event| Array(event['results']).count { |result| result.is_a?(Hash) && result['category'].blank? } }
+    def relays_without_category = crawl_facts[:relays_without_category]
+
+    # What the card shows of the crawl ({ warnings:, relays_without_category: }), read once per version of the file
+    # (Rails.cache, keyed by path, time and size: the stepper renders the card on every step page).
+    def crawl_facts
+      @crawl_facts ||= if on_crawl? && File.file?(@source_path)
+                         stat = File.stat(@source_path)
+                         Rails.cache.fetch(['data_fix/source_choice/crawl', @source_path, stat.mtime.to_f, stat.size]) { read_crawl_facts }
+                       else
+                         { warnings: [], relays_without_category: 0 }
+                       end
     end
 
-    def crawl_data
-      @crawl_data ||= begin
-        data = on_crawl? ? JSON.parse(File.read(@source_path)) : {}
-        data.is_a?(Hash) ? data : {}
-      rescue JSON::ParserError, SystemCallError
-        {}
-      end
+    def read_crawl_facts
+      data = JSON.parse(File.read(@source_path))
+      data = {} unless data.is_a?(Hash)
+      { warnings: Array(data['crawlerWarnings']).map(&:to_s), relays_without_category: uncategorized_relays(data['events']) }
+    rescue JSON::ParserError, SystemCallError
+      { warnings: [], relays_without_category: 0 }
+    end
+
+    def uncategorized_relays(events)
+      Array(events).select { |event| event.is_a?(Hash) && event['relay'] }
+                   .sum { |event| Array(event['results']).count { |result| result.is_a?(Hash) && result['category'].blank? } }
     end
   end
 end

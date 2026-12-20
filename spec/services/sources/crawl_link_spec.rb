@@ -91,7 +91,7 @@ RSpec.describe Sources::CrawlLink do
     end
 
     it 'refuses a FIN crawl, an id that is not a FIN event id, a file outside results.new and a source being built' do
-      fin = crawl!('2026-11-08-fin.json', meeting_name: 'x', url: 'https://www.federnuoto.it/x')
+      fin = crawl!('2026-11-08-fin-lt4.json', meeting_name: 'x', url: 'https://www.federnuoto.it/x') # (refused by its provider)
       ficr = crawl!('2026-11-08-ficr-lt4.json', meeting_name: 'x')
       expect { link.link!(path: link.relative(fin), fin_event_id: '150096', user_id: 1) }.to raise_error(described_class::Refused)
       expect { link.link!(path: link.relative(ficr), fin_event_id: 'x1', user_id: 1) }.to raise_error(described_class::Refused)
@@ -101,6 +101,34 @@ RSpec.describe Sources::CrawlLink do
                                   lease_owner: 'job-1', lease_expires_at: 5.minutes.from_now)
       expect { link.link!(path: link.relative(ficr), fin_event_id: '150096', user_id: 1) }.to raise_error(described_class::Refused)
       expect(JSON.parse(File.read(ficr))).not_to have_key('_meta')
+    end
+
+    it 'refuses a source with a pending prepare run or a commit in progress, as the Archive button does', :aggregate_failures do
+      ficr = crawl!('2026-11-08-ficr-lt4.json', meeting_name: 'x')
+      base = Ops::PipelineSource.base_for(ficr.to_s)
+      source = Ops::PipelineSource.create!(season_id: 262, base:, source_path: ficr.to_s, stage: 'committing')
+      expect { link.link!(path: link.relative(ficr), fin_event_id: '150096', user_id: 1) }
+        .to raise_error(described_class::Refused, I18n.t('sources.crawl_link.refused.busy'))
+
+      source.update!(stage: 'new')
+      Ops::PipelineRun.create!(kind: 'prepare', subject_key: base, origin: 'auto', status: 'queued', pipeline_source: source)
+      expect { link.link!(path: link.relative(ficr), fin_event_id: '150096', user_id: 1) }.to raise_error(described_class::Refused)
+      expect(JSON.parse(File.read(ficr))).not_to have_key('_meta')
+    end
+
+    it 'refuses a phase file of a provider crawl (only the crawl LT4 is linked)' do
+      ficr = crawl!('2026-11-08-ficr-lt4.json', meeting_name: 'x')
+      phase = Pathname.new(ficr.to_s.sub('.json', '-phase1.json'))
+      FileUtils.cp(ficr, phase)
+      expect { link.link!(path: link.relative(phase), fin_event_id: '150096', user_id: 1) }
+        .to raise_error(described_class::Refused, I18n.t('sources.crawl_link.refused.not_provider_crawl'))
+    end
+
+    it 'refuses a crawl it cannot read (a half-written JSON) instead of failing' do
+      ficr = crawl!('2026-11-08-ficr-lt4.json', meeting_name: 'x')
+      File.write(ficr, File.read(ficr)[0..-20]) # (cut after its meetingURL: the provider is still read)
+      expect { link.link!(path: link.relative(ficr), fin_event_id: '150096', user_id: 1) }
+        .to raise_error(described_class::Refused, I18n.t('sources.crawl_link.refused.unreadable'))
     end
   end
 end

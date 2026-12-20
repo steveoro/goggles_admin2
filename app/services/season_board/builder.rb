@@ -230,23 +230,11 @@ module SeasonBoard
       assemble_row(facts, @resolver.call(facts), activity, link, removed:, eventi_listed: eventi_url.present?)
     end
 
-    # (0.20.31) The source rule of an entry holding a linked provider crawl and no FIN results crawl (DataFix::SourceChoice,
-    # read by Entry#results_source, so set before the pipeline facts and the state): the PDFs of the row against the
-    # crawl. Every source carrying results other than the crawls and the LT4s of the row's PDFs is a FIN crawl.
-    def choose_source!(disk)
-      crawl = disk.provider_results_source
-      return unless crawl
+    # (0.20.31) The source rule of an entry holding a linked provider crawl and no FIN results crawl (SourceChoices; read
+    # by Entry#results_source, so set before the pipeline facts and the state).
+    def choose_source!(disk) = source_choices.apply!(disk)
 
-      readings = pdf_readings.for(disk.fin_event_id)
-      disk.source_choice = DataFix::SourceChoice.call(readings:, crawl:) unless fin_results_crawl?(disk, readings)
-    end
-
-    def fin_results_crawl?(disk, readings)
-      pdf_lt4_names = readings.map { |reading| PdfResults::ExtractionPaths.lt4_path_for(reading.pdf_path)&.basename.to_s }
-      disk.sources.any? { |src| src.results? && src.files? && !src.provider_crawl? && pdf_lt4_names.exclude?(File.basename(src.lt4_path.to_s)) }
-    end
-
-    def pdf_readings = @pdf_readings ||= PdfReadings.new(season_id: @season.id, data_dir: @disk_index.data_dir)
+    def source_choices = @source_choices ||= SourceChoices.new(season_id: @season.id, data_dir: @disk_index.data_dir)
 
     # The row with the URL it is resolved with (its own, the adopted one, or for a removed row the one of its FIN id on
     # the 'Eventi' calendar), its FIN id and that 'Eventi' URL (nil when not taken).

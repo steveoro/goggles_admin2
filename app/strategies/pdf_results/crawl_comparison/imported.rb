@@ -11,18 +11,31 @@ module PdfResults
     # it (backlog K5), so the comparison measures what an import from the crawl gives, not the raw crawl:
     # - the individual categories rewritten as DataFix::SourceResolver#normalize_lt4_result_categories would (the
     #   same DataFix::CategoryRecomputer options: a FICR crawl recomputed from the year of birth, blanks filled);
+    #   (.categories_rule: the crawl's own are kept without a meeting date, or with no swimmers to recompute from);
     # - the individual ranks computed per event, category and gender by the one rank rule
     #   (Recompute::CompetitionRanking, Import::ResultOutcome for disqualified, out-of-race and no-show rows), as
-    #   Phase 5 does (Import::Phase5Steps::ProgramRanks); a row without a valid time gets no rank (nil).
+    #   Phase 5 does (Import::Phase5Steps::ProgramRanks); a row without a valid time, or whose category is still blank
+    #   (Phase 5 computes it from the year of birth), gets no rank (nil).
     # Relays are left as crawled. The given Hash is never changed.
     #
     module Imported
       module_function
 
       def call(crawl_lt4, season:)
-        data = with_categories(crawl_lt4.deep_dup, season)
+        data = crawl_lt4.deep_dup
+        data = with_categories(data, season) if categories_rule(data, season) == :recomputed
         Array(data['events']).reject { |event| event['relay'] == true }.each { |event| rank!(event, data['swimmers']) }
         data
+      end
+
+      # How .call sets the individual categories of +crawl_lt4+: :recomputed (by the season's rule, as Data-Fix
+      # would), else why the crawl's own are kept: :no_swimmers (a crawl of relays only), :no_rule (nothing to
+      # rewrite), :no_meeting_date.
+      def categories_rule(crawl_lt4, season)
+        return :no_swimmers unless DataFix::CategoryRecomputer.swimmers?(crawl_lt4)
+        return :no_rule unless DataFix::SourceResolver.new.category_recompute_options(crawl_lt4, PdfResults::CategoriesCache.cached_for(season))
+
+        meeting_date_of(crawl_lt4) ? :recomputed : :no_meeting_date
       end
 
       # The Season of a crawl: +season_id+ when given, else the name of the crawl's folder (results.*/<season id>/);
@@ -36,8 +49,6 @@ module PdfResults
         cache = PdfResults::CategoriesCache.cached_for(season)
         options = DataFix::SourceResolver.new.category_recompute_options(data, cache)
         meeting_date = meeting_date_of(data)
-        return data unless options && meeting_date
-
         Dir.mktmpdir('crawl_imported') do |dir|
           path = File.join(dir, 'crawl-lt4.json')
           File.write(path, JSON.generate(data))
@@ -47,11 +58,14 @@ module PdfResults
       end
 
       def rank!(event, swimmers)
-        results = Array(event['results'])
-        results.group_by { |result| [result['category'], gender_of(result, swimmers)] }.each_value do |rows|
-          ranks = Recompute::CompetitionRanking.call(rows.each_with_index.map { |row, index| entry(row, index) })
-          rows.each_with_index { |row, index| row['ranking'] = ranks[index].to_i.positive? ? ranks[index] : nil }
-        end
+        blank, placed = Array(event['results']).partition { |result| result['category'].blank? }
+        blank.each { |result| result['ranking'] = nil }
+        placed.group_by { |result| [result['category'], gender_of(result, swimmers)] }.each_value { |rows| rank_group!(rows) }
+      end
+
+      def rank_group!(rows)
+        ranks = Recompute::CompetitionRanking.call(rows.each_with_index.map { |row, index| entry(row, index) })
+        rows.each_with_index { |row, index| row['ranking'] = ranks[index].to_i.positive? ? ranks[index] : nil }
       end
 
       def entry(row, index)

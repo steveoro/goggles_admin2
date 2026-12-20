@@ -41,4 +41,4 @@ bin/rails pdf_results:compare_crawl pdf=crawler/data/pdfs.done/262/<meeting>-res
   crawl=crawler/data/results.new/262/<meeting>-lt4.json imported=1 limit=all
 ```
 
-`imported=1` takes the season from the crawl's folder (or `season=<id>`). The task is read-only: the PDF is extracted into a temporary folder and the crawl file is not changed.
+`imported=1` takes the season from the crawl's folder (or `season=<id>`). The task is read-only: the PDF is extracted into a temporary folder and the crawl file is not changed. Its "Crawl side" line says how the categories were set (0.20.39): by the season's rule, or as crawled when the crawl has no meeting date or no swimmers (relays only); a row whose category stays blank gets no rank there (Phase 5 computes its category from the year of birth).

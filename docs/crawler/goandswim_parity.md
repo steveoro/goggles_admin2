@@ -48,4 +48,4 @@ bin/rails pdf_results:compare_crawl pdf=crawler/data/pdfs/262/<meeting>-res.pdf 
   crawl=crawler/data/results.new/262/<meeting>-lt4.json imported=1 limit=all
 ```
 
-`imported=1` takes the season from the crawl's folder (or `season=<id>`). The task is read-only: the PDF is extracted into a temporary folder and the crawl file is not changed.
+`imported=1` takes the season from the crawl's folder (or `season=<id>`). The task is read-only: the PDF is extracted into a temporary folder and the crawl file is not changed (see the FICR page for the "Crawl side" line, 0.20.39).

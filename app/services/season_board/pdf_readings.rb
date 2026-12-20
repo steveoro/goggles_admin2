@@ -15,7 +15,8 @@ module SeasonBoard
   # - :unread     no extraction state (nor its LT4), a legacy scan (whatever LT4 is on disk), an extraction queued,
   #               running (or left stale) or refused, the outcome of an extraction of an earlier copy of the PDF (the
   #               crawler replaces a republished PDF under the same name: size or time differ from the state's 'file'),
-  #               or a reading with validation errors by an older version of its profile (the current one may read it);
+  #               a reading with validation errors by an older version of its profile (the current one may read it),
+  #               or an ok one whose LT4 is no longer on disk (moved or deleted: nothing to prepare, to extract again);
   # - :ok         the extraction wrote (or found) its LT4; errors: the validation error count of its report (nil when
   #               unknown: also an LT4 on disk without any extraction state, e.g. written by rake pdf_results:extract);
   # - :no_profile no layout profile matched;
@@ -49,7 +50,7 @@ module SeasonBoard
       return :unread if replaced?(pdf_path, state)
 
       case state.outcome
-      when 'ok', 'exists' then outdated_with_errors?(state, lt4_path) ? :unread : :ok
+      when 'ok', 'exists' then outdated_with_errors?(state, lt4_path) || !File.file?(lt4_path.to_s) ? :unread : :ok
       when 'no_profile' then :no_profile
       else :failed
       end

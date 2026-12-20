@@ -444,13 +444,37 @@ const linkOfFile = (filePath) => {
   }
 }
 
+// The FIN event link of an LT4 of +folder+ crawled from +meetingUrl+ (a re-crawl writes another file name when the
+// meeting's name or first date changed), the newest file first; null when none.
+const linkOfSameMeeting = (folder, meetingUrl) => {
+  if (!meetingUrl || !folder || !Fs.existsSync(folder)) return null
+  const files = Fs.readdirSync(folder)
+    .filter((name) => name.endsWith('-lt4.json'))
+    .map((name) => path.join(folder, name))
+    .sort((a, b) => Fs.statSync(b).mtimeMs - Fs.statSync(a).mtimeMs)
+  for (const file of files) {
+    try {
+      const text = Fs.readFileSync(file, 'utf8')
+      if (!text.includes(JSON.stringify(meetingUrl).slice(1, -1))) continue
+      if (JSON.parse(text)?.meetingURL !== meetingUrl) continue
+      const link = linkOfFile(file)
+      if (link) return link
+    } catch (_error) {
+      // (a file being written or not JSON: not a link)
+    }
+  }
+  return null
+}
+
 /**
  * The LT4 +output+ of a provider crawl with its FIN event link first (`_meta.fin_event_id`): the id of the request
- * (+finEventId+), else the link of the file the crawl replaces at +filePath+ (a re-crawl keeps its link); +output+
- * unchanged when there is none.
+ * (+finEventId+), else the link of the file the crawl replaces at +filePath+ or, written under another name, of the
+ * season folder's crawl of the same `meetingURL` (a re-crawl keeps its link, with the operator's `fin_event_link`
+ * record while the id is the same); +output+ unchanged when there is none.
  */
 const withFinEventLink = (output, finEventId, filePath) => {
-  const link = finEventId ? { fin_event_id: finEventId } : linkOfFile(filePath)
+  const previous = linkOfFile(filePath) || linkOfSameMeeting(filePath && path.dirname(filePath), output?.meetingURL)
+  const link = finEventId && previous?.fin_event_id !== finEventId ? { fin_event_id: finEventId } : previous
   if (!link) return output
   const { _meta: meta, ...rest } = output
   return { _meta: { ...(meta || {}), ...link }, ...rest }

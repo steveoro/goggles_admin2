@@ -7,6 +7,7 @@ it:
         not_fin_event_id: "non è un id di evento FIN"
         not_provider_crawl: "non è un crawl FICR o Go&Swim della cartella della stagione"
         busy: "la sorgente è in costruzione: riprova quando il job termina"
+        unreadable: "il file non si legge (un crawl ancora in scrittura?): riprova"
     nav: "Sorgenti"
     title: "Sorgenti"
     subtitles:

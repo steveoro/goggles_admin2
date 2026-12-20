@@ -7,6 +7,7 @@ en:
         not_fin_event_id: "not a FIN event id"
         not_provider_crawl: "not a FICR or Go&Swim crawl of the season folder"
         busy: "the source is being built: try again when the job ends"
+        unreadable: "the file cannot be read (a crawl still being written?): try again"
     nav: "Sources"
     title: "Sources"
     subtitles:

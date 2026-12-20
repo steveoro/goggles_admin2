@@ -40,7 +40,7 @@ module Health
       def no_results(meeting)
         return unless no_results_due?(meeting)
 
-        entry = meeting.fin_event_id && disk_index.for(meeting.fin_event_id)
+        entry = meeting.fin_event_id && disk_entry(meeting.fin_event_id)
         disk = disk_facts(entry)
         return no_results_on_disk(meeting, disk) if disk
 
@@ -110,7 +110,7 @@ module Health
         return if meeting.cancelled? || meeting.events.positive?
 
         past = meeting.header_date.present? && meeting.header_date < today
-        disk = meeting.fin_event_id && structure_facts(disk_index.for(meeting.fin_event_id))
+        disk = meeting.fin_event_id && structure_facts(disk_entry(meeting.fin_event_id))
         finding('meetings.no_events', severity: past ? 'warning' : 'info', **meeting_subject(meeting),
                                       title_args: meeting_title_args(meeting),
                                       payload: meeting_payload(meeting).merge('disk' => disk).compact)
@@ -180,6 +180,12 @@ module Health
 
       def disk_index
         @disk_index ||= SeasonBoard::DiskIndex.new(season_id:, data_dir:)
+      end
+
+      # The DiskIndex entry of a FIN event with the Season board's source rule applied (SeasonBoard::SourceChoices).
+      def disk_entry(fin_event_id)
+        @source_choices ||= SeasonBoard::SourceChoices.new(season_id:, data_dir: disk_index.data_dir)
+        @source_choices.apply!(disk_index.for(fin_event_id))
       end
 
       def meeting_subject(meeting)

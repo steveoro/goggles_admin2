@@ -22,7 +22,10 @@ module SeasonBoard
     #   hold), the last prepare run id / finish time and the number of pending ones, the data_fix.db_generation.
     #   (Throttled progress writes are left out on purpose: a running prepare does not rebuild the board every second.)
     # - the original FIN 'Eventi' calendar CSVs of the season in calendar.new / calendar.done (folder, name & mtime of
-    #   each, SeasonBoard::CalendarIndex.candidate_paths: the adopted links come from the newest one; 0.10.102).
+    #   each, SeasonBoard::CalendarIndex.candidate_paths: the adopted links come from the newest one; 0.10.102);
+    # - (0.20.39) the result-PDF readings: count & max(updated_at) of the 'pdf_scan:' snapshots (PdfResults::ScanState:
+    #   an extraction queued, started or ended, of any season: the key holds no season) and the layout profile
+    #   versions (ProfileStaleness): they decide the source of a row holding a linked crawl (DataFix::SourceChoice).
     #
     class Fingerprint
       # Ops::Event kinds that change the board (as written by the 01 instrumentation).
@@ -60,7 +63,8 @@ module SeasonBoard
           'folders' => DiskIndex::SEASON_FOLDERS.index_with { |folder| mtime(@data_dir.join(folder, @season_id.to_s)) },
           'pdfs' => mtime(@data_dir.join(PdfResults::Extraction::PDF_FOLDER, @season_id.to_s)),
           'calendars' => db_facts(GogglesDb::Calendar), 'meetings' => db_facts(GogglesDb::Meeting),
-          'last_event_id' => last_event_id, 'pipeline' => pipeline_facts, 'eventi_calendars' => eventi_calendars
+          'last_event_id' => last_event_id, 'pipeline' => pipeline_facts, 'eventi_calendars' => eventi_calendars,
+          'pdf_readings' => pdf_reading_facts, 'profiles' => profile_versions
         }
       end
 
@@ -86,6 +90,23 @@ module SeasonBoard
         count, max_updated_at = model.unscoped.where(season_id: @season_id)
                                      .pick(Arel.sql('COUNT(*)'), Arel.sql("MAX(#{model.table_name}.updated_at)"))
         [count.to_i, max_updated_at.respond_to?(:iso8601) ? max_updated_at.iso8601(6) : max_updated_at&.to_s]
+      end
+
+      # [count, max updated_at] of the PDF extraction states (Ops::Snapshot 'pdf_scan:*').
+      def pdf_reading_facts
+        Ops.safely do
+          next unless Ops.available?
+
+          count, updated = Ops::Snapshot.where('key LIKE ?', "#{PdfResults::ScanState::KEY_PREFIX}%")
+                                        .pick(Arel.sql('COUNT(*)'), Arel.sql('MAX(updated_at)'))
+          [count.to_i, updated.respond_to?(:iso8601) ? updated.iso8601(6) : updated&.to_s]
+        end
+      end
+
+      def profile_versions
+        PdfResults::ProfileRegistry.versions
+      rescue StandardError
+        nil
       end
 
       def last_event_id

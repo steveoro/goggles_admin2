@@ -18,7 +18,8 @@ module SeasonBoard
     # 4. :busy              a crawl, extraction or preparation of the row is queued or running (or a PDF of the row was
     #                       queued earlier in the same pass);
     # 5. :results_archived  an archived source of the row in 'results.done' carries results (SourceProbe, full read up
-    #                       to 1 MB; a larger file counts as results unless manifest-derived).
+    #                       to 1 MB; a larger file counts as results unless manifest-derived); a provider crawl does not
+    #                       (archived without a commit, it never was the row's results: the PDF stays the source).
     #
     # +replacing+ (the LT4 of an outdated extraction, PdfFolder#outdated_extraction): rule 2 ignores that source and
     # rule 3 also takes :results_ready (that LT4, not prepared yet).
@@ -67,7 +68,10 @@ module SeasonBoard
       end
 
       def results_archived?(row, probe: SourceProbe.new)
-        Array(row.disk_entry&.archived_paths).any? { |path| probe.call(path, full: true)[:has_results] }
+        Array(row.disk_entry&.archived_paths).any? do |path|
+          facts = probe.call(path, full: true)
+          facts[:has_results] && Sources::CrawlKinds::PROVIDER_KINDS.exclude?(facts[:provider])
+        end
       end
     end
   end

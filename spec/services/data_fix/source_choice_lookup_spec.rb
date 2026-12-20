@@ -51,6 +51,22 @@ RSpec.describe DataFix::SourceChoiceLookup do
     expect(lookup(lt4)).to eq(%i[pdf pdf_ok])
   end
 
+  it 'covers no source of a row that also has a FIN results crawl (the board prepares that one instead)', :aggregate_failures do
+    path = crawl!
+    lt4 = pdf!
+    write!('2026-11-08-m.json', 'layoutType' => 2, 'meetingURL' => fin_url,
+                                'sections' => [{ 'title' => '50 SL', 'rows' => [{ 'name' => 'X', 'timing' => '30.00' }] }])
+    expect(lookup(path)).to be_nil
+    expect(lookup(lt4)).to be_nil
+  end
+
+  it 'still covers the crawl next to a result-free FIN crawl (a meeting crawled before its results), a phase file or a backup' do
+    path = crawl!
+    write!('2026-11-08-m.json', 'layoutType' => 2, 'meetingURL' => fin_url, 'sections' => [], '_meta' => { 'meeting_only' => true })
+    write!('2026-11-08-other-lt4-phase1.json', 'layoutType' => 4, 'meetingURL' => fin_url, 'events' => [{ 'results' => [{ 'timing' => '30.00' }] }])
+    expect(lookup(path)).to eq(%i[crawl no_pdf])
+  end
+
   it 'covers neither an unlinked crawl, a FIN crawl nor a missing file (never raises)' do
     expect(lookup(crawl!(fin_event_id: nil))).to be_nil
     expect(lookup(write!('m.json', 'layoutType' => 2, 'meetingURL' => fin_url))).to be_nil

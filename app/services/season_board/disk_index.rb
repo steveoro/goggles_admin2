@@ -41,7 +41,7 @@ module SeasonBoard
     SEASON_FOLDERS = %w[results.new results.done results.sent manifests manifests.done].freeze
     # (0.20.30) The results providers whose crawl sits on a board row only through the FIN event id it carries
     # (Source#provider_crawl?).
-    PROVIDERS = %w[ficr goandswim].freeze
+    PROVIDERS = Sources::CrawlKinds::PROVIDER_KINDS
 
     attr_reader :season_id, :data_dir
 

@@ -212,6 +212,8 @@ module DataFix
       return unless season
 
       data_hash = parsed_source_json(source_path)
+      return unless DataFix::CategoryRecomputer.swimmers?(data_hash) # (a crawl of relays only: nothing to recompute from)
+
       categories_cache = PdfResults::CategoriesCache.cached_for(season)
       options = category_recompute_options(data_hash, categories_cache)
       return unless options
@@ -237,7 +239,8 @@ module DataFix
       rebase_unaffected_phases!(source_path, targets:) unless invalidated.is_a?(Hash) && invalidated[:leased]
       Rails.logger.info(
         "[DataFix::SourceResolver] Normalized result categories in #{source_path}#{' (FICR crawl: by year of birth)' if ficr} " \
-        "(#{result[:result_categories_changed]} results, #{result[:swimmer_categories_changed]} swimmers; " \
+        "(#{result[:result_categories_changed]} results, #{result[:swimmer_categories_changed]} swimmers, " \
+        "#{result[:skipped_categories].size} skipped; " \
         "backup=#{result[:backup_path]}; invalidated=#{invalidated.inspect})"
       )
     rescue StandardError => e

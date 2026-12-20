@@ -63,6 +63,40 @@ RSpec.describe 'pdf_results:compare_crawl' do # rubocop:disable RSpec/DescribeCl
     expect(PdfResults::Extraction).not_to have_received(:call)
   end
 
+  describe 'imported=1' do
+    let(:dated) do
+      gender, last, first, year, team = swimmer.split('|')
+      lt4.merge('layoutType' => 4, 'meetingURL' => 'https://nuoto.ficr.it/#/NUO/tempi/X/2026/29/27/AAX/1', 'dates' => '2026-11-08',
+                'swimmers' => { swimmer => { 'lastName' => last, 'firstName' => first, 'gender' => gender, 'year' => year.to_i, 'team' => team } })
+    end
+
+    it 'compares the crawl as Data-Fix would store it and says so' do
+      output, status = run_task(pdf: write('pdf.json', lt4), crawl: write('crawl.json', dated), imported: 1, season: 262)
+      expect(status).to be_nil
+      expect(output).to include('Crawl side: as Data-Fix would store it (season 262: categories by its rule, ranks per program)')
+    end
+
+    it 'says the categories are the crawl\'s when the crawl has no meeting date' do
+      output, = run_task(pdf: write('pdf.json', lt4), crawl: write('crawl.json', dated.merge('dates' => '')), imported: 1, season: 262)
+      expect(output).to include('season 262: categories as crawled (no meeting date), ranks per program')
+    end
+
+    it 'compares a crawl with no swimmers (relays only) without a backtrace' do
+      relays = dated.merge('swimmers' => {}, 'events' => [{ 'eventCode' => '4X50SL', 'eventGender' => 'X', 'relay' => true,
+                                                            'results' => [{ 'team' => 'TEAM A', 'timing' => "2'00.00", 'category' => '100-119' }] }])
+      output, status = run_task(pdf: write('pdf.json', lt4), crawl: write('crawl.json', relays), imported: 1, season: 262)
+      expect(status).to be_nil
+      expect(output).to include('categories as crawled (no swimmers)')
+    end
+
+    it 'exits with 1 when the season is unknown' do
+      status = nil
+      expect { status = run_task(pdf: write('pdf.json', lt4), crawl: write('crawl.json', dated), imported: 1, season: 999_999).last }
+        .to output(/imported=1 needs the season/).to_stderr
+      expect(status).to eq(1)
+    end
+  end
+
   it 'exits with 1 and the usage when a file is missing' do
     status = nil
     expect { status = run_task(pdf: write('pdf.json', lt4), crawl: File.join(dir, 'none.json')).last }

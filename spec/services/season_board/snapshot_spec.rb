@@ -305,6 +305,18 @@ RSpec.describe SeasonBoard::Snapshot do
       expect(described_class.digest(meeting.season_id)).not_to eq(before)
     end
 
+    # (0.20.39, D5 M4) the source of a row holding a linked crawl follows the readings of its PDFs
+    it 'changes when a PDF extraction is queued or started, and when a layout profile changes', :aggregate_failures do
+      pdf = File.join(data_dir, 'pdfs', '262', 'm-res.pdf').tap { |path| FileUtils.mkdir_p(File.dirname(path)) && File.write(path, '%PDF') }
+      first = described_class.digest(262, data_dir:)
+      PdfResults::ScanState.start!(pdf, {}, engine: 'profile')
+      queued = described_class.digest(262, data_dir:)
+      expect(queued).not_to eq(first)
+
+      allow(PdfResults::ProfileRegistry).to receive(:versions).and_return('fin' => 99)
+      expect(described_class.digest(262, data_dir:)).not_to eq(queued)
+    end
+
     it 'covers the five season folders scanned by the DiskIndex' do
       components = described_class.new(season_id: 262, data_dir:).components
       expect(components['folders'].keys).to eq(%w[results.new results.done results.sent manifests manifests.done])

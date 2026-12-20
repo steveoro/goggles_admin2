@@ -62,17 +62,27 @@ module Sources
 
       case kind.to_s
       when 'fin_meeting' then text.start_with?(FIN_RESULTS_BASE_URL) && text.length > FIN_RESULTS_BASE_URL.length
-      when 'microplus' then site_url?(text, /\A[\w-]+\.microplustiming\.com\z/i) { |uri| uri.path.to_s.length > 1 }
-      when 'ficr' then site_url?(text, /\Anuoto\.ficr\.it\z/i) { |uri| uri.fragment.to_s.length > 1 || uri.path.to_s.length > 1 }
-      when 'goandswim' then site_url?(text, /\Arisultati\.goandswim\.it\z/i) { |uri| uri.path.to_s.match?(%r{\A/evento/\w+}) }
+      when 'microplus' then site_url?(text, PROVIDER_HOSTS['microplus']) { |uri| uri.path.to_s.length > 1 }
+      when 'ficr' then site_url?(text, PROVIDER_HOSTS['ficr']) { |uri| uri.fragment.to_s.length > 1 || uri.path.to_s.length > 1 }
+      when 'goandswim' then site_url?(text, PROVIDER_HOSTS['goandswim']) { |uri| uri.path.to_s.match?(%r{\A/evento/\w+}) }
       else false
       end
     end
 
+    # Hosts of the provider sites (provider_of).
+    PROVIDER_HOSTS = {
+      'microplus' => /\A[\w-]+\.microplustiming\.com\z/i, 'ficr' => /\Anuoto\.ficr\.it\z/i, 'goandswim' => /\Arisultati\.goandswim\.it\z/i
+    }.freeze
+
     # The URL kind whose site +url+ belongs to ('fin_meeting', 'microplus', 'ficr', 'goandswim'), nil for any other
-    # URL: names the provider of a crawl file from its `meetingURL`.
+    # URL: names the provider of a crawl file from its `meetingURL`, by its start (FIN) or its host alone, so a stored
+    # URL the forms would refuse (a raw space) still names its site.
     def provider_of(url)
-      URL_KINDS.find { |kind| valid_url?(kind, url) }
+      text = url.to_s.strip
+      return 'fin_meeting' if text.start_with?(FIN_RESULTS_BASE_URL) && text.length > FIN_RESULTS_BASE_URL.length
+
+      host = text[%r{\Ahttps?://([^/?#:\s]+)}i, 1]
+      host && PROVIDER_HOSTS.find { |_kind, pattern| host.match?(pattern) }&.first
     end
 
     # Result-page layout of a season for the calendar CSV crawls (layouts 2 and 3 are the same for result pages,

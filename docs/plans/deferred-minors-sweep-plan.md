@@ -140,3 +140,60 @@ Reference: the baselines saved at 0.20.37 (`tmp/pdf_regress/*.json`, every seaso
 ### Task 13: docs and release
 
 - [x] CHANGELOG 0.20.38, version PATCH '38', profile version notes, `result_extraction.md`, the reader lines out of `deferred-minors.md`; regress on every season; focus groups `pdf_parsing`, `data_import` and `guards`, rubocop; final review (opus), one fix pass, commit on main.
+
+---
+
+## 0.20.39: crawls and crawl fallback
+
+Reference: the regress baselines saved at 0.20.38 (no reader change is planned here; a regress runs only if one happens). Verification per task: its own specs (mocha for `crawler/`, `cd crawler && npm test`), then the focus groups `crawls`, `data_import`, `pdf_parsing` and `guards` before the commit.
+
+### Review Focus (0.20.39)
+
+1. A FICR crawl with swimmers and a meeting date is normalised exactly as before (same categories, same mark, same phases left stale).
+2. A FICR crawl row with a `Conc` keys, merges and gets its laps as before (only rows without `Conc`, or a history without `NumConc`, change).
+3. A provider URL valid today (`valid_url?`) names the same provider; FIN and Microplus URLs keep theirs.
+4. `link!` on a free crawl still links it, rebases the steps and records the event.
+5. A board row whose PDF and crawl choice did not change keeps its state, fingerprint and buttons.
+
+### Task 14: category rule for provider crawls (D1)
+
+**Files:** `app/services/data_fix/source_resolver.rb`, `app/services/data_fix/category_recomputer.rb`, `app/services/sources/crawl_kinds.rb`, `docs/plans/ficr-crawl-fallback-design.md`, their specs.
+- [x] RED/GREEN: the normalisation log line counts the skipped categories (`skipped=<n>`).
+- [x] RED/GREEN: a crawl with no swimmers (relays only) is not recomputed (`CategoryRecomputer.swimmers?(data)`): no `InvalidSource` warning on each request, the file untouched.
+- [x] RED/GREEN: `CrawlKinds.provider_of` names the provider from the URL's host (a FICR `meetingURL` with a raw space is still FICR); `valid_url?` unchanged.
+- [x] Docs: the design doc's spike hypothesis "a swimmer printed twice in the PDF" gets the spike's answer (not so); the "no change needed" deferred line leaves.
+
+### Task 15: FICR crawler keys and `compare_crawl imported=1` (D2)
+
+**Files:** `crawler/server/ficr-crawler.js`, `crawler/test/ficr-crawler.test.js`, `app/strategies/pdf_results/crawl_comparison/imported.rb`, `lib/tasks/pdf_results.rake`, `spec/tasks/pdf_results_compare_crawl_rake_spec.rb`.
+- [x] RED/GREEN (mocha): `competitorKey` without `Conc` includes the team (two homonyms of two teams, same year, are two rows).
+- [x] RED/GREEN (mocha): the history fallback without `NumConc` gives no laps when the swimmer has two results in the event (a warning instead); `NumConc` and `Conc` compared as strings.
+- [x] RED/GREEN (mocha): the individual `addResult` key with `Conc` includes the swimmer; without `Conc`, the heat (ruling if a case says otherwise).
+- [x] Mocha gaps: rows without `Conc`, a history matching no result, the `staffetta` redirect.
+- [x] RED/GREEN: `Imported` on a crawl with no swimmers keeps the crawl's categories (no backtrace); without a meeting date the rake says the categories are the crawl's, not "by its rule"; a row whose category stays blank gets no rank (Phase 5 would compute it from the year of birth); the rake spec covers `imported=1`.
+- [x] CHANGELOG 0.20.28 wording: ruled in the 0.20.39 entry (the Solidarietà DSQ printed without a time), not rewritten.
+
+### Task 16: Go&Swim crawler (0.20.29)
+
+**Files:** `crawler/server/goandswim-crawler.js`, `crawler/test/goandswim-crawler.test.js`.
+- [x] RED/GREEN (mocha): a status "N" row with a time is not ranked and gives a warning (ruling on its time).
+- [x] Mocha: an individual "Fuori Gara" row keeps its time, flagged out of race, never ranked.
+
+### Task 17: crawl link (D4)
+
+**Files:** `app/services/sources/crawl_link.rb`, `app/services/season_board/pdf_extract_planner/row_rules.rb`, the cleanup rules, `crawler/server/*` (output writer), one provider constant, their specs.
+- [x] RED/GREEN: `link!` refuses a source with a pending prepare or commit run, like `Cleanup::Safety#busy_base_refusal`; a JSON it cannot read gives `Refused`, not a 500.
+- [x] RED/GREEN: `link!` refuses a file that is not a crawl LT4 (`*-lt4.json` of the season folder, no phase file).
+- [x] RED/GREEN: a linked crawl archived in `results.done` without a commit does not count as `:results_archived`.
+- [x] The clean-up of the FIN entry's result-free LT2 blocked by a linked crawl in review: fixed or ruled when read.
+- [x] Crawler: a re-crawl under another file name keeps the link; a request with an id keeps `fin_event_link`; `writeOutput` tested (mocha).
+- [x] One constant for `%w[ficr goandswim]` (`Sources::CrawlKinds::PROVIDER_KINDS`); `crawl_link_spec`'s FIN case excluded by provider.
+
+### Task 18: PDF vs crawl choice (D5, M1-M7)
+
+**Files:** read when the task starts (`DataFix` Step 1 card, `SeasonBoard` state and fingerprint, Sources Results tab, Health meetings).
+- [x] M1 Step 1 card: a "Switch to the PDF" button; M2 an ok reading whose LT4 is gone is not trusted; M4 the board fingerprint sees the choice changes; M5 the card's crawl JSON memoized; M6 Sources Results tab and Health meetings use the choice; M7 the FIN results crawl seen by the lookup. Each RED/GREEN, or a ruling when no spec can show it.
+
+### Task 19: docs and release
+
+- [ ] CHANGELOG 0.20.39, PATCH '39', the D1/D2/Go&Swim/D4/D5 lines out of `deferred-minors.md` (or kept with their rulings); focus groups `crawls`, `data_import`, `pdf_parsing`, `guards`, mocha, rubocop; final review (opus), one fix pass, commit on main.

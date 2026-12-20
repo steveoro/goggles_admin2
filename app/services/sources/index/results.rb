@@ -12,7 +12,7 @@ module Sources
     # - a non-FIN source (Microplus, FICR, Go&Swim, PDF-derived): "Prepare" (phase 10 DataFixPrepareJob through
     #   SeasonBoard::Scheduler.prepare!), then the step to review or the commit summary once prepared.
     #
-    class Results
+    class Results # rubocop:disable Metrics/ClassLength
       # Labels of the states waiting for a prepare job (no verdict-based state to show).
       WAITING_LABELS = { preparing: 'pipeline_automation.stages.preparing', prepare_queued: 'season_board.activity.prepare_queued' }.freeze
 
@@ -20,9 +20,11 @@ module Sources
         @index = index
       end
 
+      # The rows of every source (0.20.39: with the Season board's source rule, SeasonBoard::SourceChoices).
       def rows
         disk = SeasonBoard::DiskIndex.new(season_id: @index.season_id, data_dir: @index.data_root)
-        entries = disk.entries.values + disk.unmatched
+        choices = SeasonBoard::SourceChoices.new(season_id: @index.season_id, data_dir: disk.data_dir)
+        entries = disk.entries.values.map { |entry| choices.apply!(entry) } + disk.unmatched
         entries.flat_map { |entry| entry_rows(entry) }.sort_by { |row| [-row.mtime.to_f, row.name] }
       end
 

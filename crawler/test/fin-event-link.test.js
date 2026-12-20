@@ -48,6 +48,52 @@ describe('FIN event link of a provider crawl', () => {
     expect(CrawlUtil.withFinEventLink(output(), null, path.join(folder, 'none.json'))).to.deep.equal(output());
   });
 
+  it('keeps the link of a crawl of the same meeting URL written under another name (new meeting name or date)', () => {
+    const link = { at: '2026-12-19T10:00:00Z', user_id: 1 };
+    fs.writeFileSync(path.join(folder, '2026-11-08-old-name-lt4.json'),
+      JSON.stringify({ _meta: { fin_event_id: '150091', fin_event_link: link }, meetingURL: 'https://nuoto.ficr.it/x' }));
+    fs.writeFileSync(path.join(folder, '2026-11-08-other-lt4.json'),
+      JSON.stringify({ _meta: { fin_event_id: '150777' }, meetingURL: 'https://nuoto.ficr.it/other' }));
+
+    const linked = CrawlUtil.withFinEventLink(output(), null, path.join(folder, '2026-11-09-new-name-lt4.json'));
+    expect(linked._meta).to.deep.equal({ fin_event_id: '150091', fin_event_link: link });
+  });
+
+  it('takes no link from a crawl of another meeting URL', () => {
+    fs.writeFileSync(path.join(folder, '2026-11-08-other-lt4.json'),
+      JSON.stringify({ _meta: { fin_event_id: '150777' }, meetingURL: 'https://nuoto.ficr.it/other' }));
+
+    expect(CrawlUtil.withFinEventLink(output(), null, path.join(folder, 'new-lt4.json'))).to.deep.equal(output());
+  });
+
+  it("keeps the operator's link record when the request carries the same id, and drops it for another id", () => {
+    const file = path.join(folder, 'old-lt4.json');
+    const link = { at: '2026-12-19T10:00:00Z', user_id: 1 };
+    fs.writeFileSync(file, JSON.stringify({ _meta: { fin_event_id: '150091', fin_event_link: link }, meetingURL: 'https://nuoto.ficr.it/x' }));
+
+    expect(CrawlUtil.withFinEventLink(output(), '150091', file)._meta).to.deep.equal({ fin_event_id: '150091', fin_event_link: link });
+    expect(CrawlUtil.withFinEventLink(output(), '150092', file)._meta).to.deep.equal({ fin_event_id: '150092' });
+  });
+
+  it('writes the linked output into results.new/<season> under the working folder (writeOutput)', () => {
+    const cwd = process.cwd();
+    fs.mkdirSync(path.join(folder, 'data', 'results.new'), { recursive: true });
+    try {
+      process.chdir(folder);
+      [new FicrCrawler(262, 'https://nuoto.ficr.it/x', { finEventId: '150091' }),
+        new GoAndSwimCrawler(262, 'https://risultati.goandswim.it/evento/x', { finEventId: '150091' })].forEach((crawler) => {
+        const written = crawler.writeOutput({ meetingName: 'Trofeo Test', dates: '2026-11-08', meetingURL: 'https://x', events: [] });
+        const data = JSON.parse(fs.readFileSync(written, 'utf8'));
+        expect(path.relative(fs.realpathSync(folder), fs.realpathSync(path.dirname(written)))).to.equal(path.join('data', 'results.new', '262'));
+        expect(path.basename(written)).to.match(/^2026-11-08-.*-lt4\.json$/);
+        expect(Object.keys(data)[0]).to.equal('_meta');
+        expect(data._meta).to.deep.equal({ fin_event_id: '150091' });
+      });
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
   it('gives both crawlers the id of their options', () => {
     expect(new FicrCrawler(262, 'https://nuoto.ficr.it/x', { finEventId: '0150091' }).finEventId).to.equal('150091');
     expect(new GoAndSwimCrawler(262, 'https://risultati.goandswim.it/x', { finEventId: '150091' }).finEventId).to.equal('150091');

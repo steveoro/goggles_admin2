@@ -505,6 +505,31 @@ describe('GoAndSwimCrawler', () => {
     expect((output.crawlerWarnings || []).join('\n')).not.to.match(/Fuori Gara/);
   });
 
+  it('keeps the time of an individual swum out of race ("Fuori Gara"), flagged and never ranked', async () => {
+    const { crawler } = stubCrawler({
+      races: [race()],
+      results: { R1: [row({ raceTime: '00\'38"00 Fuori Gara', finalPosition: 1 })] }
+    });
+
+    const output = await crawler.crawlFromApi({ eventId: 'E1' });
+    const result = output.events[0].results[0];
+    expect(result).to.include({ timing: '38.00', ranking: null, out_of_race: true, disqualified: false });
+    expect(result).not.to.have.property('status');
+    expect((output.crawlerWarnings || []).join('\n')).not.to.match(/Fuori Gara/);
+  });
+
+  it('keeps the time of a row with the no-show status ("N") and a time, unranked, with a warning', async () => {
+    const { crawler } = stubCrawler({
+      races: [race()],
+      results: { R1: [row({ raceStatus: 'N', raceTime: '00\'38"00', finalPosition: 1 })] }
+    });
+
+    const output = await crawler.crawlFromApi({ eventId: 'E1' });
+    const result = output.events[0].results[0];
+    expect(result).to.include({ timing: '38.00', ranking: null, disqualified: false });
+    expect(output.crawlerWarnings.join('\n')).to.match(/status "N" \(no-show\) and a time \("00'38"00"\) kept with its time, unranked: ROSSI ANNA/);
+  });
+
   it('keeps the crawl going when the splits of one swimmer cannot be loaded', async () => {
     const { crawler, apiClient } = stubCrawler({
       races: [race({ eventRaceId: 'R100', length: 100, eventRaceDescription: '100 STILE LIBERO MASTER 35 FEMMINILE' })],

@@ -42,6 +42,31 @@ RSpec.describe PdfResults::CrawlComparison::Imported do
     expect(rows[older]).to include('category' => 'M65', 'ranking' => 1)
   end
 
+  it 'keeps the categories of a crawl of relays only (no swimmers to recompute from) and ranks it, with no error' do
+    relays = crawl.merge('swimmers' => {}, 'events' => [{ 'eventCode' => '4X50SL', 'eventGender' => 'X', 'relay' => true,
+                                                          'results' => [{ 'team' => 'TEAM A', 'timing' => "2'00.00", 'category' => '100-119' }] }])
+
+    expect(described_class.categories_rule(relays, season)).to eq(:no_swimmers)
+    expect(described_class.call(relays, season:).dig('events', 0, 'results', 0, 'category')).to eq('100-119')
+  end
+
+  it 'tells why the crawl keeps its categories: no meeting date, or nothing to rewrite', :aggregate_failures do
+    expect(described_class.categories_rule(crawl, season)).to eq(:recomputed)
+    expect(described_class.categories_rule(crawl.merge('dates' => ''), season)).to eq(:no_meeting_date)
+    expect(described_class.categories_rule(crawl.merge('meetingURL' => 'https://example.test/x', 'dates' => '2026-11-08')
+                                                .tap { |data| data['events'][0]['results'].each { |row| row['category'] = 'M35' } }, season))
+      .to eq(:no_rule)
+  end
+
+  it 'gives no rank to a row whose category stays blank (Phase 5 computes it from the year of birth)', :aggregate_failures do
+    data = crawl.merge('dates' => '')
+    rows = by_swimmer(described_class.call(data, season:))
+
+    expect(rows[faster]['category']).to be_nil
+    expect(rows[faster]['ranking']).to be_nil
+    expect(rows[slower]).to include('category' => 'M35', 'ranking' => 1)
+  end
+
   it 'finds the season of a crawl from its folder, or the given id' do
     expect(described_class.season_for('/x/results.done/262/a-lt4.json')).to eq(season)
     expect(described_class.season_for('/x/scratch/a-lt4.json', '262')).to eq(season)

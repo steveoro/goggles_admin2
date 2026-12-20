@@ -14,7 +14,9 @@ module DataFix
   #   (SeasonBoard::PdfReadings, the 'pdfs/<season>' folder of the same data root);
   # - the LT4 of a result PDF ('<base>-lt4.json' next to 'pdfs/<season>/<base>.pdf') whose FIN event has a linked
   #   provider crawl in the same folder (the newest one).
-  # Head-only probes (SeasonBoard::SourceProbe); never raises.
+  # Not covered either: a source whose folder holds a FIN results crawl of the same FIN event (#fin_results_crawl?: the
+  # board takes no rule for that row and prepares the FIN crawl). Head-only probes (SeasonBoard::SourceProbe), a full
+  # one only for a file of the same FIN event; never raises.
   #
   module SourceChoiceLookup
     module_function
@@ -26,7 +28,10 @@ module DataFix
       facts = probe.call(path.to_s, full: false)
       fin_event_id = facts[:fin_event_id]
       crawl = fin_event_id && crawl_for(path, facts)
-      crawl && SourceChoice.call(readings: readings(path, fin_event_id), crawl:)
+      return unless crawl
+
+      readings = readings(path, fin_event_id)
+      SourceChoice.call(readings:, crawl:) unless fin_results_crawl?(path, fin_event_id, readings)
     rescue StandardError => e
       Rails.logger.warn("[DataFix::SourceChoiceLookup] #{File.basename(source_path.to_s)}: #{e.class}: #{e.message}")
       nil
@@ -51,6 +56,20 @@ module DataFix
     end
 
     def provider?(facts) = SeasonBoard::DiskIndex::PROVIDERS.include?(facts[:provider])
+
+    # True when the folder of +path+ holds a results file of +fin_event_id+ that is neither a provider crawl nor the LT4
+    # of one of the row's result PDFs (+readings+), nor a step file or a backup copy: a FIN results crawl, as
+    # SeasonBoard::Builder#fin_results_crawl? counts it.
+    def fin_results_crawl?(path, fin_event_id, readings)
+      pdf_lt4_names = readings.filter_map { |reading| PdfResults::ExtractionPaths.lt4_path_for(reading.pdf_path)&.basename&.to_s }
+      path.dirname.glob('*.json').any? do |other|
+        match = Sources::Archive::Group::NAME_RE.match(other.basename.to_s)
+        next false if other == path || match.nil? || match[:phase] || match[:backup] || pdf_lt4_names.include?(other.basename.to_s)
+
+        facts = probe.call(other.to_s, full: false)
+        facts[:fin_event_id] == fin_event_id && !provider?(facts) && !facts[:pdf_derived] && probe.call(other.to_s, full: true)[:has_results]
+      end
+    end
 
     def readings(path, fin_event_id)
       season_dir = path.dirname

@@ -249,10 +249,13 @@ class FicrCrawler {
     }
   }
 
-  // The competitor of a result row: its 'Conc' (one per entry in the event), else its name and year.
+  // The competitor of a result row: its 'Conc' (one per entry in the event), else its name, year and team (two
+  // homonyms of two teams are two competitors).
   competitorKey(row) {
     const conc = nullable(row.Conc);
-    return conc !== null ? `conc|${conc}` : `name|${clean(row.Cognome)}|${clean(row.Nome)}|${clean(row.Anno)}`;
+    return conc !== null
+      ? `conc|${conc}`
+      : `name|${clean(row.Cognome)}|${clean(row.Nome)}|${clean(row.Anno)}|${clean(row.Sq || row.Soc)}`;
   }
 
   async crawlWithBrowser(source) {
@@ -440,14 +443,11 @@ class FicrCrawler {
       const definition = this.findEventDefinition(first.TipoGara, swimmer?.gender);
       if (!definition || definition.relay) return;
       const eventOutput = output.events.find((item) => this.eventKey(item) === this.eventKey(definition));
-      const competitor = nullable(first.NumConc);
-      const results = eventOutput ? eventOutput.results : [];
-      // The history gives laps to the result of the same entry ('NumConc' = the row's 'Conc'), else of the same
-      // swimmer; it never adds a result (every swim is in the event summary).
-      const existing = (competitor !== null && results.find((result) => result.source_competitor_id === competitor)) ||
-        results.find((result) => result.swimmer === swimmerKey);
+      // The history never adds a result (every swim is in the event summary).
+      const { result: existing, count } = this.historyOwner(eventOutput ? eventOutput.results : [], swimmerKey, first);
       if (!existing) {
-        this.warn(`FICR athlete ${athleteId}: the history of event ${definition.eventCode} matches no result; its laps are skipped.`);
+        const what = count > 1 ? `fits ${count} results` : 'matches no result';
+        this.warn(`FICR athlete ${athleteId}: the history of event ${definition.eventCode} ${what}; its laps are skipped.`);
         return;
       }
       const orderedRows = rows
@@ -465,6 +465,27 @@ class FicrCrawler {
       }));
       existing.timing = existing.timing || cleanNullable(orderedRows[orderedRows.length - 1]?.Tempo);
     });
+  }
+
+  // The result a history group (rows of one swim) gives its laps to: the one of the same entry ('NumConc' = the
+  // row's 'Conc', compared as text), else the swimmer's only result with no other entry number, narrowed to the
+  // group's heat and lane when the swimmer has several. Returns { result } or { count } (0: none; 2 or more: which
+  // one is unknown, no laps rather than laps on the wrong swim).
+  historyOwner(results, swimmerKey, row) {
+    const competitor = nullable(row.NumConc);
+    const entryOf = (result) => nullable(result.source_competitor_id);
+    if (competitor !== null) {
+      const same = results.find((result) => entryOf(result) !== null && String(entryOf(result)) === String(competitor));
+      if (same) return { result: same };
+    }
+    let candidates = results.filter((result) => !result.relay && result.swimmer === swimmerKey &&
+      (competitor === null || entryOf(result) === null));
+    if (candidates.length > 1) {
+      const placed = candidates.filter((result) => String(result.heat) === String(nullable(row.Batteria)) &&
+        String(result.lane) === String(nullable(row.Corsia)));
+      if (placed.length > 0) candidates = placed;
+    }
+    return candidates.length === 1 ? { result: candidates[0] } : { count: candidates.length };
   }
 
   findEventDefinition(eventId, gender) {
@@ -494,8 +515,8 @@ class FicrCrawler {
     const key = result.relay
       ? `relay|${result.team}|${result.category}|${result.timing}|${result.lane || ''}|${result.heat || ''}|${result.source_competitor_id || ''}`
       : (result.source_competitor_id !== null && result.source_competitor_id !== undefined
-        ? `conc|${result.source_competitor_id}|${result.heat || ''}`
-        : `${result.swimmer}|${result.category}`);
+        ? `conc|${result.source_competitor_id}|${result.heat || ''}|${result.swimmer}`
+        : `${result.swimmer}|${result.category}|${result.heat || ''}`);
     if (!event.results.some((item) => item.__key === key)) {
       result.__key = key;
       event.results.push(result);

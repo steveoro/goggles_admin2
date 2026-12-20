@@ -23,8 +23,15 @@ RSpec.describe SeasonBoard::PdfReadings do
     File.realpath(path)
   end
 
-  # A finished extraction of +path+ (outcome +status+, +errors+ validation errors in its report: nil for no report).
+  # A finished extraction of +path+ (outcome +status+, +errors+ validation errors in its report: nil for no report);
+  # an ok one without +lt4+ writes its LT4 ('results.new/262/<base>-lt4.json'), none when +lt4+ is false.
   def extracted!(path, status: :ok, errors: 0, lt4: nil)
+    if status == :ok && lt4.nil?
+      lt4_file = PdfResults::ExtractionPaths.lt4_path_for(path)
+      FileUtils.mkdir_p(lt4_file.dirname)
+      File.write(lt4_file, '{}') unless lt4_file.exist?
+    end
+    lt4 = nil if lt4 == false
     report = errors && { 'errors' => errors, 'warnings' => 0 }
     PdfResults::ScanState.start!(path, {}, engine: 'profile')
     PdfResults::ScanState.finish_extraction!(path, PdfResults::Extraction::Result.new(status:, message: 'm', lt4_path: lt4, profile_id: 'fin', report:))
@@ -96,6 +103,12 @@ RSpec.describe SeasonBoard::PdfReadings do
     expect(statuses).to eq('old-res.pdf' => [:unread, nil])
     extracted!(path, errors: 0, lt4:)
     expect(statuses).to eq('old-res.pdf' => [:ok, 0])
+  end
+
+  it 'takes an ok reading whose LT4 is no longer on disk (moved or deleted) for not read yet' do
+    path = pdf!('gone-res.pdf')
+    extracted!(path, lt4: false)
+    expect(statuses).to eq('gone-res.pdf' => [:unread, nil])
   end
 
   it 'gives the LT4 an ok reading wrote' do

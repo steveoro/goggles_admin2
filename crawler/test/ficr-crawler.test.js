@@ -344,6 +344,116 @@ describe('FicrCrawler', () => {
     });
   });
 
+  describe('rows without a competitor number, athlete histories, the relay redirect', () => {
+    // customFetch, with athlete histories and the event definition given.
+    function historyFetch({ results, subcategories, event, athletes = {} }) {
+      const base = customFetch(results, subcategories, event);
+      return (url) => {
+        const values = new URL(url).pathname.split('/').filter(Boolean).slice(2);
+        const type = values[values.indexOf('get') + 1];
+        if (type === 'atleta') {
+          return response({ code: 200, status: true, data: athletes[values.at(-1)] || { atleta: {}, tempi: [] } });
+        }
+        return base(url);
+      };
+    }
+
+    const event100 = { tg_TipoGara: 7, tg_Descrizione: '100 SL', tg_Sigla: '100SL', tg_AStaffetta: false, tg_Distanza: 100, tg_Stile: 'L' };
+    const subcategories = [{ ct_Categoria: '25F', ct_Descrizione: 'M25 Master Femmine 25 - 29' }];
+    const swimmerRow = (extra) => ({
+      Conc: null, Nome: 'ANNA', Cognome: 'ROSSI', Sex: 'F', Anno: 1999, Numero: null,
+      Soc: 'TEAM A', Sq: 'TEAM A', Corsia: 3, Batteria: 1, Causa: null, Tempo: '1\'10.00', sigla: 'CL', ...extra
+    });
+    const historyRow = (extra) => ({ TipoGara: 7, Categoria: 'AAX', Batteria: 1, Corsia: 3, NumConc: null, Metri: 50, Tempo: '33.00', ...extra });
+
+    async function crawlWith(options) {
+      const crawler = new FicrCrawler(242, meetingUrl, { fetchImpl: historyFetch({ subcategories, event: event100, ...options }), maxRetries: 0 });
+      return crawler.crawlFromApi(crawler.parseMeetingUrl());
+    }
+
+    it('keys a row without Conc by name, year and team: two homonyms of two teams are two rows', async () => {
+      const mine = swimmerRow({ Tempo: '1\'10.00' });
+      const other = swimmerRow({ Soc: 'TEAM B', Sq: 'TEAM B', Tempo: '1\'20.00', Corsia: 4 });
+      const output = await crawlWith({ results: { '25F': { staffetta: false, results: [mine] }, '*': { staffetta: false, results: [mine, other] } } });
+      const results = output.events[0].results;
+
+      expect(results).to.have.lengthOf(2);
+      expect(results.map((result) => [result.timing, result.category])).to.deep.equal([["1'10.00", 'M25'], ["1'20.00", null]]);
+    });
+
+    it('gives the history laps of an entry without NumConc to the swimmer\'s result in the same heat and lane', async () => {
+      const first = swimmerRow({ Conc: 1, Numero: 7, Batteria: 1, Corsia: 3 });
+      const second = swimmerRow({ Conc: 2, Numero: 7, Batteria: 2, Corsia: 5, Tempo: '1\'12.00' });
+      const athletes = { 7: { atleta: {}, tempi: [historyRow({ Batteria: 2, Corsia: 5, Tempo: '34.00' }), historyRow({ Batteria: 2, Corsia: 5, Metri: 100, Tempo: '1\'12.00' })] } };
+      const output = await crawlWith({ results: { '*': { staffetta: false, results: [first, second] } }, athletes });
+      const [one, two] = output.events[0].results;
+
+      expect(one.laps).to.equal(undefined);
+      expect(two.laps).to.deep.equal([{ distance: '50m', timing: '34.00', delta: '34.00', position: null }]);
+    });
+
+    it('gives no laps from a history without NumConc that two results of the swimmer could own, and warns', async () => {
+      const first = swimmerRow({ Conc: 1, Numero: 7, Batteria: 1, Corsia: 3 });
+      const second = swimmerRow({ Conc: 2, Numero: 7, Batteria: 2, Corsia: 5, Tempo: '1\'12.00' });
+      const athletes = { 7: { atleta: {}, tempi: [historyRow({ Batteria: 9, Corsia: 9 }), historyRow({ Batteria: 9, Corsia: 9, Metri: 100, Tempo: '1\'10.00' })] } };
+      const output = await crawlWith({ results: { '*': { staffetta: false, results: [first, second] } }, athletes });
+
+      output.events[0].results.forEach((result) => expect(result.laps).to.equal(undefined));
+      expect(output.crawlerWarnings.join(' ')).to.match(/athlete 7: the history of event 100SL fits 2 results; its laps are skipped/);
+    });
+
+    it('matches a history NumConc printed as a string with the row\'s Conc', async () => {
+      const first = swimmerRow({ Conc: 1, Numero: 7, Batteria: 1, Corsia: 3 });
+      const second = swimmerRow({ Conc: 2, Numero: 7, Batteria: 2, Corsia: 5, Tempo: '1\'12.00' });
+      const athletes = { 7: { atleta: {}, tempi: [historyRow({ NumConc: '2', Batteria: 9, Corsia: 9, Tempo: '34.00' }), historyRow({ NumConc: '2', Batteria: 9, Corsia: 9, Metri: 100, Tempo: '1\'12.00' })] } };
+      const output = await crawlWith({ results: { '*': { staffetta: false, results: [first, second] } }, athletes });
+      const [one, two] = output.events[0].results;
+
+      expect(one.laps).to.equal(undefined);
+      expect(two.laps).to.have.lengthOf(1);
+    });
+
+    it('warns about a history matching no result and adds none', async () => {
+      const row = swimmerRow({ Conc: 1, Numero: 7 });
+      const athletes = { 7: { atleta: { Sex: 'F' }, tempi: [historyRow({ NumConc: 99, Batteria: 9, Corsia: 9 })] } };
+      const solo = swimmerRow({ Conc: 1, Numero: 7, Nome: 'BIANCA', Cognome: 'VERDI' });
+      const output = await crawlWith({ results: { '*': { staffetta: false, results: [solo] } }, athletes });
+
+      expect(row.Conc).to.equal(1);
+      expect(output.events[0].results).to.have.lengthOf(1);
+      expect(output.events[0].results[0].laps).to.equal(undefined);
+      expect(output.crawlerWarnings.join(' ')).to.match(/athlete 7: the history of event 100SL matches no result/);
+    });
+
+    it('reads an event the summary flags as a relay ("staffetta") as a relay event', async () => {
+      const relayRow = { Conc: 4, Nome: null, Cognome: null, Numero: null, Soc: 'TEAM A', Sq: 'TEAM A', Tempo: '2\'01.00', Corsia: 2, Batteria: 1, Causa: null };
+      const output = await crawlWith({ results: { '*': { staffetta: true, results: [relayRow] }, '25F': { staffetta: true, results: [relayRow] } } });
+
+      expect(output.events[0].results).to.have.lengthOf(1);
+      expect(output.events[0].results[0]).to.include({ relay: true, relay_name: 'TEAM A', source_category: '25F' });
+    });
+
+    it('keeps two results of one event with the same Conc and different swimmers (two FICR events of one code)', () => {
+      const crawler = new FicrCrawler(242, meetingUrl, { fetchImpl: customFetch({}, [], event100), maxRetries: 0 });
+      const event = { results: [] };
+      crawler.addResult(event, { swimmer: 'F|ROSSI|ANNA|1999|TEAM A', source_competitor_id: 5, heat: 1, category: 'M25' });
+      crawler.addResult(event, { swimmer: 'F|VERDI|BIANCA|1990|TEAM B', source_competitor_id: 5, heat: 1, category: 'M35' });
+      crawler.addResult(event, { swimmer: 'F|ROSSI|ANNA|1999|TEAM A', source_competitor_id: 5, heat: 1, category: 'M25' });
+
+      expect(event.results.map((result) => result.swimmer)).to.deep.equal(['F|ROSSI|ANNA|1999|TEAM A', 'F|VERDI|BIANCA|1990|TEAM B']);
+    });
+
+    it('keeps two results of one swimmer without Conc in two heats', () => {
+      const crawler = new FicrCrawler(242, meetingUrl, { fetchImpl: customFetch({}, [], event100), maxRetries: 0 });
+      const event = { results: [] };
+      crawler.addResult(event, { swimmer: 'F|ROSSI|ANNA|1999|TEAM A', source_competitor_id: null, heat: 1, category: 'M25' });
+      crawler.addResult(event, { swimmer: 'F|ROSSI|ANNA|1999|TEAM A', source_competitor_id: null, heat: 2, category: 'M25' });
+      crawler.addResult(event, { swimmer: 'F|ROSSI|ANNA|1999|TEAM A', source_competitor_id: null, heat: 2, category: 'M25' });
+
+      expect(event.results.map((result) => result.heat)).to.deep.equal([1, 2]);
+    });
+  });
+
   it('computes cumulative lap deltas', () => {
     expect(FicrCrawler.deltaTiming("1'10.27", '32.37')).to.equal('37.90');
     expect(FicrCrawler.deltaTiming('29.83', null)).to.equal('29.83');

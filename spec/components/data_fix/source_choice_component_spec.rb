@@ -47,6 +47,45 @@ RSpec.describe DataFix::SourceChoiceComponent, type: :component do
     expect(card).to have_link(href: %r{/sources/pdfs\?path=pdfs%2F262%2Fm-res.pdf|/sources/pdfs/show\?path=})
   end
 
+  it 'reads the crawl file once for its warnings and relays, again only when the file changes', :aggregate_failures do
+    allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+    crawl!(warnings: %w[w1], relays: [{ 'team' => 'Rari Nantes' }])
+    pdf!(status: :no_profile)
+    allow(File).to receive(:read).and_call_original
+
+    2.times { render_for(crawl_path) }
+    expect(File).to have_received(:read).with(crawl_path).once
+
+    crawl!(warnings: %w[w1 w3], relays: [{ 'team' => 'Rari Nantes' }])
+    File.utime(Time.now, Time.now + 60, crawl_path) # rubocop:disable Rails/TimeZone
+    render_for(crawl_path)
+    expect(page).to have_css('li', text: 'w3')
+    expect(File).to have_received(:read).with(crawl_path).twice
+  end
+
+  it "offers the board row's \"Switch to the PDF\" on the crawl when the rule chooses the PDF (crawl of the board's season)", :aggregate_failures do
+    allow(SeasonBoard::Builder).to receive(:latest_season).and_return(GogglesDb::Season.find(262))
+    crawl!
+    pdf!
+    render_for(crawl_path)
+
+    form = page.find("form[action='/season_board/handover']")
+    expect(form).to have_css("input[name='fin_event_id'][value='150091']", visible: :hidden)
+    expect(form).to have_button(I18n.t('season_board.actions.switch_to_pdf'))
+    expect(form['data-turbo-confirm']).to eq(I18n.t('season_board.actions.switch_to_pdf_confirm'))
+
+    render_for(pdf_lt4)
+    expect(page).to have_no_css("form[action='/season_board/handover']")
+  end
+
+  it 'offers no switch for a crawl of another season than the board one' do
+    allow(SeasonBoard::Builder).to receive(:latest_season).and_return(GogglesDb::Season.find(252))
+    crawl!
+    pdf!
+    render_for(crawl_path)
+    expect(page).to have_no_css("form[action='/season_board/handover']")
+  end
+
   it 'asks to read the PDF first while it is not read' do
     crawl!
     pdf!(status: nil)

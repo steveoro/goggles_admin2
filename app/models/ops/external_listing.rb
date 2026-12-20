@@ -14,7 +14,7 @@ module Ops
   class ExternalListing < ApplicationRecord
     self.table_name = 'external_listings'
 
-    SITES = %w[ficr goandswim].freeze
+    SITES = Sources::CrawlKinds::PROVIDER_KINDS
     VERDICTS = %w[sure probable ambiguous unmatched].freeze
     STATUSES = %w[new confirmed dismissed crawled].freeze
 

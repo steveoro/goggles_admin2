@@ -11,6 +11,13 @@ module DataFix
 
     attr_reader :source_path, :season, :meeting_date, :categories_cache
 
+    # True when +data+ (a parsed LT4) holds swimmers to recompute from (a crawl of relays only has none: #call would
+    # raise InvalidSource).
+    def self.swimmers?(data)
+      swimmers = data.is_a?(Hash) ? data['swimmers'] : nil
+      (swimmers.is_a?(Array) || swimmers.is_a?(Hash)) && swimmers.present?
+    end
+
     # - meta: a Hash merged into the source's `_meta` (e.g. DataFix::SourceResolver::FICR_CATEGORY_RULE); the file
     #   is written when a category changes or when a key of +meta+ is not already there with the same value.
     # - fill_blank: true to give an individual result without a category the computed one (a FICR crawl row no
@@ -86,7 +93,7 @@ module DataFix
     end
 
     def validate_source!(swimmers)
-      return if (swimmers.is_a?(Array) || swimmers.is_a?(Hash)) && swimmers.present?
+      return if self.class.swimmers?('swimmers' => swimmers)
 
       raise InvalidSource, 'LT4 source must contain a non-empty swimmers array or dictionary'
     end
