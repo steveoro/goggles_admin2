@@ -22,4 +22,20 @@ module DataFixHelper
   def data_fix_issue_title(codes)
     Array(codes).compact_blank.uniq.map { |code| t("data_fix.verdicts.issues.#{code}", default: code.to_s.humanize) }.join(' • ')
   end
+
+  # (0.20.35) The options of a Step 3 card's answer about new swimmers that may be one (+keys+: the other cards):
+  # no answer, then "one swimmer with" / "two swimmers" for each key (DataFix::SwimmersController#store_twin_answer!).
+  def twin_answer_options(keys)
+    [[t('data_fix.wizard.swimmers.twin_clear'), 'clear:']] +
+      keys.flat_map do |key|
+        [[t('data_fix.wizard.swimmers.twin_same', key:), "same:#{key}"], [t('data_fix.wizard.swimmers.twin_apart', key:), "apart:#{key}"]]
+      end
+  end
+
+  # The stored answer of a Step 3 card (+swimmer_hash+), as an option value of #twin_answer_options.
+  def twin_answer_selected(swimmer_hash)
+    return "same:#{swimmer_hash['alias_of']}" if swimmer_hash['alias_of'].present?
+
+    "apart:#{Array(swimmer_hash['not_twin_of']).first}" if swimmer_hash['not_twin_of'].present?
+  end
 end

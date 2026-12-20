@@ -119,4 +119,48 @@ RSpec.describe DataFix::SharedSwimmerIds do
       expect(described_class.groups(swimmers)).to be_empty
     end
   end
+
+  # 0.20.35: one NEW swimmer printed whole in one event and cut by the column width in another (Christmas Swim 2026,
+  # season 262: '...|FRANCESCO GIUSEPPE|2004|...' and '...|FRANCESCO GIUS|2004|...').
+  describe 'a name cut by the column width' do
+    let(:team) { 'ICOS SPORTING CLUB' }
+    let(:last_name) { FFaker::NameIT.last_name.upcase.delete("'") }
+    let(:first_name) do
+      names = []
+      names << FFaker::NameIT.first_name.upcase.delete("'") while names.join(' ').length < 20
+      names.join(' ')
+    end
+    let(:cut_first) { first_name[0, first_name.length - 3].strip }
+    let(:full_key) { "M|#{last_name}|#{first_name}|2004|#{team}" }
+    let(:cut_key) { "M|#{last_name}|#{cut_first}|2004|#{team}" }
+
+    it 'is the same swimmer, in both orders' do
+      expect(described_class.same_swimmer?(full_key, cut_key)).to be(true)
+      expect(described_class.same_swimmer?(cut_key, full_key)).to be(true)
+    end
+
+    it 'is not the same swimmer with another year, a missing year or another team' do
+      expect(described_class.same_swimmer?(full_key, cut_key.sub('|2004|', '|2005|'))).to be(false)
+      expect(described_class.same_swimmer?(full_key, cut_key.sub('|2004|', '||'))).to be(false)
+      expect(described_class.same_swimmer?(full_key, cut_key.sub(team, 'Another Team ssd'))).to be(false)
+    end
+
+    it 'is not the same swimmer when the shorter name is under the cut length (a short prefix)' do
+      short_last = last_name[0, 4]
+      short_first = first_name.split.first[0, 4]
+      expect(described_class.same_swimmer?("M|#{short_last}|#{short_first}|2004|#{team}", "M|#{short_last}|#{short_first}XYZ|2004|#{team}"))
+        .to be(false)
+    end
+
+    it 'marks the cut entry as the same swimmer as the whole one, wherever it is in the list' do
+      entries = [entry(cut_key, nil), entry(full_key, nil)]
+      expect(described_class.annotate_same_swimmers!(entries)).to eq(1)
+      expect(entries.first['same_swimmer_as']).to eq(full_key)
+      expect(entries.last).not_to have_key('same_swimmer_as')
+    end
+
+    it 'does not count two keys of one bound swimmer (whole and cut) as a shared id' do
+      expect(described_class.groups([entry(full_key, 42), entry(cut_key, 42)])).to be_empty
+    end
+  end
 end

@@ -344,6 +344,16 @@ Phase 2 files without the key are valid: Phase 6 simply commits no team scores.
   `team_ids_for`): such keys never make a shared id, and a new swimmer under two keys is marked on the second card
   (pill **Same swimmer as another key**, `same_swimmer_as`, computed in memory by `annotate_same_swimmers!`) and counted
   once among the new swimmers of the verdict. The commit creates it once (see *Phase 6*, swimmers).
+- **A name cut by the column width (0.20.35).** A new swimmer printed whole in one event and cut in another
+  (`FRANCESCO GIUSEPPE` / `FRANCESCO GIUS`) is one swimmer: same last name, same year (on both keys), same team, and
+  the shorter "LAST FIRST" a cut of the longer one with at least 15 characters (`MeetingRoster::CUT_LENGTH`). The cut
+  card points at the whole one (the longest name is the target); the commit creates the swimmer with the whole name
+  (when the cut key comes first, the row then takes the whole names, an UPDATE in the SQL log after the INSERT). Two new
+  swimmers of one team, year and last name that may still be one (a shorter first name, under the cut length, or two
+  cards given the same name) block Phase 3 (`new_swimmer_twins`): red **SAME NEW SWIMMER?** badge on both cards, a red
+  sticky alert, and on the card the choice "One swimmer with <key>" (`alias_of`: that card creates the swimmer, this
+  key takes its id; committed after it) or "Two swimmers: not <key>" (`not_twin_of`; refused for two equal names,
+  which the DB key `name_and_year` would reject).
 - **Saving a card** cascades its id, key and badge to the Phase 5 staged rows (`DataFix::SwimmerCascade`) of that
   swimmer only: a row matches by its key (exact or partial); its old or new swimmer id matches only a row without a
   key or with a key no other Phase 3 swimmer has (0.20.6: the id alone moved the twin's results to the saved swimmer).

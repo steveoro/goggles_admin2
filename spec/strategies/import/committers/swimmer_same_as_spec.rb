@@ -85,12 +85,60 @@ RSpec.describe Import::Committers::Swimmer do
     expect { committer.commit(swimmer_hash(long_key.sub('F|', 'M|'), gender: 'M')) }.to raise_error(ActiveRecord::RecordNotUnique)
   end
 
+  # 0.20.35: one NEW swimmer printed whole in one event and cut by the column width in another (Christmas Swim 2026).
+  describe 'a new swimmer printed whole and cut by the column width' do
+    let(:whole_first) do
+      names = []
+      names << FFaker::NameIT.first_name.upcase.delete("'") while names.join(' ').length < 20
+      names.join(' ')
+    end
+    let(:cut_first) { whole_first[0, whole_first.length - 3].strip }
+    let(:whole_key) { "F|#{last_name}|#{whole_first}|2006|#{long_team}" }
+    let(:cut_key) { "F|#{last_name}|#{cut_first}|2006|#{long_team}" }
+
+    def named_hash(key, first)
+      { 'key' => key, 'swimmer_id' => nil, 'last_name' => last_name, 'first_name' => first, 'complete_name' => "#{last_name} #{first}",
+        'year_of_birth' => 2006, 'gender_type_code' => 'F' }
+    end
+
+    it 'creates one swimmer, with the whole name, when the whole key comes first' do
+      whole_id = committer.commit(named_hash(whole_key, whole_first))
+
+      expect { committer.commit(named_hash(cut_key, cut_first)) }.not_to change(GogglesDb::Swimmer, :count)
+      expect(committer.resolve_id(cut_key)).to eq(whole_id)
+      expect(GogglesDb::Swimmer.find(whole_id).complete_name).to eq("#{last_name} #{whole_first}")
+    end
+
+    it 'creates one swimmer and gives it the whole name when the cut key comes first (the update in the SQL log)' do
+      cut_id = committer.commit(named_hash(cut_key, cut_first))
+
+      expect { committer.commit(named_hash(whole_key, whole_first)) }.not_to change(GogglesDb::Swimmer, :count)
+      expect(committer.resolve_id(whole_key)).to eq(cut_id)
+      expect(GogglesDb::Swimmer.find(cut_id)).to have_attributes(first_name: whole_first, complete_name: "#{last_name} #{whole_first}")
+      expect(sql_log.join("\n")).to match(/UPDATE `swimmers`.*#{Regexp.escape(whole_first)}.*WHERE `id`\s*=\s*#{cut_id};/m)
+    end
+
+    it 'does not fail when the operator gave the cut card the whole name (one swimmer, no duplicate key)' do
+      whole_id = committer.commit(named_hash(whole_key, whole_first))
+
+      expect { committer.commit(named_hash(cut_key, whole_first)) }.not_to change(GogglesDb::Swimmer, :count)
+      expect(committer.resolve_id(cut_key)).to eq(whole_id)
+    end
+  end
+
   describe 'Import::Committers::Main#commit_order' do
     it 'commits the bound swimmers first, then the new ones with a gender, in the source order' do
       swimmers = [{ 'key' => 'a' }, { 'key' => 'b', 'gender_type_code' => 'F' }, { 'key' => 'c', 'swimmer_id' => 7 }, { 'key' => 'd', 'gender_type_code' => 'M' }]
       main = Import::Committers::Main.allocate
 
       expect(main.send(:commit_order, swimmers).pluck('key')).to eq(%w[c b d a])
+    end
+
+    it 'commits a card the operator called the same swimmer as another (alias_of) after the other ones (0.20.35)' do
+      swimmers = [{ 'key' => 'a', 'gender_type_code' => 'F', 'alias_of' => 'b' }, { 'key' => 'b', 'gender_type_code' => 'F' }, { 'key' => 'c' }]
+      main = Import::Committers::Main.allocate
+
+      expect(main.send(:commit_order, swimmers).pluck('key')).to eq(%w[b c a])
     end
   end
 end

@@ -48,6 +48,12 @@
         %small.badge.text-bg-info.data-fix-same-swimmer-badge{ title: same_swimmer_title }
           %i.fa-solid.fa-link{ 'aria-hidden': 'true' }
           = t('data_fix.wizard.badges.same_swimmer_as')
+      - if swimmer_id.blank? && swimmer_hash['twin_keys'].present?
+        -# (0.20.35, DataFix::SharedSwimmerIds#annotate_twins!: maybe the same new swimmer as another card)
+        - twin_title = t('data_fix.wizard.swimmers.twin_title', keys: swimmer_hash['twin_keys'].join(', '))
+        %strong.badge.text-bg-danger.data-fix-new-swimmer-twin-badge{ title: twin_title }
+          %i.fa-solid.fa-triangle-exclamation{ 'aria-hidden': 'true' }
+          = t('data_fix.wizard.badges.new_swimmer_twin')
       - if has_match
         %small.badge{ class: "text-bg-#{selected_match&.[]('color_class').presence || 'success'}" }= t('data_fix.wizard.badges.id', id: swimmer_id)
         - if gender_guessed
@@ -173,6 +179,14 @@
             = label_tag("swimmer_#{swimmer_index}_gender_type_code", 'Gender Type Code', class: 'form-label')
             = select_tag('swimmer[gender_type_code]', options_for_select([%w[M M], %w[F F]], swimmer_hash['gender_type_code']),
                          include_blank: true, class: 'form-select', id: "swimmer_#{swimmer_index}_gender_type_code")
+        - twin_choices = Array(swimmer_hash['twin_keys']) | [swimmer_hash['alias_of']].compact | Array(swimmer_hash['not_twin_of'])
+        - if swimmer_id.blank? && twin_choices.any?
+          -# (0.20.35: the answer about a new swimmer that may be another card's, saved by "Save Swimmer")
+          .row.mt-2
+            .col-md-8
+              = label_tag("swimmer_#{swimmer_index}_twin_answer", t('data_fix.wizard.swimmers.twin_answer'), class: 'form-label fw-bold text-danger')
+              = select_tag('swimmer[twin_answer]', options_for_select(twin_answer_options(twin_choices), twin_answer_selected(swimmer_hash)),
+                           class: 'form-select', id: "swimmer_#{swimmer_index}_twin_answer")
         -# (the badge team change choice: saved alone by its own button, or with the swimmer by "Save Swimmer")
         = render(partial: 'data_fix/badge_team_change_panel', locals: { change: team_change, swimmer_index: }) if team_change
         .mt-3

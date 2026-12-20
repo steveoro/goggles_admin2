@@ -14,7 +14,15 @@ module DataFix
   # first name match (case and spacing ignored) and year of birth and team match or are missing on either side. Two
   # team names match when they are equal (case and spacing ignored) or when +team_ids+ (team key => team id: the
   # Phase 2 binding, #team_ids_for, or anything answering #[] such as a lambda) gives both the same team id. The
-  # gender is ignored.
+  # gender is ignored. (0.20.35) Two keys are also the same swimmer when one name is the other cut by the column width
+  # of the source (Christmas Swim 2026: 'FRANCESCO GIUS' / 'FRANCESCO GIUSEPPE'): same last name, same year (present on
+  # both sides), same team, and the shorter "LAST FIRST" is Import::Solvers::MeetingRoster.shortened? of the longer one
+  # with at least MeetingRoster::CUT_LENGTH characters.
+  #
+  # Two NEW swimmers of one team and year that may still be one (#new_swimmer_twins: a shorter first name that is a
+  # prefix of the other, or two cards the operator gave the same name) need the operator's answer on Step 3: the card
+  # 'alias_of' => <the other key> (the same swimmer: one row is created, the other key takes its id) or
+  # 'not_twin_of' => [<keys>] (two swimmers; never for two equal names, which the DB key 'name_and_year' refuses).
   #
   # Used by Import::Solvers::SwimmerSolver (an automatic build keeps the id on one swimmer only), by
   # DataFix::Pipeline#refresh_new_swimmers!, by DataFix::Verdicts::Phase3 (review item until the operator confirms
@@ -57,8 +65,45 @@ module DataFix
       identity_b = identity(key_b)
       return false if identity_a.nil? || identity_b.nil?
 
-      identity_a[0, 2] == identity_b[0, 2] && (identity_a[2].nil? || identity_b[2].nil? || identity_a[2] == identity_b[2]) &&
-        same_team?(key_a, key_b, identity_a[3], identity_b[3], team_ids)
+      same_names = identity_a[0, 2] == identity_b[0, 2] && (identity_a[2].nil? || identity_b[2].nil? || identity_a[2] == identity_b[2])
+      (same_names || width_cut?(identity_a, identity_b)) && same_team?(key_a, key_b, identity_a[3], identity_b[3], team_ids)
+    end
+
+    # (0.20.35) True when one of two identities ([LAST, FIRST, year, TEAM]) is the other with its name cut by the
+    # column width: same last name and year, the shorter "LAST FIRST" a cut of the longer one, CUT_LENGTH or longer.
+    def width_cut?(identity_a, identity_b)
+      return false unless identity_a[0] == identity_b[0] && identity_a[2] && identity_a[2] == identity_b[2]
+
+      short, long = ["#{identity_a[0]} #{identity_a[1]}", "#{identity_b[0]} #{identity_b[1]}"].sort_by(&:length)
+      short.length >= Import::Solvers::MeetingRoster::CUT_LENGTH && Import::Solvers::MeetingRoster.shortened?(short, long)
+    end
+
+    # (0.20.35) The pairs of NEW swimmers (+swimmers+: Phase 3 entries, after #annotate_same_swimmers!) of one team,
+    # year and last name (and gender, when both have one) whose names may be one swimmer, as "<key> + <key>": one first
+    # name a prefix of the other (on the source keys or on the names of the cards), or the same complete name on both
+    # cards. A pair is answered when one card points at the other ('same_swimmer_as', from 'alias_of' or the rules
+    # above) or lists it in 'not_twin_of' (two swimmers; not for two equal complete names).
+    def new_swimmer_twins(swimmers, team_ids: nil)
+      twin_pairs(swimmers, team_ids:).map { |entry_a, entry_b| "#{entry_a['key']} + #{entry_b['key']}" }
+    end
+
+    # (0.20.35) Marks each entry of +swimmers+ (changed in place, in memory: Step 3 page) in a pair of
+    # #new_swimmer_twins with 'twin_keys' => the keys of the other cards; any other entry loses the mark. Returns the
+    # number of pairs.
+    def annotate_twins!(swimmers, team_ids: nil)
+      Array(swimmers).each { |swimmer| swimmer.delete('twin_keys') }
+      pairs = twin_pairs(swimmers, team_ids:)
+      pairs.each do |entry_a, entry_b|
+        (entry_a['twin_keys'] ||= []) << entry_b['key']
+        (entry_b['twin_keys'] ||= []) << entry_a['key']
+      end
+      pairs.size
+    end
+
+    # The unanswered pairs of #new_swimmer_twins, as [entry, entry].
+    def twin_pairs(swimmers, team_ids: nil)
+      fresh = Array(swimmers).select { |swimmer| swimmer['swimmer_id'].to_i <= 0 && swimmer['key'].present? }
+      fresh.combination(2).select { |entry_a, entry_b| twins?(entry_a, entry_b, team_ids) && !answered?(entry_a, entry_b) }
     end
 
     # { swimmer_id => [phase 3 swimmer entries] } for each id held by two swimmers that are not the same one.
@@ -117,14 +162,77 @@ module DataFix
       id_a.positive? && id_a == team_ids[team_of(key_b)].to_i
     end
 
-    # The entry +swimmer+ (new, at +index+) is the same swimmer as: a bound entry first, else an earlier new one.
+    # The entry +swimmer+ (new, at +index+) is the same swimmer as: the entry its 'alias_of' names (the operator's
+    # answer), else a bound entry, else the new one with the longest name (the whole one of a cut name; on equal
+    # lengths an earlier one), so the commit creates the swimmer with the whole name.
     def same_swimmer_of(entries, swimmer, index, team_ids)
       key = swimmer['key']
       return nil if key.blank?
 
+      alias_target = entries.find { |other| other['key'].present? && other['key'] != key && other['key'] == swimmer['alias_of'] }
+      return alias_target if alias_target
+
       same = ->(other) { other['key'].present? && other['key'] != key && same_swimmer?(other['key'], key, team_ids:) }
       entries.find { |other| other['swimmer_id'].to_i.positive? && same.call(other) } ||
-        entries.first(index).find { |other| other['swimmer_id'].to_i <= 0 && same.call(other) }
+        better_new_twin(entries, key, index, same)
+    end
+
+    # The new entry of +entries+ that +same+ (a lambda) says is the swimmer of +key+ (at +index+) with a longer name,
+    # or the same length and earlier in the list; nil when +key+ holds the longest name.
+    def better_new_twin(entries, key, index, same)
+      own = name_length(key)
+      better = entries.each_with_index.filter_map do |other, other_index|
+        next unless other['swimmer_id'].to_i <= 0 && other['alias_of'].blank? && same.call(other)
+
+        length = name_length(other['key'])
+        [other, -length, other_index] if length > own || (length == own && other_index < index)
+      end
+      better.min_by { |_other, length, other_index| [length, other_index] }&.first
+    end
+
+    def name_length(key) = identity(key)&.values_at(0, 1)&.join(' ').to_s.length
+
+    # Two new entries of one team, year, last name (and gender) whose first names may be one swimmer's (see
+    # #new_swimmer_twins).
+    def twins?(entry_a, entry_b, team_ids)
+      identity_a = identity(entry_a['key'])
+      identity_b = identity(entry_b['key'])
+      return false if identity_a.nil? || identity_b.nil? || identity_a[2].nil? || identity_a[2] != identity_b[2]
+      return false unless same_gender?(entry_a, entry_b) && same_team?(entry_a['key'], entry_b['key'], identity_a[3], identity_b[3], team_ids)
+
+      same_complete_name?(entry_a, entry_b) ||
+        [[identity_a, identity_b], [card_names(entry_a, identity_a), card_names(entry_b, identity_b)]].any? do |names_a, names_b|
+          names_a[0] == names_b[0] && prefix?(names_a[1], names_b[1])
+        end
+    end
+
+    # The pair is answered: one card points at the other, or a card lists the other as another swimmer.
+    def answered?(entry_a, entry_b)
+      return true if entry_a['same_swimmer_as'] == entry_b['key'] || entry_b['same_swimmer_as'] == entry_a['key']
+      return false if same_complete_name?(entry_a, entry_b)
+
+      Array(entry_a['not_twin_of']).include?(entry_b['key']) || Array(entry_b['not_twin_of']).include?(entry_a['key'])
+    end
+
+    def same_gender?(entry_a, entry_b)
+      gender_a = entry_a['gender_type_code'].presence || entry_a['key'].to_s.split('|').first.presence
+      gender_b = entry_b['gender_type_code'].presence || entry_b['key'].to_s.split('|').first.presence
+      gender_a.nil? || gender_b.nil? || gender_a.to_s.upcase == gender_b.to_s.upcase
+    end
+
+    def same_complete_name?(entry_a, entry_b)
+      name_a = normalize(entry_a['complete_name'])
+      name_a.present? && name_a == normalize(entry_b['complete_name'])
+    end
+
+    # [LAST, FIRST] as on the card (the operator may have edited them), the key's when blank.
+    def card_names(entry, identity)
+      [normalize(entry['last_name']).presence || identity[0], normalize(entry['first_name']).presence || identity[1]]
+    end
+
+    def prefix?(first_a, first_b)
+      short, long = [first_a.to_s, first_b.to_s].sort_by(&:length)
+      short.present? && long.start_with?(short)
     end
 
     def normalize(value)

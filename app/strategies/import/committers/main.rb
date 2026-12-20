@@ -419,10 +419,11 @@ module Import
 
       # The Phase 3 swimmers in commit order (stable): the ones bound to a DB swimmer, then the new ones with a gender,
       # then the others, so that a new key of a swimmer already bound or created under another key takes its id
-      # (Committers::Swimmer, same swimmer) instead of being inserted first.
+      # (Committers::Swimmer, same swimmer) instead of being inserted first; a card with the operator's alias_of last.
       def commit_order(swimmers)
         swimmers.each_with_index.sort_by do |swimmer, index|
           rank = if swimmer['swimmer_id'].to_i.positive? then 0
+                 elsif swimmer['alias_of'].present? then 3 # (0.20.35: after the card it names, which creates the swimmer)
                  elsif swimmer['gender_type_code'].present? || swimmer['gender_type_id'].to_i.positive? then 1
                  else 2
                  end

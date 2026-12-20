@@ -103,8 +103,8 @@ module Import
           return swimmer_id.to_i
         end
 
-        same_key = same_swimmer_key(swimmer_key, attributes['gender_type_id'])
-        return reuse_same_swimmer!(swimmer_key, same_key) if same_key
+        same_key = same_swimmer_key(swimmer_key, attributes['gender_type_id'], swimmer_hash['alias_of'])
+        return reuse_same_swimmer!(swimmer_key, same_key, attributes) if same_key
 
         # Create new row:
         model_row = GogglesDb::Swimmer.new(attributes)
@@ -138,8 +138,11 @@ module Import
 
       private
 
-      # The key committed in this run that is the same swimmer as +swimmer_key+ (gender +gender_type_id+), or nil.
-      def same_swimmer_key(swimmer_key, gender_type_id)
+      # The key committed in this run that is the same swimmer as +swimmer_key+ (gender +gender_type_id+), or nil: the
+      # operator's answer first (+alias_of+, the Phase 3 card 'alias_of', 0.20.35), then DataFix::SharedSwimmerIds.
+      def same_swimmer_key(swimmer_key, gender_type_id, alias_of = nil)
+        return alias_of if alias_of.present? && alias_of != swimmer_key && @id_by_key.key?(alias_of)
+
         team_ids = ->(team_key) { @team_committer&.resolve_id(team_key) }
         @id_by_key.each_key.find do |key|
           committed_gender = @gender_by_key[key]
@@ -149,8 +152,11 @@ module Import
       end
 
       # +swimmer_key+ takes the id committed for +same_key+ (no insert); logged and counted.
-      def reuse_same_swimmer!(swimmer_key, same_key)
+      # (0.20.35) When the row was created in this run under a name cut by the column width and +attributes+ carry the
+      # whole one, the row takes the whole names (the update goes in the SQL log after the insert).
+      def reuse_same_swimmer!(swimmer_key, same_key, attributes = {})
         swimmer_id = @id_by_key[same_key]
+        complete_names!(swimmer_id, attributes)
         store_id(swimmer_key, swimmer_id)
         @gender_by_key[swimmer_key] = @gender_by_key[same_key]
         stats[:swimmers_same_as] = stats[:swimmers_same_as].to_i + 1
@@ -158,6 +164,20 @@ module Import
         logger.log_success(entity_type: 'Swimmer', entity_id: swimmer_id, action: 'same swimmer as another key', entity_key: swimmer_key)
         Rails.logger.info("[Swimmer] '#{swimmer_key}' is the same swimmer as '#{same_key}' -> ID=#{swimmer_id}")
         swimmer_id
+      end
+
+      # Gives the swimmer +swimmer_id+ the names of +attributes+ when its stored "LAST FIRST" is them cut short.
+      def complete_names!(swimmer_id, attributes)
+        row = GogglesDb::Swimmer.find_by(id: swimmer_id)
+        return unless row && attributes['complete_name'].present? &&
+                      Import::Solvers::MeetingRoster.shortened?("#{row.last_name} #{row.first_name}", attributes['complete_name'])
+
+        changes = attributes.slice(*NAME_COLUMNS).compact_blank.reject { |column, value| row[column] == value }
+        return if changes.empty?
+
+        row.update!(changes)
+        sql_log << SqlMaker.new(row:).log_update(changes)
+        Rails.logger.info("[Swimmer] ID=#{swimmer_id} takes the whole name '#{row.complete_name}' (was cut short)")
       end
 
       # +attributes+ without the name columns when one of the new names (or the new complete name against the stored

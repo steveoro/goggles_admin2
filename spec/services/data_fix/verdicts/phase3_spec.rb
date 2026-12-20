@@ -158,4 +158,66 @@ RSpec.describe DataFix::Verdicts::Phase3 do
       expect(verdict_with(row(short_key, bound), row(long_key, bound)).issues.pluck('code')).to include('shared_swimmer_ids')
     end
   end
+
+  # 0.20.35: one NEW swimmer printed under two names of one team (Christmas Swim 2026: a name cut by the column width).
+  describe 'two new swimmers of one team whose names may be one swimmer (0.20.35)' do
+    let(:team_key) { 'ICOS SPORTING CLUB' }
+    let(:last_name) { FFaker::NameIT.last_name.upcase.delete("'") }
+    let(:whole_first) do
+      names = []
+      names << FFaker::NameIT.first_name.upcase.delete("'") while names.join(' ').length < 20
+      names.join(' ')
+    end
+    # (under the cut length: never folded by itself)
+    let(:short_last) { last_name[0, 4] }
+    let(:short_first) { whole_first.split.first[0, 4] }
+
+    before(:each) do
+      write_phase(2, { 'teams' => [{ 'key' => team_key, 'name' => team_key, 'team_id' => FactoryBot.create(:team).id, 'fuzzy_matches' => [] }] })
+    end
+
+    def row(last, first, **extra)
+      { 'key' => "M|#{last}|#{first}|2004|#{team_key}", 'swimmer_id' => nil, 'match_percentage' => 0.0, 'confirmed' => nil,
+        'gender_type_code' => 'M', 'year_of_birth' => 2004, 'category_type_id' => category.id, 'complete_name' => "#{last} #{first}",
+        'last_name' => last, 'first_name' => first, 'fuzzy_matches' => [] }.merge(extra)
+    end
+
+    def verdict_with(*rows)
+      write_phase(3, { 'season_id' => season.id, 'swimmers' => rows, 'badges' => [] })
+      pipeline = DataFix::Pipeline.for(source, progress: Import::Progress::Null.new)
+      pipeline.relay_enrichment_count = 0
+      described_class.new(pipeline).call
+    end
+
+    it 'folds a name cut by the column width into the whole one: one new swimmer, nothing to answer' do
+      verdict = verdict_with(row(last_name, whole_first), row(last_name, whole_first[0, whole_first.length - 3].strip))
+
+      expect(verdict.counts).to include('new' => 1)
+      expect(verdict.issues.pluck('code')).not_to include('new_swimmer_twins')
+    end
+
+    it 'blocks on a shorter name that may be the same swimmer, listing both keys' do
+      verdict = verdict_with(row(short_last, short_first), row(short_last, "#{short_first} XY"))
+
+      pair = "M|#{short_last}|#{short_first}|2004|#{team_key} + M|#{short_last}|#{short_first} XY|2004|#{team_key}"
+      expect(verdict.issues).to include(include('code' => 'new_swimmer_twins', 'level' => 'blocked', 'count' => 1, 'details' => [pair]))
+    end
+
+    it 'blocks on two cards the operator gave the same name (the DB would refuse the second)' do
+      verdict = verdict_with(row(short_last, short_first), row(short_last, 'OTHER', 'first_name' => short_first, 'complete_name' => "#{short_last} #{short_first}"))
+
+      expect(verdict.issues.pluck('code')).to include('new_swimmer_twins')
+    end
+
+    it "takes the operator's answer: the same swimmer as the other card, or two swimmers" do
+      same = verdict_with(row(short_last, "#{short_first} XY"), row(short_last, short_first, 'alias_of' => "M|#{short_last}|#{short_first} XY|2004|#{team_key}"))
+      expect(same.issues.pluck('code')).not_to include('new_swimmer_twins')
+      expect(same.counts).to include('new' => 1)
+
+      apart = verdict_with(row(short_last, "#{short_first} XY"),
+                           row(short_last, short_first, 'not_twin_of' => ["M|#{short_last}|#{short_first} XY|2004|#{team_key}"]))
+      expect(apart.issues.pluck('code')).not_to include('new_swimmer_twins')
+      expect(apart.counts).to include('new' => 2)
+    end
+  end
 end

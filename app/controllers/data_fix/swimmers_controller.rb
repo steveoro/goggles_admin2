@@ -68,6 +68,9 @@ module DataFix
       duplicate_summary = DataFix::Phase3Harmonizer.annotate_swimmer_badge_duplicates!(swimmers)
       # (one swimmer under two keys, e.g. a team name cut at two widths: 'Same swimmer as' on the new ones)
       DataFix::SharedSwimmerIds.annotate_same_swimmers!(swimmers, team_ids: phase2_team_ids)
+      # (0.20.35: two new swimmers that may be one, a duplicate or a refused commit: red, sticky)
+      twin_pairs = DataFix::SharedSwimmerIds.annotate_twins!(swimmers, team_ids: phase2_team_ids)
+      flash.now[:alert] = { body: I18n.t('data_fix.flash.new_swimmer_twins', count: twin_pairs), sticky: true } if twin_pairs.positive?
       if duplicate_summary[:swimmers_with_duplicates].positive?
         sticky_warnings << I18n.t('data_fix.flash.duplicate_badges', count: duplicate_summary[:swimmers_with_duplicates],
                                                                      seasons: duplicate_summary[:duplicate_seasons].join(', '))
@@ -161,6 +164,7 @@ module DataFix
         swimmer['swimmer_id'] = swimmer_id_num.positive? ? swimmer_id_num : nil
       end
       category_refreshed = refresh_swimmer_category!(swimmer, year_changed: swimmer['year_of_birth'].to_i != old_year_of_birth)
+      store_twin_answer!(swimmer, swimmers, swimmer_params[:twin_answer].to_s) if swimmer_params.key?(:twin_answer)
 
       data['swimmers'] = swimmers
 
@@ -440,6 +444,7 @@ module DataFix
       swimmers = Array(phase3_data['swimmers'])
       DataFix::Phase3Harmonizer.annotate_swimmer_badge_duplicates!(swimmers)
       DataFix::SharedSwimmerIds.annotate_same_swimmers!(swimmers, team_ids: phase2_team_ids)
+      DataFix::SharedSwimmerIds.annotate_twins!(swimmers, team_ids: phase2_team_ids)
       @swimmer_key = swimmer_key
       @swimmer_hash = swimmers.find { |swimmer| swimmer['key'] == swimmer_key } || {}
       own_keys = swimmer_badges(phase3_data, @swimmer_hash).map { |badge| DataFix::BadgeTeamChange.key_for(badge) }
@@ -514,6 +519,33 @@ module DataFix
                       flash: { warning: message })
         end
       end
+    end
+
+    # (0.20.35) The card's answer about a new swimmer that may be another card's (DataFix::SharedSwimmerIds
+    # #new_swimmer_twins): 'same:<key>' (alias_of: one swimmer, created by the other card), 'apart:<key>' (not_twin_of:
+    # two swimmers), 'clear:' (no answer). Only between two new swimmers of the file; two cards pointing at each other
+    # keep the latest answer.
+    def store_twin_answer!(swimmer, swimmers, answer)
+      choice, key = answer.split(':', 2)
+      return clear_twin_answer!(swimmer) if choice == 'clear'
+
+      other = swimmers.find { |entry| entry['key'].present? && entry['key'] == key && entry['key'] != swimmer['key'] && entry['swimmer_id'].to_i <= 0 }
+      return unless other && swimmer['swimmer_id'].to_i <= 0
+
+      if choice == 'same'
+        swimmer['alias_of'] = key
+        other.delete('alias_of') if other['alias_of'] == swimmer['key']
+        apart = Array(swimmer['not_twin_of']) - [key]
+        apart.empty? ? swimmer.delete('not_twin_of') : swimmer['not_twin_of'] = apart
+      elsif choice == 'apart'
+        swimmer['not_twin_of'] = Array(swimmer['not_twin_of']) | [key]
+        swimmer.delete('alias_of') if swimmer['alias_of'] == key
+      end
+    end
+
+    def clear_twin_answer!(swimmer)
+      swimmer.delete('alias_of')
+      swimmer.delete('not_twin_of')
     end
   end
 end

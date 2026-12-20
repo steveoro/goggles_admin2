@@ -49,6 +49,7 @@ en:
         teams_review: Teams to review
         too_many_new_teams: Too many new teams
         new_swimmer_incomplete: New swimmers without gender, year or category
+        new_swimmer_twins: 'Two new swimmers of one team and year that may be the same swimmer: say on their cards whether they are one swimmer or two'
         badge_team_missing: Badges without a Step 2 team
         badge_team_changes: Swimmers changing team against their season badge
         swimmers_review: Swimmers to review

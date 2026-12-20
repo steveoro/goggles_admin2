@@ -27,6 +27,9 @@ module DataFix
 
         incomplete = swimmers.select { |swimmer| DataFix::ReviewRules.incomplete_new_swimmer?(swimmer) }
         blocked!(:new_swimmer_incomplete, count: incomplete.size, details: incomplete.pluck('key'))
+        # (0.20.35) two new swimmers that may be one: a duplicate swimmer, or a commit the DB key 'name_and_year' refuses
+        twins = DataFix::SharedSwimmerIds.new_swimmer_twins(swimmers, team_ids:)
+        blocked!(:new_swimmer_twins, count: twins.size, details: twins)
         team_keys = Array(pipeline.phase_data(2)['teams']).to_set { |team| team['key'] }
         orphan_badges = Array(data['badges']).reject { |badge| badge['team_key'].present? && team_keys.include?(badge['team_key']) }
         blocked!(:badge_team_missing, count: orphan_badges.size, details: orphan_badges.pluck('team_key').uniq) if pipeline.phase_exists?(2)

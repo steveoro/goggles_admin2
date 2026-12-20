@@ -49,6 +49,7 @@ it:
         teams_review: Squadre da verificare
         too_many_new_teams: Troppe squadre nuove
         new_swimmer_incomplete: Nuovi atleti senza sesso, anno o categoria
+        new_swimmer_twins: 'Due nuovi atleti della stessa squadra e anno che potrebbero essere lo stesso atleta: indica sulle loro schede se sono uno o due'
         badge_team_missing: Tessere senza squadra dello Step 2
         badge_team_changes: Atleti che cambiano squadra rispetto al cartellino della stagione
         swimmers_review: Atleti da verificare
