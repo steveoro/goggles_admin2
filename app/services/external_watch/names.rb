@@ -9,7 +9,9 @@ module ExternalWatch
   #   title shares (STOP: 'trofeo', 'master', 'città', ...) nor the SEASONAL ones;
   # - #seasonal_words: the seasonal words ('natale', 'christmas', ...): many meetings of a month share them, so they
   #   count only next to another signal (the town or the edition);
-  # - #edition: the edition number ('25°', '1^', '1ª', a leading '7 ', a Roman 'XXI' / 'XVIII°'), nil without one.
+  # - #edition: the edition number ('25°', '1^', '1ª', a leading '7 ', a Roman 'XXI' / 'XVIII°'), nil without one;
+  # - #not_masters?: a title naming a youth, lifesaving or para meeting (NOT_MASTERS) and not 'master' (0.20.32 review:
+  #   such a meeting is never sure, however well it fits the dates, the town and a word).
   #
   module Names
     STOP = %w[
@@ -19,6 +21,11 @@ module ExternalWatch
     ].freeze
     SEASONAL = %w[natale natalizio christmas xmas winter inverno invernale estate estivo estiva summer primavera autunno
                   befana capodanno pasqua carnevale].freeze
+    NOT_MASTERS = %w[
+      esordienti ragazzi categoria cadetti junior juniores assoluti assoluto squadre salvamento lifesaving fisdir finp propaganda
+      giovanili disabili paralimpico paralimpici
+    ].freeze
+    MASTERS = %w[master masters].freeze
     ORDINAL = /(\d{1,3})\s*[°ºª^]/
     LEADING_NUMBER = /\A\s*(\d{1,3})\s+\p{Alpha}/
     ROMAN = /\A\s*([IVXLC]+)(?:°|\s)|\b([IVXLC]+)°/
@@ -38,6 +45,11 @@ module ExternalWatch
 
     # The words of a town or place ('Verolanuova (BS)' => ['verolanuova'], "L'Aquila" => ['aquila']).
     def town_words(text) = tokens(text) - STOP
+
+    def not_masters?(title)
+      words = tokens(title)
+      words.intersect?(NOT_MASTERS) && !words.intersect?(MASTERS)
+    end
 
     def edition(title)
       text = title.to_s

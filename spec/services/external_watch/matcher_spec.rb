@@ -97,6 +97,42 @@ RSpec.describe ExternalWatch::Matcher do
     expect([match.verdict, match.fin_event_id, match.candidates.sort]).to eq([:ambiguous, nil, %w[150645 150999]])
   end
 
+  # E1 final review, Important 1: a wrong sure match is the costly error (E3 crawls the sure ones by itself).
+  describe 'what is never sure (0.20.32 review)' do
+    def listing(title, first, last = first, town: nil, site: 'ficr')
+      ExternalWatch::Listing.new(site:, external_id: title, title:, first_date: Date.iso8601(first), last_date: Date.iso8601(last), town:,
+                                 url: 'https://example.test/x', season_key: nil)
+    end
+
+    let(:more_rows) do
+      [row.new('150278', Date.new(2027, 1, 30), Date.new(2027, 2, 21), 'Regionali Lazio', 'Ostia / Viterbo'),
+       row.new('150300', Date.new(2027, 1, 10), Date.new(2027, 1, 10), '2° Circuito Valdinievole Master - 1ª prova', 'Pescia (PT)'),
+       row.new('150301', Date.new(2027, 2, 21), Date.new(2027, 2, 21), 'Regionali Campania', 'Napoli')]
+    end
+    let(:wide) { described_class.new(rows + more_rows) }
+
+    it 'never counts the town name as the common word too (same town, no edition: probable)' do
+      expect(verdict_of(listing('Trofeo Città di Saronno', '2026-11-08', town: 'Saronno'))).to eq([:probable, '150096'])
+    end
+
+    it 'counts a seasonal word only next to the same edition, never next to the town' do
+      expect(verdict_of(listing('Natale in piscina', '2026-12-19', town: 'Cagliari'))).to eq([:probable, '150122'])
+    end
+
+    it 'never calls sure a youth or lifesaving meeting, even with a common word and the town' do
+      expect(wide.call(listing('Campionati Regionali Lazio Esordienti A', '2027-02-06', town: 'Ostia')).verdict).to eq(:probable)
+      expect(wide.call(listing('Campionato a Squadre Ragazzi - fase regionale Campania', '2027-02-21', town: 'Napoli')).verdict).to eq(:probable)
+    end
+
+    it 'never calls sure a listing spanning more than a few days (a season-long circuit)' do
+      expect(wide.call(listing('2° Circuito Valdinievole Master', '2026-12-13', '2027-06-02', site: 'goandswim')).verdict).to eq(:probable)
+    end
+
+    it 'still calls sure the town with the same edition, the names sharing only the town' do
+      expect(verdict_of(listing('17° Trofeo Città di Saronno', '2026-11-08', town: 'Saronno'))).to eq([:sure, '150096'])
+    end
+  end
+
   it 'lists the sure candidate too' do
     expect(matcher.call(ficr.fetch('2026/29/27')).candidates).to eq(['150092'])
   end

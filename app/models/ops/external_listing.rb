@@ -29,6 +29,11 @@ module Ops
 
     def undecided? = status == 'new'
 
+    def undecided_sure? = undecided? && verdict == 'sure'
+
+    # Holds its row for its site (ExternalWatch::Run#demote_twins!): sure and undecided, or confirmed or crawled.
+    def holds_row? = fin_event_id.present? && (undecided_sure? || %w[confirmed crawled].include?(status))
+
     def candidate_ids = Array(candidates).map(&:to_s)
   end
 end

@@ -11,14 +11,14 @@ RSpec.describe ExternalWatch::Run do
   let(:ficr2026) { %r{apinuoto\.ficr\.it/NUO/mpcache-30/get/schedule/2026/} }
   let(:gas_url) { ExternalWatch::Sites::GoAndSwim::LIST_URL }
 
-  before do
+  before(:each) do
     stub_request(:get, ficr2026).to_return(body: Rails.root.join('spec/fixtures/external_watch/ficr-schedule-2026.json').read)
     stub_request(:get, %r{apinuoto\.ficr\.it/NUO/mpcache-30/get/schedule/2027/}).to_return(body: { data: [] }.to_json)
     stub_request(:get, gas_url).to_return(body: Rails.root.join('spec/fixtures/external_watch/goandswim-eventlist.json').read)
   end
 
-  def run!(rows: [indoor], at: now, **)
-    described_class.call(season:, rows:, now: at, **)
+  def run!(rows: [indoor], at: now, **options)
+    described_class.call(season:, rows:, now: at, **options)
   end
 
   def listing(id) = Ops::ExternalListing.find_by(site: 'ficr', external_id: id)
@@ -30,8 +30,42 @@ RSpec.describe ExternalWatch::Run do
     expect(summary.sites.map { |site| [site.site, site.listings, site.error] }).to eq([['ficr', 17, nil], ['goandswim', 25, nil]])
     expect(summary.sites.first.sure).to eq(1)
     expect(listing('2026/22/2000')).to have_attributes(verdict: 'sure', fin_event_id: '150645', candidate_ids: ['150645'],
-                                                     status: 'new', season_id: 262, town: 'Noci', first_seen_at: now, last_seen_at: now)
+                                                       status: 'new', season_id: 262, town: 'Noci', first_seen_at: now, last_seen_at: now)
     expect(listing('2026/67/10621')).to have_attributes(verdict: 'unmatched', fin_event_id: nil)
+  end
+
+  # E1 final review, Important 2: two listings of one site are never both sure on one row.
+  describe 'two listings of one site on one row (0.20.32 review)' do
+    let(:campania) { row.new('150301', Date.new(2027, 2, 21), Date.new(2027, 2, 21), 'Campionato Regionale Master Campania', 'Napoli') }
+
+    def ficr_entry(id, title, date) = { Year: 2027, TeamCode: 50, ID: id, Description: title, Data: date, Place: "Napoli,  Dal #{date} al #{date}" }
+
+    before(:each) do
+      stub_request(:get, %r{apinuoto\.ficr\.it/NUO/mpcache-30/get/schedule/2027/})
+        .to_return(body: { data: [ficr_entry(1, 'Campionato Regionale Master Campania - 1a giornata', '21/02/2027'),
+                                  ficr_entry(2, 'Campionato Regionale Master Campania - 2a giornata', '22/02/2027')] }.to_json)
+    end
+
+    def ficr_listing(id) = Ops::ExternalListing.find_by(site: 'ficr', external_id: "2027/50/#{id}")
+
+    it 'turns both probable, so the operator says which one is the meeting' do
+      summary = run!(rows: [campania], sites: %w[ficr])
+
+      expect([ficr_listing(1), ficr_listing(2)].map { |rec| [rec.verdict, rec.fin_event_id] }).to eq([%w[probable 150301]] * 2)
+      expect(summary.sites.first).to have_attributes(sure: 0, probable: 2)
+    end
+
+    it 'turns probable a new sure listing on a row that already has a confirmed one of the same site' do
+      run!(rows: [campania], sites: %w[ficr])
+      ficr_listing(1).update!(status: 'confirmed', decided_at: now)
+      ficr_listing(2).update!(status: 'dismissed', decided_at: now)
+      Ops::ExternalListing.where(external_id: '2027/50/2').delete_all
+
+      run!(rows: [campania], sites: %w[ficr], at: now + 1.day)
+
+      expect(ficr_listing(2)).to have_attributes(verdict: 'probable', fin_event_id: '150301', status: 'new')
+      expect(ficr_listing(1)).to have_attributes(verdict: 'probable', status: 'confirmed')
+    end
   end
 
   it 're-scores the undecided listings at the next run (a row that appeared meanwhile) and keeps the decided ones' do

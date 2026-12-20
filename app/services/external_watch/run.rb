@@ -25,7 +25,7 @@ module ExternalWatch
       def ok? = error.nil? && sites.all? { |site| site.error.nil? }
     end
 
-    def self.call(**) = new(**).call
+    def self.call(**options) = new(**options).call
 
     # - season: GogglesDb::Season (id, begin_date, end_date); rows: FIN rows for the Matcher (nil: the board summary);
     # - sites: site keys to read; now: the run's time; reuse_within: max age of a stored answer to reuse (nil: never).
@@ -60,7 +60,9 @@ module ExternalWatch
       result, reused = answer_of(site)
       return site_summary(site, [], error: result.error, reused:) unless result.ok?
 
-      records = Ops::ExternalListing.transaction { result.listings.map { |listing| store!(listing, matcher) } }
+      records = Ops::ExternalListing.transaction do
+        result.listings.map { |listing| store!(listing, matcher) }.tap { |stored| demote_twins!(stored) }
+      end
       site_summary(site, records, error: nil, reused:)
     end
 
@@ -98,8 +100,15 @@ module ExternalWatch
     end
 
     def listing_from(hash)
-      Listing.new(**hash.symbolize_keys.slice(*Listing.members)
-                        .merge(first_date: Date.iso8601(hash['first_date']), last_date: Date.iso8601(hash['last_date'])))
+      Listing.new(**hash.symbolize_keys.slice(*Listing.members), first_date: Date.iso8601(hash['first_date']), last_date: Date.iso8601(hash['last_date']))
+    end
+
+    # (0.20.32 review) Two listings of one site on one row (the 1st and 2nd day of a championship, one meeting in two
+    # pools) are never sure: an undecided sure listing turns probable when another listing of the site is sure on its
+    # row, or confirmed or crawled for it. The operator picks the right one from "Needs you".
+    def demote_twins!(records)
+      taken = records.select(&:holds_row?).map(&:fin_event_id).tally
+      records.each { |rec| rec.update!(verdict: 'probable') if rec.undecided_sure? && taken[rec.fin_event_id] > 1 }
     end
 
     def store!(listing, matcher)
