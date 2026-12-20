@@ -84,6 +84,19 @@ module DataFix
 
     def crawler_warnings = Array(crawl_data['crawlerWarnings']).map(&:to_s)
 
+    # (0.20.34) The PDF against the crawl (DataFix::CrawlComparisonSummary), when both LT4 files exist; nil otherwise.
+    def comparison
+      return @comparison if defined?(@comparison)
+
+      pdf_lt4 = choice.pdf_lt4_path
+      crawl = choice.crawl_path
+      @comparison = (DataFix::CrawlComparisonSummary.call(pdf_lt4_path: pdf_lt4, crawl_path: crawl) if pdf_lt4.present? && crawl.present? &&
+                                                                                                       File.file?(pdf_lt4) && File.file?(crawl))
+    end
+
+    # The fields that differ, as 'time 2, team 1'.
+    def comparison_fields = comparison.different.map { |field, count| "#{field} #{count}" }.join(', ')
+
     # The relay results of the crawl without a category (Data-Fix cannot stage them).
     def relays_without_category
       Array(crawl_data['events']).select { |event| event.is_a?(Hash) && event['relay'] }

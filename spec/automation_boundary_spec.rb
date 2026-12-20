@@ -176,6 +176,29 @@ RSpec.describe 'Automation boundary' do # rubocop:disable RSpec/DescribeClass
     expect(callers.uniq).to eq(%w[app/jobs/external_watch_job.rb])
   end
 
+  # 0.20.34 (E3): the automatic crawl of the sure matches runs only with the opt-in switch 'auto_external_crawl' on,
+  # queued only by ExternalWatch::CrawlPlanner (itself called only by ExternalWatchJob); the operator's crawl and
+  # check are enqueued only by their controller actions and the rake task.
+  it 'gates the automatic crawl of the external matches behind the opt-in auto_external_crawl switch' do
+    expect(DataFix::Automation::OPT_IN).to include(:auto_external_crawl)
+    expect(DataFix::Automation.enabled?(:auto_external_crawl)).to be false
+    expect(SourceCrawlJob::AUTO_SWITCHES).to eq('calendar' => :auto_calendar, 'ficr' => :auto_external_crawl, 'goandswim' => :auto_external_crawl)
+    expect(Rails.root.join('app/services/external_watch/crawl_planner.rb').read)
+      .to include('return [] unless DataFix::Automation.enabled?(:auto_external_crawl)')
+    callers = lambda do |regexp|
+      Rails.root.glob('{app,lib}/**/*.{rb,rake}').flat_map do |file|
+        path = file.relative_path_from(Rails.root).to_s
+        file.readlines.filter_map { |line| path if line.chomp.sub(/#(?!\{).*\z/, '').match?(regexp) }
+      end.uniq.sort
+    end
+    expect(callers.call(/\bExternalWatch::CrawlPlanner\.call\b/)).to eq(%w[app/jobs/external_watch_job.rb])
+    expect(callers.call(/Scheduler\.provider_crawl!\(.*origin: :auto/)).to eq(%w[app/services/external_watch/crawl_planner.rb])
+    expect(callers.call(/Scheduler\.provider_crawl!\(/))
+      .to eq(%w[app/controllers/external_listings_controller.rb app/services/external_watch/crawl_planner.rb])
+    expect(callers.call(/ExternalWatchJob\.perform_(?:later|now)\(origin: 'operator'\)/))
+      .to eq(%w[app/controllers/season_board_controller.rb lib/tasks/external_watch.rake])
+  end
+
   # P10: the layout profile draft (deterministic draft, optional LLM proposal) is queued only by an operator click on
   # the profile review of a PDF; it saves nothing (the operator saves the reviewed profile).
   it 'enqueues PdfProfileDraftJob only from the Sources PDF profiles controller' do
@@ -204,7 +227,7 @@ RSpec.describe 'Automation boundary' do # rubocop:disable RSpec/DescribeClass
 
     it 'never names the calendar_results kind (processing a whole calendar stays an operator click)' do
       expect(chain_files.flat_map { |path| code_lines(path, /calendar_results/) }).to eq([])
-      expect(SourceCrawlJob::AUTO_KINDS).to eq(%w[calendar])
+      expect(SourceCrawlJob::AUTO_KINDS).to eq(%w[calendar ficr goandswim]) # (0.20.34: the sure FICR / Go&Swim matches)
     end
 
     it 'names no commit, push or maintenance apply entry point, and writes no local calendar or meeting' do

@@ -26,8 +26,9 @@
 # retries): any error closes the activity as failed.
 #
 # Origin (0.10.103): 'operator' (the default, also for a job queued before) or 'auto'. An automatic run crawls only
-# the AUTO_KINDS, refuses at start (closing its queued activity entry) while the 'auto_calendar' switch or the master
-# switch is off or unreadable (DataFix::Automation fails closed), sends no toast (the ops event and the activity strip
+# the AUTO_KINDS, refuses at start (closing its queued activity entry) while the kind's switch (AUTO_SWITCHES:
+# 'auto_calendar', or 'auto_external_crawl' for a FICR / Go&Swim match, 0.20.34) or the master switch is off or
+# unreadable (DataFix::Automation fails closed), sends no toast (the ops event and the activity strip
 # tell), and fails when a calendar crawl brings no new calendar CSV in calendar.new or only a CSV without data rows (the
 # crawler ends "OK, done" on an empty or unsupported page). An operator run of a calendar ends done with a warning
 # instead (warning toast and event).
@@ -53,9 +54,11 @@ class SourceCrawlJob < ApplicationJob # rubocop:disable Metrics/ClassLength
 
   Failure = Crawler::RunWatcher::Failure
 
-  # Kinds an automatic run may crawl (0.10.103: the 'Eventi' calendar; never 'calendar_results', which re-crawls every
-  # meeting of a calendar).
-  AUTO_KINDS = %w[calendar].freeze
+  # Kinds an automatic run may crawl, with the switch each needs (0.10.103: the 'Eventi' calendar; 0.20.34: the crawl of
+  # a sure FICR / Go&Swim match, ExternalWatch::CrawlPlanner; never 'calendar_results', which re-crawls every meeting of
+  # a calendar).
+  AUTO_SWITCHES = { 'calendar' => :auto_calendar, 'ficr' => :auto_external_crawl, 'goandswim' => :auto_external_crawl }.freeze
+  AUTO_KINDS = AUTO_SWITCHES.keys.freeze
 
   # - kind, season_id, url, file_path, target_event, sub_menu_type, year_text: the Sources::CrawlRequest members;
   # - key: its SeasonBoard::ActivityLog key (default: the request key); label: shown by the activity strip;
@@ -117,13 +120,13 @@ class SourceCrawlJob < ApplicationJob # rubocop:disable Metrics/ClassLength
 
   def automatic? = @automatic
 
-  # An automatic run of a kind outside AUTO_KINDS, or with the 'auto_calendar' switch (or the master one) off or
+  # An automatic run of a kind outside AUTO_KINDS, or with its switch (AUTO_SWITCHES, or the master one) off or
   # unreadable, is refused before anything starts (raises Failure: the queued entry is closed as failed).
   def refuse_automatic!
     return unless automatic?
     raise Failure, I18n.t('sources.crawl.auto_kind_refused', kind: @request.kind) unless AUTO_KINDS.include?(@request.kind)
 
-    raise Failure, I18n.t('pipeline_automation.reasons.automation_paused') unless DataFix::Automation.enabled?(:auto_calendar)
+    raise Failure, I18n.t('pipeline_automation.reasons.automation_paused') unless DataFix::Automation.enabled?(AUTO_SWITCHES.fetch(@request.kind))
   end
 
   # The end message of a calendar run: the new files, unless no new calendar CSV with data rows came (an empty or

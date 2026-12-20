@@ -151,6 +151,10 @@ en:
       crawler_warnings:
         one: '1 crawler warning:'
         other: '%{count} crawler warnings:'
+      comparison:
+        summary: 'PDF vs crawl: %{paired} results paired, %{only_pdf} only in the PDF, %{only_crawl} only in the crawl'
+        different: '; fields that differ: %{fields}'
+        same: '; the paired results agree'
     pdf_profile_outdated:
       title: 'Extracted with an older version of its layout profile (%{profile} v%{from}, now v%{to}).'
       text: 'Extract %{name} again with v%{to}: only the steps whose data the new extraction changes are rebuilt, with the steps built on them; the others stay as they are, edits included.'

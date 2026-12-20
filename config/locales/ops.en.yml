@@ -32,6 +32,7 @@ en:
         checked: "FICR and Go&Swim event lists checked"
         confirmed: "FICR / Go&Swim listing confirmed for a meeting"
         dismissed: "FICR / Go&Swim listing dismissed"
+        auto_crawl_queued: "Automatic crawl of a sure FICR / Go&Swim match queued"
       fin:
         watch_changed: "FIN events page changed"
         watch_acknowledged: "FIN events page change acknowledged"

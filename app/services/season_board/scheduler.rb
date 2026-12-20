@@ -67,19 +67,23 @@ module SeasonBoard
     end
 
     # (0.20.33) Enqueues a SourceCrawlJob for the provider crawl +request+ (a Sources::CrawlRequest of kind 'ficr' or
-    # 'goandswim' carrying the row's fin_event_id, so the crawl arrives linked to its board row). Logged under the
-    # request key; false when the request is invalid or the same crawl is already queued or running.
-    # - origin: :manual (an operator click) or :auto (refused by the job unless its switches are on).
+    # 'goandswim' carrying the row's fin_event_id, so the crawl arrives linked to its board row). Logged under the row's
+    # FIN event id (0.20.34; the request key without one): the row shows the crawl and is busy meanwhile, an automatic
+    # one counts in SeasonBoard::CrawlBudget, and no second crawl of the row (FIN or provider) starts meanwhile. False
+    # when the request is invalid or the row (or the same crawl) already has a crawl queued or running.
+    # - origin: :manual (an operator click) or :auto (ExternalWatch::CrawlPlanner; refused by the job unless its
+    #   switches are on).
     def self.provider_crawl!(request:, origin: :manual) # rubocop:disable Naming/PredicateMethod
       return false unless Sources::CrawlKinds::PROVIDER_KINDS.include?(request.kind) && request.valid?
 
       log = ActivityLog.new
-      return false if log.busy?(request.key, kind: :crawl)
+      key = request.fin_event_id.presence || request.key
+      return false if log.busy?(key, kind: :crawl)
 
       auto = origin.to_s == 'auto'
-      args = request.to_job_args.merge(key: request.key, label: request.label, origin: auto ? 'auto' : 'operator')
-      record_and_enqueue(log, request.key, season_id: request.season_id, kind: :crawl, origin: auto ? :auto : :manual, url: request.target,
-                                           label: request.label) do
+      args = request.to_job_args.merge(key:, label: request.label, origin: auto ? 'auto' : 'operator')
+      record_and_enqueue(log, key, season_id: request.season_id, kind: :crawl, origin: auto ? :auto : :manual, url: request.target,
+                                   label: request.label) do
         (auto ? SourceCrawlJob.set(priority: AUTO_PRIORITY) : SourceCrawlJob).perform_later(**args)
       end
       true

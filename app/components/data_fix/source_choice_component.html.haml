@@ -20,3 +20,12 @@
         %ul.mb-0
           - crawler_warnings.first(DataFix::SourceChoiceComponent::WARNINGS_LIMIT).each do |warning|
             %li= warning
+  - if comparison
+    %details.small.mt-2#data-fix-source-choice-comparison
+      %summary
+        = t('data_fix.source_choice.comparison.summary', **comparison.rows)
+        - if comparison.different.any?
+          = t('data_fix.source_choice.comparison.different', fields: comparison_fields)
+        - else
+          = t('data_fix.source_choice.comparison.same')
+      %pre.small.mb-0.mt-2= comparison.text

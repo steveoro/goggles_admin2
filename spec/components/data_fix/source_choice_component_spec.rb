@@ -79,4 +79,25 @@ RSpec.describe DataFix::SourceChoiceComponent, type: :component do
     File.write(season_dir.join('m.json'), JSON.generate('layoutType' => 2, 'meetingURL' => fin_url))
     expect(render_for(season_dir.join('m.json').to_s).to_html).to be_blank
   end
+
+  # 0.20.34 (W7): the PDF against the crawl, collapsed under the card, on both pages.
+  it 'shows how far the PDF and the crawl are apart, when both exist' do
+    crawl!
+    pdf!
+    summary = DataFix::CrawlComparisonSummary::Summary.new(rows: { pdf: 10, crawl: 11, paired: 9, only_pdf: 1, only_crawl: 2 },
+                                                           different: { 'time' => 2 }, text: 'Rows table')
+    allow(DataFix::CrawlComparisonSummary).to receive(:call).and_return(summary)
+    [crawl_path, pdf_lt4].each do |source|
+      details = render_for(source).at_css('details#data-fix-source-choice-comparison')
+      expect(details.at_css('summary').text).to include('9', '1', '2', 'time 2')
+      expect(details.at_css('pre').text).to eq('Rows table')
+    end
+    expect(DataFix::CrawlComparisonSummary).to have_received(:call).with(pdf_lt4_path: pdf_lt4, crawl_path:).twice
+  end
+
+  it 'shows no comparison without the PDF LT4' do
+    crawl!
+    pdf!(status: nil)
+    expect(render_for(crawl_path).at_css('details#data-fix-source-choice-comparison')).to be_nil
+  end
 end

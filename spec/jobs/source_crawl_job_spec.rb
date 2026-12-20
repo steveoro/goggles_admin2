@@ -398,6 +398,26 @@ RSpec.describe SourceCrawlJob do
         expect(activity_log.reload!.entry(req.key, :crawl)).to have_attributes(status: :failed, message: include(csv_name))
       end
 
+      # 0.20.34 (E3): the automatic crawl of a sure FICR / Go&Swim match, behind the opt-in switch auto_external_crawl.
+      it 'refuses an automatic FICR crawl with auto_external_crawl off (the default, also when queued before it went off)' do
+        ficr = request(kind: 'ficr', url: 'https://nuoto.ficr.it/#/NUO/programma/x/2026/22/2000', fin_event_id: '150645')
+        described_class.perform_now(**ficr.to_job_args, key: '150645', label: ficr.label, origin: 'auto')
+        expect(crawler.calls).to be_empty
+        expect(activity_log.entry('150645', :crawl)).to have_attributes(status: :failed,
+                                                                        message: I18n.t('pipeline_automation.reasons.automation_paused'))
+      end
+
+      it 'runs an automatic Go&Swim crawl with auto_external_crawl on, whatever auto_calendar says' do
+        DataFix::Automation.store!(:auto_external_crawl, true)
+        DataFix::Automation.store!(:auto_calendar, false)
+        gas = request(kind: 'goandswim', url: 'https://risultati.goandswim.it/evento/1234', fin_event_id: '150645')
+        crawler.on_pull = -> { write_result('2026-11-22-Noci-lt4.json') }
+        activity_log.queue!('150645', kind: :crawl, origin: :auto) # (as SeasonBoard::Scheduler.provider_crawl! does)
+        described_class.perform_now(**gas.to_job_args, key: '150645', label: gas.label, origin: 'auto')
+        expect(crawler.calls.map(&:first)).to eq([:pull_goandswim])
+        expect(activity_log.entry('150645', :crawl)).to have_attributes(status: :done, origin: :auto)
+      end
+
       it 'refuses any other kind' do
         microplus = request
         described_class.perform_now(**microplus.to_job_args, key: microplus.key, label: microplus.label, origin: 'auto')

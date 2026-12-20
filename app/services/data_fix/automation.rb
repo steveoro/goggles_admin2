@@ -22,6 +22,9 @@ module DataFix
   # - :auto_external_watch ('automation.auto_external_watch', 0.20.32): the daily check of the FICR and Go&Swim event
   #   lists (ExternalWatchJob, origin 'auto'). OPT-IN: with it off the app sends no request to those sites by itself
   #   (the board's Check button does).
+  # - :auto_external_crawl ('automation.auto_external_crawl', 0.20.34): the automatic crawl of the sure FICR / Go&Swim
+  #   matches of ended meetings without results (ExternalWatch::CrawlPlanner, SourceCrawlJob origin 'auto'). OPT-IN:
+  #   with it off only the board's "Crawl from ..." buttons crawl a listing.
   #
   # Every switch but the OPT_IN ones defaults to on (Ops::Setting keys, values true/false); an OPT_IN switch is on only
   # once stored true. The environment variable ADMIN2_AUTOMATION=0 (also 'false' / 'off') forces all of them off,
@@ -38,9 +41,11 @@ module DataFix
   #   DataFix::Automation.store!(:auto_extract, false, user_id: current_user.id)
   #
   module Automation
-    SWITCHES = %i[enabled auto_extract auto_prepare auto_calendar auto_pdf_extract auto_crawl_fallback auto_external_watch].freeze
+    SWITCHES = %i[
+      enabled auto_extract auto_prepare auto_calendar auto_pdf_extract auto_crawl_fallback auto_external_watch auto_external_crawl
+    ].freeze
     # Switches off until the operator turns them on (default false; not counted by #paused?).
-    OPT_IN = %i[auto_pdf_extract auto_crawl_fallback auto_external_watch].freeze
+    OPT_IN = %i[auto_pdf_extract auto_crawl_fallback auto_external_watch auto_external_crawl].freeze
     KEYS = SWITCHES.index_with { |switch| "automation.#{switch}" }.freeze
     ENV_KEY = 'ADMIN2_AUTOMATION'
     ENV_OFF_VALUES = %w[0 false off no].freeze
