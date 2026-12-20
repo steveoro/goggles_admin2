@@ -12,7 +12,7 @@ RSpec.describe ExternalWatch::Http do
     allow(Net::HTTP).to receive(:start).and_return(response)
 
     expect(described_class.get_json(url)).to eq([[], nil])
-    expect(Net::HTTP).to have_received(:start).with('example.test', 443, use_ssl: true, open_timeout: 10, read_timeout: 15)
+    expect(Net::HTTP).to have_received(:start).with('example.test', 443, use_ssl: true, open_timeout: 10, read_timeout: 15, max_retries: 0)
   end
 
   it 'answers the error text on a timeout, never raising' do

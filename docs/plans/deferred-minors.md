@@ -52,6 +52,12 @@ Fixed in 0.20.40, but three lines kept by a ruling:
 - the crawl file is parsed twice on a cold cache (the card's facts and the comparison, each cached per file version): once per file change, not per page.
 - the "Needs you" source reads every doubtful listing of the season (a few dozen at most) before keeping the first 10 open questions.
 
+### Left by the 0.20.40 final review
+
+- An automatic FICR / Go&Swim crawl that fails before reaching the provider (the local crawler does not start, or reports a stuck "running") uses up the listing's one attempt: release it on a `SourceCrawlJob::Failure` raised before `start_crawl!` (never after the crawler API call: the crawler may have started).
+- `spec/jobs/source_crawl_job_spec.rb` checks the DB-restore release by calling the private `skipped_by_db_restore`: run the job with `perform_now` and `DbRestore::Lock` held, to cover the `around_perform` wiring and the deserialized arguments.
+- (0.20.39 code) the cache key of `SourceChoiceComponent#crawl_facts` has no code version: a card can be served from cache after a code change until the crawl file changes.
+
 ## Data-Fix
 
 ### Cut-name new swimmers (0.20.35)

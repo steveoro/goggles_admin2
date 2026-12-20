@@ -49,7 +49,7 @@ module ExternalWatch
 
     def plan(budget)
       candidates.each do |listing|
-        break if @queued.size >= budget
+        break if @queued.size >= budget || @trace_lost
         next if @queued.include?(listing.fin_event_id) || !crawlable?(listing)
 
         @queued << listing.fin_event_id if queued!(listing)
@@ -87,15 +87,26 @@ module ExternalWatch
         !@activity_log.busy?(listing.fin_event_id, kind: :crawl, now: @now)
     end
 
-    # Queues the crawl of +listing+ and leaves the trace; true when queued.
+    # Leaves the trace, then queues the crawl of +listing+; true when queued. (Final review of 0.20.40) The trace comes
+    # first: one that cannot be written queues nothing and ends the pass (else the same crawl came back at every
+    # check); a crawl the scheduler refuses gives its attempt back at once.
     def queued!(listing) # rubocop:disable Naming/PredicateMethod
-      request = Sources::CrawlRequest.from(kind: listing.site, season_id: @season.id, url: listing.url, fin_event_id: listing.fin_event_id)
-      return false unless SeasonBoard::Scheduler.provider_crawl!(request:, origin: :auto)
+      unless trace!(EVENT_KIND, listing)
+        @trace_lost = true
+        return false
+      end
 
-      Ops.record_event!(kind: EVENT_KIND, actor: 'system', season_id: @season.id, subject_type: 'external_listing', subject_key: listing.id,
+      request = Sources::CrawlRequest.from(kind: listing.site, season_id: @season.id, url: listing.url, fin_event_id: listing.fin_event_id)
+      return true if SeasonBoard::Scheduler.provider_crawl!(request:, origin: :auto)
+
+      trace!(RELEASED_KIND, listing)
+      false
+    end
+
+    def trace!(kind, listing)
+      Ops.record_event!(kind:, actor: 'system', season_id: @season.id, subject_type: 'external_listing', subject_key: listing.id,
                         data: { 'site' => listing.site, 'title' => listing.title, 'url' => listing.url, 'fin_event_id' => listing.fin_event_id },
                         link_path: Rails.application.routes.url_helpers.season_board_path)
-      true
     end
   end
 end

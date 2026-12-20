@@ -45,10 +45,9 @@ module ExternalWatch
           entries, error = entries_of(year)
           return SiteResult.failed("FICR #{year}: #{error}") if error
 
-          listings.concat(entries.filter_map { |entry| listing_of(entry) })
+          listings.concat(entries.filter_map { |entry| listing_of(entry, season) })
         end
-        SiteResult.new(listings: listings.select { |l| l.first_date.between?(season.begin_date, season.end_date) }.uniq(&:external_id),
-                       error: nil)
+        SiteResult.new(listings: listings.uniq(&:external_id), error: nil)
       end
 
       private
@@ -61,29 +60,32 @@ module ExternalWatch
         [json['data'].grep(Hash), nil]
       end
 
-      def listing_of(entry) # rubocop:disable Metrics/AbcSize
+      # The Listing of +entry+, nil when unreadable or out of the +season+ (told by the place's first date, or 'Data'
+      # without place dates: a 'Data' outside the place dates only widens the listing, final review of 0.20.40).
+      def listing_of(entry, season) # rubocop:disable Metrics/AbcSize
         year, team, meeting = entry.values_at('Year', 'TeamCode', 'ID').map { |value| value.to_s.strip }
         return unless [year, team, meeting].all? { |value| value.match?(/\A\d+\z/) }
 
         title = self.class.decoded(entry['Description']).strip
         place = self.class.decoded(entry['Place'])
-        first, last = dates_of(place, entry['Data'])
-        return if title.empty? || first.nil?
+        first, last, held_from = dates_of(place, entry['Data'])
+        return if title.empty? || first.nil? || !held_from.between?(season.begin_date, season.end_date)
 
         Listing.new(site: SITE, external_id: "#{year}/#{team}/#{meeting}", title:, first_date: first, last_date: last,
                     town: place.split(',').first.to_s.strip.presence, season_key: year,
                     url: format(RESULTS_URL, title: ERB::Util.url_encode(title), year:, team:, meeting:))
       end
 
+      # [first, last, held_from]: the listing's span (the place dates widened to 'Data') and the place's first date.
       def dates_of(place, first_text)
         match = place.match(DATES)
         first = parse_date(match ? match[1] : first_text)
         last = match ? parse_date(match[2]) : first
         last = first unless last && first && last >= first
         data = parse_date(first_text)
-        return [first, last] unless data && first
+        return [first, last, first] unless data && first
 
-        [[first, data].min, [last, data].max]
+        [[first, data].min, [last, data].max, first]
       end
 
       def parse_date(text)

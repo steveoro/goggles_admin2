@@ -54,6 +54,17 @@ RSpec.describe ExternalWatch::Sites::Ficr do
     expect([listing.first_date, listing.last_date]).to eq([Date.new(2026, 11, 15), Date.new(2026, 11, 22)])
   end
 
+  # (final review of 0.20.40) the season is told by the place dates, as before: a 'Data' before the season does not
+  # drop a meeting held in it
+  it 'keeps in the season a meeting whose place dates are in it, its Data before the season start' do
+    entry = { 'Year' => 2026, 'TeamCode' => 7, 'ID' => 4, 'Data' => '30/08/2026', 'Place' => 'Noci,  Dal 05/09/2026 al 05/09/2026',
+              'Description' => '1° Trofeo di Settembre' }
+    stub_request(:get, url2026).to_return(status: 200, body: { code: 200, status: true, message: '', data: [entry] }.to_json)
+    listing = described_class.new.listings(season).listings.sole
+
+    expect([listing.first_date, listing.last_date]).to eq([Date.new(2026, 8, 30), Date.new(2026, 9, 5)])
+  end
+
   it 'gives an error and no listing when a year answers an error page, HTML or nothing' do
     [
       -> { stub_request(:get, url2027).to_return(status: 503, body: 'down') },

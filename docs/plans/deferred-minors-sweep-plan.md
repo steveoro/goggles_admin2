@@ -24,7 +24,8 @@
 | 0.20.38 | PDF reader | F4, F6 + F3, F1, F2, `goandswim` |
 | 0.20.39 | crawls and crawl fallback | D1, D2, Go&Swim crawler, D4, D5 |
 | 0.20.40 | external watchers | E1, E2 + E3 |
-| 0.20.41 | Data-Fix | cut-name swimmers (0.20.35), team keys (0.20.36) |
+| 0.20.41 | PDF reader (added 2026-12-20, Steve's ruling) | a time printed on a 50 m swim of a meeting with 50 m splits |
+| 0.20.42 | Data-Fix | cut-name swimmers (0.20.35), team keys (0.20.36) |
 
 Each later delivery gets its task list here when it starts (the code it touches is read then, not now).
 
@@ -46,49 +47,49 @@ Each later delivery gets its task list here when it starts (the code it touches 
 
 **Interfaces:** `PdfResults::RakeArgs.limit(text, default:)` → Integer (positive digits), `nil` ('all'), `default` (blank); raises `ArgumentError` otherwise ("-1", "0", "x"). `PdfResults::RakeArgs.out_path(text)` → `nil` (blank) or the expanded path; raises `ArgumentError` when its folder does not exist.
 
-- [ ] RED: `rake_args_spec` (each case above); rake specs: `limit=-1` on regress, compare_db, compare_crawl exits 1 with the usage before any extraction; `out=<missing folder>/x.json` on compare_db and compare_crawl exits 1 before any extraction.
-- [ ] GREEN: the three tasks call RakeArgs first; an `ArgumentError` prints the usage line plus its message and exits 1.
+- [x] RED: `rake_args_spec` (each case above); rake specs: `limit=-1` on regress, compare_db, compare_crawl exits 1 with the usage before any extraction; `out=<missing folder>/x.json` on compare_db and compare_crawl exits 1 before any extraction.
+- [x] GREEN: the three tasks call RakeArgs first; an `ArgumentError` prints the usage line plus its message and exits 1.
 
 ### Task 2: `pdf_results:regress` guards
 
 **Files:** `lib/tasks/pdf_results.rake`, `spec/tasks/pdf_results_regress_rake_spec.rb`.
 
-- [ ] RED: a corrupt baseline file exits 1 naming the season, before any extraction; `save=1` on a season with no PDF keeps the existing baseline byte for byte, prints "no PDF" for that season and exits 1 at the end.
-- [ ] GREEN: every baseline parsed (JSON) before the first PDF is read; save skips an empty season.
-- [ ] desc: "About 10 minutes for three seasons" (measured about 9).
+- [x] RED: a corrupt baseline file exits 1 naming the season, before any extraction; `save=1` on a season with no PDF keeps the existing baseline byte for byte, prints "no PDF" for that season and exits 1 at the end.
+- [x] GREEN: every baseline parsed (JSON) before the first PDF is read; save skips an empty season.
+- [x] desc: "About 10 minutes for three seasons" (measured about 9).
 
 ### Task 3: `pdf_results:regress` report
 
 **Files:** `app/strategies/pdf_results/regress/{summary,diff,formatter}.rb` and their specs.
 
-- [ ] RED: `Summary.clean_message` keeps only the file name of an absolute `.pdf` path; a stored summary with `/x/pdfs/242/a.pdf` in its message against a current one with `/x/pdfs.done/242/a.pdf` is `:unchanged`; a new PDF not read prints `x.pdf (new): failed - <message>` (also `no_profile`); `cancel_equal` on 20,000 rows takes well under a second (linear: one tally per side).
-- [ ] GREEN: Summary stores the cleaned message; Diff compares cleaned messages (old baselines included); Formatter's new-PDF line; `cancel_equal` with two tallies.
+- [x] RED: `Summary.clean_message` keeps only the file name of an absolute `.pdf` path; a stored summary with `/x/pdfs/242/a.pdf` in its message against a current one with `/x/pdfs.done/242/a.pdf` is `:unchanged`; a new PDF not read prints `x.pdf (new): failed - <message>` (also `no_profile`); `cancel_equal` on 20,000 rows takes well under a second (linear: one tally per side).
+- [x] GREEN: Summary stores the cleaned message; Diff compares cleaned messages (old baselines included); Formatter's new-PDF line; `cancel_equal` with two tallies.
 
 ### Task 4: `Extraction` refuses `season_id:` without `output_dir:`
 
 **Files:** `app/strategies/pdf_results/extraction.rb`, `spec/strategies/pdf_results/extraction_spec.rb`.
 
-- [ ] RED: `Extraction.call(pdf_path:, season_id: 242)` with no `output_dir` → status `:failed`, message names both arguments, nothing written.
-- [ ] GREEN: the check first in `#call`.
+- [x] RED: `Extraction.call(pdf_path:, season_id: 242)` with no `output_dir` → status `:failed`, message names both arguments, nothing written.
+- [x] GREEN: the check first in `#call`.
 
 ### Task 5: `pdf_results:compare_crawl` report
 
 **Files:** `app/strategies/pdf_results/crawl_comparison.rb`, `app/strategies/pdf_results/scoring/comparer.rb`, `lib/tasks/pdf_results.rake`, specs `crawl_comparison_spec`, `scoring_spec`, `pdf_results_compare_crawl_rake_spec`.
 
-- [ ] RED:
+- [x] RED:
   - a crawl file with no result in any event (a manifest LT4; an LT2 file) → the task exits 1 with "holds no results" before any extraction;
   - gender notes leave out the events without results and the blank genders ("50SL: PDF  / crawl F, M" is gone); a code whose genders differ on both sides is still noted;
   - a lap only the PDF has counts as "Crawl empty" of the laps field; Scoring's laps percentage does not change;
   - a name pair equal by `DbComparison::Names.match_one` (a FICR cut name of 15+ characters, a cut on a word boundary) counts as equal, not as a name difference; "rossi maria" / "rossi mariangela" stays a difference;
   - a relay pair with a different time and a lap difference print as in the formatter (`relay time` and `laps` lines, "lap 100").
-- [ ] GREEN: the check in the task; `genders` over events with results, blank genders dropped, a code noted only when both sides have one; `Comparer#score_laps` counts the candidate-only laps as `no_truth`; CrawlComparison moves the Names-equal name mismatches to equal.
+- [x] GREEN: the check in the task; `genders` over events with results, blank genders dropped, a code noted only when both sides have one; `Comparer#score_laps` counts the candidate-only laps as `no_truth`; CrawlComparison moves the Names-equal name mismatches to equal.
 
 ### Task 6: docs and release
 
-- [ ] CHANGELOG 0.20.37, `lib/version.rb` PATCH '37', the rake task descs, `docs/pdf_processing/result_extraction.md` lines on the two tasks if they mention the changed behaviour, the T1/T2 lines removed from `deferred-minors.md`.
-- [ ] Related groups (`spec/strategies/pdf_results`, `spec/tasks/pdf_results_*`), then the full suite alone, rubocop on the changed files.
-- [ ] `pdf_results:regress` on every season (the reader is unchanged: 0 changed expected, apart from the cleaned messages).
-- [ ] Final review (opus), one fix pass, commit on main.
+- [x] CHANGELOG 0.20.37, `lib/version.rb` PATCH '37', the rake task descs, `docs/pdf_processing/result_extraction.md` lines on the two tasks if they mention the changed behaviour, the T1/T2 lines removed from `deferred-minors.md`.
+- [x] Related groups (`spec/strategies/pdf_results`, `spec/tasks/pdf_results_*`), then the full suite alone, rubocop on the changed files.
+- [x] `pdf_results:regress` on every season (the reader is unchanged: 0 changed expected, apart from the cleaned messages).
+- [x] Final review (opus), one fix pass, commit on main.
 
 ---
 
@@ -196,7 +197,7 @@ Reference: the regress baselines saved at 0.20.38 (no reader change is planned h
 
 ### Task 19: docs and release
 
-- [ ] CHANGELOG 0.20.39, PATCH '39', the D1/D2/Go&Swim/D4/D5 lines out of `deferred-minors.md` (or kept with their rulings); focus groups `crawls`, `data_import`, `pdf_parsing`, `guards`, mocha, rubocop; final review (opus), one fix pass, commit on main.
+- [x] CHANGELOG 0.20.39, PATCH '39', the D1/D2/Go&Swim/D4/D5 lines out of `deferred-minors.md` (or kept with their rulings); focus groups `crawls`, `data_import`, `pdf_parsing`, `guards`, mocha, rubocop; final review (opus), one fix pass, commit on main.
 
 ## 0.20.40: external watchers
 
@@ -214,44 +215,69 @@ The E1 (0.20.32) and E2 + E3 (0.20.33-0.20.34) sections of `docs/plans/deferred-
 
 **Files:** `app/services/external_watch/names.rb`, `spec/services/external_watch/names_spec.rb`
 
-- [ ] RED/GREEN: `Names.edition('II^ Trofeo Abruzzo') == 2`, `'XVIIIº Memorial' == 18`, `'IIIª Coppa' == 3`, `'XXI° Trofeo' == 21` (as today), `'Trofeo Città di X' == nil`.
-- [ ] RED/GREEN: `Names.seasonal_words` takes the inflected forms (`invernali`, `estivi`, `estive`, `estivo`, `primaverile`, `primaverili`, `autunnale`, `autunnali`, `natalizia`, `natalizie`, `natalizi`) and `Names.words` no longer lists them; `pasquale` stays a distinctive word (a first name: "Memorial Pasquale ...").
+- [x] RED/GREEN: `Names.edition('II^ Trofeo Abruzzo') == 2`, `'XVIIIº Memorial' == 18`, `'IIIª Coppa' == 3`, `'XXI° Trofeo' == 21` (as today), `'Trofeo Città di X' == nil`.
+- [x] RED/GREEN: `Names.seasonal_words` takes the inflected forms (`invernali`, `estivi`, `estive`, `estivo`, `primaverile`, `primaverili`, `autunnale`, `autunnali`, `natalizia`, `natalizie`, `natalizi`) and `Names.words` no longer lists them; `pasquale` stays a distinctive word (a first name: "Memorial Pasquale ...").
 
 ### Task 21: site readers and timeouts (E1 sites, http)
 
 **Files:** `app/services/external_watch/sites/{ficr,go_and_swim}.rb`, `app/services/external_watch/http.rb`, their specs
 
-- [ ] RED/GREEN: Go&Swim `[]` is a failed SiteResult ("empty list"); a non-empty list where no entry has a season key like `26-27` is failed ("unexpected season keys"); a list with other seasons only stays ok with 0 listings.
-- [ ] RED/GREEN: a FICR entry whose Place dates disagree with `Data` gets the widest span of the two (first = min, last = max): the matcher sees both days (an event longer than MAX_SURE_DAYS is probable at most).
-- [ ] RED/GREEN: `Http::OPEN_TIMEOUT == 10`, `Http::READ_TIMEOUT == 15`, passed to `Net::HTTP.start`.
+- [x] RED/GREEN: Go&Swim `[]` is a failed SiteResult ("empty list"); a non-empty list where no entry has a season key like `26-27` is failed ("unexpected season keys"); a list with other seasons only stays ok with 0 listings.
+- [x] RED/GREEN: a FICR entry whose Place dates disagree with `Data` gets the widest span of the two (first = min, last = max): the matcher sees both days (an event longer than MAX_SURE_DAYS is probable at most).
+- [x] RED/GREEN: `Http::OPEN_TIMEOUT == 10`, `Http::READ_TIMEOUT == 15`, passed to `Net::HTTP.start`.
 
 ### Task 22: the run (E1 run.rb)
 
 **Files:** `app/services/external_watch/run.rb`, `spec/services/external_watch/run_spec.rb`
 
-- [ ] RED/GREEN: a stored answer with 0 listings is not reused (a new request).
-- [ ] RED/GREEN: with no FIN rows (empty board), a stored undecided listing keeps its verdict and candidates; a new listing is stored unmatched (re-scored at the next run).
-- [ ] RED/GREEN: a save error on the second site leaves the first site's summary (with its counts) and gives the second an error; `Summary#ok?` false.
+- [x] RED/GREEN: a stored answer with 0 listings is not reused (a new request).
+- [x] RED/GREEN: with no FIN rows (empty board), a stored undecided listing keeps its verdict and candidates; a new listing is stored unmatched (re-scored at the next run).
+- [x] RED/GREEN: a save error on the second site leaves the first site's summary (with its counts) and gives the second an error; `Summary#ok?` false.
 
 ### Task 23: planner, inbox, controller, switch help (E2)
 
 **Files:** `app/services/external_watch/crawl_planner.rb`, `app/jobs/source_crawl_job.rb`, `app/services/inbox/sources/external_matches.rb`, `app/controllers/external_listings_controller.rb`, `config/locales/{season_board,pipeline_automation}.{en,it}.yml`, specs
 
-- [ ] RED/GREEN: the planner queues nothing when the trace cannot be read (ops read error): fail closed.
-- [ ] RED/GREEN: an automatic provider crawl refused at start (switch off) records `external_watch.auto_crawl_released` for its listings (site + url, not crawled/dismissed); the planner counts a listing attempted only when its last `auto_crawl_queued` is newer than its last `auto_crawl_released`. A DB-restore skip of an automatic provider crawl does the same (`skipped_by_db_restore`, ops DB only).
-- [ ] RED/GREEN: the inbox shows the doubtful listings of open rows even when the MAX_ITEMS newest are on rows with results (filter before the limit).
-- [ ] RED/GREEN: an invalid crawl request (e.g. a listing URL the site's kind refuses) flashes "crawl_invalid" naming the problems, never "already queued or running".
-- [ ] `auto_external_crawl` help (en/it): the crawls follow each check: the daily one (switch above) or the board's Check button.
+- [x] RED/GREEN: the planner queues nothing when the trace cannot be read (ops read error): fail closed.
+- [x] RED/GREEN: an automatic provider crawl refused at start (switch off) records `external_watch.auto_crawl_released` for its listings (site + url, not crawled/dismissed); the planner counts a listing attempted only when its last `auto_crawl_queued` is newer than its last `auto_crawl_released`. A DB-restore skip of an automatic provider crawl does the same (`skipped_by_db_restore`, ops DB only).
+- [x] RED/GREEN: the inbox shows the doubtful listings of open rows even when the MAX_ITEMS newest are on rows with results (filter before the limit).
+- [x] RED/GREEN: an invalid crawl request (e.g. a listing URL the site's kind refuses) flashes "crawl_invalid" naming the problems, never "already queued or running".
+- [x] `auto_external_crawl` help (en/it): the crawls follow each check: the daily one (switch above) or the board's Check button.
 
 ### Task 24: the comparison card (E3)
 
 **Files:** `app/services/data_fix/crawl_comparison_summary.rb`, `app/components/data_fix/source_choice_component.rb`, `config/locales/data_fix_pipeline.{en,it}.yml`, specs
 
-- [ ] RED/GREEN: the card's "fields" names come from i18n (`data_fix.source_choice.comparison.fields.<field>`, falling back to the field name); Italian labels in `it`.
-- [ ] RED/GREEN: a comparison that raises is cached as nil (the second call does not compare again).
+- [x] RED/GREEN: the card's "fields" names come from i18n (`data_fix.source_choice.comparison.fields.<field>`, falling back to the field name); Italian labels in `it`.
+- [x] RED/GREEN: a comparison that raises is cached as nil (the second call does not compare again).
 - Ruling candidates: the full text report stays in English (it is the `pdf_results:compare_crawl` report, shared with the terminal); the crawl file parsed twice on a cold cache stays (each read cached per file version).
 
 ### Task 25: docs and release
 
-- [ ] CHANGELOG 0.20.40, `lib/version.rb` PATCH '40', the E1 / E2 + E3 lines removed from deferred-minors (or kept with their ruling), docs (`docs/season_board.md` external watchers section).
-- [ ] Focus groups `--tag external_watch --tag guards --tag crawls`, rubocop on the changed files; commit; final review (opus); one fix pass; commit.
+- [x] CHANGELOG 0.20.40, `lib/version.rb` PATCH '40', the E1 / E2 + E3 lines removed from deferred-minors (or kept with their ruling), docs (`docs/season_board.md` external watchers section).
+- [x] Focus groups `--tag external_watch --tag guards --tag crawls`, rubocop on the changed files; commit; final review (opus); one fix pass; commit.
+
+## 0.20.41: PDF reader, a time printed on a 50 m swim of a meeting with 50 m splits
+
+Steve's ruling of 2026-12-20 (the Emilia-Romagna 2025 regionals, 25 m pool, timing plates on one side only): when a PDF shows that its splits are taken every 50 m, a time printed on a 50 m swim is not a lap. The longer swims already get 50 m laps (`Laps#respace!`, even spacing: a 100 m printing 1 split gets it at 50 m). In the 15 GoAndSwim PDFs of seasons 242-262, every 100 m swim with splits prints exactly one; only Emilia 2025 prints a time on 9 of its 50 m swims (all 50 m butterfly, each 0.07-4.15 s faster than the final, which ranks and points follow). No per-row warning for 50 m laps in a 25 m pool (every row of every 25 m GoAndSwim PDF); no lap-length button until a mixed case shows up (none in the 15 PDFs).
+
+Data-Fix minors move to 0.20.42.
+
+### Review Focus (0.20.41)
+
+1. A PDF whose 100 m swims print 3 splits (25 m step), or no splits, or a mix: the 50 m swims keep their laps exactly as before.
+2. Relays: never touched (their legs, not the 50 m individual swims).
+3. A PDF with fewer than MIN_EVIDENCE 100 m swims with splits: unchanged.
+4. Every other PDF of `pdfs/` and `pdfs.done/` reads exactly as before (`pdf_results:regress` against the 0.20.38 baseline).
+5. The dropped time stays visible: a warning on the row naming it (validation report, Data-Fix Step 1 warnings).
+
+### Task 26: FiftySplits pass
+
+**Files:** create `app/strategies/pdf_results/record_reader/fifty_splits.rb`; modify `app/strategies/pdf_results/record_reader.rb` (after `NameOrTeam.settle`), `app/strategies/pdf_results/profiles/goandswim.yml` (version 3, note), `docs/pdf_processing/result_extraction.md`; test `spec/strategies/pdf_results/record_reader/fifty_splits_spec.rb`.
+
+**Interfaces:** `PdfResults::RecordReader::FiftySplits.settle(events) -> events` (Records::Event list, results changed in place); `MIN_EVIDENCE = 5`; flag code `:lap_not_a_split` (severity :warn), message naming the printed time(s).
+
+- [ ] RED: with 5+ individual 100 m results each holding exactly one lap at 50 m, a 50 m individual result with laps loses them and gets one `:lap_not_a_split` warning naming the printed time; a 50 m result without laps gets nothing.
+- [ ] RED: unchanged when one 100 m result holds 3 laps (25 m step), when fewer than MIN_EVIDENCE 100 m results hold laps, for a relay of 4x50 m, and when there is no 100 m event.
+- [ ] GREEN, then `pdf_results:regress seasons=182,192,202,212,222,232,242,252,262` against the 0.20.38 baseline: only the 9 Emilia 2025 rows change (laps dropped, warning), plus the goandswim version bump.
+- [ ] Focus groups `--tag pdf_parsing --tag guards`; rubocop; CHANGELOG 0.20.41, PATCH '41'; commit; final review (opus); one fix pass.

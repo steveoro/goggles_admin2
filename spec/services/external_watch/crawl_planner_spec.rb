@@ -24,6 +24,13 @@ RSpec.describe ExternalWatch::CrawlPlanner do
 
   def plan! = described_class.call(season:, rows:, activity_log:)
 
+  # Ends the automatic crawl of +listing+ in the activity log (its own request key, not the row's FIN slot): with it
+  # still queued the scheduler refuses a second one, whatever the trace says (final review of 0.20.40).
+  def finish_crawl!(listing, status: :done)
+    key = Sources::CrawlRequest.from(kind: listing.site, season_id: season.id, url: listing.url, fin_event_id: listing.fin_event_id).key
+    activity_log.finish!(key, kind: :crawl, status:)
+  end
+
   it 'queues the crawl of a sure listing of an ended meeting whose row has no results, under its own key, and leaves a trace' do
     listing = external_listing!(external_id: '2026/22/2000')
 
@@ -62,9 +69,9 @@ RSpec.describe ExternalWatch::CrawlPlanner do
   end
 
   it 'tries a listing once: never again after its automatic crawl, never while the row has a crawl queued or running' do
-    external_listing!
+    listing = external_listing!
     plan!
-    activity_log.finish!('150645', kind: :crawl, status: :done)
+    finish_crawl!(listing)
     expect { expect(plan!).to eq([]) }.not_to have_enqueued_job(SourceCrawlJob)
 
     other = external_listing!(external_id: '2026/22/3000', site: 'goandswim', fin_event_id: '150648')
@@ -86,13 +93,35 @@ RSpec.describe ExternalWatch::CrawlPlanner do
   it 'tries again a listing whose automatic crawl was released after its last queueing, not before', :aggregate_failures do
     listing = external_listing!
     plan!
-    activity_log.finish!(Sources::CrawlRequest.from(kind: 'ficr', season_id: 262, url: listing.url, fin_event_id: '150645').key, kind: :crawl, status: :failed)
+    finish_crawl!(listing, status: :failed)
     travel(1.minute)
     Ops.record_event!(kind: described_class::RELEASED_KIND, actor: 'job', season_id: 262, subject_type: 'external_listing', subject_key: listing.id)
     travel(1.minute)
 
     expect { expect(plan!).to eq(['150645']) }.to have_enqueued_job(SourceCrawlJob).with(hash_including(url: listing.url))
+    finish_crawl!(listing, status: :failed)
     expect { expect(plan!).to eq([]) }.not_to have_enqueued_job(SourceCrawlJob)
+  end
+
+  # (final review of 0.20.40) the trace is written before the crawl is queued: a trace that cannot be written queues
+  # nothing (else the same crawl came back at every check); a crawl the scheduler refuses gives its attempt back
+  it 'queues nothing when the trace of the attempt cannot be written' do
+    external_listing!
+    allow(Ops).to receive(:record_event!).and_call_original
+    allow(Ops).to receive(:record_event!).with(hash_including(kind: described_class::EVENT_KIND)).and_return(nil)
+
+    expect { expect(plan!).to eq([]) }.not_to have_enqueued_job(SourceCrawlJob)
+  end
+
+  it 'tries again a listing whose crawl the scheduler refused', :aggregate_failures do
+    listing = external_listing!
+    allow(SeasonBoard::Scheduler).to receive(:provider_crawl!).and_return(false)
+    expect(plan!).to eq([])
+    expect(Ops::Event.order(:id).last(2).map(&:kind)).to eq([described_class::EVENT_KIND, described_class::RELEASED_KIND])
+
+    allow(SeasonBoard::Scheduler).to receive(:provider_crawl!).and_call_original
+    travel(1.minute)
+    expect { expect(plan!).to eq(['150645']) }.to have_enqueued_job(SourceCrawlJob).with(hash_including(url: listing.url))
   end
 
   it 'queues one crawl per row (FICR first) and no more than the crawl budget allows' do

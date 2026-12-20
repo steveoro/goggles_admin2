@@ -120,7 +120,9 @@ RSpec.describe PdfResults::CrawlComparison do
 
     it 'compares them as compare_db does: a cut of 15+ characters or on a word boundary is the same name', :aggregate_failures do
       expect(report.fields['name']).to eq(compared: 3, equal: 2, different: 1, pdf_empty: 0, crawl_empty: 0)
-      expect(report.differences.select { |diff| diff[:field] == 'name' }.pluck(:pdf)).to eq(["#{short_last} #{first[0, 3]}".downcase])
+      # (the names are compared folded: accents and punctuation out, as FFaker's "CASÀ" showed)
+      expect(report.differences.select { |diff| diff[:field] == 'name' }.pluck(:pdf))
+        .to eq([PdfResults::DbComparison::Names.norm("#{short_last} #{first[0, 3]}")])
     end
   end
 
