@@ -69,4 +69,27 @@ RSpec.describe 'pdf_results:compare_crawl' do # rubocop:disable RSpec/DescribeCl
       .to output(a_string_including('Usage: pdf_results:compare_crawl')).to_stderr
     expect(status).to eq(1)
   end
+
+  it 'refuses limit=-1 and an out= file in a missing folder before any extraction', :aggregate_failures do
+    pdf = Rails.root.join('crawler/data/pdfs/262/2026-11-22-Some_Meeting-res.pdf').to_s
+    crawl = write('crawl.json', lt4)
+    [{ limit: '-1' }, { out: File.join(dir, 'none', 'report.json') }].each do |args|
+      status = nil
+      expect { status = run_task(pdf:, crawl:, **args).last }.to output(a_string_including('Usage: pdf_results:compare_crawl')).to_stderr
+      expect(status).to eq(1)
+    end
+    expect(PdfResults::Extraction).not_to have_received(:call)
+  end
+
+  it 'refuses a crawl file that holds no results (a manifest LT4, an LT2 file) before any extraction', :aggregate_failures do
+    pdf = Rails.root.join('crawler/data/pdfs/262/2026-11-22-Some_Meeting-res.pdf').to_s
+    manifest = write('manifest.json', 'events' => [{ 'eventCode' => '100SL', 'results' => [] }])
+    lt2 = write('lt2.json', 'layoutType' => 2, 'sections' => [{ 'rows' => [{ 'name' => 'x' }] }])
+    [manifest, lt2].each do |crawl|
+      status = nil
+      expect { status = run_task(pdf:, crawl:).last }.to output(a_string_including('holds no results')).to_stderr
+      expect(status).to eq(1)
+    end
+    expect(PdfResults::Extraction).not_to have_received(:call)
+  end
 end

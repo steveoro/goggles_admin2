@@ -91,4 +91,33 @@ RSpec.describe 'pdf_results:regress' do # rubocop:disable RSpec/DescribeClass
     out, = run_task(seasons: '242')
     expect(out).to include('1 gone', '2025-03-15-A-res.pdf (gone)')
   end
+
+  it 'refuses limit=-1 before reading any PDF' do
+    allow(PdfResults::Extraction).to receive(:call)
+    status = nil
+    expect { status = run_task(seasons: '242', save: '1', limit: '-1').last }.to output(a_string_including('Usage: pdf_results:regress')).to_stderr
+    expect(status).to eq(1)
+    expect(PdfResults::Extraction).not_to have_received(:call)
+  end
+
+  it 'refuses a corrupt baseline before reading any PDF, naming its season' do
+    File.write(File.join(baseline_root, '242.json'), '{"pdfs": ')
+    allow(PdfResults::Extraction).to receive(:call)
+    status = nil
+    expect { status = run_task(seasons: '242').last }.to output(a_string_including('Baseline of season 242 unreadable')).to_stderr
+    expect(status).to eq(1)
+    expect(PdfResults::Extraction).not_to have_received(:call)
+  end
+
+  it 'keeps the baseline of a season with no PDF on save=1, and exits with 1', :aggregate_failures do
+    good = File.join(baseline_root, '252.json')
+    File.write(good, '{"pdfs":{"x.pdf":{"status":"ok"}}}')
+    out = nil
+    status = nil
+    expect { out, status = run_task(seasons: '242,252', save: '1') }.to output(a_string_including('no PDF found for season 252')).to_stderr
+    expect(status).to eq(1)
+    expect(File.read(good)).to eq('{"pdfs":{"x.pdf":{"status":"ok"}}}')
+    expect(out).to include('Baseline written:')
+    expect(File).to exist(File.join(baseline_root, '242.json'))
+  end
 end

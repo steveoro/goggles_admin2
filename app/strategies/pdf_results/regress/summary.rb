@@ -8,7 +8,8 @@ module PdfResults
     # What pdf_results:regress keeps of one extraction (a PdfResults::Extraction::Result): a JSON-friendly Hash with
     # String keys.
     #
-    #   { 'status' => 'ok' | 'no_profile' | 'failed' | ..., 'message' (only when not ok), 'profile', 'profile_version',
+    #   { 'status' => 'ok' | 'no_profile' | 'failed' | ..., 'message' (only when not ok, PDF paths cut to their file name),
+    #     'profile', 'profile_version',
     #     'counts' => { 'events', 'results', 'relays', 'errors', 'warnings' }, 'flags' => { code => count },
     #     'rows' => [row, ...] }
     #
@@ -24,13 +25,15 @@ module PdfResults
                     notes points laps swimmers lap_digest].freeze
       LAP_KEYS = %w[distance timing delta swimmer].freeze
       COUNT_KEYS = %w[events results relays errors warnings].freeze
+      # The absolute folder in front of a PDF file name ("/x/pdfs/242/a-res.pdf" => "a-res.pdf").
+      PDF_FOLDER_RE = %r{(?<![\w.])(?:/[^/\s]+)+/(?=[^/]*?\.pdf\b)}i
 
       module_function
 
       # +result+: a PdfResults::Extraction::Result. => Hash (see the module notes)
       def call(result)
         status = result.status.to_s
-        return { 'status' => status, 'message' => result.message.to_s, 'rows' => [] } unless status == 'ok'
+        return { 'status' => status, 'message' => clean_message(result.message), 'rows' => [] } unless status == 'ok'
 
         lt4 = JSON.parse(File.read(result.lt4_path))
         report = result.report || {}
@@ -40,6 +43,10 @@ module PdfResults
           'counts' => report.slice(*COUNT_KEYS), 'flags' => (report['flags'] || {}).sort.to_h, 'rows' => rows(lt4)
         }
       end
+
+      # The message of an extraction not read, with each PDF path cut to its file name: the folder of a PDF (pdfs/ or
+      # pdfs.done/, the data root) is no change of the reader.
+      def clean_message(text) = text.to_s.gsub(PDF_FOLDER_RE, '')
 
       def rows(lt4)
         swimmers = lt4['swimmers'] || {}

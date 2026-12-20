@@ -60,6 +60,7 @@ module PdfResults
 
     # - season_id: the season of a PDF outside 'pdfs/<season>/' (an archived 'pdfs.done/<season>/' one, read by
     #   pdf_results:regress and compare_db with an +output_dir+; ExtractionPaths.pdf_season_id); default: from the path.
+    #   Refused without +output_dir+ (failed result, nothing written).
     def initialize(pdf_path:, data_root: Rails.root.join('crawler/data'), profile: nil, pages: nil, force: false, output_dir: nil, season_id: nil) # rubocop:disable Metrics/ParameterLists
       @pdf_path = pdf_path
       @data_root = data_root
@@ -71,6 +72,8 @@ module PdfResults
     end
 
     def call
+      return failed("season_id: needs output_dir: (an archived PDF is never extracted into #{OUTPUT_FOLDER}): #{@pdf_path}") if @season_id && @output_dir.blank?
+
       pdf = guard.resolve!(@pdf_path)
       season_id = @season_id&.to_i || season_of(pdf)
       return failed("cannot detect the season from the path (expected '#{PDF_FOLDER}/<season>/'): #{@pdf_path}") unless season_id

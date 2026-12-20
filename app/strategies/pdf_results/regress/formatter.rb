@@ -39,11 +39,19 @@ module PdfResults
 
       # The block of one PDF; +limit+: rows printed per list (nil: every one).
       def pdf_block(name, result, limit:)
-        return "#{name} (new): #{result.added.size} rows" if result.kind == :new
+        return new_line(name, result) if result.kind == :new
         return "#{name} (gone): #{result.removed.size} rows" if result.kind == :gone
 
         [*header_lines(name, result), *changed_lines(result, limit), *row_lines('removed', result.removed, limit),
          *row_lines('added', result.added, limit)].join("\n")
+      end
+
+      # "x.pdf (new): 120 rows", or its status and message when it was not read ("x.pdf (new): failed - damaged").
+      def new_line(name, result)
+        status, message = result.header.values_at('status', 'message').map { |pair| pair&.last }
+        return "#{name} (new): #{status} - #{message}" if status && status != 'ok'
+
+        "#{name} (new): #{result.added.size} rows"
       end
 
       def header_lines(name, result)

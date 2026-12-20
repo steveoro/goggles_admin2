@@ -144,6 +144,12 @@ RSpec.describe PdfResults::Extraction, type: :strategy do
         .to have_attributes(status: :failed, message: a_string_including('cannot detect the season'))
     end
 
+    it 'is refused with season_id: but no output_dir:, writing nothing (no LT4 of an archived PDF in results.new)', :aggregate_failures do
+      result = described_class.call(pdf_path: archived, data_root:, season_id: 262)
+      expect(result).to have_attributes(status: :failed, message: a_string_including('season_id', 'output_dir'))
+      expect(Dir.exist?(File.join(data_root, 'results.new'))).to be(false)
+    end
+
     it 'is read with season_id: into the output_dir only', :aggregate_failures do
       result = described_class.call(pdf_path: archived, data_root:, season_id: 262, output_dir: out_dir)
       expect(result.status).to eq(:ok)

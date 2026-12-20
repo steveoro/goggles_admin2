@@ -49,4 +49,14 @@ RSpec.describe 'pdf_results:compare_db' do # rubocop:disable RSpec/DescribeClass
     expect { run_task(pdf:, meeting_id: 1) }.to output.to_stderr
     expect(PdfResults::Extraction).to have_received(:call).with(hash_including(season_id: 252))
   end
+
+  it 'refuses limit=-1 and an out= file in a missing folder before any extraction', :aggregate_failures do
+    pdf = Rails.root.join('crawler/data/pdfs/252/2026-01-31-Other-res.pdf').to_s
+    [{ limit: '-1' }, { out: Rails.root.join('tmp/no-such-folder-x/report.json').to_s }].each do |args|
+      status = nil
+      expect { status = run_task(pdf:, meeting_id: 1, **args).last }.to output(a_string_including('Usage: pdf_results:compare_db')).to_stderr
+      expect(status).to eq(1)
+    end
+    expect(PdfResults::Extraction).not_to have_received(:call)
+  end
 end

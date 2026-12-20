@@ -2,18 +2,9 @@
 
 The Minor findings of the final reviews of the PDF reader track, the crawl fallback and the external watchers, left unfixed by the review rule (Critical and Important fixed, Minor deferred). Moved here from the plans' working ledgers (git-ignored) on 2026-12-20 so they survive. Pick any for a sweep; none loses data today.
 
-## PDF reader and its rake tasks
+The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37.
 
-### `pdf_results:regress` (T1, 0.20.21)
-
-- Diff#cancel_equal is quadratic (after_rows.count per row): ~10 s on the 7397-row Lombardia PDF per compare.
-- a failed summary's message carries the absolute PDF path, so archiving a damaged PDF between save and compare shows it as changed.
-- Extraction accepts season_id: without output_dir: (no caller does today; a future one could write an LT4 of an archived PDF into results.new).
-- a new PDF that failed or matched no profile prints only "x.pdf (new): 0 rows", without its status.
-- limit=-1 crashes the report after the whole run (negative array size).
-- the baseline is parsed only after the season's PDFs are read: a corrupt baseline crashes after minutes.
-- save=1 on a season with no PDFs (missing data root) writes an empty baseline over a good one.
-- the task desc says 15-20 minutes; measured about 9.
+## PDF reader
 
 ### Small FIN/FICR oddities (F4, 0.20.22)
 
@@ -38,15 +29,6 @@ The Minor findings of the final reviews of the PDF reader track, the crawl fallb
 
 - duplicate out_of_race flags on merged copies both printing "FC" (two swimmers of the Friuli 2025 PDF): dedupe by [code, message] in EventBook#merge.
 - no LineCells / FieldSheet unit spec; the reader-level specs on reprinted fixtures cover the stacked case now.
-
-### `pdf_results:compare_crawl` (T2, 0.20.26)
-
-- no check that the crawl file holds results: a manifest LT4 or the LT2 .json gives an all-zero report and blank gender notes (Indoor manifest next to the FICR crawl).
-- gender notes print an empty PDF gender as nothing ("50SL: PDF  / crawl F, M", every event of a FIN/FICR riepilogo PDF without genders) and count events without results.
-- a PDF lap the crawl lacks is never counted (Scoring walks the truth laps), so laps "Crawl empty" is always 0; "Compared" counts laps, not pairs (now documented).
-- names the FICR PDF cuts short count as name differences, lower-cased (Saronno 49, Verolanuova 76, Sporting 17; Lalla Cecchi 8): compare by prefix as DbComparison::Names does.
-- out= into a missing folder and limit=-1 end in a backtrace (same as compare_db).
-- no CrawlComparison example for relays or the lap difference text.
 
 ### `goandswim` profile (0.20.29)
 

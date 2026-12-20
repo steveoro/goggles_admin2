@@ -137,6 +137,12 @@ RSpec.describe PdfResults::Scoring do
     expect(measures(report)[:laps]).to include(matched: 0, total: 1)
   end
 
+  it 'counts a lap only the candidate has as no truth, leaving the laps percentage as it is' do
+    truth_laps = lt4(rossi.merge('laps' => [laps.last]))
+    report = described_class.call(lt4(rossi), truth_laps)
+    expect(measures(report)[:laps]).to include(matched: 1, total: 1, no_truth: 1, pct: 100.0)
+  end
+
   it 'compares the DSQ flag' do
     dsq = rossi.merge('disqualified' => true)
     report = described_class.call(lt4(dsq), lt4(rossi))

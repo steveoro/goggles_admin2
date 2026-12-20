@@ -37,7 +37,7 @@ module PdfResults
         new = after || {}
         removed, added = cancel_equal(Array(old['rows']), Array(new['rows']))
         changed = pair!(removed, added)
-        parts = { header: changes(old, new, HEADER_KEYS), counts: changes(old['counts'] || {}, new['counts'] || {}),
+        parts = { header: changes(header_of(old), header_of(new), HEADER_KEYS), counts: changes(old['counts'] || {}, new['counts'] || {}),
                   flags: flag_changes(old['flags'] || {}, new['flags'] || {}), changed:, removed:, added: }
         Result.new(kind: kind_of(before, after, parts), **parts)
       end
@@ -49,10 +49,19 @@ module PdfResults
         parts.values.all?(&:empty?) ? :unchanged : :changed
       end
 
+      # The HEADER_KEYS of a summary, its message with each PDF path cut to its file name (a baseline written before
+      # 0.20.37 keeps the full path).
+      def header_of(summary)
+        header = summary.slice(*HEADER_KEYS)
+        header['message'] = Summary.clean_message(header['message']) if header.key?('message')
+        header
+      end
+
       # => [before rows left, after rows left] once every row present on both sides is taken out as many times as
-      # it appears on both.
+      # it appears on both (one tally per side: linear).
       def cancel_equal(before_rows, after_rows)
-        common = before_rows.tally.to_h { |row, count| [row, [count, after_rows.count(row)].min] }
+        after_counts = after_rows.tally
+        common = before_rows.tally.to_h { |row, count| [row, [count, after_counts.fetch(row, 0)].min] }
         [drop_counted(before_rows, common.dup), drop_counted(after_rows, common.dup)]
       end
 
@@ -80,11 +89,22 @@ module PdfResults
 
           [row, index[k].shift]
         end
-        pairs.each do |old_row, new_row|
-          removed.delete_at(removed.index { |row| row.equal?(old_row) })
-          added.delete_at(added.index { |row| row.equal?(new_row) })
-        end
+        drop_paired!(removed, pairs.map(&:first))
+        drop_paired!(added, pairs.map(&:last))
         pairs
+      end
+
+      # Takes the paired rows out of +rows+, by identity and as many times as each was paired (equal copies may stay
+      # unpaired; one object may sit twice in +rows+).
+      def drop_paired!(rows, paired)
+        left = Hash.new(0).compare_by_identity
+        paired.each { |row| left[row] += 1 }
+        rows.reject! do |row|
+          next false unless left[row].positive?
+
+          left[row] -= 1
+          true
+        end
       end
 
       def changed_fields(old_row, new_row) = Summary::ROW_KEYS.reject { |field| old_row[field] == new_row[field] }

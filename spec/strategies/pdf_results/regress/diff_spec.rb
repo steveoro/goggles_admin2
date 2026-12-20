@@ -78,4 +78,18 @@ RSpec.describe PdfResults::Regress::Diff, type: :strategy do
     expect(diff(nil, summary).kind).to eq(:new)
     expect(diff(summary, nil).kind).to eq(:gone)
   end
+
+  it 'compares the failure messages by PDF file name: a PDF archived since the baseline is unchanged' do
+    before = { 'status' => 'failed', 'message' => 'Error: /home/x/crawler/data/pdfs/242/a-res.pdf damaged', 'rows' => [] }
+    after = { 'status' => 'failed', 'message' => 'Error: a-res.pdf damaged', 'rows' => [] }
+    expect(diff(before, after).kind).to eq(:unchanged)
+  end
+
+  it 'cancels the equal rows of a large PDF in linear time' do
+    rows = Array.new(20_000) { |index| a.merge('rank' => index, 'timing' => "#{index}.00") }
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    result = diff(summary(rows:), summary(rows: rows.reverse))
+    expect(result.kind).to eq(:unchanged)
+    expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1.0
+  end
 end

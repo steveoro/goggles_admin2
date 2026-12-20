@@ -81,4 +81,66 @@ RSpec.describe PdfResults::CrawlComparison do
     text = described_class::Formatter.call(report, limit: 0)
     expect(text).to include('Only in the PDF: 1 (first 0)')
   end
+
+  describe 'event genders' do
+    it 'leaves out the events without results and the genders a side does not print' do
+      pdf_lt4['events'] = [event('', row(older, "20'00.00", rank: 1, category: 'M65')), event('M')]
+      crawl_lt4['events'] = [event('F', row(older, "20'00.00", rank: nil, category: 'M65')), event('X')]
+      expect(report.notes.grep(/1500SL/)).to be_empty
+    end
+
+    it 'still notes a code whose printed genders differ' do
+      pdf_lt4['events'] << event('M')
+      expect(report.notes).to include('1500SL: PDF F, M / crawl X')
+    end
+  end
+
+  it 'counts a lap only the PDF has as a lap the crawl leaves empty', :aggregate_failures do
+    pdf_lt4['events'].last['results'].first['laps'] = [{ 'distance' => '50m', 'timing' => '33.00' }, *lap]
+    expect(report.fields['laps']).to eq(compared: 1, equal: 1, different: 0, pdf_empty: 0, crawl_empty: 1)
+  end
+
+  describe 'names' do
+    let(:last) { FFaker::NameIT.last_name.upcase }
+    let(:short_last) { Array.new(50) { FFaker::NameIT.last_name.upcase }.find { |name| name.length <= 6 } || 'RE' }
+    let(:first) { Array.new(50) { FFaker::NameIT.first_name.upcase }.find { |name| name.length >= 5 } || 'GIUSEPPE' }
+    let(:second) { FFaker::NameIT.first_name.upcase }
+    # A FICR cut in the middle of a word (15+ characters), a cut on a word boundary, a short cut inside a word.
+    let(:long_first) { "#{first} #{second}XY" }
+    let(:pairs) do
+      [[last, long_first[0..-3], long_first, 1971], [last, first, "#{first} #{second}", 1972], [short_last, first[0, 3], first, 1973]]
+    end
+
+    before(:each) do
+      pdf_rows = pairs.map { |(surname, cut, _full, year)| row("M|#{surname}|#{cut}|#{year}|TEAM N", '30.00', rank: 1, category: 'M50') }
+      crawl_rows = pairs.map { |(surname, _cut, full, year)| row("M|#{surname}|#{full}|#{year}|TEAM N", '30.00', rank: 1, category: 'M50') }
+      pdf_lt4['events'] = [event('M', *pdf_rows).merge('eventCode' => '50SL')]
+      crawl_lt4['events'] = [event('M', *crawl_rows).merge('eventCode' => '50SL')]
+    end
+
+    it 'compares them as compare_db does: a cut of 15+ characters or on a word boundary is the same name', :aggregate_failures do
+      expect(report.fields['name']).to eq(compared: 3, equal: 2, different: 1, pdf_empty: 0, crawl_empty: 0)
+      expect(report.differences.select { |diff| diff[:field] == 'name' }.pluck(:pdf)).to eq(["#{short_last} #{first[0, 3]}".downcase])
+    end
+  end
+
+  it 'prints a relay time and a lap that differ', :aggregate_failures do
+    relay = ->(timing) { { 'relay' => true, 'team' => 'TEAM R', 'relay_name' => 'TEAM R', 'timing' => timing, 'category' => '160-199' } }
+    pdf_lt4['events'] << event('M', relay.call("2'00.00")).merge('eventCode' => '4X50SL', 'relay' => true)
+    crawl_lt4['events'] << event('M', relay.call("2'00.50")).merge('eventCode' => '4X50SL', 'relay' => true)
+    crawl_lt4['events'].first['results'].last['laps'] = [{ 'distance' => '100m', 'timing' => "1'10.50" }]
+    text = described_class::Formatter.call(report)
+    expect(report.rows['Relays']).to eq(pdf: 1, crawl: 1, paired: 1, only_pdf: 0, only_crawl: 0)
+    expect(text).to include('relay time: 1', %(| PDF "2'00.00" / crawl "2'00.50"))
+    expect(text).to include('laps: 1', %(| lap 100: PDF "1'10.00" / crawl "1'10.50"))
+  end
+
+  describe '.results?' do
+    it 'tells whether an LT4 holds a result, relays included' do
+      expect(described_class.results?(pdf_lt4)).to be(true)
+      expect(described_class.results?('events' => [event('M', { 'relay' => true, 'team' => 'TEAM R', 'timing' => '2.00' })])).to be(true)
+      expect(described_class.results?('events' => [event('M')])).to be(false)
+      expect(described_class.results?('layoutType' => 2, 'sections' => [{ 'rows' => [{}] }])).to be(false)
+    end
+  end
 end

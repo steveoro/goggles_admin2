@@ -12,12 +12,17 @@ module PdfResults
   # - +rows+: { 'Individual results' / 'Relays' => { pdf:, crawl:, paired:, only_pdf:, only_crawl: } };
   # - +fields+: { label => { compared:, equal:, different:, pdf_empty:, crawl_empty: } } over the pairs (+compared+: both
   #   sides have a value; +pdf_empty+ / +crawl_empty+: only the other side has one, not compared: a FICR riepilogo prints
-  #   no category rank, a FICR crawl no rank at all; laps count laps, not pairs);
+  #   no category rank, a FICR crawl no rank at all; laps count laps, not pairs, a lap of one side only included);
+  #   two names equal by DbComparison::Names.match_one (a FICR name cut at 15+ characters, or on a word boundary) are
+  #   equal;
   # - +differences+: [{ field:, who:, item:, pdf:, crawl: }], the pairs compared that differ (+item+: the lap, "lap 100",
   #   for a lap; times as m'ss.hh);
   # - +only_pdf+, +only_crawl+: the labels of the rows of one side only;
   # - +notes+: a field one side leaves empty in every pair, the event codes whose genders differ (the FICR crawl files
-  #   a mixed event as 'X' where the PDF prints one event per gender).
+  #   a mixed event as 'X' where the PDF prints one event per gender; events with results only, a code noted only
+  #   when both sides print a gender).
+  #
+  # The crawl must hold results (.results?): pdf_results:compare_crawl refuses a manifest LT4 or an LT2 file.
   #
   class CrawlComparison
     # The Scoring measures shown as fields, by label (name prefix, the pairing rule, and DSQ recall, a part of DSQ, left
@@ -33,6 +38,11 @@ module PdfResults
     # +pdf_lt4+, +crawl_lt4+: parsed LT4 hashes (string keys).
     def self.call(pdf_lt4, crawl_lt4) = new(pdf_lt4, crawl_lt4).call
 
+    # True when +lt4+ (parsed JSON) is an LT4 with at least one result, individual or relay.
+    def self.results?(lt4)
+      lt4.is_a?(Hash) && Array(lt4['events']).any? { |event| event.is_a?(Hash) && Array(event['results']).any? }
+    end
+
     def initialize(pdf_lt4, crawl_lt4)
       @pdf = pdf_lt4
       @crawl = crawl_lt4
@@ -40,14 +50,23 @@ module PdfResults
 
     def call
       scoring = Scoring.call(@pdf, @crawl, limit: nil)
-      blank, compared = scoring[:mismatches].partition { |mismatch| blank?(mismatch[:candidate]) }
-      @pdf_empty = blank.pluck(:measure).tally
+      compared = compared_mismatches(scoring[:mismatches])
       fields = FIELDS.to_h { |measure, label| [label, field_stat(measure, scoring[:measures][measure])] }
       Report.new(rows: rows(scoring[:measures]), fields:, differences: differences(compared),
                  only_pdf: scoring[:extra], only_crawl: scoring[:missing], notes: empty_notes(fields) + gender_notes)
     end
 
     private
+
+    # The mismatches that are differences: the cut names (counted in @same_names) and the ones whose PDF side is
+    # empty (counted per measure in @pdf_empty) are taken out.
+    def compared_mismatches(mismatches)
+      same_names, rest = mismatches.partition { |mismatch| same_name?(mismatch) }
+      @same_names = same_names.size
+      blank, compared = rest.partition { |mismatch| blank?(mismatch[:candidate]) }
+      @pdf_empty = blank.pluck(:measure).tally
+      compared
+    end
 
     def rows(measures)
       ROWS.transform_values do |(recall, extra)|
@@ -59,11 +78,17 @@ module PdfResults
 
     def blank?(value) = value.nil? || value == ''
 
+    # A name pair Scoring counts as different (exact) that compare_db would count as the same (a cut name).
+    def same_name?(mismatch)
+      mismatch[:measure] == :name_exact && !DbComparison::Names.match_one(mismatch[:truth], mismatch[:candidate]).nil?
+    end
+
     # The stat of a field; the pairs whose PDF side is empty (Scoring counts them as mismatches) are taken out of it.
     def field_stat(measure, stat)
       own = @pdf_empty.fetch(measure, 0)
       compared = stat[:total] - own
-      { compared:, equal: stat[:matched], different: compared - stat[:matched],
+      equal = stat[:matched] + (measure == :name_exact ? @same_names : 0)
+      { compared:, equal:, different: compared - equal,
         pdf_empty: own + @pdf_empty.fetch(PDF_EMPTY_ALSO[measure], 0), crawl_empty: stat[:no_truth] }
     end
 
@@ -97,18 +122,24 @@ module PdfResults
       end
     end
 
+    # The codes whose printed genders differ, among those both sides print a gender for (a FIN or FICR riepilogo prints
+    # none).
     def gender_notes
       pdf = genders(@pdf)
       crawl = genders(@crawl)
       (pdf.keys & crawl.keys).filter_map do |code|
-        "#{code}: PDF #{pdf[code].join(', ')} / crawl #{crawl[code].join(', ')}" if pdf[code] != crawl[code]
+        next if pdf[code].empty? || crawl[code].empty? || pdf[code] == crawl[code]
+
+        "#{code}: PDF #{pdf[code].join(', ')} / crawl #{crawl[code].join(', ')}"
       end
     end
 
-    # { event code => the genders of its events, sorted } (codes as Scoring::Entries.event_code reads them).
+    # { event code => the genders printed on its events with results, sorted } (codes as Scoring::Entries.event_code
+    # reads them).
     def genders(lt4)
-      Array(lt4['events']).group_by { |event| Scoring::Entries.event_code(event) }
-                          .transform_values { |events| events.map { |event| event['eventGender'].to_s.strip.upcase }.uniq.sort }
+      Array(lt4['events']).select { |event| Array(event['results']).any? }
+                          .group_by { |event| Scoring::Entries.event_code(event) }
+                          .transform_values { |events| events.map { |event| event['eventGender'].to_s.strip.upcase }.reject(&:empty?).uniq.sort }
     end
   end
 end

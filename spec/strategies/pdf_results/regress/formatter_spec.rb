@@ -53,6 +53,14 @@ RSpec.describe PdfResults::Regress::Formatter, type: :strategy do
       expect(described_class.pdf_block('g.pdf', PdfResults::Regress::Diff.call(summary(rows: [row, row]), nil), limit: 5))
         .to eq('g.pdf (gone): 2 rows')
     end
+
+    it 'prints the status and the message of a new PDF not read' do
+      failed = { 'status' => 'failed', 'message' => 'damaged', 'rows' => [] }
+      unmatched = { 'status' => 'no_profile', 'message' => 'no layout profile matches', 'rows' => [] }
+      expect(described_class.pdf_block('f.pdf', PdfResults::Regress::Diff.call(nil, failed), limit: 5)).to eq('f.pdf (new): failed - damaged')
+      expect(described_class.pdf_block('u.pdf', PdfResults::Regress::Diff.call(nil, unmatched), limit: 5))
+        .to eq('u.pdf (new): no_profile - no layout profile matches')
+    end
   end
 
   describe '.progress_line' do

@@ -106,4 +106,11 @@ RSpec.describe PdfResults::Regress::Summary, type: :strategy do
                                               profile_id: nil, report: nil)
     expect(described_class.call(none)).to eq('status' => 'no_profile', 'message' => 'no layout profile', 'rows' => [])
   end
+
+  it 'keeps only the file name of a PDF path in the message of an extraction that failed' do
+    failed = PdfResults::Extraction::Result.new(status: :failed, message: 'PDF refused (outside): /home/x/crawler/data/pdfs/242/2025-03-15-A res.pdf; ' \
+                                                                          'pdftotext: /tmp/a/b.PDF',
+                                                lt4_path: nil, profile_id: nil, report: nil)
+    expect(described_class.call(failed)['message']).to eq('PDF refused (outside): 2025-03-15-A res.pdf; pdftotext: b.PDF')
+  end
 end

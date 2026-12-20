@@ -107,13 +107,15 @@ module PdfResults
         compare(:dsq_recall, 'disqualified', true, cand[:dsq]) if truth[:dsq]
       end
 
-      # :laps compares the laps printed on both sides; :laps_recall counts the truth laps the candidate has at all.
+      # :laps compares the laps printed on both sides; :laps_recall counts the truth laps the candidate has at all; a
+      # lap only the candidate has counts as +:no_truth+ of :laps (not compared).
       def score_laps(cand, truth)
         truth[:laps].each do |length, timing|
           present = cand[:laps].key?(length)
           compare(:laps_recall, "lap #{length}", timing, cand[:laps][length], pass: present)
           compare(:laps, "lap #{length}", timing, cand[:laps][length]) if present
         end
+        cand[:laps].except(*truth[:laps].keys).each_value { |timing| no_truth(@report[:measures][:laps], timing) }
       end
 
       def tally(measure, matched, total)
