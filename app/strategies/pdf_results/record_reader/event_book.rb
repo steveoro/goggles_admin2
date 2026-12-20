@@ -92,10 +92,12 @@ module PdfResults
         end
       end
 
-      # The result of the current listing of +event+ that +result+ repeats, or nil.
+      # The result of the current listing of +event+ that +result+ repeats, or nil. The names must be equal (case
+      # aside): a listing prints every name at one width, so two names of one listing, one the start of the other, are
+      # two swimmers.
       def repeat_of(event, result)
         key = SwimKey.key_of(result)
-        key && event.results.drop(@listing.fetch(event, 0)).find { |other| SwimKey.same_swim?(other, result, key) }
+        key && event.results.drop(@listing.fetch(event, 0)).find { |other| SwimKey.same_swim?(other, result, key, exact: true) }
       end
 
       # Keeps +existing+, or +incoming+ in its place when only the latter tells the gender (F or M); flags the copy left
@@ -141,46 +143,31 @@ module PdfResults
         whole_name(existing, incoming)
         gendered_heading(existing, incoming)
         summary ? take_summary(existing, incoming) : existing.heat_rank ||= incoming.rank
+        fill_from(existing, incoming)
+      end
+
+      # The fields +existing+ lacks, from +incoming+; the words of both; one flag per code and message (two copies of a
+      # swim both printing "FC" give one :out_of_race flag).
+      def fill_from(existing, incoming)
         (Records::Result.members - OWN_FIELDS).each { |field| existing[field] = incoming[field] if existing[field].nil? }
         %i[laps swimmers].each { |field| existing[field] = incoming[field] if existing[field].blank? }
         existing.words += incoming.words
-        existing.flags += incoming.flags
+        existing.flags = (existing.flags + incoming.flags).uniq { |flag| [flag.code, flag.message] }
       end
 
       # The whole names (swimmer, relay, team) where one copy prints them cut short (see the class notes): what the longer
       # form adds inside the last word of the shorter is the rest of a cut word ("... NUOTO 200" / "... NUOTO 2006 S.S.D.",
-      # "... SPO" / "... SPORT"); after a space, it is the rest of the name only when made of words (#name_tail?), else
+      # "... SPO" / "... SPORT"); after a space, it is the rest of the name only when made of words (WholeName), else
       # something glued to the cell and the shorter form is kept (a category code "81M", an "FC" marker, a heading).
       def whole_name(existing, incoming)
+        legs = (Array(existing.swimmers) + Array(incoming.swimmers)).filter_map { |leg| leg.name.to_s.squish.upcase.presence }
         %i[name relay_name team].each do |field|
           mine = existing[field].to_s.squish
           theirs = incoming[field].to_s.squish
           next if mine.empty? || theirs.empty? || mine == theirs || !Tokens.same_or_cut_name?(mine, theirs)
 
-          existing[field] = whole_of(mine, theirs)
+          existing[field] = WholeName.call(mine, theirs, legs:)
         end
-      end
-
-      # The whole form of two names of one swim, one the start of the other (see #whole_name): after a cut inside a word,
-      # the rest of that word and the words after it that read as a name ("... MG" / "... MGM S frazionista" give
-      # "... MGM S").
-      def whole_of(name, other)
-        shorter, longer = [name, other].sort_by(&:size)
-        tail = longer[shorter.size..]
-        upper = !shorter.match?(/[[:lower:]]/)
-        return (name_tail?(tail, upper:) ? longer : shorter) if tail.start_with?(' ')
-
-        rest, *words = tail.split
-        [shorter + rest.to_s, *words.take_while { |word| name_tail?(word, upper:) }].join(' ')
-      end
-
-      # True when +tail+ (what a longer name adds) is made of letters only (dots, apostrophes and hyphens allowed), with
-      # no out-of-race marker or status in it, and in capitals after a name in capitals (+upper+: a lower-case word
-      # there is a label glued to the cell, "... SSD frazionista").
-      def name_tail?(tail, upper:)
-        return false if upper && tail.match?(/[[:lower:]]/)
-
-        tail.split.all? { |word| word.match?(/\A[[:alpha:]'’.-]+\z/) && !Tokens.out_of_race?(word) && Tokens.status(word).nil? }
       end
 
       # The category and gender of +incoming+ when only its heading tells the gender (see the class notes).

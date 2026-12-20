@@ -79,6 +79,27 @@ RSpec.describe PdfResults::Tokens do
     end
   end
 
+  describe '.same_or_cut_name?' do
+    let(:last) { FFaker::NameIT.last_name.upcase }
+    let(:whole) { "#{last} #{FFaker::NameIT.first_name.upcase}ANNA" }
+
+    it 'is true for equal names, case and spacing aside' do
+      expect(described_class.same_or_cut_name?(whole, "  #{whole.downcase}  ")).to be(true)
+    end
+
+    it 'is true for a name cut short, kept to at least CUT_NAME_MIN characters, either way round', :aggregate_failures do
+      cut = whole[0, [described_class::CUT_NAME_MIN, whole.size - 2].max]
+      expect(described_class.same_or_cut_name?(cut, whole)).to be(true)
+      expect(described_class.same_or_cut_name?(whole, cut)).to be(true)
+    end
+
+    it 'is false for a cut shorter than CUT_NAME_MIN, a different name, or a blank one', :aggregate_failures do
+      expect(described_class.same_or_cut_name?(whole[0, described_class::CUT_NAME_MIN - 1], whole)).to be(false)
+      expect(described_class.same_or_cut_name?("#{whole}X", "#{whole}Y")).to be(false)
+      expect(described_class.same_or_cut_name?('', whole)).to be(false)
+    end
+  end
+
   describe '.status' do
     {
       'SQ' => 'DSQ', 'SQU' => 'DSQ', 'DSQ' => 'DSQ', 'DSQ-' => 'DSQ', 'Squalificato' => 'DSQ', 'Squalificata' => 'DSQ',

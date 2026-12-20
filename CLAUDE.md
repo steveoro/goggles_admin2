@@ -20,7 +20,11 @@ cd crawler && npm install && npm start
 cd crawler && npm test              # mocha
 
 bin/rails solid:prepare             # create/load the local SQLite queue, cable & cache DBs (idempotent, never touches MySQL)
+
+bundle exec rspec --tag pdf_parsing # one focus group instead of the whole suite (spec/support/focus_groups.rb)
 ```
+
+Spec focus groups (tags derived from the spec file path, nothing to write in the specs): areas `:pdf_parsing`, `:data_import`, `:crawls`, `:external_watch`, `:guards`; sources `:fin`, `:ficr`, `:goandswim`, `:niagara`, `:dbmeeting`, `:microplus` (repeated `--tag` options are ORed). While working on an area run its groups; the whole suite (`SKIP_SYSTEM=1 bundle exec rspec`, 25-50 minutes) runs at the end of a milestone, once or twice a day at most (operator's rule of 2026-12-20).
 
 Background jobs use **Solid Queue** (workers in `config/queue.yml`: `default` for quick jobs, and single-thread `background` (Season board and Sources crawls/extractions), `maintenance` (health checks), `outbox` (push runs) and `pipeline` (Data-Fix prepare/commit jobs, PDF extractions and scans, profile drafts without an LLM; a draft with an LLM runs on `background`); a job on an unlisted queue never runs, `spec/config/queue_names_spec.rb` checks it); the supervisor runs inside Puma (`plugin :solid_queue` in `config/puma.rb`; set `SOLID_QUEUE_IN_PUMA=false` to opt out and run `bin/jobs` separately). ActionCable uses **Solid Cable** so job broadcasts reach the browsers. In development `Rails.cache` is **Solid Cache** (`config/cache.yml`; low-level cache only, e.g. `PdfResults::CategoriesCache` — test uses the null store). All three live on local SQLite DBs (`queue:`/`cable:`/`cache:` entries in the gitignored `config/database.yml` — see `config/database.example.yml`; files under `storage/`), each with `schema_dump: false` so a schema dump can't overwrite `db/{queue,cable,cache}_schema.rb`. Don't run a bare `bin/rails db:prepare`/`db:migrate` just for these: it would also act on the shared MySQL primary — use `solid:prepare`.
 

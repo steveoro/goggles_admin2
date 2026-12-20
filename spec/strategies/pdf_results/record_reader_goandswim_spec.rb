@@ -100,6 +100,15 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     expect(tsv_results(document).flat_map(&:words).map(&:text)).to include(',0') # (counted as read: the page coverage)
   end
 
+  # Review of 0.20.29 (goandswim_akker_p111, De Akker 2026: 50 RA, MASTER 75 women): a stray "53"36" printed on the
+  # team line of a 50 m swim, whose final time is 01'03"20: no lap made of it, a warning instead.
+  it 'makes no lap of a lone delta that does not add up to the final time, and flags it', :aggregate_failures do
+    result = tsv_results(tsv_document('goandswim_akker_p111')).first
+    expect(result.to_h.slice(:rank, :timing, :score)).to eq(rank: '1', timing: "01'03\"20", score: '742')
+    expect(result.laps).to be_empty
+    expect(result.flags.map { |flag| [flag.code, flag.message] }).to eq([[:lap_unplaced, 'delta(s) with no lap: 53"36']])
+  end
+
   describe 'relays (Coopernuoto)' do
     def swimmers(result) = result.swimmers.map { |swimmer| [swimmer.name, swimmer.year] }
 
@@ -125,6 +134,18 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(results.flat_map(&:swimmers).map(&:name).grep(/[~()]|\d/)).to be_empty
       expect(flags.map(&:code) & %i[unused_words unknown_line]).to be_empty
       expect(results.map(&:team)).to eq(results.map(&:relay_name))
+    end
+
+    # Review of 0.20.29: the first leg time in brackets repeats the relay's 50 m lap; it is read, never a lap delta.
+    it 'never takes the bracketed first leg time for a lap delta, the printed deltas kept', :aggregate_failures do
+      %w[goandswim_coop_p234 goandswim_coop_p235 goandswim_maranello_p218 goandswim_sanmarino_p326].each do |name|
+        document = tsv_document(name)
+        expect(tsv_results(document).flat_map(&:flags).map(&:code)).not_to include(:lap_unplaced), name
+        page = document.pages.first.to_h
+        expect(page[:assigned_words]).to eq(page[:words]), name
+      end
+      result = tsv_result(tsv_document('goandswim_coop_p234'), 'OASI BOSCHETTO ETS')
+      expect(tsv_laps(result).map { |lap| lap.first(3) }).to eq([[50, "00'38\"09", '38"09'], [100, "01'16\"55", '38"46'], [150, "01'54\"53", '37"98']])
     end
 
     it 'takes a bracket printed alone on the line below the first swimmer', :aggregate_failures do

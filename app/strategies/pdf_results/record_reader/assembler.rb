@@ -59,13 +59,18 @@ module PdfResults
       def status_of(field) = @profile.status_fields.include?(field) ? Tokens.status(@sheet[field]) : nil
 
       def status
-        found = status_of(:timing) || status_of(:rank) || @context.unranked
+        found = status_of(:timing) || status_of(:rank) || heat_rank_status || @context.unranked
         found == 'NC' && @sheet[:dsq_reason] ? 'DSQ' : found
       end
 
-      # The printed token #status was read from (the timing or the rank cell), nil for a section's status.
+      # The status printed in the heat-position cell (FICR's second layout prints "NP" / "SQ" there again), taken when
+      # no time is printed: the record's status when neither the time nor the rank cell prints one.
+      def heat_rank_status = (Tokens.status(@sheet[:heat_rank]) if @sheet[:timing].nil?)
+
+      # The printed token #status was read from (the timing, the rank or the heat-position cell), nil for a section's
+      # status.
       def status_text
-        field = %i[timing rank].find { |name| status_of(name) }
+        field = %i[timing rank].find { |name| status_of(name) } || (:heat_rank if heat_rank_status)
         @sheet[field] if field
       end
 

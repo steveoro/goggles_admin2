@@ -133,5 +133,19 @@ RSpec.describe PdfResults::LapSolver, type: :strategy do
       outcome = described_class.call(deltas: candidates([['30.00'], ['31.00'], ['32.00'], ['33.00']]), final: "2'06.00", event_length: 200)
       expect(laps_of(outcome)).to eq([[50, nil, '30.00', true], [100, nil, '31.00', true], [150, nil, '32.00', true]])
     end
+
+    it 'gives no lap of deltas with no length that do not add up to the final time: a :lap_unplaced flag', :aggregate_failures do
+      outcome = described_class.call(deltas: candidates([['53"36']]), final: "01'03\"20", event_length: 50)
+      expect(outcome.laps).to be_empty
+      expect(outcome.flags.map { |flag| [flag.code, flag.message] }).to eq([[:lap_unplaced, 'delta(s) with no lap: 53"36']])
+    end
+
+    # FICR 800 m (Campionato Regionale Marchigiano 2020): the cumulative row prints above the name, unread; the deltas
+    # under the lap labels miss the first one, so they do not add up.
+    it 'keeps the laps of deltas printed under lap labels, unsolved, when they do not add up', :aggregate_failures do
+      outcome = described_class.call(deltas: candidates([['36.81', 100], ['36.99', 150], ['1:15.10', 300]]), final: '9:56.34', event_length: 800)
+      expect(laps_of(outcome)).to eq([[100, nil, '36.81', false], [150, nil, '36.99', false], [300, nil, '1:15.10', false]])
+      expect(outcome.flags).to be_empty
+    end
   end
 end

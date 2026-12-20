@@ -4,7 +4,7 @@
 
 **Goal:** close every item of `docs/plans/deferred-minors.md` (the Minor findings of the reviews of 0.20.21-0.20.36), fixed or ruled out on the record.
 
-**Architecture:** five deliveries by area, one version each, committed on `main` and not pushed until Steve is back (his decision of 2026-12-20: "I'm all for going through the whole deferred list"). Each delivery: TDD per item, the related spec groups, the full suite alone, rubocop, one final review by a fresh opus agent with ONE fix pass for its Critical and Important findings, CHANGELOG entry and version bump. Each fixed line leaves `deferred-minors.md`; a line not fixed stays there with the ruling that keeps it.
+**Architecture:** five deliveries by area, one version each, committed on `main` and not pushed until Steve is back (his decision of 2026-12-20: "I'm all for going through the whole deferred list"). Each delivery: TDD per item, the focus groups of its area (`bundle exec rspec --tag <group>`, `spec/support/focus_groups.rb`; Steve's rule of 2026-12-20, from 0.20.38 on), rubocop, one final review by a fresh opus agent with ONE fix pass for its Critical and Important findings, CHANGELOG entry and version bump. Each fixed line leaves `deferred-minors.md`; a line not fixed stays there with the ruling that keeps it.
 
 **Spec:** `docs/plans/deferred-minors.md` (each line states the defect and, often, the fix).
 
@@ -12,7 +12,7 @@
 
 - Every Ruby file starts with `# frozen_string_literal: true`; rubocop targets Ruby 3.1.4 (no anonymous `*` / `**` forwarding).
 - Specs never touch the real `crawler/data` nor reach external sites; swimmer names in new specs from FFaker NameIT (TSV fixtures too).
-- The MySQL test DB is shared: one full suite at a time (`SKIP_SYSTEM=1 bundle exec rspec`), targeted runs with `OPS_DATABASE_URL=sqlite3:tmp/f6.sqlite3`.
+- The MySQL test DB is shared: one suite at a time, targeted runs with `OPS_DATABASE_URL=sqlite3:tmp/f6.sqlite3`. The whole suite (`SKIP_SYSTEM=1 bundle exec rspec`) runs once at the end of the sweep (or as a day's last run), not per delivery.
 - A reader change (profiles, tokens, record reader) is checked with `bin/rails pdf_results:regress` on every season with a baseline before its commit.
 - Never commit `crawler/crawler-status.json`.
 
@@ -107,8 +107,8 @@ Reference: the baselines saved at 0.20.37 (`tmp/pdf_regress/*.json`, every seaso
 ### Task 7: FICR heat headings with the gender (F4)
 
 **Files:** `app/strategies/pdf_results/profiles/ficr.yml` (version 6), a ficr reader spec.
-- [ ] RED: "Serie 02 Femmine" / "Serie 01 Maschi" lines give their rows the heat and are no unknown lines.
-- [ ] GREEN: the `heat` pattern takes an optional gender word. Regress: Baldesio 2026 (166 lines) and every ficr PDF.
+- [x] RED: "Serie 02 Femmine" / "Serie 01 Maschi" lines give their rows the heat and are no unknown lines.
+- [x] GREEN: the `heat` pattern takes an optional gender word. Regress: Baldesio 2026 (166 lines) and every ficr PDF.
 
 ### Task 8: a riepilogo with BATT / CRS columns keeps a lane-only row in its "Non classificati" section (F4)
 
@@ -117,26 +117,26 @@ Reference: the baselines saved at 0.20.37 (`tmp/pdf_regress/*.json`, every seaso
 ### Task 9: whole names and repeats (F6 + F3)
 
 **Files:** `app/strategies/pdf_results/record_reader/event_book.rb`, `swim_key.rb`, `tokens.rb` specs.
-- [ ] RED: a relay name whose longer copy ends with one of the relay's swimmers ("<team> <SURNAME Name>") keeps the team form; two copies equal apart from case keep the existing copy's casing; two different swimmers of one listing, one name the start of the other, same year and time, are both kept; unit specs for `Tokens.same_or_cut_name?` and `SwimKey`.
-- [ ] GREEN: `whole_of` refuses a tail that is a swimmer of the record; equal sizes keep the existing name; `repeat_of` (same listing) needs the exact name (a listing prints every name at one width; the cut-name rule stays for the earlier listings).
-- [ ] The status read in a heat-position cell: decided when the code is read (a fallback status or a flag), with its spec.
+- [x] RED: a relay name whose longer copy ends with one of the relay's swimmers ("<team> <SURNAME Name>") keeps the team form; two copies equal apart from case keep the existing copy's casing; two different swimmers of one listing, one name the start of the other, same year and time, are both kept; unit specs for `Tokens.same_or_cut_name?` and `SwimKey`.
+- [x] GREEN: `whole_of` refuses a tail that is a swimmer of the record; equal sizes keep the existing name; `repeat_of` (same listing) needs the exact name (a listing prints every name at one width; the cut-name rule stays for the earlier listings).
+- [x] The status read in a heat-position cell: decided when the code is read (a fallback status or a flag), with its spec.
 
 ### Task 10: flags of merged copies and the stacked cells (F2)
 
-- [ ] RED/GREEN: `EventBook#merge` keeps one flag per [code, message].
-- [ ] Unit specs for `LineCells` and `FieldSheet` (test only).
+- [x] RED/GREEN: `EventBook#merge` keeps one flag per [code, message].
+- [x] Unit specs for `LineCells` and `FieldSheet` (test only).
 
 ### Task 11: Niagara lap lines (F1)
 
-- [ ] RED/GREEN: a status token on a lap line ("SQU" under FINALE) is not read under the header bands (`RecordBuilder#lap_row_bands`).
-- [ ] The 800 m Pos band and `Laps#next_level`: fixed when a spec can show the wrong reading, else a ruling (output correct today, no corpus case).
-- [ ] Spec gaps: the extended gap ending on a status line (ASS / RIT), no extension once the record has a time.
+- [x] RED/GREEN: a status token on a lap line ("SQU" under FINALE) is not read under the header bands (`RecordBuilder#lap_row_bands`).
+- [x] The 800 m Pos band and `Laps#next_level`: fixed when a spec can show the wrong reading, else a ruling (output correct today, no corpus case).
+- [x] Spec gaps: the extended gap ending on a status line (ASS / RIT), no extension once the record has a time.
 
 ### Task 12: `goandswim` (0.20.29)
 
-- [ ] The bracketed first-leg time and the stray De Akker "53"36": no lap delta from either (RED/GREEN on fixtures of the two pages).
-- [ ] Relay years in print order, a relay without "~" rows, the third title line of the Emilia-Romagna regionals: fixed when the layout gives a generic rule, else a ruling.
+- [x] The bracketed first-leg time and the stray De Akker "53"36": no lap delta from either (RED/GREEN on fixtures of the two pages).
+- [x] Relay years in print order, a relay without "~" rows, the third title line of the Emilia-Romagna regionals: fixed when the layout gives a generic rule, else a ruling.
 
 ### Task 13: docs and release
 
-- [ ] CHANGELOG 0.20.38, version PATCH '38', profile version notes, `result_extraction.md`, the reader lines out of `deferred-minors.md`; regress on every season; related groups, full suite alone, rubocop; final review (opus), one fix pass, commit on main.
+- [ ] CHANGELOG 0.20.38, version PATCH '38', profile version notes, `result_extraction.md`, the reader lines out of `deferred-minors.md`; regress on every season; focus groups `pdf_parsing`, `data_import` and `guards`, rubocop; final review (opus), one fix pass, commit on main.

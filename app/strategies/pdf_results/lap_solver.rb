@@ -156,9 +156,13 @@ module PdfResults
     end
 
     # Laps from deltas alone (nothing cumulative printed): lengths from the tokens or spread over the event; the timing
-    # stays nil (not printed); solved when the deltas add up to the final time.
+    # stays nil (not printed); solved when the deltas add up to the final time. Deltas with no length that do not add up
+    # to a final time give no lap (nothing places nor checks them: a stray time, De Akker 2026's "53"36" under a 50 m
+    # swim): a :lap_unplaced flag.
     def delta_only_laps(deltas)
       complete = complete?(deltas)
+      return unplaced(deltas) if stray?(deltas, complete)
+
       laps = (complete ? deltas[0...-1] : deltas).reject { |token| @event_length && token.meters == @event_length }
       step = even_step(laps.size + 1)
       laps.each_with_index.map do |token, index|
@@ -167,6 +171,17 @@ module PdfResults
     end
 
     def complete?(deltas) = deltas.any? && !@final.nil? && deltas.sum(&:value) == @final
+
+    # True when +deltas+ (none cumulative printed) do not add up to a known final time and none was printed under a lap
+    # label (no length): nothing places them nor checks them (see #delta_only_laps). Deltas under the lap labels stay
+    # laps, unsolved (FICR's 800 m, whose cumulative row prints above the name).
+    def stray?(deltas, complete) = deltas.any? && !@final.nil? && !complete && deltas.none?(&:meters)
+
+    # No lap from +deltas+: a :lap_unplaced flag.
+    def unplaced(deltas)
+      flag(:lap_unplaced, "delta(s) with no lap: #{deltas.map(&:text).join(' ')}")
+      []
+    end
 
     def even_step(count) = @event_length && (@event_length % count).zero? ? @event_length / count : nil
 

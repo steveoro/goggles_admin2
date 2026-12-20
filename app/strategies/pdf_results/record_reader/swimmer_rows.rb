@@ -124,10 +124,22 @@ module PdfResults
       def marker? = @relay && !@marker.nil?
 
       # Adds the line +cells+ to the last swimmer row (marker mode): its text to the name, but the marker and the words
-      # in brackets; its swimmer-field values to their queue.
+      # in brackets (#leg_times); its swimmer-field values to their queue.
       def continue(cells)
-        cells.text_cells.flat_map(&:words).each { |word| take_text(word) }
+        cells.drop_laps(leg_times(cells))
         cells.typed_cells.each { |cell| queue(cell, cells) }
+      end
+
+      # Reads the text words of +cells+ (#take_text) in print order with its lap timings, and returns the timings in
+      # brackets under the name (no lap band): the first leg time, "( 00'38"09 )", the bracket possibly opened on the
+      # line above or closed on the line below, repeats the relay's first lap: read, never a lap of the record.
+      def leg_times(cells)
+        laps = cells.laps.index_by(&:word)
+        (cells.text_cells.flat_map(&:words) + laps.keys).sort_by(&:left).each_with_object([]) do |word, found|
+          next take_text(word) unless laps.key?(word)
+
+          found << word if @bracket && laps[word].band.nil?
+        end
       end
 
       # The rows, each with the values of its rank in print order (marker mode).

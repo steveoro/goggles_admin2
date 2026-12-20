@@ -217,6 +217,17 @@ RSpec.describe PdfResults::Profile, type: :strategy do
       end
     end
 
+    it 'reads the ficr heat headings, with or without the gender (ficr v6)', :aggregate_failures do
+      ficr = described_class.load(Rails.root.join('app/strategies/pdf_results/profiles/ficr.yml'))
+      { 'Serie 05' => '05', '» segue Serie 06' => '06', 'Serie 02 Femmine' => '02', 'Serie 08 Maschi' => '08',
+        '» segue Serie 01 Misti' => '01' }.each do |heading, heat|
+        expect(described_class.match(ficr.section(:heat).pattern, heading)&.[](:heat)).to eq(heat), heading
+      end
+      ['Serie 02 Femmine RENDE NUOTO', 'Serie A', 'Serie 02 Master'].each do |line|
+        expect(described_class.match(ficr.section(:heat).pattern, line)).to be_nil, line
+      end
+    end
+
     it 'ignores the page titles of the ficr heat sheets and riepilogo, not a team (ficr v3)', :aggregate_failures do
       ficr = described_class.load(Rails.root.join('app/strategies/pdf_results/profiles/ficr.yml'))
       expect(%w[Risultati Riepilogo].map { |title| ficr.ignore.any? { |pattern| pattern.match?(title) } }).to eq([true, true])

@@ -2,7 +2,7 @@
 
 The Minor findings of the final reviews of the PDF reader track, the crawl fallback and the external watchers, left unfixed by the review rule (Critical and Important fixed, Minor deferred). Moved here from the plans' working ledgers (git-ignored) on 2026-12-20 so they survive. Pick any for a sweep; none loses data today.
 
-The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37.
+The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37, the PDF reader in 0.20.38.
 
 ## PDF rake tasks
 
@@ -15,37 +15,12 @@ The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixe
 
 ## PDF reader
 
-### Small FIN/FICR oddities (F4, 0.20.22)
+Fixed in 0.20.38 (F4, F6 + F3, F1, F2, `goandswim`). Kept by a ruling, with a spec where one could be written:
 
-- no fixture pins a riepilogo with BATT/CRS columns not ending a section at a lane-only row (Sicilia 2025 p. 75).
-- ficr heat headings "Serie 02 Femmine" (Baldesio 2026, 166 lines) not read — backlog F4 note.
-
-### Second FICR layout, Gonzaga (F6 + F3, 0.20.23)
-
-- a glued letters-only tail still wins as the whole name (a Flegreo 2024 relay whose team cell ends with a swimmer's surname and name).
-- two names equal apart from case may take the other copy's casing (sort_by order of equal sizes).
-- repeat_of with cut-name keys could drop the second of two distinct swimmers of one listing with the same year and time when one name starts the other; no direct unit specs for Tokens.same_or_cut_name? / SwimKey.
-- a status read in a heat-position cell is dropped without a trace (could serve as a status fallback).
-
-### Niagara 1500 m (F1, 0.20.24)
-
-- a lap line holding a status ("SQU" under FINALE, Verona 3° p29) is read under the header bands (it has letters); LapSolver restores the laps, output correct today — skip status tokens of the timing band in RecordBuilder#lap_row_bands, with a spec.
-- the 800 m lap row keeps a Pos band the layout widens to the 400m label (31.2-175.6, verona26_p22); the 400 m word still goes to 400m (overlap 20.0 vs 11.1) — drop non-closing typed columns from lap rows, or don't extend bands there.
-- Laps#next_level counts lap lines, not line positions: a team line without deltas followed by lap rows would read every later line one level off (none in the corpus, same as 0.20.23 on the 800 m).
-- spec gaps: the extended gap ending on a status line (ASS / RIT), "SQU" on a lap line, no extension once the record has a time.
-
-### Swims read twice, rest (F2, 0.20.25)
-
-- duplicate out_of_race flags on merged copies both printing "FC" (two swimmers of the Friuli 2025 PDF): dedupe by [code, message] in EventBook#merge.
-- no LineCells / FieldSheet unit spec; the reader-level specs on reprinted fixtures cover the stacked case now.
-
-### `goandswim` profile (0.20.29)
-
-- the Emilia-Romagna regionals print a three-line meeting title; its third line ("ROMAGNA 2026") is an unknown line on every page (warnings only, no row lost) — an ignore rule per meeting title is not generic.
-- relay years are paired with the swimmers in print order (a missing year would shift the rest).
-- a relay printed without "~" rows would glue its swimmer text into relay_name (not seen in the 17 PDFs).
-- a bracketed first-leg time read as an extra lap delta (`lap_unplaced` noise on relays; Coopernuoto 5).
-- De Akker 50 RA: a stray "53"36" becomes a 25 m lap.
+- a status on a Niagara lap line ("SQU" under FINALE) is still read under the header bands: no wrong reading could be reproduced (the real page and the status injected on the 1500 m and 800 m fixtures read the status and every lap), so the reading is pinned and `RecordBuilder#lap_row_bands` stays as it is.
+- the 800 m lap row's Pos band widened to the 400m label and `Laps#next_level` counting lap lines: no corpus case, nothing a spec could show wrong.
+- GoAndSwim relay years stay paired with the swimmers in print order (the years column does not sit on the swimmers' lines); a relay with some members' years printed and others none now gets a `year` warning.
+- a GoAndSwim relay printed without "~" rows (not in the PDFs on disk) and the third title line of the Emilia-Romagna regionals (warnings only): no generic rule from the layout.
 
 ## FICR and Go&Swim crawls, crawl fallback
 

@@ -24,9 +24,10 @@ module PdfResults
       # True when +other+ has the key +key+ (see .key_of) of +result+ and the same lap timings where both print one: by
       # length for the laps whose length is known, in order for the others (a disqualified swimmer of a 100 m prints two
       # splits and no final time, so neither length is known; FIN Ostia 2026 prints its 100 m Misti pages twice).
-      def same_swim?(other, result, key)
+      # +exact+: the names must be equal, case aside (two results of one listing), not one the other cut short.
+      def same_swim?(other, result, key, exact: false)
         return false if apart?(other, result, key)
-        return false unless listed_alike?(other, result, key)
+        return false unless listed_alike?(other, result, key, exact:)
 
         known, unknown = Array(result.laps).partition(&:length)
         other_known, other_unknown = Array(other.laps).partition(&:length)
@@ -41,26 +42,28 @@ module PdfResults
       def same_unknown_laps?(timings, other_timings) = timings.empty? || other_timings.empty? || timings == other_timings
 
       # True when the keys (see .key_of) are equal, the swimmer's or relay's name possibly cut short in one of them
-      # (Tokens.same_or_cut_name?) when they end with a time or +same_lane+ (a status alone does not tell two swims apart).
-      def same_key?(key, other, same_lane: false)
+      # (Tokens.same_or_cut_name?; with +exact+, equal case aside) when they end with a time or +same_lane+ (a status
+      # alone does not tell two swims apart).
+      def same_key?(key, other, same_lane: false, exact: false)
         return false unless key && other && key.size == other.size
         return key == other unless timed?(key) || same_lane
+        return false unless key.drop(1) == other.drop(1)
 
-        key.drop(1) == other.drop(1) && Tokens.same_or_cut_name?(key.first, other.first)
+        exact ? key.first.to_s.squish.casecmp?(other.first.to_s.squish) : Tokens.same_or_cut_name?(key.first, other.first)
       end
 
       # True when +other+ has the key +key+ of +result+ (see .same_key?), or is its copy with the same status (see
       # .same_status_copy?).
-      def listed_alike?(other, result, key)
-        same_key?(key_of(other), key, same_lane: same_lane?(other, result)) || same_status_copy?(other, result)
+      def listed_alike?(other, result, key, exact: false)
+        same_key?(key_of(other), key, same_lane: same_lane?(other, result), exact:) || same_status_copy?(other, result, exact:)
       end
 
       # True when both print the same status in the same lane with the same name (see .same_key?), one of them with a time
       # and the other without: FICR prints a disqualified swim's time in its heat sheets, not in its riepilogo.
-      def same_status_copy?(one, other)
+      def same_status_copy?(one, other, exact: false)
         return false unless one.status && one.status == other.status && same_lane?(one, other)
 
-        !relay_categories_differ?(one, other) && same_key?(key_of(one, one.status), key_of(other, other.status), same_lane: true)
+        !relay_categories_differ?(one, other) && same_key?(key_of(one, one.status), key_of(other, other.status), same_lane: true, exact:)
       end
 
       # True when +key+ (see .key_of) ends with a time, not a status.

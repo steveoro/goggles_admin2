@@ -17,9 +17,13 @@
 # own form ("20F master Femmine", "20M Master Maschi"). Also the heat sheets with a one-line header ("Pos. Crs.
 # Nominativo Naz Anno Società Tempo Pit Cat Pit SC FINA": 3° Trofeo Christmas Swim 2025, whose pages also hold a hidden
 # copy of the first layout's header): before, the lane went into the name and the time was unread.
+# Version 6: a heat heading may carry the gender ("Serie 04 Femmine", "Serie 08 Maschi": 12° Trofeo Nuoto Master
+# Canottieri Baldesio 2026): before, its rows got no heat and the heading was an unknown line. Also reader changes: two
+# rows of one listing are one swim only with equal names, a relay name glued to a swimmer keeps the team form, and an
+# "NP" / "SQ" in the heat-position cell of a row with no time is its status.
 id: ficr
 name: "FICR results (Federazione Italiana Cronometristi)"
-version: 5
+version: 6
 detect:
   header_labels: [Nominativo, Crs, Arrivo]
   page_text: ['^Riepilogo$']
@@ -52,7 +56,7 @@ header:
 sections:
   event:    {match: event_title}
   category: {match: '^(?:» segue )?(?<cat>(?:(?:[AM]\d{2} |\d{2}[MF] )?(?:Master|master|Under)|[AM]\d{2}) (?:Femmine|Maschi|Misti)(?: \d{2,3} ?- ?\d{2,3})?)$'}
-  heat:     {match: '^(?:» segue )?Serie (?<heat>\d+)$'}
+  heat:     {match: '^(?:» segue )?Serie (?<heat>\d+)(?: (?:Femmine|Maschi|Misti))?$'}
   unranked: {match: '^Non Classificati$'}
   skip:     {match: '^(?:Punteggio Master|Classifica per Società)$'}
 ignore:

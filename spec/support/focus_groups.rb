@@ -1,0 +1,44 @@
+# frozen_string_literal: true
+
+# = FocusGroups
+#
+# Tags every example with the focus groups of its spec file, from the file path alone (no tag to write in the spec
+# files: a new spec file in the right place or with the right name joins its groups). Run one group instead of the
+# whole suite while working on an area, e.g.:
+#
+#   bundle exec rspec --tag pdf_parsing                 # the PDF reader, its profiles, rake tasks, jobs and pages
+#   bundle exec rspec --tag ficr                        # every spec about FICR sources (PDF profile, crawls, watcher)
+#   bundle exec rspec --tag pdf_parsing --tag guards    # either group (RSpec ORs repeated --tag options)
+#
+# Area tags: :pdf_parsing, :data_import, :crawls, :external_watch, :guards (the app-wide guard specs). Source tags (a
+# word of the file name, or a folder): :fin, :ficr, :goandswim, :niagara, :dbmeeting, :microplus. The whole suite still
+# runs at the end of a milestone (and once or twice a day at most).
+module FocusGroups
+  AREAS = {
+    pdf_parsing: [%r{\Aspec/strategies/pdf_results/}, %r{\Aspec/tasks/pdf_results_}, %r{/pdf_[^/]*_spec\.rb\z}, %r{_pdf_[^/]*_spec\.rb\z},
+                  %r{\Aspec/requests/sources/pdf}],
+    data_import: [%r{\Aspec/services/data_fix/}, %r{\Aspec/strategies/import/}, %r{\Aspec/(requests|components|views)/data_fix/},
+                  %r{\Aspec/helpers/data_fix}, %r{\Aspec/jobs/data_fix_}, %r{\Aspec/tasks/import_}, %r{/lt4_data_fix_spec\.rb\z}],
+    crawls: [%r{crawl[^/]*_spec\.rb\z}, %r{\Aspec/strategies/crawler}],
+    external_watch: [/external_/],
+    guards: [%r{/(automation_boundary|queue_names|navigation|i18n_parity|stimulus_identifiers|bs4_leftovers|data_fix_inline_handlers|
+               base_grid_headers|iso_date_fields)_spec\.rb\z}x]
+  }.freeze
+  SOURCES = %w[fin ficr goandswim niagara dbmeeting microplus].freeze
+
+  module_function
+
+  # The focus-group tags (Symbols) of the spec file at +path+ (relative to the app root, with or without "./").
+  def tags_for(path)
+    relative = path.to_s.delete_prefix('./')
+    areas = AREAS.select { |_tag, patterns| patterns.any? { |pattern| relative.match?(pattern) } }.keys
+    words = File.basename(relative, '_spec.rb').split(/[_\d]+/) + File.dirname(relative).split('/')
+    areas + SOURCES.select { |source| words.include?(source) }.map(&:to_sym)
+  end
+end
+
+RSpec.configure do |config|
+  config.define_derived_metadata do |metadata|
+    FocusGroups.tags_for(metadata[:rerun_file_path] || metadata[:file_path]).each { |tag| metadata[tag] = true unless metadata.key?(tag) }
+  end
+end

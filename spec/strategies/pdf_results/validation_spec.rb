@@ -209,6 +209,19 @@ RSpec.describe PdfResults::Validation, type: :strategy do
       expect(codes(fine)).to be_empty
     end
 
+    # Review of 0.20.29: relay years pair with the swimmers in print order (GoAndSwim), so a missing one may shift the rest.
+    it 'warns when some relay members print a year and others none: the years may be shifted', :aggregate_failures do
+      members = [pdf_member('ZZREL Uno', '1980'), pdf_member('ZZREL Due', '1981'), pdf_member('ZZREL Tre', '1982'), pdf_member('ZZREL Quattro', nil)]
+      partial = pdf_result(relay_name: 'Nuoto Prova A', team: 'Nuoto Prova', rank: '1', timing: '2:00.00', category: '160-199', swimmers: members,
+                           grounded: true)
+      bare = pdf_result(relay_name: 'Nuoto Prova B', team: 'Nuoto Prova', rank: '2', timing: '2:01.00', category: '160-199',
+                        swimmers: Array.new(4) { |idx| pdf_member("ZZREL Bare#{idx}", nil) }, grounded: true)
+      validate([pdf_event('4x50 m Stile Libero Femmine', [partial, bare])])
+      expect(partial.flags.map { |flag| [flag.code, flag.severity, flag.message] })
+        .to eq([['year', :warn, 'member 4 prints no year while 3 of 4 do (years read in print order may be shifted)']])
+      expect(codes(bare)).to be_empty
+    end
+
     it 'takes the given meeting date when the document prints none' do
       meeting.date = nil
       result = ok_result('ZZONE Ada', '1', '1:10.00', year: '2010')

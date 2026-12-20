@@ -154,6 +154,62 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     end
   end
 
+  # F1 spec gaps (review of 0.20.24), status tokens injected in the anonymized fixtures: what ends the extended
+  # continuation gap of a swim without laps, and what bounds it.
+  describe 'Veneto 2025 p7 with a status on the line of the FINALE label' do
+    let(:pages) { tsv_pages('veneto25_p7') }
+    let(:words) { pages.first }
+
+    # Prints +status+ in place of the final time +timing+ and drops the points after it.
+    def print_status(timing, status)
+      final = words.find { |word| word.text == timing }
+      words.delete(words.find { |word| (word.top - final.top).abs < 2 && word.left > final.left })
+      words[words.index(final)] = final.with(text: status, width: 18.0)
+    end
+
+    it 'ends a swim on its status two lines below the team (ASS, RIT), every word assigned', :aggregate_failures do
+      print_status('17:06.50', 'ASS')
+      print_status('17:27.10', 'RIT')
+      document = described_class.call(pages)
+      results = tsv_results(document)
+      expect(results.size).to eq(9)
+      expect(results.first(2).map { |result| [result.status, result.status_text, result.timing] }).to eq([['DNS', 'ASS', nil], ['DNF', 'RIT', nil]])
+      expect(results.flat_map(&:flags)).to be_empty
+      page = document.pages.first.to_h
+      expect(page[:assigned_words]).to eq(page[:words])
+    end
+
+    it 'takes no line past one gap below a swim that has its time', :aggregate_failures do
+      final = words.select { |word| PdfResults::Tokens.timing?(word.text) }.max_by(&:top)
+      words << final.with(left: 60.0, top: final.top + 30, width: 40.0, text: 'Riepilogo')
+      document = described_class.call(pages)
+      expect(tsv_results(document).last.flags).to be_empty
+      expect(document.flags.map { |flag| [flag.code, flag.message] }).to include([:unknown_line, 'Riepilogo'])
+    end
+  end
+
+  describe 'Verona 2026 with a status on a lap line ("SQU" under FINALE, Verona 3° p29)' do
+    # Prints "SQU" in place of the first swim's final time, without its points.
+    def squ_document(name)
+      pages = tsv_pages(name)
+      first = tsv_results(tsv_document(name)).first
+      words = pages.first
+      words.delete(words.find { |word| word.text == first.score })
+      final = words.find { |word| word.text == first.timing }
+      words[words.index(final)] = final.with(text: 'SQU', width: 18.0)
+      described_class.call(pages)
+    end
+
+    { 'verona26_p26' => 29, 'verona26_p22' => 15 }.each do |name, count|
+      it "reads the status and every lap of the line (#{name})", :aggregate_failures do
+        first = tsv_results(squ_document(name)).first
+        expect([first.status, first.status_text, first.timing, first.score]).to eq(['DSQ', 'SQU', nil, nil])
+        expect(tsv_laps(first).map(&:first)).to eq((1..count).map { |index| index * 50 })
+        expect(first.flags).to be_empty
+      end
+    end
+  end
+
   describe 'Verona 2026 p22 (800 m: the 400m label printed under the year)' do
     subject(:document) { tsv_document('verona26_p22') }
 
