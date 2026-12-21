@@ -37,6 +37,8 @@ module PdfResults
     SECONDS_RE = /\A(?<sec>\d{1,3})[.,](?<hun>\d{2})\z/
     # A value in round brackets: "(33.43)".
     BRACKETED_RE = /\A\((?<inner>[^()]+)\)\z/
+    # A leg time as a DBMEETING relay member prints it in brackets, "(00 29 24)": minutes, seconds, hundredths, spaced.
+    SPACED_LAP_RE = /\A(?<min>\d{2}) (?<sec>\d{2}) (?<hun>\d{2})\z/
 
     # Canonical outcome codes and the strings seen in the PDFs (compared upcased, without dots, spaces
     # or trailing dashes):
@@ -86,6 +88,16 @@ module PdfResults
 
     def timing?(text)
       !timing_hundredths(text).nil?
+    end
+
+    # Hundredths of a lap value: a timing (#timing_hundredths), or a leg time printed spaced, "00 29 24" (the DBMEETING
+    # relay members, kept as printed by RecordReader::InlineMembers#legs). Only for lap values (LapSolver, LapChecks,
+    # Lt4Writer::Laps): three spaced numbers are never a final time. +nil+ otherwise.
+    def lap_hundredths(text)
+      m = SPACED_LAP_RE.match(text.to_s.strip)
+      return timing_hundredths(text) unless m
+
+      m[:sec].to_i < 60 ? ((((m[:min].to_i * 60) + m[:sec].to_i) * 100) + m[:hun].to_i) : nil
     end
 
     # The timing inside the brackets of "(33.43)" / "(1:00.99)" (FICR prints its lap deltas so), +nil+ for anything

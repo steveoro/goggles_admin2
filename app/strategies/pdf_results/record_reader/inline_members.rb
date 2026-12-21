@@ -12,7 +12,10 @@ module PdfResults
     # - every line of the relay starting left of the name column (#line?) is member text, read whole (#read: its words are
     #   assigned, none goes to a column); a wrapped team, printed under the name column, is none;
     # - the members are that text in print order, split at the separator word (or a word opening with it, "-NAME"); the
-    #   words in brackets, a leg time or the word of a disqualified member ("(SQUAL.)"), are read and left out.
+    #   words in brackets, a leg time or the word of a disqualified member ("(SQUAL.)"), are left out of the name;
+    # - the leg time in a member's brackets, "00 29 24" (#legs, kept as printed: Tokens.lap_hundredths reads it), is the
+    #   member's leg: RecordBuilder gives the legs to the record's Laps when the relay prints no laps line (Toscana
+    #   2020: the brackets are its only splits).
     #
     class InlineMembers
       def initialize(separator)
@@ -30,18 +33,27 @@ module PdfResults
       def read(cells) = cells.line.words.sort_by(&:left).tap { |words| @words.concat(words) }
 
       # The member names read, in print order.
-      def names
+      def names = members.map(&:first)
+
+      # The leg time of each member (#names order): the digits in its brackets as printed ("00 29 24"; digits making no
+      # time, "00 36 100", for the lap solver to flag them); nil for a word ("SQUAL.") or nothing in the brackets.
+      def legs = members.map { |_name, leg| leg if leg.match?(/\A[\d ]+\z/) }
+
+      private
+
+      # => [[name, text in its brackets], ...] in print order, the members with no name left out.
+      def members
         inside = false
-        names = @words.each_with_object([[]]) do |word, list|
+        list = @words.each_with_object([[[], []]]) do |word, acc|
           text = word.text
           inside ||= text.start_with?('(')
-          next inside = !text.end_with?(')') if inside
+          next inside = !acc.last.last.push(text).last.end_with?(')') if inside
 
-          list << [] if text.start_with?(@separator)
+          acc << [[], []] if text.start_with?(@separator)
           rest = text.delete_prefix(@separator)
-          list.last << rest unless rest.empty?
+          acc.last.first << rest unless rest.empty?
         end
-        names.map { |words| words.join(' ') }.reject(&:empty?)
+        list.filter_map { |name, leg| [name.join(' '), leg.join(' ').delete('()')] if name.any? }
       end
     end
   end

@@ -98,8 +98,10 @@ module PdfResults
         cells.timing
       end
 
-      # LapSolver::Outcome for the final time +final+ (text or nil), its flags on the record's page.
-      def solve(final)
+      # LapSolver::Outcome for the final time +final+ (text or nil), its flags on the record's page; +legs+: the leg times
+      # printed with the relay members (InlineMembers#legs), read only when the record printed no other lap (#add_legs).
+      def solve(final, legs: [])
+        add_legs(legs)
         spacing = respace! if @even
         solver = @paired ? LapSolver::Paired : LapSolver
         outcome = solver.call(cumulative: @cumulative, deltas: @deltas, unassigned: @unassigned, final:, event_length:)
@@ -109,6 +111,13 @@ module PdfResults
       end
 
       private
+
+      # The deltas of the legs ending at n x leg (+texts+: nil for a member printing none), when no other lap was read.
+      def add_legs(texts)
+        return if @paired || [@cumulative, @deltas, @unassigned].any?(&:any?)
+
+        texts.each_with_index { |text, index| @deltas << LapSolver::Candidate.new(text:, length: leg_length && (leg_length * (index + 1))) if text }
+      end
 
       def lap_row(cells)
         return cells.timing if cells.laps.empty?

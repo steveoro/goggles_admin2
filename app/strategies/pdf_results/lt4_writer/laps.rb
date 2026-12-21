@@ -61,7 +61,7 @@ module PdfResults
       def cumulatives(laps)
         previous = 0
         laps.map do |length, lap|
-          cum, delta = derive(Tokens.timing_hundredths(lap.timing), Tokens.timing_hundredths(lap.delta), previous)
+          cum, delta = derive(Tokens.lap_hundredths(lap.timing), Tokens.lap_hundredths(lap.delta), previous)
           previous = cum
           [length, cum, delta]
         end

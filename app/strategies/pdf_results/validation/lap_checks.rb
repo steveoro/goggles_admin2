@@ -21,7 +21,7 @@ module PdfResults
       # - add: callable (code, severity, message) appending a flag to the result.
       def initialize(result, info, add)
         @laps = Values.sorted_laps(result).map do |length, lap|
-          [length, Tokens.timing_hundredths(lap.timing), Tokens.timing_hundredths(lap.delta)]
+          [length, Tokens.lap_hundredths(lap.timing), Tokens.lap_hundredths(lap.delta)]
         end
         @final = Tokens.timing_hundredths(result.timing)
         @total = info[:total]

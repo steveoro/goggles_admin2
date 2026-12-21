@@ -88,6 +88,9 @@ module PdfResults
       # Reads the member text +cells+ (#inline?) whole; => its words (all assigned).
       def read_inline(cells) = @inline.read(cells)
 
+      # The leg times printed with the members in separator mode (InlineMembers#legs), else none.
+      def inline_legs = @inline ? @inline.legs : []
+
       # Marker mode, before the first swimmer row: moves the swimmer-field values of the relay line +cells+ (below the
       # relay row) to their queue, out of the line; => the cells moved (none in the other modes or after a swimmer row).
       def take_values!(cells)

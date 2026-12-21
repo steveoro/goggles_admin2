@@ -86,7 +86,7 @@ module PdfResults
       # (the words the profile drops count as read: Profile#dropped_word?)
       def parts
         words = @words + @profile.dropped_words(@sheet.unused)
-        { page: @page, laps: @laps.solve(@sheet[:timing]), swimmers: @swimmers.to_a, words:, spills: @spills }
+        { page: @page, laps: @laps.solve(@sheet[:timing], legs: @swimmers.inline_legs), swimmers: @swimmers.to_a, words:, spills: @spills }
       end
 
       def collect(cells)

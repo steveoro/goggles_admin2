@@ -285,6 +285,20 @@ RSpec.describe PdfResults::Lt4Writer, type: :strategy do
     let(:lt4) { write(pdf_document(events: [pdf_event('4x50 m Stile Libero Femmine', [relay])], meeting:)) }
     let(:row) { first_results(lt4).first }
 
+    context 'with the leg times printed with the members, as DBMEETING prints them (0.20.47 final review)' do
+      let(:relay) do
+        pdf_result(rank: '4', relay_name: 'Nuoto Prova A', team: 'Nuoto Prova', category: 'M120', timing: '2:05.03', swimmers: members,
+                   laps: pdf_laps([50, nil, '00 29 24'], [100, nil, '00 32 88'], [150, nil, '00 32 81']))
+      end
+
+      it 'writes each leg time and the cumulative times derived from them' do
+        expect(row['laps'].map { |lap| lap.slice('distance', 'timing', 'delta') }).to eq(
+          [{ 'distance' => '50m', 'timing' => '29.24', 'delta' => '29.24' }, { 'distance' => '100m', 'timing' => "1'02.12", 'delta' => '32.88' },
+           { 'distance' => '150m', 'timing' => "1'34.93", 'delta' => '32.81' }, { 'distance' => '200m', 'timing' => "2'05.03", 'delta' => '30.10' }]
+        )
+      end
+    end
+
     it 'writes the relay event and row in the crawler shape' do
       expect(lt4['events'].first.except('results')).to eq(
         'eventCode' => '4X50SL', 'eventGender' => 'F', 'eventLength' => '4X50', 'eventStroke' => 'SL',

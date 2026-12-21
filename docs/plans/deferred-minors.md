@@ -31,6 +31,9 @@ Fixed in 0.20.45: the status in the heat-position cell (only with `heat_rank` in
 ### Left by F10 (0.20.47)
 
 - the 12 rows ranked "0)" of the Toscana regionals 2020 (DBMEETING, guests of another region, no points) open no record (a rank is never 0, `Tokens.rank`): their lines are unknown lines, as before 0.20.47. Reading them as out-of-race rows needs a ruling on what "0)" means; one PDF of season 192 only.
+- `PageWalker#bracket_wrap?` holds for every line of a DBMEETING page, individual events included: a line ending on an unclosed "(" (a points cell "(657,31", a DSQ note) would merge the next row into the record above it, with only an `unused_words` warning. No such line in the corpus (all 87 unbalanced lines are member-line wraps the next line closes). Tighter: also require the line's first bracket to be ")" (every corpus tail meets it), or only on relay events (0.20.47 final review).
+- a time wrapped across a page break ("(00" last on a page, "26 10)" first after the header) would start a bogus record again: the line above is the repeated header. No corpus case (27 relays span pages, all read). Fix: when the line above is a header, look at the open record's last line (0.20.47 final review).
+- in separator mode a relay reading 0 members (member text printed under the name column, or a missing member line) is a `relay_swimmers` warning, while its team text holds the names: an error would stop it on the report card (0.20.47 final review).
 
 ### Left by the 0.20.45 final review
 

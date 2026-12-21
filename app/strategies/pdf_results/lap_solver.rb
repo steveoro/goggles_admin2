@@ -81,7 +81,7 @@ module PdfResults
     # +seconds+: also read a time printed in seconds only (deltas).
     def parse(candidates, seconds: false)
       candidates.filter_map do |candidate|
-        value = Tokens.timing_hundredths(candidate.text) || (Tokens.seconds_hundredths(candidate.text) if seconds)
+        value = Tokens.lap_hundredths(candidate.text) || (Tokens.seconds_hundredths(candidate.text) if seconds)
         flag(:lap_token, "not a timing: #{candidate.text}") unless value
         value && Token.new(text: candidate.text.to_s.strip, meters: candidate.length&.to_i, value:)
       end

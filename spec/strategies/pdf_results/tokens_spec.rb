@@ -138,6 +138,21 @@ RSpec.describe PdfResults::Tokens do
     end
   end
 
+  # (0.20.47 final review) the leg time a DBMEETING relay member prints in brackets, "(00 29 24)", read as printed.
+  describe '.lap_hundredths' do
+    { '00 29 24' => 2924, '01 02 50' => 6250, "1'04.93" => 6493, '33.43' => 3343 }.each do |input, expected|
+      it("reads #{input.inspect}") { expect(described_class.lap_hundredths(input)).to eq(expected) }
+    end
+
+    ['00 36 100', '00 61 10', '0 29 24', '12 34', 'SQUAL.', nil].each do |input|
+      it("rejects #{input.inspect}") { expect(described_class.lap_hundredths(input)).to be_nil }
+    end
+
+    it 'leaves the timing of a result untouched: three spaced numbers are no final time' do
+      expect(described_class.timing_hundredths('00 29 24')).to be_nil
+    end
+  end
+
   describe '.seconds_hundredths' do
     { '74,40' => 7440, '35,21' => 3521, '128.86' => 12_886, '5,07' => 507 }.each do |input, expected|
       it("reads #{input.inspect}") { expect(described_class.seconds_hundredths(input)).to eq(expected) }

@@ -80,6 +80,26 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     expect(results.map { |result| result.swimmers.size }).to all(eq(4))
   end
 
+  # (0.20.47 final review) Toscana 2020 prints no laps line under its relays: the leg time in brackets after each member
+  # is the only split of the relay. Before, those times were read and left out, the relay written with no lap.
+  it 'reads the leg times printed with the members as the laps of a relay with no laps line (Toscana 2020 p. 66)', :aggregate_failures do
+    document = tsv_document('dbmeeting_toscana20_p66', profile: 'dbmeeting')
+    PdfResults::Validation.call(document, meeting_date: '2020-02-15')
+    results = tsv_results(document)
+    pisa = results.find { |result| result.relay_name == 'PISA ROAD RUNNERS CLUB ASD' }
+    expect(pisa.laps.map { |lap| [lap.length, lap.timing, lap.delta, lap.solved] })
+      .to eq([[50, nil, '00 29 24', true], [100, nil, '00 32 88', true], [150, nil, '00 32 81', true]])
+    expect(results.map { |result| result.laps.size }).to all(eq(3))
+    expect(results.flat_map(&:flags).map { |flag| flag.code.to_s }.grep(/ungrounded|lap/)).to be_empty
+  end
+
+  it 'keeps the packed laps of a relay printing a laps line, its leg times in brackets not read twice', :aggregate_failures do
+    lucca = relay('dbmeeting_toscana24_p78', 'CIRCOLO NUOTO LUCCA')
+    expect(lucca.laps.map(&:timing)).to all(be_present)
+    expect(lucca.laps.size).to eq(3)
+    expect(lucca.flags.map(&:code).grep(/lap/)).to be_empty
+  end
+
   describe 'a page with an FG relay (Toscana 2024 p. 68)' do
     it 'reads the members of the out-of-race relay', :aggregate_failures do
       prato = relay('dbmeeting_toscana24_p68', 'POL. AMATORI PRATO ASD')
