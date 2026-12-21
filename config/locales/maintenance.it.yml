@@ -198,6 +198,7 @@ it:
       errors_title: "Controlla i parametri:"
       prefilled: "Precompilato dai dati attuali: le stagioni che ne hanno bisogno ora. Modifica l'elenco se serve; la prova a vuoto mostra cosa contiene ogni stagione."
     run:
+      international: "Stagione %{federation}: queste posizioni sono quelle ufficiali fra tutte le nazioni (sono importati solo gli atleti italiani). Il ricalcolo rinumera gli atleti italiani 1, 2, 3... e perde le posizioni ufficiali: applicare solo se è davvero necessario."
       applied_partially: "Applicata in parte: i blocchi 1-%{applied} di %{total} sono stati eseguiti sul DB locale e registrati nell'Outbox come %{file}; il blocco successivo è fallito e nulla dopo di esso è stato eseguito. Correggi la causa, poi avvia una nuova prova a vuoto: pianifica ciò che resta."
       applied_unregistered: "Applicata sul DB locale, ma il suo script NON è stato registrato nell'Outbox: la modifica non arriverà da sola in produzione. L'SQL eseguito è conservato in %{path}: copialo in crawler/data/results.new/%{folder}/ con un prefisso NNNN- libero, poi Outbox, Rileggi il disco lo registra (se entra trattenuto 'non applicato in locale', rilascialo con 'Invia senza applicare in locale'). Non eseguirlo mai di nuovo in locale."
       inspector: "Controllo in sola lettura: il resoconto è l'output della console; non c'è nulla da applicare."
@@ -365,6 +366,8 @@ it:
         fix_label: "Ricalcola posizioni"
         label_meeting: "Ricalcola le posizioni del meeting %{id}"
         label_season: "Ricalcola le posizioni della stagione %{id}"
+        warnings:
+          international: "Stagione %{federation}: le posizioni sono quelle ufficiali fra tutte le nazioni (sono importati solo gli atleti italiani), mantenute così di proposito. Applicare solo se il ricalcolo è davvero necessario: rinumera gli atleti italiani 1, 2, 3..."
         errors:
           no_target: "Indica un meeting o una stagione."
       season_board_backfill:

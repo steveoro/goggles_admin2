@@ -221,7 +221,7 @@ module Import
     # Populate from LT4 format (events array)
     # Note: LT2 files are automatically normalized to LT4 format before this runs
     def populate_lt4_results!
-      @rank_assigner = Phase5Steps::RankAssigner.new(stats: @stats)
+      @rank_assigner = Phase5Steps::RankAssigner.new(stats: @stats, international: international_source?)
       populate_lt4_individual_results!
       bind_remaining_rows_by_swimmer!
       populate_lt4_relay_results!
@@ -234,7 +234,13 @@ module Import
 
     # The ranks of this build (a new one on every #populate_lt4_results! run).
     def rank_assigner
-      @rank_assigner ||= Phase5Steps::RankAssigner.new(stats: @stats)
+      @rank_assigner ||= Phase5Steps::RankAssigner.new(stats: @stats, international: international_source?)
+    end
+
+    # True for a source in the folder of a FINA or LEN season (the season the pipeline reads from the folder name):
+    # its printed ranks are the official places, never computed (Recompute::International).
+    def international_source?
+      Recompute::International.season?(File.dirname(source_path.to_s).split('/').last.to_i)
     end
 
     # The binder of the individual rows (its index of the existing results lives as long as the populator).

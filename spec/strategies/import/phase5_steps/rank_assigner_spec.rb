@@ -53,6 +53,34 @@ RSpec.describe Import::Phase5Steps::RankAssigner do
       expect(stats[:ranks_computed]).to eq(3)
       expect(GogglesDb::DataImportMeetingIndividualResult.find_by(import_key: '1-50SL-M45-F/F').rank).to eq(9)
     end
+
+    it 'computes no rank on a FINA or LEN source: the printed positions stay', :aggregate_failures do
+      international = described_class.new(stats:, international: true)
+      rows = [staged('A', 31, rank: 1), staged('B', 30, rank: 1)]
+      rows.each { |row| international.pool!(event, row, {}, '1-50SL-M45-F') }
+      international.assign!
+      expect(rows.map { |row| row.reload.rank }).to eq([1, 1])
+      expect(stats[:ranks_computed]).to eq(0)
+      expect(international.international?).to be(true)
+      expect(assigner.international?).to be(false)
+    end
+  end
+
+  describe 'built by the populator' do
+    def populator_for(folder)
+      dir = File.join(Dir.mktmpdir, folder)
+      Import::Phase5Populator.new(source_path: File.join(dir, 'meet-lt4.json'), phase1_path: File.join(dir, 'meet-lt4-phase1.json'),
+                                  phase2_path: File.join(dir, 'meet-lt4-phase2.json'), phase3_path: File.join(dir, 'meet-lt4-phase3.json'),
+                                  phase4_path: File.join(dir, 'meet-lt4-phase4.json'))
+    end
+
+    it 'is international for a source in the folder of a FINA or LEN season, not otherwise', :aggregate_failures do
+      fina = FactoryBot.create(:season, season_type: GogglesDb::SeasonType.find_by(code: 'MASFINA'))
+      fin = FactoryBot.create(:season, season_type: GogglesDb::SeasonType.find_by(code: 'MASFIN'))
+      expect(populator_for(fina.id.to_s).send(:rank_assigner).international?).to be(true)
+      expect(populator_for(fin.id.to_s).send(:rank_assigner).international?).to be(false)
+      expect(populator_for('misc').send(:rank_assigner).international?).to be(false)
+    end
   end
 
   describe '.computed_ranks?' do

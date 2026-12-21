@@ -9,6 +9,11 @@
       %i.fa-solid.fa-database{ 'aria-hidden' => 'true' }
       = t('maintenance.local_mirror')
 
+  - if (federation = summary['international']).present?
+    -# ('ranks.recompute' on a FINA/LEN season: official places, re-ranked only by hand, typed confirmation)
+    .alert.alert-danger.fw-bold.py-2#operation-run-international{ role: 'alert' }
+      %i.fa-solid.fa-triangle-exclamation.me-1{ 'aria-hidden' => 'true' }
+      = t('maintenance.run.international', federation:)
   .alert.py-2#operation-run-outcome{ class: outcome_css, role: 'status' }
     = outcome_text
     - if (bar = progress)

@@ -12,7 +12,9 @@ module Import
     # - a row not valid for ranking (disqualified, out of race, no time) holds rank 0 (already so when staged);
     # - when the ranks of the valid rows are the competition ranking of their times, nothing changes;
     # - otherwise the ranks are recomputed ('recomputed'), unless the DB program holds valid results that the source
-    #   does not carry (RankGuard): the printed ranks are then kept ('unverified').
+    #   does not carry (RankGuard): the printed ranks are then kept ('unverified');
+    # - on a FINA or LEN source (Recompute::International: only the Italian swimmers are imported, the ranks are the
+    #   official places of every nation) the printed ranks are always kept ('kept'), never recomputed.
     # The events marked "ranks": "heat" | "event" are ranked while staging (RankAssigner#assign!): consistent here.
     #
     # The step can run again at any time (cheap, idempotent; the caller holds the build lease of the source): it
@@ -28,6 +30,7 @@ module Import
     #     'recomputed_count' => n,
     #     'unverified' => [same entries (computed: what a recompute would give) + 'missing_count', 'missing_ids'],
     #     'unverified_count' => n,
+    #     'kept' => [same entries as 'recomputed'], 'kept_count' => n (FINA/LEN source: printed ranks kept),
     #     'programs' => { kind => { program key => { 'status', 'missing' } } } (every program not consistent),
     #     'printed' => { kind => { import key => printed rank } } (every row whose rank was recomputed) }
     # The stats (#call, merged in the Phase 5 build stats) hold the same two lists and counts:
@@ -43,22 +46,26 @@ module Import
 
       # Runs the step on the Phase 5 file of +pipeline+ (+fresh+: the staging was just rebuilt). Returns the stats.
       def self.refresh!(pipeline, fresh: false)
-        new(source_path: pipeline.source_path, phase5_path: pipeline.phase_path(5), fresh:).call
+        new(source_path: pipeline.source_path, phase5_path: pipeline.phase_path(5), fresh:,
+            international: Recompute::International.season?(pipeline.season)).call
       end
 
       # True when a run would change a staged rank or the stored program statuses (read-only).
       def self.stale?(pipeline)
-        new(source_path: pipeline.source_path, phase5_path: pipeline.phase_path(5)).stale?
+        new(source_path: pipeline.source_path, phase5_path: pipeline.phase_path(5),
+            international: Recompute::International.season?(pipeline.season)).stale?
       end
 
       # == Params
       # - source_path: the staging rows of this source (phase_file_path)
       # - phase5_path: its Phase 5 file ('_meta.ranks' read and written, the overwrite blocks of '_meta' read)
       # - fresh: true to ignore the printed ranks stored by an earlier run
-      def initialize(source_path:, phase5_path:, fresh: false)
+      # - international: true for a FINA or LEN source (printed ranks always kept)
+      def initialize(source_path:, phase5_path:, fresh: false, international: false)
         @source_path = source_path
         @phase5_path = phase5_path
         @fresh = fresh
+        @international = international
       end
 
       # Writes the ranks and stores '_meta.ranks' (nothing when nothing is staged). Returns #stats.
@@ -122,12 +129,15 @@ module Import
         printed = rows.index_with { |row| printed_by_key.fetch(row.import_key, row.rank).to_i }
         computed = Recompute::CompetitionRanking.for_rows(rows)
         consistent = rows.all? { |row| computed[row].zero? || printed[row] == computed[row] }
-        missing = consistent ? [] : guard.missing_ids(kind, rows)
-        status = if consistent then :consistent
-                 elsif missing.any? then :unverified
-                 else :recomputed
-                 end
-        RankPlan.new(kind:, program_key:, rows:, printed:, computed:, status:, missing:)
+        missing = consistent || @international ? [] : guard.missing_ids(kind, rows)
+        RankPlan.new(kind:, program_key:, rows:, printed:, computed:, status: status_of(consistent, missing), missing:)
+      end
+
+      def status_of(consistent, missing)
+        return :consistent if consistent
+        return :kept if @international
+
+        missing.any? ? :unverified : :recomputed
       end
 
       # Writes the ranks that differ: one UPDATE per kind and rank value.
@@ -155,6 +165,7 @@ module Import
         { 'version' => RankNotes::VERSION, 'staging' => staging_token,
           'recomputed' => recomputed_list.first(LIST_LIMIT), 'recomputed_count' => recomputed_list.size,
           'unverified' => unverified_list.first(LIST_LIMIT), 'unverified_count' => unverified_list.size,
+          'kept' => kept_list.first(LIST_LIMIT), 'kept_count' => kept_list.size,
           'programs' => programs_map, 'printed' => printed_map }
       end
 
@@ -174,6 +185,10 @@ module Import
 
       def recomputed_list
         @recomputed_list ||= plans.select { |plan| plan.status == :recomputed }.map { |plan| plan.list_entry(ROWS_LIMIT) }
+      end
+
+      def kept_list
+        @kept_list ||= plans.select { |plan| plan.status == :kept }.map { |plan| plan.list_entry(ROWS_LIMIT) }
       end
 
       def unverified_list

@@ -96,7 +96,7 @@ module Health
       def result_check_finding(key, row)
         finding(key, severity: row.severity, subject_type: 'meeting', subject_id: row.meeting_id, identity: "meeting:#{row.meeting_id}",
                      title_args: { id: row.meeting_id, description: row.description.to_s.truncate(80), count: row.count }.merge(row.extra_args),
-                     payload: row.payload)
+                     title_key: row.title_key, payload: row.payload)
       end
 
       # == results.dup_mir_per_badge

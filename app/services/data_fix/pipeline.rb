@@ -47,8 +47,9 @@ module DataFix
     # ids shared by two swimmers of the source, Phase 5 swimmers staged twice in a program; 6: Phase 3 keys of one
     # swimmer on two spellings of one team, a new swimmer under two keys counted once; 7: new swimmers that may be one,
     # a new key that is a bound key's name cut short; 8: a team printed two ways, Phase 2 question and alias keys; 9:
-    # new swimmers paired on the years of their cards, two new team keys equal once normalised are one team)
-    VERDICT_VERSION = 9
+    # new swimmers paired on the years of their cards, two new team keys equal once normalised are one team; 10: the
+    # ranks of a FINA/LEN source kept as printed, info line 'ranks_kept')
+    VERDICT_VERSION = 10
     # Phase 3 fields of a re-resolved new swimmer (#refresh_new_swimmers!) taken as the solver returns them, removed
     # when it returns none (a flag of the previous resolution must not survive it): the meeting-roster binding
     # (Import::Solvers::MeetingRoster), its conflicts and the team cross-reference.

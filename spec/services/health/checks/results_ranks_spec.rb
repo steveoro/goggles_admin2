@@ -66,4 +66,43 @@ RSpec.describe 'Health::Checks::Results: results.ranks' do # rubocop:disable RSp
     stored = FactoryBot.build(:ops_health_finding, check_key: 'results.ranks', subject_id: meeting.id, payload: findings.first.payload)
     expect(Maintenance::Registry.for_finding(stored).map(&:key)).to eq(['ranks.recompute'])
   end
+
+  describe 'on a FINA or LEN season (official places of every nation: gaps kept as they are)' do
+    def international_season(code)
+      FactoryBot.create(:season, season_type: GogglesDb::SeasonType.find_by(code:), begin_date: Date.current - 2.years,
+                                 end_date: Date.current - 1.year)
+    end
+
+    it 'reports the gaps as info, kept as they are, and still offers the manual recompute', :aggregate_failures do
+      season = international_season('MASFINA')
+      program = health_individual_program(FactoryBot.create(:meeting, season:))
+      [[30, 3], [31, 12]].each do |seconds, rank|
+        FactoryBot.create(:meeting_individual_result, meeting_program: program, minutes: 0, seconds:, hundredths: 0, rank:,
+                                                      disqualified: false, out_of_race: false)
+      end
+      found = Health::Checks::Results.new(season:, entry: health_entry(season, status: :closed)).call
+                                     .select { |finding| finding.check_key == 'results.ranks' }
+      expect(found.size).to eq(1)
+      expect(found.first).to have_attributes(severity: 'info', title_key: 'finding_international')
+      expect(found.first.title).to include('FINA', 'kept as they are')
+      expect(found.first.payload).to include('international' => 'FINA', 'wrong_rank_results' => 2)
+      stored = FactoryBot.build(:ops_health_finding, check_key: 'results.ranks', severity: 'info', subject_id: program.meeting_event.meeting_session.meeting_id,
+                                                     payload: found.first.payload)
+      expect(Maintenance::Registry.for_finding(stored).map(&:key)).to eq(['ranks.recompute'])
+    end
+
+    it 'still reports a ranked disqualified result as an error, gaps included in the same finding', :aggregate_failures do
+      season = international_season('MASLEN')
+      program = health_individual_program(FactoryBot.create(:meeting, season:))
+      [[30, 3, false], [31, 12, false], [35, 13, true]].each do |seconds, rank, disqualified|
+        FactoryBot.create(:meeting_individual_result, meeting_program: program, minutes: 0, seconds:, hundredths: 0, rank:,
+                                                      disqualified:, out_of_race: false)
+      end
+      found = Health::Checks::Results.new(season:, entry: health_entry(season, status: :closed)).call
+                                     .select { |finding| finding.check_key == 'results.ranks' }
+      expect(found.size).to eq(1)
+      expect(found.first).to have_attributes(severity: 'error', title_key: 'finding')
+      expect(found.first.payload).to include('international' => 'LEN', 'invalid_with_rank' => 1, 'wrong_rank_results' => 2)
+    end
+  end
 end

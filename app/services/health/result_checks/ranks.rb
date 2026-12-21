@@ -13,6 +13,9 @@ module Health
     # a whole season, only the wrong rows returned), the query the recompute that fixes these findings uses too
     # (Recompute::Ranks, 'ranks.recompute').
     #
+    # On a FINA or LEN season a meeting with (b) only is an info finding, 'finding_international' ("kept as they are"):
+    # their ranks are the official places among every nation; (a) stays an error. Payload 'international' => code.
+    #
     # Row payload: 'meeting_id', 'description', 'invalid_with_rank' (count), 'invalid_ids' / 'wrong_ranks' (first
     # MAX_ITEMS_IN_PAYLOAD: 'type' mir|mrr, 'id', 'rank', 'expected', 'meeting_program_id'), 'wrong_rank_results' (count),
     # 'wrong_rank_programs' (count of programs) and 'program_ids' (first ones).
@@ -24,13 +27,35 @@ module Health
         descriptions = descriptions_of(by_meeting.keys)
         by_meeting.sort.map do |mid, list|
           invalid, off = list.partition { |row| row['expected'].to_i.zero? }
-          Row.new(meeting_id: mid, description: descriptions[mid], count: list.size, severity: invalid.empty? ? 'warning' : 'error',
-                  payload: payload_for(mid, descriptions[mid], invalid, off),
-                  extra_args: { invalid: invalid.size, wrong: off.size })
+          row_for(mid, descriptions[mid], list.size, invalid, off)
         end
       end
 
       private
+
+      # On a FINA/LEN season (Recompute::International) a meeting with gaps only is an info finding: the ranks are the
+      # official places among every nation (only the Italian swimmers imported), kept as they are. A ranked invalid
+      # result stays an error.
+      def row_for(mid, description, count, invalid, off)
+        payload = payload_for(mid, description, invalid, off)
+        payload['international'] = federation if federation
+        kept = federation && invalid.empty?
+        Row.new(meeting_id: mid, description:, count:, severity: severity_of(invalid, kept), payload:,
+                extra_args: { invalid: invalid.size, wrong: off.size }.merge(kept ? { federation: } : {}),
+                title_key: kept ? 'finding_international' : 'finding')
+      end
+
+      def severity_of(invalid, kept)
+        return 'error' if invalid.any?
+
+        kept ? 'info' : 'warning'
+      end
+
+      def federation
+        return @federation if defined?(@federation)
+
+        @federation = Recompute::International.federation_code(season_id)
+      end
 
       def payload_for(mid, description, invalid, off)
         { 'meeting_id' => mid, 'description' => description,

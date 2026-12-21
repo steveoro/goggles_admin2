@@ -24,6 +24,7 @@ it:
       existing_tms: "Team Manager esistenti"
     msgs:
       api_error_with_action: "API: errore durante %{action_desc}! Controlla il file di log degli errori."
+      international_rank: "Meeting %{federation}: il nuovo risultato ha posizione 0, la posizione ufficiale fra tutte le nazioni non si può calcolare dai soli atleti italiani. Impostarla a mano."
       update_ok: "Riga aggiornata!"
     type2b1:
       filtered_swimmers_list: "Nuotatori per '%{name}'"

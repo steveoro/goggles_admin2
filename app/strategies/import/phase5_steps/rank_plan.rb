@@ -7,7 +7,7 @@ module Import
     #
     # One staged program of Import::Phase5Steps::ProgramRanks: +kind+ ('individual' / 'relay'), +program_key+, its
     # staged +rows+, +printed+ / +computed+ (each row => its printed / competition rank), +status+ (:consistent,
-    # :recomputed or :unverified) and +missing+ (the DB ids found by the RankGuard).
+    # :recomputed, :unverified or :kept (FINA/LEN: printed ranks kept)) and +missing+ (the DB ids found by the RankGuard).
     #
     RankPlan = Data.define(:kind, :program_key, :rows, :printed, :computed, :status, :missing) do
       # The rank +row+ must hold: 0 when not valid for ranking, the computed one in a recomputed program, else the

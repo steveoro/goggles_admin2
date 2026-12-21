@@ -12,6 +12,7 @@ module Import
     #   extraction marks them "ranks": "heat" | "event"): the staged rows of those events are pooled while staging
     #   (#pool!) and ranked by timing at the end of the staging (#assign!), with Recompute::CompetitionRanking.
     # The ranks of every other program are checked after the binding passes by Import::Phase5Steps::ProgramRanks.
+    # On a FINA or LEN source (Recompute::International) nothing is computed: the printed positions stay.
     #
     # One instance per Phase 5 build (Import::Phase5Populator#populate_lt4_results!); it shares the populator's
     # stats hash (key :ranks_computed).
@@ -47,10 +48,14 @@ module Import
 
       # == Params:
       # - stats: the populator's stats hash (incremented key: :ranks_computed)
-      def initialize(stats:)
+      # - international: true for a FINA or LEN source (#assign! computes nothing)
+      def initialize(stats:, international: false)
         @stats = stats
+        @international = international
         @rank_pool = {}
       end
+
+      def international? = @international
 
       # Keeps a staged row of a marked event for #assign! (by table and program key: the program key holds event,
       # category and gender, as resolved for this build). A row of an unmarked event, or a nil record, is ignored.
@@ -64,8 +69,11 @@ module Import
       # Ranks the staged rows of each program of a marked event with Recompute::CompetitionRanking (equal times
       # share a rank, the next rank skips: 1, 1, 3; a disqualified row, a row without a time and an out-of-race row
       # get 0). Runs on every Phase 5 build, so a gender or category resolved later (Phase 3 review) re-ranks the
-      # programs. A row shared by two programs (the same import key) is ranked by the last one.
+      # programs. A row shared by two programs (the same import key) is ranked by the last one. Nothing on a FINA or
+      # LEN source.
       def assign!
+        return if international?
+
         @rank_pool.each_value do |rows|
           records = rows.uniq(&:id)
           ranks = Recompute::CompetitionRanking.for_rows(records, &:id)

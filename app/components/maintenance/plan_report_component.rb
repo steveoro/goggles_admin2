@@ -32,7 +32,7 @@ module Maintenance
 
     # Facts shown as a definition list (internal keys left out).
     def facts
-      summary.except('confirmation', 'typed_token', 'empty', 'statements', 'health_group', 'subjects', 'file_base',
+      summary.except('confirmation', 'typed_token', 'international', 'empty', 'statements', 'health_group', 'subjects', 'file_base',
                      'reviews_in_progress', 'follow_ups', 'sql_rel_path', 'sql_filename', 'health_run_id', 'db_generation')
     end
 

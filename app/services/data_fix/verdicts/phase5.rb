@@ -32,7 +32,7 @@ module DataFix
     # Only the preflight blocks on the ranks.
     # A result-free source is clean when Phase 1 is structurally valid and nothing is staged.
     #
-    class Phase5 < Base
+    class Phase5 < Base # rubocop:disable Metrics/ClassLength
       include RelayOverwriteReport::Checks
 
       PHASE = 5
@@ -158,14 +158,19 @@ module DataFix
         recomputed = { count: notes.recomputed_count, details: notes.recomputed.map { |entry| rank_detail(entry) } }
         pdf_source? ? review!(:ranks_recomputed, **recomputed) : info!(:ranks_recomputed, **recomputed)
         review!(:ranks_unverified, count: notes.unverified_count, details: notes.unverified.map { |entry| unverified_detail(entry) })
-        counts.merge!('ranks_recomputed' => notes.recomputed_count, 'ranks_unverified' => notes.unverified_count)
+        record_rank_counts(notes)
         # (the safety net: once the preflight blocked the stale ranks, the same issue is not listed twice)
         review!(:ranks_stale) if Array(@preflight_error_codes).exclude?('ranks_stale') && ranks_stale?
       end
 
-      def pdf_source?
-        pipeline.source_json.dig('_meta', 'source') == 'pdf_profile'
+      # The rank counts; the kept programs of a FINA/LEN source (official places, kept as printed) as an info line, never
+      # a review item.
+      def record_rank_counts(notes)
+        info!(:ranks_kept, count: notes.kept_count)
+        counts.merge!('ranks_recomputed' => notes.recomputed_count, 'ranks_unverified' => notes.unverified_count, 'ranks_kept' => notes.kept_count)
       end
+
+      def pdf_source? = pipeline.source_json.dig('_meta', 'source') == 'pdf_profile'
 
       # "<program key>: NAME time printed → computed, ..." (relay programs prefixed with 'relay').
       def rank_detail(entry)

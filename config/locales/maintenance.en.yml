@@ -198,6 +198,7 @@ en:
       errors_title: "Check the parameters:"
       prefilled: "Prefilled from the current data: the seasons that need this now. Edit the list if needed; the dry run shows what each season holds."
     run:
+      international: "%{federation} season: these ranks are the official places among every nation (only the Italian swimmers are imported). Re-ranking renumbers the Italian swimmers 1, 2, 3... and loses the official places: apply only if it is really required."
       applied_partially: "Partly applied: blocks 1-%{applied} of %{total} ran on the local DB and were registered in the Outbox as %{file}; the next block failed and nothing after it ran. Fix the cause, then start a new dry run: it plans what is left."
       applied_unregistered: "Applied on the local DB, but its script could NOT be registered in the Outbox: the change will not reach production by itself. The SQL that ran is kept at %{path}: copy it into crawler/data/results.new/%{folder}/ with a free NNNN- prefix, then Outbox, Rescan disk registers it (if it comes in held 'not applied locally', release it with 'Push without local apply'). Never run it again locally."
       inspector: "Read-only check: the report is the console output; there is nothing to apply."
@@ -365,6 +366,8 @@ en:
         fix_label: "Recompute ranks"
         label_meeting: "Recompute the ranks of meeting %{id}"
         label_season: "Recompute the ranks of season %{id}"
+        warnings:
+          international: "%{federation} season: its ranks are the official places among every nation (only the Italian swimmers are imported), kept as they are on purpose. Apply only if re-ranking is really required: it renumbers the Italian swimmers 1, 2, 3..."
         errors:
           no_target: "Give a meeting or a season."
       season_board_backfill:

@@ -23,6 +23,8 @@ module DataFix
       return unless ensure_phase_file!(phase: 5, review_path: method(:review_results_path))
 
       @retry_needed = pipeline.settle!(5)
+      # FINA/LEN source: its printed ranks are the official places, kept as printed (the alert at the top of the page)
+      @international_federation = Recompute::International.federation_code(pipeline.season)
 
       # Load phase5 JSON with program groups
       if File.exist?(phase_path)

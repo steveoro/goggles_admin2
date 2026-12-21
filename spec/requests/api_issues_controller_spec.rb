@@ -189,6 +189,20 @@ RSpec.describe APIIssuesController do
       fix!
       expect(posted_payloads.sole).to include(rank: 2)
     end
+
+    context 'with a meeting of a FINA or LEN season (official places among every nation)' do
+      let(:badge) do
+        GogglesDb::Badge.joins(:season, :category_type).where(seasons: { season_type_id: [7, 8] }, category_types: { relay: false }).last
+      end
+
+      it 'gives rank 0 and asks for the official place by hand', :aggregate_failures do
+        add_result!(30, rank: 4)
+        fix!
+        expect(posted_payloads.sole).to include(rank: 0, meeting_program_id: program.id)
+        federation = Recompute::International.federation_code(badge.season_id)
+        expect(flash[:warning]).to eq(I18n.t('issues.msgs.international_rank', federation:))
+      end
+    end
   end
   #-- -------------------------------------------------------------------------
   #++

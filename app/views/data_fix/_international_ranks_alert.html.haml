@@ -1,0 +1,16 @@
+-# frozen_string_literal: true
+
+:ruby
+  # Top of Step 5 for a FINA/LEN source (Recompute::International, 0.20.43): only the Italian swimmers are imported,
+  # so the printed ranks are the official places among every nation and are kept as printed (Import::Phase5Steps::
+  # ProgramRanks status 'kept'); the only way to re-rank is the manual 'ranks.recompute' (typed confirmation).
+  #
+  # == Params:
+  # - federation: 'FINA' | 'LEN'
+  # - kept_count: programs whose printed ranks have gaps (RankNotes#kept_count)
+
+.alert.alert-warning.d-flex.gap-2#international-ranks-alert{ role: 'status', data: { federation: } }
+  %i.fa-solid.fa-earth-europe.mt-1{ 'aria-hidden': 'true' }
+  %div
+    %strong= t('data_fix.ranks.international_title', federation:)
+    %span.d-block= t('data_fix.ranks.international_body', count: kept_count.to_i)

@@ -287,6 +287,14 @@ RSpec.describe DataFix::Verdicts::Phase5 do
       expect(verdict.counts).to include('ranks_recomputed' => 1, 'ranks_unverified' => 0)
     end
 
+    it 'lists the kept programs of a FINA/LEN source as an info line, even for a PDF-extracted source', :aggregate_failures do
+      allow(pipeline).to receive(:source_json).and_return('_meta' => { 'source' => 'pdf_profile' })
+      verdict = verdict_with(ranks.merge('recomputed' => [], 'recomputed_count' => 0, 'kept' => [recomputed], 'kept_count' => 1))
+      expect(verdict).to be_clean
+      expect(verdict.issues.find { |row| row['code'] == 'ranks_kept' }).to include('level' => 'info', 'count' => 1)
+      expect(verdict.counts).to include('ranks_kept' => 1)
+    end
+
     it 'asks a review of the recomputed ranks of a PDF-extracted source (a misread row?)' do
       allow(pipeline).to receive(:source_json).and_return('_meta' => { 'source' => 'pdf_profile' })
       verdict = verdict_with(ranks)

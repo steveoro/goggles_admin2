@@ -19,9 +19,10 @@ module Health
       MAX_ITEMS_IN_PAYLOAD = 20
 
       # One meeting with findings: +count+ (the number shown in the finding title), +severity+ ('error', 'warning' or
-      # 'info'), +payload+ (String keys, JSON-able), +extra_args+ (more interpolation values of the finding title).
-      Row = Data.define(:meeting_id, :description, :count, :severity, :payload, :extra_args) do
-        def initialize(meeting_id:, description:, count:, severity:, payload:, extra_args: {})
+      # 'info'), +payload+ (String keys, JSON-able), +extra_args+ (more interpolation values of the finding title),
+      # +title_key+ (the title text under 'health.checks.<key>', default 'finding').
+      Row = Data.define(:meeting_id, :description, :count, :severity, :payload, :extra_args, :title_key) do
+        def initialize(meeting_id:, description:, count:, severity:, payload:, extra_args: {}, title_key: 'finding')
           super
         end
       end

@@ -16,7 +16,7 @@
   # - deletion_candidates: Array<Hash>, existing MIRs absent from the imported set
   # - program_card_index_by_key: Hash, program key => card index for merge target links
   # - issue: Boolean, the program is in the issue list (DataFix::IssueDetector): next/previous issue marker
-  # - rank_note: Hash or nil, ranks recomputed / not checked by Phase 5 (Import::Phase5Steps::RankNotes#note_for)
+  # - rank_note: Hash or nil, ranks recomputed / not checked / kept by Phase 5 (Import::Phase5Steps::RankNotes#note_for)
   deletion_candidates ||= []
   rank_note = local_assigns[:rank_note]
   issue = local_assigns[:issue] == true
@@ -96,7 +96,7 @@
       - if deletion_candidates.present?
         %span.badge.text-bg-danger.ms-1= "#{deletion_candidates.size} to delete"
       - if rank_note
-        %span.badge.ms-1{ class: rank_note[:status] == 'unverified' ? 'text-bg-warning' : 'text-bg-light text-info' }= t("data_fix.ranks.#{rank_note[:status]}")
+        %span.badge.ms-1{ class: rank_note[:status] == 'recomputed' ? 'text-bg-light text-info' : 'text-bg-warning' }= t("data_fix.ranks.#{rank_note[:status]}")
 
   .collapse.show{ id: "program-panel-#{card_index}", 'aria-labelledby': "program-header-#{card_index}", data: { issue_panel: true } }
     - if rank_note

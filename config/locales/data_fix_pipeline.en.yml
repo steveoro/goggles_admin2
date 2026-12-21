@@ -84,6 +84,7 @@ en:
         relay_category_inconsistent: "Relays printed under a category their members' ages do not fit (the printed category is kept): check them"
         ranks_recomputed: Ranks recomputed from the times (the printed ranks did not match)
         ranks_unverified: 'Ranks not checked: the DB program holds valid results the source lacks (printed ranks kept)'
+        ranks_kept: 'FINA/LEN meeting: ranks kept as printed (official places, only the Italian swimmers imported)'
         ranks_stale: 'Ranks out of date with the current bindings or reconciliation actions: rebuild Step 5'
         preflight_fin_link_conflict: FIN event linked to another meeting
         preflight_existing_team_name: New teams already in the DB
@@ -118,6 +119,10 @@ en:
       recomputed_row: '%{name}: %{printed} → %{computed}'
       unverified: Printed ranks kept
       unverified_hint: 'The printed ranks do not match the times, but %{count} valid result(s) of this program in the DB are not in the source: the ranks could not be checked.'
+      kept: Printed ranks kept (FINA/LEN)
+      kept_hint: 'The printed ranks are the official places among every nation (only the Italian swimmers are imported): gaps are expected, nothing is recomputed.'
+      international_title: '%{federation} meeting: the ranks are kept as printed.'
+      international_body: 'Only the Italian swimmers are imported, so the ranks are the official places among every nation and may have gaps (%{count} programs here). Nothing renumbers them on its own. If re-ranking is really required, the only way is the manual "Recompute ranks" in Operations after the commit: it asks for a typed confirmation.'
     pdf_reextract:
       title: 'Result PDF extracted by an older version.'
       text: 'The commit refuses this source: extract %{name} again. The new source replaces this one (the old file is kept as a backup) and the steps are rebuilt from it: Prepare it, or open the steps again.'

@@ -36,6 +36,12 @@ RSpec.describe 'data_fix/_result_program_card.html.haml' do
     expect(page.at_css('.card-header').text).to include(I18n.t('data_fix.ranks.recomputed'))
   end
 
+  it 'shows the kept note of a FINA/LEN program, with its badge in yellow', :aggregate_failures do
+    page = render_card([staged_row('FIRST', 30, 4)], rank_note: { status: 'kept', changes: [], missing: 0 })
+    expect(page.at_css('[data-rank-note="kept"]').text.squish).to include(I18n.t('data_fix.ranks.kept'), I18n.t('data_fix.ranks.kept_hint'))
+    expect(page.at_css('.card-header .badge.text-bg-warning').text).to eq(I18n.t('data_fix.ranks.kept'))
+  end
+
   it 'warns that the printed ranks were kept for an unverified program' do
     page = render_card([staged_row('FIRST', 30, 2)], rank_note: { status: 'unverified', changes: [], missing: 3 })
     expect(page.at_css('[data-rank-note="unverified"]').text.squish).to include(I18n.t('data_fix.ranks.unverified_hint', count: 3))

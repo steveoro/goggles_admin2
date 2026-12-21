@@ -110,6 +110,12 @@ module Maintenance
       input.gets&.chomp&.downcase == 'y'
     end
 
+    # The typed confirmation of an operation (Maintenance::Confirmation :typed): true when the answer is +token+.
+    def typed?(token)
+      out.print("\r\nType '#{token}' to proceed: ")
+      input.gets.to_s.strip == token.to_s
+    end
+
     # == Options
 
     def simulate? = env['simulate'] != '0'

@@ -20,6 +20,19 @@ RSpec.describe Maintenance::PlanReportComponent, type: :component do
     expect(page).to have_css('#operation-run-sql code', text: run.sql_digest)
   end
 
+  it 'shows the FINA/LEN re-rank warning in red above the outcome, not as a fact', :aggregate_failures do
+    run = FactoryBot.create(:ops_operation_run, :previewed, summary: { 'confirmation' => 'typed', 'international' => 'LEN', 'updates' => 3 })
+    render_inline(described_class.new(run:))
+    expect(page).to have_css('#operation-run-international.alert-danger', text: I18n.t('maintenance.run.international', federation: 'LEN'))
+    expect(page).to have_css('#operation-run-international + #operation-run-outcome')
+    expect(page).to have_no_css('#operation-run-summary dt', text: /international/i)
+  end
+
+  it 'shows no such warning for another season' do
+    render_inline(described_class.new(run: FactoryBot.create(:ops_operation_run, :previewed, summary: { 'updates' => 3 })))
+    expect(page).to have_no_css('#operation-run-international')
+  end
+
   it 'renders the refusal reason and the applied outcome with its Outbox link' do
     refused = FactoryBot.create(:ops_operation_run, mode: 'apply')
     refused.refuse!(:digest_changed)

@@ -11,7 +11,7 @@ module Maintenance
     class Base
       attr_reader :runner
 
-      delegate :env, :say, :write, :stop!, :confirm?, :simulate?, :force?, :flag, :file_index, :script_output_dir,
+      delegate :env, :say, :write, :stop!, :confirm?, :typed?, :simulate?, :force?, :flag, :file_index, :script_output_dir,
                :preview, :script_only, :apply, :write_script, :inspect_plan, :report_script!, :data_root, to: :runner
 
       def initialize(runner)

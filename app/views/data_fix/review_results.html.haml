@@ -3,7 +3,7 @@
 :ruby
   basename = File.basename(@file_path).split('.json').first
   results_params = { file_path: @file_path, phase5_v2: 1 }
-  # Ranks checked by Phase 5 (Import::Phase5Steps::ProgramRanks): the note of each recomputed / unverified program card
+  # Ranks checked by Phase 5 (Import::Phase5Steps::ProgramRanks): the note of each recomputed / unverified / kept program card
   rank_notes = Import::Phase5Steps::RankNotes.load(@source_path || @file_path)
   # Program rows in rank order, the rows with rank 0 (not valid for ranking) last
   rank_order = ->(row) { [row.rank.to_i.positive? ? 0 : 1, row.rank.to_i] }
@@ -56,6 +56,8 @@
 
   = render(data_fix_stepper(5))
   = render(DataFix::PdfReextractComponent.new(source_path: @source_path, id: 'data-fix-step5-pdf-reextract')) if pdf_outdated
+  = render(partial: 'data_fix/international_ranks_alert',
+           locals: { federation: @international_federation, kept_count: rank_notes.kept_count }) if @international_federation
   = render(DataFix::IssueNavComponent.new(nav: @issue_nav)) do |nav|
     - nav.with_toggle do
       - unless @result_free || @total_programs_count.to_i.zero?

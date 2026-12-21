@@ -560,13 +560,15 @@ class APIIssuesController < ApplicationController
       meeting_program_id:, team_affiliation_id: badge.team_affiliation_id,
       team_id: badge.team_id, swimmer_id: badge.swimmer_id, badge_id: badge.id,
       minutes: req['minutes'], seconds: req['seconds'], hundredths: req['hundredths'],
-      rank: new_result_rank(meeting_program_id, req)
+      rank: new_result_rank(meeting_program_id, req, meeting_season)
     }
     result = APIProxy.call(method: :post, url: 'meeting_individual_result', jwt: current_user.jwt, payload:)
     new_row = parse_json_result_from_create(result)
 
     if new_row.present? && new_row['msg'] == 'OK' && new_row['new'].key?('id')
       flash[:info] = I18n.t('datagrid.edit_modal.create_ok', id: new_row['new']['id'])
+      federation = Recompute::International.federation_code(meeting_season)
+      flash[:warning] = t('issues.msgs.international_rank', federation:) if federation
     else
       logger.error("\r\n---[E]--- API: error during meeting_individual_result creation! (payload: #{payload.inspect})")
       flash[:error] = t('issues.msgs.api_error_with_action', action_desc: 'meeting_individual_result creation')
@@ -576,7 +578,11 @@ class APIIssuesController < ApplicationController
   # Rank of a new result with the timing of +req+ among the results already in +meeting_program_id+, by the one rank
   # rule (Recompute::CompetitionRanking: valid results ranked by time, equal times share a rank; 0 without a time).
   # The other results keep their ranks: the 'ranks.recompute' operation renumbers a whole program.
-  def new_result_rank(meeting_program_id, req)
+  # On a FINA/LEN season (Recompute::International) the ranks are the official places among every nation, which the
+  # Italian swimmers alone cannot give: rank 0, the operator sets the official place by hand (the flash says so).
+  def new_result_rank(meeting_program_id, req, meeting_season = nil)
+    return 0 if Recompute::International.season?(meeting_season)
+
     entries = GogglesDb::MeetingIndividualResult.where(meeting_program_id:).map { |row| Recompute::CompetitionRanking.entry_for(row, row.id) }
     time = (req['minutes'].to_i * 6000) + (req['seconds'].to_i * 100) + req['hundredths'].to_i
     Recompute::CompetitionRanking.call(entries + [[:new_result, time, true]])[:new_result]

@@ -19,7 +19,7 @@ RSpec.describe Import::Phase5Steps::ProgramRanks do
   end
 
   def stored_meta = JSON.parse(File.read(phase5_path))['_meta']
-  def run(fresh: false) = described_class.new(source_path:, phase5_path:, fresh:).call
+  def run(fresh: false, international: false) = described_class.new(source_path:, phase5_path:, fresh:, international:).call
   def ranks_of(*rows) = rows.map { |row| row.reload.rank }
 
   # (+attributes+: key (program key), program_id, bound_id and any staging column, e.g. disqualified)
@@ -171,10 +171,55 @@ RSpec.describe Import::Phase5Steps::ProgramRanks do
   end
 
   it 'runs on the Phase 5 file of a pipeline (refresh!, stale?)' do
-    pipeline = instance_double(DataFix::Pipeline, source_path:, phase_path: phase5_path)
+    pipeline = instance_double(DataFix::Pipeline, source_path:, phase_path: phase5_path, season: meeting.season)
     stage('AA', 30, rank: 2)
     expect(described_class.stale?(pipeline)).to be(true)
     expect(described_class.refresh!(pipeline)[:ranks_recomputed_count]).to eq(1)
     expect(described_class.stale?(pipeline)).to be(false)
+  end
+
+  describe 'on a FINA or LEN source (official places of every nation: the ranks are kept as printed)' do
+    let(:names) { Array.new(3) { FFaker::NameIT.last_name.upcase } }
+
+    it 'keeps the printed ranks of a program whose ranks do not follow the times', :aggregate_failures do
+      rows = [stage(names[0], 30, rank: 1), stage(names[1], 31, rank: 5), stage(names[2], 32, rank: 9)]
+      stats = run(international: true)
+      expect(ranks_of(*rows)).to eq([1, 5, 9])
+      expect(stats).to include(ranks_recomputed_count: 0, ranks_unverified_count: 0)
+      expect(stored_meta['ranks']).to include('kept_count' => 1, 'recomputed_count' => 0, 'printed' => {},
+                                              'programs' => { 'individual' => { program_key => { 'status' => 'kept' } } })
+      expect(stored_meta.dig('ranks', 'kept', 0)).to include('program_key' => program_key, 'rows_count' => 2)
+      expect(described_class.new(source_path:, phase5_path:, international: true).stale?).to be(false)
+    end
+
+    it 'keeps a printed rank 0 for a disqualified row' do
+      rows = [stage(names[0], 30, rank: 4), stage(names[1], 31, rank: 0, disqualified: true)]
+      run(international: true)
+      expect(ranks_of(*rows)).to eq([4, 0])
+    end
+
+    it 'is stale when the stored block predates the kept status (Step 5 is rebuilt)' do
+      stage(names[0], 30, rank: 3)
+      run
+      expect(described_class.new(source_path:, phase5_path:, international: true).stale?).to be(true)
+    end
+
+    it 'gives a kept note to the program card', :aggregate_failures do
+      rows = [stage(names[0], 30, rank: 2), stage(names[1], 31, rank: 7)]
+      run(international: true)
+      notes = Import::Phase5Steps::RankNotes.new(stored_meta['ranks'])
+      expect(notes.kept_count).to eq(1)
+      expect(notes.kept.first).to include('program_key' => program_key)
+      expect(notes.note_for('individual', program_key, rows.map(&:reload))).to eq(status: 'kept', changes: [], missing: 0)
+    end
+
+    it 'runs international from the season of the pipeline (refresh!, stale?)' do
+      fina = FactoryBot.create(:season, season_type: GogglesDb::SeasonType.find_by(code: 'MASFINA'))
+      pipeline = instance_double(DataFix::Pipeline, source_path:, phase_path: phase5_path, season: fina)
+      row = stage(names[0], 30, rank: 2)
+      expect(described_class.refresh!(pipeline)[:ranks_recomputed_count]).to eq(0)
+      expect(row.reload.rank).to eq(2)
+      expect(described_class.stale?(pipeline)).to be(false)
+    end
   end
 end

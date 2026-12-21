@@ -9,7 +9,9 @@ module Maintenance
     # 'recompute:ranks'; rule: Recompute::CompetitionRanking, equal times share a rank, rank 0 for a disqualified,
     # out-of-race or timeless result). Fixes the 'results.ranks' finding (the results group is checked again after an apply);
     # also offered as a follow-up button after a 'results.dedupe' or 'badge.merge' apply on the same meeting, never chained.
-    # One click.
+    # One click, except on a FINA or LEN season (Recompute::International): their ranks are the official places among
+    # every nation, re-ranked only by hand, so the dry run shows a red warning (summary 'international') and the apply
+    # asks for the typed text "RERANK <FINA|LEN> <target id>".
     # The console holds the progress lines of the rake task: one line per meeting, with its number of rank updates.
     # Summary: 'meetings' (every meeting listed), 'updates', 'updates_by_meeting' (only the meetings with updates, the
     # most updates first).
@@ -40,6 +42,19 @@ module Maintenance
 
       def subject = season_param? ? ['season', season_param] : ['meeting', meeting_id]
 
+      # 'FINA' | 'LEN' for a target in a FINA/LEN season (Recompute::International: official places among every nation,
+      # only the Italian swimmers imported), else nil.
+      def federation_code
+        return @federation_code if defined?(@federation_code)
+
+        @federation_code = Recompute::International.federation_code(safe { season_id })
+      end
+
+      # A FINA/LEN target asks for the typed text (re-ranking there only by hand); one click otherwise.
+      def confirmation_for(_plan) = federation_code ? :typed : self.class.confirmation
+
+      def typed_token = federation_code ? "RERANK #{federation_code} #{subject.second}" : nil
+
       def label
         return I18n.t('maintenance.operations.ranks_recompute.label_season', id: season_param) if season_param?
 
@@ -55,14 +70,22 @@ module Maintenance
           $stdout.puts("- #{payload}") if event == :meeting
         end
         blank_plan(subjects: [{ 'type' => subject.first, 'id' => subject.second }],
-                   summary: { 'season_id' => ranker.season.id, 'meetings' => ranker.meetings.size,
-                              'updates' => ranker.updates_count, 'updates_by_meeting' => changed_meetings(ranker) },
-                   sql_lines: ranker.sql_log)
+                   summary: summary_of(ranker), warnings: international_warnings, sql_lines: ranker.sql_log)
       end
 
       private
 
       # { 'meeting id' => updates } of the meetings with rank updates only, the most updates first (then by id).
+      # (a FINA/LEN target: 'international', the summary key the dry run page shows as a red warning)
+      def summary_of(ranker)
+        { 'season_id' => ranker.season.id, 'meetings' => ranker.meetings.size, 'updates' => ranker.updates_count,
+          'updates_by_meeting' => changed_meetings(ranker) }.merge(federation_code ? { 'international' => federation_code } : {})
+      end
+
+      def international_warnings
+        federation_code ? [I18n.t('maintenance.operations.ranks_recompute.warnings.international', federation: federation_code)] : []
+      end
+
       def changed_meetings(ranker)
         ranker.updates_by_meeting.select { |_id, count| count.positive? }
               .sort_by { |id, count| [-count, id] }.to_h { |id, count| [id.to_s, count] }

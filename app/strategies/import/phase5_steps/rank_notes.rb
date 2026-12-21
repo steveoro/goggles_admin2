@@ -51,11 +51,13 @@ module Import
       def recomputed = Array(block['recomputed'])
       def unverified = Array(block['unverified'])
       def recomputed_count = block['recomputed_count'].to_i
+      def kept = Array(block['kept'])
+      def kept_count = block['kept_count'].to_i
       def unverified_count = block['unverified_count'].to_i
       def staging = block['staging']
 
-      # { kind => { program key => { 'status' => 'recomputed' | 'unverified', 'missing' => count } } }: every program
-      # whose ranks are not the printed ones, or could not be checked (kinds: KINDS).
+      # { kind => { program key => { 'status' => 'recomputed' | 'unverified' | 'kept', 'missing' => count } } }: every
+      # program whose ranks are not the printed ones, could not be checked, or were kept (FINA/LEN; kinds: KINDS).
       def programs
         value = block['programs']
         value.is_a?(Hash) ? value : {}
@@ -88,11 +90,11 @@ module Import
             .map { |row| [self.class.label_of(kind, row), map[row.import_key].to_i, row.rank.to_i] }
       end
 
-      # The note of a Step 5 program card: nil for a program whose printed ranks stand, else
-      # { status: 'recomputed' | 'unverified', changes: #changes, missing: #missing_count }.
+      # The note of a Step 5 program card: nil for a program whose printed ranks follow the times, else
+      # { status: 'recomputed' | 'unverified' | 'kept', changes: #changes, missing: #missing_count }.
       def note_for(kind, program_key, rows)
         status = status(kind, program_key)
-        return nil unless %w[recomputed unverified].include?(status)
+        return nil unless %w[recomputed unverified kept].include?(status)
 
         { status:, changes: status == 'recomputed' ? changes(kind, rows) : [], missing: missing_count(kind, program_key) }
       end

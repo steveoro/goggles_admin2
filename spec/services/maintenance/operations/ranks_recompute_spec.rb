@@ -67,4 +67,39 @@ RSpec.describe Maintenance::Operations::RanksRecompute do
     expect(described_class.offer_for?(without)).to be(true)
     expect(described_class.offer_for?(FactoryBot.build(:ops_health_finding, check_key: 'results.duplicates'))).to be(false)
   end
+
+  describe 'on a FINA or LEN season (official places: re-ranking only by hand, with a typed confirmation)' do
+    def international_meeting(code)
+      FactoryBot.create(:meeting, season: FactoryBot.create(:season, season_type: GogglesDb::SeasonType.find_by(code:)))
+    end
+
+    it 'asks for RERANK FINA <season id> on a FINA season, with the warning', :aggregate_failures do
+      target = international_meeting('MASFINA')
+      add_results(target, [30, 3], [31, 12])
+      operation = described_class.new(season_id: target.season_id)
+      plan = operation.plan
+      expect(operation.confirmation_for(plan)).to eq(:typed)
+      expect(operation.typed_token).to eq("RERANK FINA #{target.season_id}")
+      expect(plan.summary).to include('international' => 'FINA')
+      expect(plan.warnings).to include(I18n.t('maintenance.operations.ranks_recompute.warnings.international', federation: 'FINA'))
+    end
+
+    it 'asks for RERANK LEN <meeting id> on a meeting of a LEN season' do
+      target = international_meeting('MASLEN')
+      add_results(target, [30, 2])
+      operation = described_class.new(meeting_id: target.id)
+      expect(operation.confirmation_for(operation.plan)).to eq(:typed)
+      expect(operation.typed_token).to eq("RERANK LEN #{target.id}")
+    end
+
+    it 'stays one click on a FIN season, without the international key nor the warning', :aggregate_failures do
+      add_results(meeting, [30, 2])
+      operation = described_class.new(meeting_id: meeting.id)
+      plan = operation.plan
+      expect(operation.confirmation_for(plan)).to eq(:one_click)
+      expect(operation.typed_token).to be_nil
+      expect(plan.summary).not_to have_key('international')
+      expect(plan.warnings).to be_empty
+    end
+  end
 end

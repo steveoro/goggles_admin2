@@ -13,7 +13,7 @@
   # - relay_laps_by_parent_key: Hash of DataImportRelayLap arrays
   # - card_index: Integer, for unique IDs
   # - issue: Boolean, the program is in the issue list (DataFix::IssueDetector): next/previous issue marker
-  # - rank_note: Hash or nil, ranks recomputed / not checked by Phase 5 (Import::Phase5Steps::RankNotes#note_for)
+  # - rank_note: Hash or nil, ranks recomputed / not checked / kept by Phase 5 (Import::Phase5Steps::RankNotes#note_for)
   issue = local_assigns[:issue] == true
   rank_note = local_assigns[:rank_note]
   parts = program_key.split('-')
@@ -87,7 +87,7 @@
           %i.fa.fa-exclamation-triangle
           = "#{total_issue_count} missing data"
       - if rank_note
-        %span.badge.ms-2{ class: rank_note[:status] == 'unverified' ? 'text-bg-warning' : 'text-bg-light text-info' }= t("data_fix.ranks.#{rank_note[:status]}")
+        %span.badge.ms-2{ class: rank_note[:status] == 'recomputed' ? 'text-bg-light text-info' : 'text-bg-warning' }= t("data_fix.ranks.#{rank_note[:status]}")
 
   .collapse{ class: ('show' if has_issues), id: "relay-program-panel-#{card_index}", 'aria-labelledby': "relay-program-header-#{card_index}",
              data: { issue_panel: true } }

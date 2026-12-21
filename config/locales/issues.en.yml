@@ -25,6 +25,7 @@ en:
     msgs:
       update_ok: "Row updated!"
       api_error_with_action: "API: error during %{action_desc}! Check the error log file."
+      international_rank: "%{federation} meeting: the new result has rank 0, its official place among every nation cannot be computed from the Italian swimmers alone. Set it by hand."
     type2b1:
       filtered_swimmers_list: "Swimmers for '%{name}'"
       same_named_teams: "Same-named teams"
