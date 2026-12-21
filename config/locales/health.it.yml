@@ -335,7 +335,7 @@ it:
           title: "Posizioni non coerenti con i tempi"
           finding: "Meeting %{id} %{description}: %{invalid} risultati squalificati o senza tempo valido con una posizione, %{wrong} risultati con posizione errata"
           finding_international: "Meeting %{id} %{description} (%{federation}): %{wrong} posizioni con salti, mantenute così (posizioni ufficiali, importati solo gli atleti italiani)"
-          howto: "Un risultato squalificato, fuori gara o senza tempo deve avere posizione 0 (altrimenti sul sito pubblico compare una medaglia), le altre posizioni seguono i tempi (tempi uguali, stessa posizione, la successiva viene saltata). \"Ricalcola le posizioni\" mostra prima gli UPDATE del meeting; non scrive nulla finché non confermi. In una stagione FINA o LEN le posizioni sono quelle ufficiali fra tutte le nazioni (sono importati solo gli atleti italiani): i salti sono attesi e restano così, mostrati come info. Se il ricalcolo è davvero necessario, l'unico modo è \"Ricalcola posizioni\", che chiede allora una conferma digitata."
+          howto: "Un risultato squalificato, fuori gara o senza tempo deve avere posizione 0 (altrimenti sul sito pubblico compare una medaglia), le altre posizioni seguono i tempi (tempi uguali, stessa posizione, la successiva viene saltata). \"Ricalcola posizioni\" mostra prima gli UPDATE del meeting; non scrive nulla finché non confermi. In una stagione FINA o LEN le posizioni sono quelle ufficiali fra tutte le nazioni (sono importati solo gli atleti italiani): i salti sono attesi e restano così, mostrati come info. Se il ricalcolo è davvero necessario, l'unico modo è \"Ricalcola posizioni\", che chiede allora una conferma digitata."
       season:
         setup:
           title: "Preparazione stagione"

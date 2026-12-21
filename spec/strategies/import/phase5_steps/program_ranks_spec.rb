@@ -204,6 +204,16 @@ RSpec.describe Import::Phase5Steps::ProgramRanks do
       expect(described_class.new(source_path:, phase5_path:, international: true).stale?).to be(true)
     end
 
+    # (0.20.44) the Step 5 alert shows the count only for such a block, else asks for a rebuild
+    it 'says whether the stored block keeps every printed rank (RankNotes#printed_kept?)', :aggregate_failures do
+      stage(names[0], 30, rank: 3)
+      run
+      expect(Import::Phase5Steps::RankNotes.new(stored_meta['ranks']).printed_kept?).to be(false)
+      run(international: true)
+      expect(Import::Phase5Steps::RankNotes.new(stored_meta['ranks']).printed_kept?).to be(true)
+      expect(Import::Phase5Steps::RankNotes.new(nil).printed_kept?).to be(false)
+    end
+
     it 'gives a kept note to the program card', :aggregate_failures do
       rows = [stage(names[0], 30, rank: 2), stage(names[1], 31, rank: 7)]
       run(international: true)

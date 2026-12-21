@@ -61,12 +61,16 @@ module DataFix
     end
 
     # True when the two swimmer keys can be the same source swimmer (see the module comment).
-    def same_swimmer?(key_a, key_b, team_ids: nil, cut: true)
+    # (0.20.44) +years+ ([year_a, year_b], the years on the cards) can only keep two keys apart: never the same swimmer
+    # when the cards (or the key, for a card without one) give two years (the operator may give a yearless relay key
+    # another year). Two keys printed with two years stay apart whatever their cards say: the Step 3 question decides
+    # (#new_swimmer_twins, 0.20.42).
+    def same_swimmer?(key_a, key_b, team_ids: nil, cut: true, years: nil)
       return true if key_a == key_b
 
       identity_a = identity(key_a)
       identity_b = identity(key_b)
-      return false if identity_a.nil? || identity_b.nil?
+      return false if identity_a.nil? || identity_b.nil? || years_differ?(identity_a, identity_b, years)
 
       same_names = identity_a[0, 2] == identity_b[0, 2] && (identity_a[2].nil? || identity_b[2].nil? || identity_a[2] == identity_b[2])
       same_names ||= cut && width_cut?(identity_a, identity_b) && [gender_of(key_a), gender_of(key_b)].compact.uniq.size < 2
@@ -159,7 +163,8 @@ module DataFix
         next false unless twin
 
         swimmer['same_swimmer_as'] = twin['key']
-        swimmer['same_swimmer_cut'] = true unless twin['key'] == swimmer['alias_of'] || same_swimmer?(twin['key'], swimmer['key'], team_ids:, cut: false)
+        swimmer['same_swimmer_cut'] = true unless twin['key'] == swimmer['alias_of'] ||
+                                                  same_swimmer?(twin['key'], swimmer['key'], team_ids:, cut: false, years: card_years(twin, swimmer))
         true
       end
     end
@@ -202,7 +207,8 @@ module DataFix
       return alias_target if alias_target
 
       same = lambda do |other, cut|
-        other['key'].present? && other['key'] != key && !apart?(swimmer, other) && same_swimmer?(other['key'], key, team_ids:, cut:)
+        other['key'].present? && other['key'] != key && !apart?(swimmer, other) &&
+          same_swimmer?(other['key'], key, team_ids:, cut:, years: card_years(other, swimmer))
       end
       candidates.find { |other, _other_index| other['swimmer_id'].to_i.positive? && same.call(other, false) }&.first ||
         better_new_twin(candidates, key, index, ->(other) { same.call(other, true) })
@@ -220,15 +226,15 @@ module DataFix
     end
 
     # [new entry, bound entry] of +fresh+ and +bound+ whose names are one cut by the column width (same last name, year,
-    # team and gender), the bound entries looked up by last name and year.
+    # team and gender), the bound entries looked up by last name and year. (0.20.44) The years of the cards.
     def bound_cut_pairs(fresh, bound, team_ids)
-      by_name = bound.group_by { |entry| identity(entry['key'])&.values_at(0, 2) }
+      by_name = bound.group_by { |entry| card_identity(entry)&.values_at(0, 2) }
       fresh.flat_map do |entry|
-        identity_a = identity(entry['key'])
+        identity_a = card_identity(entry)
         next [] unless identity_a
 
         Array(by_name[identity_a.values_at(0, 2)]).filter_map do |bound_entry|
-          identity_b = identity(bound_entry['key'])
+          identity_b = card_identity(bound_entry)
           [entry, bound_entry] if width_cut?(identity_a, identity_b) && same_gender?(entry, bound_entry) &&
                                   same_team?(entry['key'], bound_entry['key'], identity_a[3], identity_b[3], team_ids)
         end
@@ -294,6 +300,28 @@ module DataFix
 
       entry['year_of_birth'].to_i.positive? ? entry['year_of_birth'].to_i : identity[2]
     end
+
+    # (0.20.44) +identity+ with +year+ in place of its year when positive (nil for a nil +identity+).
+    def with_year(identity, year)
+      return identity if identity.nil? || !year.to_i.positive?
+
+      identity.dup.tap { |copy| copy[2] = year.to_i }
+    end
+
+    # (0.20.44) True when the years of two identities, each replaced by its card year of +years+ when positive, are
+    # both known and differ.
+    def years_differ?(identity_a, identity_b, years)
+      year_a, year_b = [identity_a[2], identity_b[2]].zip(Array(years)).map do |key_year, card_year|
+        card_year.to_i.positive? ? card_year.to_i : key_year
+      end
+      year_a.present? && year_b.present? && year_a != year_b
+    end
+
+    # (0.20.44) The identity of the key of +entry+ with the year of its card (#card_year).
+    def card_identity(entry) = with_year(identity(entry['key']), entry['year_of_birth'])
+
+    # (0.20.44) [year of the card of +entry_a+, of +entry_b+] for #same_swimmer? (nil when a card has none).
+    def card_years(entry_a, entry_b) = [entry_a, entry_b].map { |entry| entry['year_of_birth'].to_i.positive? ? entry['year_of_birth'].to_i : nil }
 
     # [LAST, FIRST] as on the card (the operator may have edited them), the key's when blank.
     def card_names(entry, identity)

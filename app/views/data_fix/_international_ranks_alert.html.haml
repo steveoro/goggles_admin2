@@ -7,10 +7,15 @@
   #
   # == Params:
   # - federation: 'FINA' | 'LEN'
-  # - kept_count: programs whose printed ranks have gaps (RankNotes#kept_count)
+  # - kept_count: programs whose printed ranks have gaps (RankNotes#kept_count); nil when the stored ranks were
+  #   computed before the rule (RankNotes#printed_kept? false, 0.20.44): the alert asks for a Step 5 rebuild instead
 
 .alert.alert-warning.d-flex.gap-2#international-ranks-alert{ role: 'status', data: { federation: } }
   %i.fa-solid.fa-earth-europe.mt-1{ 'aria-hidden': 'true' }
   %div
     %strong= t('data_fix.ranks.international_title', federation:)
-    %span.d-block= t('data_fix.ranks.international_body', count: kept_count.to_i)
+    %span.d-block= t('data_fix.ranks.international_body')
+    - if kept_count.nil?
+      %span.d-block.fw-semibold= t('data_fix.ranks.international_rebuild')
+    - else
+      %span.d-block= t('data_fix.ranks.international_count', count: kept_count.to_i)

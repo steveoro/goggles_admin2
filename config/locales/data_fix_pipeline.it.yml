@@ -122,7 +122,12 @@ it:
       kept: Mantenute le posizioni stampate (FINA/LEN)
       kept_hint: 'Le posizioni stampate sono quelle ufficiali fra tutte le nazioni (sono importati solo gli atleti italiani): i salti sono attesi, non si ricalcola nulla.'
       international_title: 'Meeting %{federation}: le posizioni restano quelle stampate.'
-      international_body: 'Sono importati solo gli atleti italiani, quindi le posizioni sono quelle ufficiali fra tutte le nazioni e possono avere salti (%{count} programmi qui). Nulla le rinumera da solo. Se il ricalcolo è davvero necessario, l''unico modo è "Ricalcola posizioni" manuale in Operazioni dopo il commit: chiede una conferma digitata.'
+      international_body: 'Sono importati solo gli atleti italiani, quindi le posizioni sono quelle ufficiali fra tutte le nazioni e possono avere salti. Nulla le rinumera da solo. Se il ricalcolo è davvero necessario, l''unico modo è "Ricalcola posizioni" manuale in Operazioni dopo il commit: chiede una conferma digitata.'
+      international_count:
+        zero: 'Nessun programma qui ha salti nelle posizioni.'
+        one: '1 programma qui ha salti nelle posizioni.'
+        other: '%{count} programmi qui hanno salti nelle posizioni.'
+      international_rebuild: 'Le posizioni di questa pagina sono state calcolate prima di questa regola: ricostruisci lo step 5 per ripristinare quelle stampate.'
     pdf_reextract:
       title: 'PDF dei risultati estratto con una versione precedente.'
       text: 'Il commit rifiuta questa sorgente: estrai di nuovo %{name}. La nuova sorgente sostituisce questa (il vecchio file resta come backup) e gli step vengono ricostruiti da essa: preparala, o riapri gli step.'

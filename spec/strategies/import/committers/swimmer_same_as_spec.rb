@@ -79,6 +79,25 @@ RSpec.describe Import::Committers::Swimmer do
     expect(stats[:swimmers_same_as]).to eq(0)
   end
 
+  # (0.20.44) The card's year, not the key's: a yearless relay key the operator gave another year is another swimmer.
+  context 'with a yearless relay key' do
+    let(:yearless_key) { "|#{last_name}|#{first_name}||#{long_team}" }
+
+    it 'inserts it as another swimmer when its card has another year' do
+      committer.commit(swimmer_hash(short_key))
+
+      expect { committer.commit(swimmer_hash(yearless_key).merge('year_of_birth' => 2001)) }.to change(GogglesDb::Swimmer, :count).by(1)
+      expect(stats.values_at(:swimmers_created, :swimmers_same_as)).to eq([2, 0])
+    end
+
+    it 'gives it the id of the whole key when its card has the same year or none' do
+      first_id = committer.commit(swimmer_hash(short_key))
+
+      expect { committer.commit(swimmer_hash(yearless_key)) }.not_to change(GogglesDb::Swimmer, :count)
+      expect(committer.commit(swimmer_hash(yearless_key.sub('||', '| |')).merge('year_of_birth' => nil))).to eq(first_id)
+    end
+  end
+
   it 'does not take the id of a key of the other gender' do
     committer.commit(swimmer_hash(short_key))
 

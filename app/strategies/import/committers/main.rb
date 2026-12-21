@@ -518,36 +518,45 @@ module Import
       # Overall team ranking: commits the Phase 2 'team_scores' (PDF-derived sources only) as
       # MeetingTeamScore rows for the committed meeting, last as in the legacy flow.
       # A score whose team (or affiliation) can't be resolved is skipped, counted and logged:
-      # it never halts the commit.
+      # it never halts the commit. (0.20.44) So is a later score of a team already scored in this run (a team
+      # printed two ways, DataFix::TeamAliases, ranked under both keys): one row per team, the first printed rank.
       def commit_team_scores
         scores = Array(phase2_data&.dig('data', 'team_scores'))
         return if scores.empty? || @meeting.nil?
 
         Rails.logger.info("[Main] Committing #{scores.size} team scores")
         teams_by_key = Array(phase2_data.dig('data', 'teams')).index_by { |team| team['key'] }
+        scored = {} # team_id => the score committed for it
         scores.each_with_index do |score_hash, idx|
           team_key = score_hash['team_key']
           team_hash = teams_by_key[team_key]
           # No Phase 2 entry (team removed in review) => orphan score: never resolve it through the
           # loose full-text fallback of the Team committer, which could pick an unrelated team.
           team_id = team_hash ? resolve_team_id(team_hash['team_id'], team_key) : nil
+          if (first = scored[team_id.to_i])
+            skip_team_score!(score_hash, "same team as '#{first['team_key']}' (rank #{first['rank']})")
+            next broadcast_progress('Committing Team Scores...', idx + 1, scores.size)
+          end
+
           team_affiliation_id = nil
           team_affiliation_id = resolve_team_affiliation_id_for_result(team_id:, team_key:, create_missing: true) if team_id.to_i.positive?
 
           if team_id.to_i.positive? && team_affiliation_id.to_i.positive?
             meeting_team_score_committer.commit(score_hash, meeting_id: @meeting.id, season_id: @season_id,
                                                             team_id:, team_affiliation_id:)
+            scored[team_id.to_i] = score_hash
           else
-            @stats[:team_scores_skipped] += 1
-            @logger.log_operation(
-              action: 'team_score_skipped',
-              details: "rank #{score_hash['rank']}, team '#{team_key}': " \
-                       "unresolved #{team_id.to_i.positive? ? 'team affiliation' : 'team'}"
-            )
-            Rails.logger.warn("[Main] Team score skipped (rank #{score_hash['rank']}, team_key=#{team_key}): unresolved team/affiliation")
+            skip_team_score!(score_hash, "unresolved #{team_id.to_i.positive? ? 'team affiliation' : 'team'}")
           end
           broadcast_progress('Committing Team Scores...', idx + 1, scores.size)
         end
+      end
+
+      # Counts and logs a team score left out of the commit, with the +reason+.
+      def skip_team_score!(score_hash, reason)
+        @stats[:team_scores_skipped] += 1
+        @logger.log_operation(action: 'team_score_skipped', details: "rank #{score_hash['rank']}, team '#{score_hash['team_key']}': #{reason}")
+        Rails.logger.warn("[Main] Team score skipped (rank #{score_hash['rank']}, team_key=#{score_hash['team_key']}): #{reason}")
       end
       # -----------------------------------------------------------------------
 

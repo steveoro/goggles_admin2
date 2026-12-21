@@ -15,7 +15,7 @@ RSpec.describe DataFix::ResultsController do
   after(:each) { FileUtils.rm_rf(temp_dir) }
 
   # The source and its Phase 1 / Phase 5 files in the folder of +season+; ranks staged out of step with the times.
-  def prepare_source(season)
+  def prepare_source(season, staged: true)
     source_path = File.join(temp_dir, season.id.to_s, 'ranks_source.json')
     FileUtils.mkdir_p(File.dirname(source_path))
     File.write(source_path, JSON.generate('layoutType' => 4, 'events' => []))
@@ -25,7 +25,7 @@ RSpec.describe DataFix::ResultsController do
                                                                            'category_code' => 'M25', 'gender_code' => 'M', 'relay' => false,
                                                                            'result_count' => 2 }
                                                                        ]))
-    [[57, 4], [58, 9]].each_with_index do |(seconds, rank), index|
+    (staged ? [[57, 4], [58, 9]] : []).each_with_index do |(seconds, rank), index|
       GogglesDb::DataImportMeetingIndividualResult.create!(import_key: "#{program_key}/#{FFaker::NameIT.last_name.upcase}#{index}",
                                                            phase_file_path: source_path, meeting_program_key: program_key,
                                                            minutes: 0, seconds:, hundredths: 0, rank:)
@@ -39,9 +39,17 @@ RSpec.describe DataFix::ResultsController do
     get review_results_path(file_path: prepare_source(season_of('MASFINA')), phase5_v2: 1, filter_issues: 0)
     expect(response).to be_successful
     alert = response.parsed_body.at_css('#international-ranks-alert')
-    expect(alert.text.squish).to include(I18n.t('data_fix.ranks.international_title', federation: 'FINA'))
+    expect(alert.text.squish).to include(I18n.t('data_fix.ranks.international_title', federation: 'FINA'),
+                                         I18n.t('data_fix.ranks.international_count', count: 1))
     ranks = GogglesDb::DataImportMeetingIndividualResult.where(meeting_program_key: program_key).order(:seconds).pluck(:rank)
     expect(ranks).to eq([4, 9])
+  end
+
+  # (0.20.44) no ranks at all
+  it 'shows no such alert for a result-free FINA source' do
+    get review_results_path(file_path: prepare_source(season_of('MASFINA'), staged: false), phase5_v2: 1, filter_issues: 0)
+    expect(response).to be_successful
+    expect(response.parsed_body.at_css('#international-ranks-alert')).to be_nil
   end
 
   it 'shows no such alert for a FIN source, whose ranks are recomputed from the times', :aggregate_failures do

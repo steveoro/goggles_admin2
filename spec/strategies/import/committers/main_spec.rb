@@ -575,6 +575,21 @@ RSpec.describe Import::Committers::Main do
       expect(committer.logger.entries.last[:entity_key]).to include('Removed Team QQZX 4711')
     end
 
+    # (0.20.44) a source ranking both keys of a team printed two ways (DataFix::TeamAliases): one row per team
+    it 'commits the first score of a team only: a later score of the same team is skipped and logged', :aggregate_failures do
+      second = score_hash.merge('team_key' => 'Ranked Team Alias', 'rank' => 7, 'ind_score' => 10.0, 'overall_score' => 12.0)
+      prepare_committer('teams' => [{ 'key' => 'Ranked Team', 'team_id' => team_affiliation.team_id },
+                                    { 'key' => 'Ranked Team Alias', 'team_id' => team_affiliation.team_id }],
+                        'team_scores' => [score_hash, second])
+
+      committer.send(:commit_team_scores)
+
+      expect(GogglesDb::MeetingTeamScore.where(meeting_id: meeting.id).pluck(:rank)).to eq([1])
+      expect(committer.stats).to include(team_scores_created: 1, team_scores_updated: 0, team_scores_skipped: 1)
+      expect(committer.logger.entries.last).to include(action: 'team_score_skipped')
+      expect(committer.logger.entries.last[:entity_key]).to include("rank 7, team 'Ranked Team Alias'", "'Ranked Team' (rank 1)")
+    end
+
     it 'is a no-op when the Phase 2 data has no team_scores' do
       prepare_committer('teams' => [{ 'key' => 'Ranked Team', 'team_id' => team_affiliation.team_id }])
 

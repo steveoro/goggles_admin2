@@ -67,8 +67,12 @@ RSpec.describe Import::Phase5Steps::RankAssigner do
   end
 
   describe 'built by the populator' do
+    let(:tmp_root) { Dir.mktmpdir }
+
+    after(:each) { FileUtils.rm_rf(tmp_root) }
+
     def populator_for(folder)
-      dir = File.join(Dir.mktmpdir, folder)
+      dir = File.join(tmp_root, folder)
       Import::Phase5Populator.new(source_path: File.join(dir, 'meet-lt4.json'), phase1_path: File.join(dir, 'meet-lt4-phase1.json'),
                                   phase2_path: File.join(dir, 'meet-lt4-phase2.json'), phase3_path: File.join(dir, 'meet-lt4-phase3.json'),
                                   phase4_path: File.join(dir, 'meet-lt4-phase4.json'))

@@ -65,6 +65,45 @@ RSpec.describe DataFix::SharedSwimmerIds do
     end
   end
 
+  # (0.20.44) The years of the cards, not of the keys: the operator may give a yearless relay key another year (the
+  # Step 3 questions read the cards since 0.20.42).
+  describe 'the years of the cards' do
+    let(:last_name) { "#{FFaker::NameIT.last_name} #{FFaker::NameIT.last_name}".upcase }
+    let(:first_name) { FFaker::NameIT.first_name.upcase }
+    let(:whole_key) { "M|#{last_name}|#{first_name}|1980|Team Card" }
+    let(:yearless_key) { "|#{last_name}|#{first_name}||Team Card" }
+
+    it 'can only keep two keys apart' do
+      expect(described_class.same_swimmer?(whole_key, yearless_key, years: [1980, 1975])).to be(false)
+      expect(described_class.same_swimmer?(whole_key, yearless_key, years: [nil, 1975])).to be(false)
+      expect(described_class.same_swimmer?(whole_key, yearless_key, years: [1980, nil])).to be(true)
+      expect(described_class.same_swimmer?(whole_key, whole_key.sub('|1980|', '|1908|'), years: [1980, 1980])).to be(false)
+    end
+
+    it 'keep a yearless key whose card has another year apart from a new or a bound key', :aggregate_failures do
+      [nil, 42].each do |whole_id|
+        entries = [entry(whole_key, whole_id), entry(yearless_key, nil).merge('year_of_birth' => 1975)]
+        expect(described_class.annotate_same_swimmers!(entries)).to eq(0)
+        expect(entries.last).not_to have_key('same_swimmer_as')
+      end
+    end
+
+    it 'still mark a yearless key whose card has no year or the same year', :aggregate_failures do
+      [nil, '1980'].each do |year|
+        entries = [entry(whole_key, nil), entry(yearless_key, nil).merge('year_of_birth' => year)]
+        expect(described_class.annotate_same_swimmers!(entries)).to eq(1)
+        expect(entries.last['same_swimmer_as']).to eq(whole_key)
+      end
+    end
+
+    it 'ask about two keys printed with two years whose cards say the same one, never mark them (0.20.42)' do
+      other_key = whole_key.sub('|1980|', '|1908|')
+      entries = [entry(whole_key, nil), entry(other_key, nil).merge('year_of_birth' => 1980)]
+      expect(described_class.annotate_same_swimmers!(entries)).to eq(0)
+      expect(described_class.new_swimmer_twins(entries)).to eq(["#{whole_key} + #{other_key}"])
+    end
+  end
+
   describe '.team_ids_for' do
     it 'maps the bound Phase 2 team keys to their team id (first entry of a key wins)' do
       teams = [{ 'key' => 'A', 'team_id' => 5 }, { 'key' => 'B', 'team_id' => nil }, { 'key' => 'A', 'team_id' => 6 }, { 'key' => 'C', 'team_id' => '7' }]
@@ -190,6 +229,12 @@ RSpec.describe DataFix::SharedSwimmerIds do
       expect(described_class.same_swimmer?(full_key, cut_key.sub(/\AM\|/, 'F|'))).to be(false)
       expect(described_class.same_swimmer?(full_key, cut_key.delete_suffix("|#{team}"))).to be(false)
       expect(described_class.same_swimmer?(full_key, cut_key, cut: false)).to be(false)
+    end
+
+    # (0.20.44) the card years
+    it 'asks no question for a new whole name whose card has another year than the bound cut one' do
+      entries = [entry(cut_key, 42), entry(full_key, nil).merge('year_of_birth' => 2005)]
+      expect(described_class.new_swimmer_twins(entries)).to be_empty
     end
 
     it 'never folds a new key onto a bound key by the cut alone: the pair waits for the operator' do

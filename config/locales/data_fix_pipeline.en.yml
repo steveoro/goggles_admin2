@@ -122,7 +122,12 @@ en:
       kept: Printed ranks kept (FINA/LEN)
       kept_hint: 'The printed ranks are the official places among every nation (only the Italian swimmers are imported): gaps are expected, nothing is recomputed.'
       international_title: '%{federation} meeting: the ranks are kept as printed.'
-      international_body: 'Only the Italian swimmers are imported, so the ranks are the official places among every nation and may have gaps (%{count} programs here). Nothing renumbers them on its own. If re-ranking is really required, the only way is the manual "Recompute ranks" in Operations after the commit: it asks for a typed confirmation.'
+      international_body: 'Only the Italian swimmers are imported, so the ranks are the official places among every nation and may have gaps. Nothing renumbers them on its own. If re-ranking is really required, the only way is the manual "Recompute ranks" in Operations after the commit: it asks for a typed confirmation.'
+      international_count:
+        zero: 'No program here has gaps in its ranks.'
+        one: '1 program here has gaps in its ranks.'
+        other: '%{count} programs here have gaps in their ranks.'
+      international_rebuild: 'The ranks on this page were computed before this rule: rebuild Step 5 to restore the printed ones.'
     pdf_reextract:
       title: 'Result PDF extracted by an older version.'
       text: 'The commit refuses this source: extract %{name} again. The new source replaces this one (the old file is kept as a backup) and the steps are rebuilt from it: Prepare it, or open the steps again.'

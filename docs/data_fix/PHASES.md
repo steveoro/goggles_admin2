@@ -334,7 +334,9 @@ TeamAffiliation.create\!(...)  # Only create if missing
 ```
 
 `team_scores` is deduplicated on the legacy key `"<rank>-<team_key>"` (first row wins) and sorted by rank.
-Phase 2 files without the key are valid: Phase 6 simply commits no team scores.
+Phase 2 files without the key are valid: Phase 6 simply commits no team scores. The commit stores one row per team
+(0.20.44): a later score of a team already scored (a team printed two ways ranked under both keys) is skipped and
+logged (`team_score_skipped`, "same team as ..."), so the first printed rank stays.
 
 ---
 
@@ -378,7 +380,9 @@ Phase 2 files without the key are valid: Phase 6 simply commits no team scores.
   when both team keys are bound to the same team id in Step 2 (`SharedSwimmerIds.same_swimmer?(..., team_ids:)`,
   `team_ids_for`): such keys never make a shared id, and a new swimmer under two keys is marked on the second card
   (pill **Same swimmer as another key**, `same_swimmer_as`, computed in memory by `annotate_same_swimmers!`) and counted
-  once among the new swimmers of the verdict. The commit creates it once (see *Phase 6*, swimmers).
+  once among the new swimmers of the verdict. The commit creates it once (see *Phase 6*, swimmers). The years on the
+  cards can only keep two keys apart (0.20.44, `same_swimmer?(..., years:)`): a yearless relay key whose card you gave
+  another year is another swimmer, on the Step 3 marks, the cut pairs and the commit alike.
 - **A name cut by the column width (0.20.35).** A new swimmer printed whole in one event and cut in another
   (`FRANCESCO GIUSEPPE` / `FRANCESCO GIUS`) is one swimmer: same last name, same year and team (on both keys), no
   other gender, and the shorter "LAST FIRST" a cut of the longer one with at least 15 characters

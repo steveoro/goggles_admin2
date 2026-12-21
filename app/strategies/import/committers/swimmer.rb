@@ -43,6 +43,7 @@ module Import
         @gender_by_key = {} # swimmer_key → gender_type_id committed (nil when unknown)
         @created_ids = Set.new # (0.20.35) ids of the rows inserted in this run (the only ones a cut name may complete)
         @apart_by_key = {} # (0.20.35) swimmer_key → the keys its card calls other swimmers ('not_twin_of')
+        @year_by_key = {} # (0.20.44) swimmer_key → year of birth committed (the card's, not the key's)
       end
       # -----------------------------------------------------------------------
 
@@ -103,10 +104,11 @@ module Import
           end
           store_id(swimmer_key, swimmer_id.to_i)
           @gender_by_key[swimmer_key] = existing_row.gender_type_id
+          @year_by_key[swimmer_key] = existing_row.year_of_birth
           return swimmer_id.to_i
         end
 
-        same_key = same_swimmer_key(swimmer_key, attributes['gender_type_id'], swimmer_hash['alias_of'])
+        same_key = same_swimmer_key(swimmer_key, attributes, swimmer_hash['alias_of'])
         return reuse_same_swimmer!(swimmer_key, same_key, attributes) if same_key
 
         # Create new row:
@@ -136,24 +138,28 @@ module Import
         Rails.logger.info("[Swimmer] Created ID=#{model_row.id}, #{model_row.complete_name}")
         store_id(swimmer_key, model_row.id)
         @gender_by_key[swimmer_key] = model_row.gender_type_id
+        @year_by_key[swimmer_key] = model_row.year_of_birth
         model_row.id
       end
       # -----------------------------------------------------------------------
 
       private
 
-      # The key committed in this run that is the same swimmer as +swimmer_key+ (gender +gender_type_id+), or nil: the
-      # operator's answer first (+alias_of+, the Phase 3 card 'alias_of', 0.20.35), then DataFix::SharedSwimmerIds,
-      # never a key either card calls another swimmer ('not_twin_of'), and by the cut rule only a row inserted in this
-      # run (a DB swimmer takes a cut name's key on the operator's answer only).
-      def same_swimmer_key(swimmer_key, gender_type_id, alias_of = nil)
+      # The key committed in this run that is the same swimmer as +swimmer_key+ (card +attributes+: gender and year), or
+      # nil: the operator's answer first (+alias_of+, the Phase 3 card 'alias_of', 0.20.35), then
+      # DataFix::SharedSwimmerIds with the years committed and on the card (0.20.44: a yearless relay key the operator
+      # gave another year is another swimmer), never a key either card calls another swimmer ('not_twin_of'), and by
+      # the cut rule only a row inserted in this run (a DB swimmer takes a cut name's key on the operator's answer only).
+      def same_swimmer_key(swimmer_key, attributes, alias_of = nil)
         return alias_of if alias_of.present? && alias_of != swimmer_key && @id_by_key.key?(alias_of)
 
+        gender_type_id = attributes['gender_type_id']
         team_ids = ->(team_key) { @team_committer&.resolve_id(team_key) }
         @id_by_key.find do |key, committed_id|
           committed_gender = @gender_by_key[key]
           !apart?(key, swimmer_key) && (committed_gender.nil? || gender_type_id.nil? || committed_gender == gender_type_id.to_i) &&
-            DataFix::SharedSwimmerIds.same_swimmer?(key, swimmer_key, team_ids:, cut: @created_ids.include?(committed_id))
+            DataFix::SharedSwimmerIds.same_swimmer?(key, swimmer_key, team_ids:, cut: @created_ids.include?(committed_id),
+                                                                      years: [@year_by_key[key], attributes['year_of_birth']])
         end&.first
       end
 
@@ -170,6 +176,7 @@ module Import
         complete_names!(swimmer_id, attributes)
         store_id(swimmer_key, swimmer_id)
         @gender_by_key[swimmer_key] = @gender_by_key[same_key]
+        @year_by_key[swimmer_key] = @year_by_key[same_key]
         stats[:swimmers_same_as] = stats[:swimmers_same_as].to_i + 1
         sql_log << "-- Swimmer ID=#{swimmer_id}: '#{swimmer_key}' is the same swimmer as '#{same_key}' (not inserted twice)".gsub(/[\r\n]+/, ' ')
         logger.log_success(entity_type: 'Swimmer', entity_id: swimmer_id, action: 'same swimmer as another key', entity_key: swimmer_key)

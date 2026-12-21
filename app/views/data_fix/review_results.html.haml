@@ -57,7 +57,8 @@
   = render(data_fix_stepper(5))
   = render(DataFix::PdfReextractComponent.new(source_path: @source_path, id: 'data-fix-step5-pdf-reextract')) if pdf_outdated
   = render(partial: 'data_fix/international_ranks_alert',
-           locals: { federation: @international_federation, kept_count: rank_notes.kept_count }) if @international_federation
+           locals: { federation: @international_federation,
+                     kept_count: (rank_notes.kept_count if rank_notes.printed_kept?) }) if @international_federation && !@result_free
   = render(DataFix::IssueNavComponent.new(nav: @issue_nav)) do |nav|
     - nav.with_toggle do
       - unless @result_free || @total_programs_count.to_i.zero?

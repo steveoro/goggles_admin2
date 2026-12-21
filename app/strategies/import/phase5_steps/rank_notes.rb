@@ -53,6 +53,11 @@ module Import
       def recomputed_count = block['recomputed_count'].to_i
       def kept = Array(block['kept'])
       def kept_count = block['kept_count'].to_i
+
+      # (0.20.44) True when the block keeps every printed rank (no program recomputed nor unverified), as a block
+      # written for a FINA/LEN source by 0.20.43 or later does; false without a block (the Step 5 alert then asks for a
+      # rebuild instead of giving a count).
+      def printed_kept? = present? && recomputed_count.zero? && unverified_count.zero?
       def unverified_count = block['unverified_count'].to_i
       def staging = block['staging']
 

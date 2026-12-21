@@ -365,3 +365,39 @@ Steve's go of 2026-12-21 ("I agree with your rulings, I've already pushed the co
 
 - [x] CHANGELOG 0.20.42, `lib/version.rb` PATCH '42', the Data-Fix and Spec focus groups lines removed from deferred-minors (the `store_apart!` line closed by its ruling), docs (`docs/data_fix/PHASES.md` if it names the rules changed).
 - [x] Focus groups `--tag data_import --tag guards`, rubocop on the changed files; commit; final review (opus); one fix pass; commit.
+
+---
+
+## Round 2: the minors left by 0.20.37-0.20.43 (operator's decision of 2026-12-21: "We can tackle any code-related deferred minor first")
+
+Every line still in `docs/plans/deferred-minors.md` is code (none is a stored-data fix). Same rules as round 1 (Global Constraints above), one version per area, most data-sensitive first:
+
+| Version | Area | Sections of deferred-minors.md |
+|---|---|---|
+| 0.20.44 | Data-Fix and FINA/LEN ranks | Data-Fix (left by 0.20.42), Ranks of the FINA and LEN seasons (left by 0.20.43) |
+| 0.20.45 | PDF reader and PDF rake tasks | PDF rake tasks, PDF reader (0.20.41 regression run, 0.20.38 final review) |
+| 0.20.46 | crawls and external watchers | FICR and Go&Swim crawls (0.20.39 final review), External watchers (0.20.40 final review) |
+
+### Review Focus (0.20.44)
+
+1. A yearless relay key whose card has no year still takes the id of the whole key (0.20.12 / 0.20.35 behaviour).
+2. Two keys printed with two years whose cards give the same year still ask the 0.20.42 question; nothing folds them silently.
+3. A bound swimmer (DB row) keeps its own year in the commit's fold, whatever the key says.
+4. A source ranking each team once commits the same team scores as before.
+5. A FIN source never shows the FINA/LEN alert; a FINA source with current ranks shows the count.
+
+### Task 35: card years in the same-swimmer rule
+
+`SharedSwimmerIds.same_swimmer?(key_a, key_b, team_ids:, cut:, years: [card_a, card_b])`: the years can only keep two keys apart (`years_differ?`: card year, else key year, both known and different). Used by `same_swimmer_of` and the `same_swimmer_cut` check (`card_years`), by `bound_cut_pairs` (`card_identity`) and by `Committers::Swimmer#same_swimmer_key` (`@year_by_key`, the committed year). Tests: `shared_swimmer_ids_spec` 'the years of the cards', the cut describe, `swimmer_same_as_spec` 'with a yearless relay key'. `VERDICT_VERSION` 11.
+
+### Task 36: one team score per team
+
+`Committers::Main#commit_team_scores` keeps the first score of each team id; a later one goes through `skip_team_score!` ("same team as '<key>' (rank <n>)"). Test: `main_spec` 'commits the first score of a team only'.
+
+### Task 37: the FINA/LEN alert
+
+`RankNotes#printed_kept?`; the alert gets `kept_count: nil` for a block that is not, and is not rendered on a result-free source; `international_count` (zero / one / other), `international_rebuild`; the two nits. Tests: the alert view spec, the international request spec, `program_ranks_spec`.
+
+### Task 38: docs and release
+
+PHASES.md (card years, team scores), CHANGELOG, version 0.20.44, the fixed lines out of `deferred-minors.md`.
