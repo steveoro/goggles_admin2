@@ -133,12 +133,14 @@ module Import
                   count: hits[:swimmers].size, phase: 3, details: hits[:swimmers])
     end
 
-    # (one query for all the new teams; MySQL compares the names case-insensitively; 0.20.42: an alias key is left out,
-    # the commit creates the canonical team only, DataFix::TeamAliases)
+    # (one query for all the new teams; MySQL compares the names case-insensitively; 0.20.42: an alias key of a group
+    # bound to a DB team is left out, the commit creates nothing for it (DataFix::TeamAliases); the alias keys of a new
+    # group are looked up, a DB team named as one of them is the club the commit would create twice)
     def team_name_hits # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity,Metrics/PerceivedComplexity
       aliases = DataFix::TeamAliases.aliases(Array(phase2['teams']))
+      bound_keys = Array(phase2['teams']).select { |team| team['team_id'].present? }.to_set { |team| team['key'] }
       candidates = Array(phase2['teams']).filter_map do |team|
-        next if team['team_id'].present? || aliases.key?(team['key'])
+        next if team['team_id'].present? || bound_keys.include?(aliases[team['key']])
 
         names = [team['editable_name'], team['name']].compact_blank.map { |name| name.to_s.strip }.uniq
         [team, names] if names.any?

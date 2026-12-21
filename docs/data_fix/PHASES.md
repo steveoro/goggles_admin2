@@ -272,9 +272,10 @@ Two other differences of a crawled source need no change in the crawler: its ran
     out, the rest of the group stays together.
   The doubtful pairs need the operator: one key bound to a DB team and the other new with one name the other cut short
   (at least 15 characters, `MeetingRoster::CUT_LENGTH`) or equal to it but for case, punctuation or spaces, two new
-  keys cut between two words or under 20 characters, and an answer that could not be joined. They show a red **SAME TEAM?** badge on both cards and a red sticky alert,
-  keep the cards in the review filter and block Phase 2 (`team_twins`) until answered (`DataFix::TwinAnswers`, shared
-  with the Step 3 swimmer answers; "One team with" also drops the "two teams" answers between the two groups).
+  keys cut between two words or under 20 characters, and an answer that could not be joined. They show a red **SAME
+  TEAM?** badge on both cards and a red sticky alert, keep the cards in the review filter and block Phase 2
+  (`team_twins`) until answered (`DataFix::TwinAnswers`, shared with the Step 3 swimmer answers; "One team with" also
+  drops the "two teams" answers between the two groups).
   Binding one card of a group whose other keys are all new binds the whole group (its affiliations and cascades
   included): one team, nothing to rebuild.
   The canonical key of a group is a bound one, else the longest name. Phases 3 and 5 read the source with the
@@ -287,10 +288,12 @@ Two other differences of a crawled source need no change in the crawler: its ran
   (two keys of one bound team commit right as they are); one built before 0.20.42 only when two new keys differ by
   case, punctuation or spaces alone. (0.20.42) The commit summary counts no alias key among the new teams, the team
   scores card shows an alias key's row with its canonical key's team, "Verify via swimmers" on a bound alias card reads
-  the swimmers of its canonical key, and the exact-name commit preflight check skips the alias keys. Only the keys
+  the swimmers of its own key while Phase 3 still files them there (built before the groups), else those of its
+  canonical key, and the exact-name commit preflight check skips the alias keys of a group bound to a DB team (in a
+  new group a DB team named as an alias key is still reported: the commit would create that club again). Only the keys
   that can be a cut of each other (their normalised names start alike) or share a team id are compared: Step 2 stays
-  fast with hundreds of new keys. The relay names of the Phase 3 relay-enrichment detector keep
-  the printed team (display only).
+  fast with hundreds of new keys. The relay names of the Phase 3 relay-enrichment detector keep the printed team
+  (display only).
 
 ### Pre-Matching Pattern
 **Match Key**: `(season_id, team_id)`  

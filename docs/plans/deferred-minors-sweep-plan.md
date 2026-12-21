@@ -364,4 +364,4 @@ Steve's go of 2026-12-21 ("I agree with your rulings, I've already pushed the co
 ### Task 34: docs and release
 
 - [x] CHANGELOG 0.20.42, `lib/version.rb` PATCH '42', the Data-Fix and Spec focus groups lines removed from deferred-minors (the `store_apart!` line closed by its ruling), docs (`docs/data_fix/PHASES.md` if it names the rules changed).
-- [ ] Focus groups `--tag data_import --tag guards`, rubocop on the changed files; commit; final review (opus); one fix pass; commit.
+- [x] Focus groups `--tag data_import --tag guards`, rubocop on the changed files; commit; final review (opus); one fix pass; commit.

@@ -80,7 +80,7 @@ module DataFix
       season_id = phase3_data['season_id'] || source_resolver.detect_season_from_pathname(source_path)&.id
 
       checker = Import::Verification::TeamSwimmerChecker.new(phase3_data: phase3_data, season_id: season_id)
-      result = checker.check(team_key: team_key, candidate_team_id: candidate_team_id)
+      result = checker.check(team_key: verify_team_key(phase3_data, team_key, params[:canonical_key]), candidate_team_id: candidate_team_id)
 
       render json: result
     end
@@ -295,6 +295,15 @@ module DataFix
     end
 
     private
+
+    # (0.20.42) The key whose Phase 3 badges "Verify via swimmers" reads: the card's own while Phase 3 holds badges
+    # under it (built before the groups, e.g. right after a second key was bound to the team), else the canonical key
+    # of its group (+canonical_key+, DataFix::TeamAliases), the one Phase 3 files them under once built with the groups.
+    def verify_team_key(phase3_data, team_key, canonical_key)
+      return team_key if canonical_key.blank? || Array(phase3_data['badges']).any? { |badge| badge['team_key'] == team_key }
+
+      canonical_key
+    end
 
     # (F5, 0.20.36) Stores the answer of a Step 2 card about a team printed two ways (DataFix::TwinAnswers); "one team
     # with" a key also drops the "two teams" answers between the two groups (the latest answer holds).

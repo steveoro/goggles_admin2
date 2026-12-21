@@ -22,10 +22,10 @@ module DataFix
   # them two swimmers ('not_twin_of' on either card).
   #
   # Two NEW swimmers of one team and year (the cards' years, 0.20.42) that may still be one (#new_swimmer_twins: a
-  # shorter first name that is a prefix of the other, or two cards the operator gave the same name), and a new key that is a bound key's name cut
-  # short (or the other way round), need the operator's answer on Step 3: the card 'alias_of' => <the other key> (the
-  # same swimmer: one row is created or bound, the other key takes its id) or 'not_twin_of' => [<keys>] (two swimmers;
-  # never for two equal names, which the DB key 'name_and_year' refuses).
+  # shorter first name that is a prefix of the other, or two cards the operator gave the same name), and a new key that
+  # is a bound key's name cut short (or the other way round), need the operator's answer on Step 3: the card 'alias_of'
+  # => <the other key> (the same swimmer: one row is created or bound, the other key takes its id) or 'not_twin_of' =>
+  # [<keys>] (two swimmers; never for two equal names, which the DB key 'name_and_year' refuses).
   #
   # Used by Import::Solvers::SwimmerSolver (an automatic build keeps the id on one swimmer only), by
   # DataFix::Pipeline#refresh_new_swimmers!, by DataFix::Verdicts::Phase3 (review item until the operator confirms

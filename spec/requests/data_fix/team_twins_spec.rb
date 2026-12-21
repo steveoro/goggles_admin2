@@ -87,13 +87,48 @@ RSpec.describe 'Data-Fix Step 2: a team printed two ways' do
     expect(stored_teams[other_cut].keys).not_to include('alias_of', 'not_twin_of')
   end
 
-  # (0.20.42) the swimmers of an alias key are in Phase 3 under the canonical key (TeamAliases.rewrite)
-  it 'verifies a bound alias card through the swimmers of its canonical key' do
-    write_teams!(team(whole, bound_team.id), team('ZZ Gamma Nuoto', bound_team.id))
-    get review_teams_path(file_path: source_file, phase2_v2: 1, filter_state: 'all')
+  # (0.20.42) the swimmers of an alias key are under its own key until Phase 3 is built with the groups, then under the
+  # canonical key (TeamAliases.rewrite)
+  describe '"Verify via swimmers" on a bound alias card' do
+    let(:season) { GogglesDb::Season.find(242) }
+    let(:alias_key) { 'ZZ Gamma Nuoto' }
+    let(:swimmer) { FactoryBot.create(:swimmer) }
 
-    urls = response.parsed_body.css('[data-verify-team-url-value]').pluck('data-verify-team-url-value')
-    expect(urls.map { |url| Rack::Utils.parse_query(URI.parse(url).query)['team_key'] }).to eq([whole, whole])
+    before(:each) do
+      write_teams!(team(whole, bound_team.id), team(alias_key, bound_team.id))
+      FactoryBot.create(:badge, swimmer:, season:, team: bound_team,
+                                team_affiliation: FactoryBot.create(:team_affiliation, team: bound_team, season:),
+                                category_type: GogglesDb::CategoryType.where(season_id: season.id, relay: false).first)
+    end
+
+    def phase3_with_badge_under(team_key)
+      PhaseFileManager.new(phase3_file).write!(data: { 'season_id' => season.id, 'badges' => [{ 'team_key' => team_key, 'swimmer_id' => swimmer.id }],
+                                                       'swimmers' => [{ 'key' => 'K', 'swimmer_id' => swimmer.id, 'complete_name' => swimmer.complete_name }] },
+                                               meta: { 'generator' => 'test' })
+    end
+
+    def verified_names
+      get data_fix_verify_team_path(file_path: source_file, team_key: alias_key, canonical_key: whole, candidate_team_id: bound_team.id)
+      response.parsed_body['swimmers'].pluck('name')
+    end
+
+    it 'carries the card key and its canonical key' do
+      get review_teams_path(file_path: source_file, phase2_v2: 1, filter_state: 'all')
+
+      urls = response.parsed_body.css('[data-verify-team-url-value]').pluck('data-verify-team-url-value')
+      queries = urls.map { |url| Rack::Utils.parse_query(URI.parse(url).query).slice('team_key', 'canonical_key') }
+      expect(queries).to eq([{ 'team_key' => whole }, { 'team_key' => alias_key, 'canonical_key' => whole }])
+    end
+
+    it "reads the card key's own swimmers while Phase 3 still holds them" do
+      phase3_with_badge_under(alias_key)
+      expect(verified_names).to eq([swimmer.complete_name])
+    end
+
+    it 'reads the swimmers of the canonical key once Phase 3 files them there' do
+      phase3_with_badge_under(whole)
+      expect(verified_names).to eq([swimmer.complete_name])
+    end
   end
 
   # (review of 0.20.36) binding one card of an automatic pair of new keys binds the pair: one team, nothing to rebuild

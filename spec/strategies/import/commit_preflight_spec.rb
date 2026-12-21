@@ -126,14 +126,27 @@ RSpec.describe Import::CommitPreflight do
     end
 
     # (0.20.42) the commit creates the canonical team only (DataFix::TeamAliases)
-    it 'does not look up the name of a key the commit joins to another one' do
-      whole = 'ZZ Gamma Nuoto Master Club'
-      cut = 'ZZ Gamma Nuoto Master Clu'
-      FactoryBot.create(:team, name: cut, editable_name: cut)
-      teams = [whole, cut].map { |key| { 'key' => key, 'name' => key, 'editable_name' => key, 'team_id' => nil } }
-      PhaseFileManager.new(pipeline.phase_path(2)).write!(data: pipeline.phase_data(2).merge('teams' => teams), meta: {})
+    context 'with a key the commit joins to another one' do
+      let(:whole) { 'ZZ Gamma Nuoto Master Club' }
+      let(:cut) { 'ZZ Gamma Nuoto Master Clu' }
+      let!(:cut_named_team) { FactoryBot.create(:team, name: cut, editable_name: cut) }
 
-      expect(codes(described_class.new(pipeline: pipeline.reload!).call.errors)).not_to include('existing_team_name')
+      def preflight_with(whole_team_id, **cut_extra)
+        teams = [{ 'key' => whole, 'name' => whole, 'editable_name' => whole, 'team_id' => whole_team_id },
+                 { 'key' => cut, 'name' => cut, 'editable_name' => cut, 'team_id' => nil }.merge(cut_extra)]
+        PhaseFileManager.new(pipeline.phase_path(2)).write!(data: pipeline.phase_data(2).merge('teams' => teams), meta: {})
+        described_class.new(pipeline: pipeline.reload!).call
+      end
+
+      it 'does not look up its name when its group is bound to a DB team (nothing is created)' do
+        result = preflight_with(FactoryBot.create(:team).id, 'alias_of' => whole)
+        expect(codes(result.errors)).not_to include('existing_team_name')
+      end
+
+      it 'still looks up its name when its group is new: the DB may hold the team under that name' do
+        hit = preflight_with(nil).errors.find { |row| row[:code] == 'existing_team_name' }
+        expect(hit[:message]).to include("#{cut} (team #{cut_named_team.id})")
+      end
     end
   end
 

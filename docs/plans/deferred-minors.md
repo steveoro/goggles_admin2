@@ -67,3 +67,8 @@ Fixed in 0.20.40, but three lines kept by a ruling:
 Fixed in 0.20.42, but one line kept by a ruling:
 
 - `TwinAnswers.store_apart!` writes `not_twin_of` on a bound swimmer card too: kept, the two cards stay symmetric (`apart?` reads either card, `clear!` drops both) and a card unbound later still says "two swimmers".
+
+### Left by the 0.20.42 final review (older behaviour, outside its lines)
+
+- `SharedSwimmerIds#same_swimmer?` (the "same swimmer" marks and the commit's fold) and `bound_cut_pairs` read the years of the keys, while the Step 3 questions read the years of the cards (0.20.42): a yearless relay key whose card the operator gave another year is folded onto the swimmer of the key's name without a question.
+- A source ranking both an alias team key and its canonical key gives two team score rows for one team: the commit updates one `MeetingTeamScore` twice, the second printed rank wins.
