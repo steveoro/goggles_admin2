@@ -80,13 +80,15 @@ RSpec.describe 'Sources results' do
       expect(flash[:notice]).to eq(I18n.t('sources.results.prepare.queued', name: microplus.basename))
     end
 
-    it 'refuses a FIN source (prepared from the Season board)' do
+    it 'refuses a FIN source of the board season (prepared from the Season board)' do
+      allow(SeasonBoard::Builder).to receive(:latest_season).and_return(season)
       post(sources_prepare_path, params: { path: 'results.new/242/2025-11-08-Trofeo.json', season_id: 242 })
       expect(SeasonBoard::Scheduler).not_to have_received(:prepare!)
       expect(flash[:warning]).to eq(I18n.t('sources.results.prepare.fin_source'))
     end
 
     it 'queues the prepare of a FIN source whose FIN id is on no board row (the board off-board list, 0.10.103)' do
+      allow(SeasonBoard::Builder).to receive(:latest_season).and_return(season)
       Ops::Snapshot.write!(SeasonBoard::Snapshot.key_for(242), { 'season_id' => 242, 'rows' => [{ 'fin_event_id' => '150999' }] },
                            source: SeasonBoard::Snapshot::SOURCE)
       post(sources_prepare_path, params: { path: 'results.new/242/2025-11-08-Trofeo.json', season_id: 242 })
@@ -95,6 +97,21 @@ RSpec.describe 'Sources results' do
                            source: SeasonBoard::Snapshot::SOURCE)
       post(sources_prepare_path, params: { path: 'results.new/242/2025-11-08-Trofeo.json', season_id: 242 })
       expect(SeasonBoard::Scheduler).to have_received(:prepare!).once
+    end
+
+    # (0.20.48) the rows of the other seasons of a year pair are prepared from the Season board through this endpoint
+    it 'prepares a FIN source of a season the board does not show' do
+      allow(SeasonBoard::Builder).to receive(:latest_season).and_return(GogglesDb::Season.find(262))
+      post(sources_prepare_path, params: { path: 'results.new/242/2025-11-08-Trofeo.json', season_id: 242 })
+      expect(SeasonBoard::Scheduler).to have_received(:prepare!).with(season_id: 242, source_path: fin_source.to_s, origin: :operator, up_to: 5)
+    end
+
+    it 'returns to the season board when asked, and only there', :aggregate_failures do
+      post(sources_prepare_path, params: { path: 'results.new/242/2025-06-24-Riccione-lt4.json', season_id: 242, return_to: 'season_board' })
+      expect(response).to redirect_to(season_board_path)
+      expect(flash[:notice]).to eq(I18n.t('sources.results.prepare.queued', name: microplus.basename))
+      post(sources_prepare_path, params: { path: 'results.new/242/2025-06-24-Riccione-lt4.json', season_id: 242, return_to: 'https://evil.example' })
+      expect(response).to redirect_to(sources_results_path(season_id: 242, focus: '2025-06-24-Riccione-lt4.json'))
     end
 
     it 'refuses a path outside the season results folder or the data root' do

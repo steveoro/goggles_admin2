@@ -43,6 +43,8 @@ Details: [dashboard.md](dashboard.md).
 
 The usual path of a row: **Not crawled** → (crawl) → **Manifest to extract** or **Results ready** → (preparation) → **Ready to commit** or **Needs review at step N** → (commit) → **SQL to push** → (push) → **Done**.
 
+**Years.** The board shows the seasons of one championship year ("2026/2027": FIN 262 and LEN 253): **Years ...** in the header picks another pair, remembered. The current pair is the FIN board with the LEN / FINA rows of its year slotted in by date; a past pair lists the meetings of its seasons with a federation badge and a status (*pending*, *missing*, *upcoming*, *in*, *cancelled*), read-only except **Prepare** and **Open in Data-Fix** on a file waiting in `results.new`. Nothing automatic acts on a past pair. Details: *Year pairs* in [season_board.md](season_board.md).
+
 Details, every state and button: [season_board.md](season_board.md).
 
 ## 4. Crawls and automatic preparation

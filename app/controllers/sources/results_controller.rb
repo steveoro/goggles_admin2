@@ -17,7 +17,8 @@ module Sources
       @cleanup_count = cleanup_count
     end
 
-    # POST /sources/prepare (path: the source, relative to the data root or absolute; season_id)
+    # POST /sources/prepare (path: the source, relative to the data root or absolute; season_id; return_to: 'season_board' to
+    # go back to the Season board, whose rows of the other seasons of a year pair prepare their sources here, 0.20.48)
     def prepare
       path = file_guard.resolve!(params[:path])
       return redirect_with(:warning, I18n.t('sources.results.prepare.not_a_source')) unless results_source?(path)
@@ -43,6 +44,8 @@ module Sources
 
     def redirect_with(level, message)
       flash[level] = message
+      return redirect_to(season_board_path, status: :see_other) if params[:return_to] == 'season_board'
+
       redirect_to(sources_results_path(season_id:, focus: params[:path].to_s.split('/').last), status: :see_other)
     end
 
@@ -51,9 +54,13 @@ module Sources
       path.extname == '.json' && path.dirname == file_guard.root.join('results.new', season_id.to_s)
     end
 
-    # True when the source belongs to a FIN calendar row (those are prepared from the Season board). 0.10.103: a FIN
-    # source whose FIN id is on no board row of the stored summary (the board's off-board list) may be prepared here.
+    # True when the source belongs to a FIN calendar row of the board's FIN season (those are prepared from the board's
+    # rows and its automation). 0.10.103: a FIN source whose FIN id is on no board row of the stored summary (the board's
+    # off-board list) may be prepared here. 0.20.48: so may a FIN source of any other season (no board row, no automation:
+    # the rows of a past year pair prepare them here).
     def fin_source?(path)
+      return false unless season_id.to_i == SeasonBoard::Builder.latest_season&.id
+
       disk = SeasonBoard::DiskIndex.new(season_id:, data_dir: data_root)
       base = Ops::PipelineSource.base_for(path.to_s)
       fin_event_id = disk.fin_event_id_for_base(base)

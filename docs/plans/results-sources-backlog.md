@@ -23,7 +23,7 @@ State on 2026-12-20 (code at 0.20.41): every reader and tooling item is done but
 | K1-K6 | FICR crawler as a reliable fallback | development | done: K3 (0.20.27), K2 and K4 already done by Data-Fix, K1 and K5 for FICR (0.20.28: passed for individual results, relays without category), the `goandswim` profile and K5 for Go&Swim (0.20.29: passed for individual results and relays), K6 (0.20.30 the link and the `auto_crawl_fallback` switch, 0.20.31 the source rule); FICR relays without category or swimmers: decided 2026-12-20, left out when no other source gives their category and members (no guesses), as the Step 1 card already lists them; plan `docs/plans/crawl-fallback-plan.md` |
 | W1-W7 | FICR archive watcher | development | done (0.20.32-0.20.34, review minors fixed in 0.20.40): W1 spike done (2026-12-19), W2-W3 and the Check button done (0.20.32: listings matched and stored), W4 done (0.20.33: board flags, "Needs you" questions, **Crawl from FICR**), W5 and W7 done (0.20.34: the opt-in automatic crawl of the sure matches, the "PDF vs crawl" line on the source card instead of a report file; W6 = the K6 source rule, 0.20.31); design `docs/plans/external-watchers-design.md` (approved 2026-12-20: both switches off by default, Go&Swim without a town stays probable), plan `docs/plans/external-watchers-plan.md` |
 | G1-G4 | Go&Swim archive watcher | development | done (0.20.29-0.20.34, review minors fixed in 0.20.40): G1 spike done (2026-12-19), G2 done with W2 (0.20.32), G3 with W4 (0.20.33: **Crawl from Go&Swim**) and W5 (0.20.34, automatic crawl); G4 done with K5 (0.20.29) |
-| S1-S6 | Season workspace (other and past seasons) | development | idea, postponed to a brainstorm with the operator (2026-12-20): the FIN calendar as the base of every season, maybe a season selector on the board with a two-year calendar of every federation; S5 after S1-S4 |
+| S1-S6 | Season workspace (other and past seasons) | development | **S1, S3, S4 done in 0.20.48** as the board by year pair (design `season-board-year-pairs-design.md`, plan `season-board-year-pairs-plan.md`): S1 without *to fix*, S3 = Prepare and Open in Data-Fix; left: the *to fix* status and S2 (deep scan), S5 (watchers on past pairs) |
 
 ## Operator queue (no code)
 
@@ -217,6 +217,8 @@ Proposal: a separate page, **Season workspace** (`/seasons/:id/workspace`, sideb
 
 **Operator's direction (2026-12-20), to brainstorm before any design:** the FIN calendar is the base list of meetings in every season. A later redesign of the season board itself could replace the separate page: a season selector, and one calendar per sporting year pair ("2025-2026", "2026-2027", ...) that gathers the meetings of every season falling in that range, whatever the federation, each meeting with a short badge of its federation (FIN, FINA, LEN, CSI, UISP) in a colour per season type (goggles_main may already do something similar for the season type). It touches the board pages and its background jobs (planner, re-checks and watchers are built around the latest FIN season), so it waits for that brainstorm; S5 comes after S1-S4.
 
+**Built in 0.20.48 (operator's decisions of 2026-12-21):** not a separate page but the board itself, by **year pair** (the seasons of one championship year, the shared rule of `CHAMPIONSHIP_YEAR_SQL`): the current pair is the FIN board with the FINA / LEN rows of its year by date; a past pair lists the rows of its seasons (calendar rows, meetings without a calendar row, a season row for a FINA / LEN season without a meeting, waiting files) with a federation badge and a status (*pending*, *missing*, *upcoming*, *in*, *cancelled*), read live; Prepare and Open in Data-Fix on waiting files, no crawl and no automation on any season but the board's (FINA / LEN crawl automation deferred by the operator: no reliable source for past events). Left: the *to fix* status with S2's deep scan, and S5. Details: *Year pairs* in `docs/season_board.md`.
+
 ## Order suggested
 
 Next, in this order (2026-12-20):
@@ -224,7 +226,7 @@ Next, in this order (2026-12-20):
 1. **0.20.42**: the Data-Fix minors (cut-name swimmers of 0.20.35, team keys of 0.20.36) and the spec focus groups, as listed in `docs/plans/deferred-minors.md`; the code of each line is mapped in the sweep plan ("0.20.42 notes").
 2. **The whole suite once** (`SKIP_SYSTEM=1 bundle exec rspec`), at the end of the sweep.
 3. ~~**O6**~~: done 2026-12-21 (Outbox scripts 0585-0602 pushed, the 10 excluded findings ignored); ~~**O7**~~: done in 0.20.43 (FINA/LEN ranks kept as printed, typed re-rank).
-4. **S1-S6**: the season board brainstorm with the operator (the FIN calendar as the base of every season), once no deferred minor is left.
+4. ~~**S1-S6**~~: S1, S3, S4 done in 0.20.48 (the board by year pair); S2 (*to fix*, deep scan) and S5 left.
 5. Later: F7 (one PDF holding two meetings), F8 (season variants of a layout, when a second one shows up), the DBMEETING points column (`deferred-minors.md`).
 
 The reader track (T1, F4, F1, F2, F6 + F3, T2) is done; its design and plan stay in `docs/plans/pdf-reader-track-design.md` and `docs/plans/pdf-reader-track-plan.md`.
