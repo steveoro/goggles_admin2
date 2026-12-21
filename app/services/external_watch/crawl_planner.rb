@@ -13,8 +13,10 @@ module ExternalWatch
   # - never crawled automatically before (the trace: one 'external_watch.auto_crawl_queued' event per listing; a crawl
   #   that brought nothing is not retried by itself, the row's "Crawl from ..." button stays). (0.20.40) A crawl that never
   #   ran gives its attempt back: SourceCrawlJob writes 'external_watch.auto_crawl_released' when it refuses an automatic
-  #   provider crawl at start (switch turned off meanwhile) or a DB restore drops it; a listing is attempted while its
-  #   last queued event is newer than its last released one. A trace that cannot be read queues nothing (fail closed);
+  #   provider crawl at start (switch turned off meanwhile) or a DB restore drops it, or (0.20.46) when the crawl failed
+  #   before reaching its provider (the local crawler not started, unreachable, or busy past 5 minutes); a listing is
+  #   attempted while its last queued event is newer than its last released one. A trace that cannot be read queues
+  #   nothing (fail closed);
   # one per row (FICR before Go&Swim), at most SeasonBoard::CrawlBudget.remaining (the automatic crawls outstanding
   # stay below its ceiling). The crawl arrives linked to its row; the source rule still puts the result PDF first.
   # Returns the FIN event ids queued. Never raises.

@@ -46,7 +46,7 @@ Fixed in 0.20.39, but one line kept by a ruling:
 
 ### Left by the 0.20.39 final review
 
-Fixed in 0.20.46: the `CrawlLink` refusal without the ops DB, the crawler's scan of the season folder (`withFinEventLink` reads only the head of another meeting's LT4), the `season_board.md` line on a PDF LT4 of unknown error count (the doc was wrong: such an LT4 is not chosen, "Extract again" writes the count).
+Fixed in 0.20.46: the `CrawlLink` refusal without the ops DB, the crawler's scan of the season folder (`withFinEventLink` reads only the head of another meeting's LT4), the `season_board.md` line on a PDF LT4 of unknown error count (the doc was wrong: such an LT4 is chosen but unchecked, so no switch is offered; Extract, then the forced "Extract again", writes the count; wording corrected by the final review).
 
 ## External watchers
 
