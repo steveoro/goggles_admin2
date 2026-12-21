@@ -179,7 +179,7 @@ RSpec.describe Import::Phase5Steps::ProgramRanks do
   end
 
   describe 'on a FINA or LEN source (official places of every nation: the ranks are kept as printed)' do
-    let(:names) { Array.new(3) { FFaker::NameIT.last_name.upcase } }
+    let(:names) { Array.new(3) { FFaker::NameIT.unique.last_name.upcase } }
 
     it 'keeps the printed ranks of a program whose ranks do not follow the times', :aggregate_failures do
       rows = [stage(names[0], 30, rank: 1), stage(names[1], 31, rank: 5), stage(names[2], 32, rank: 9)]
