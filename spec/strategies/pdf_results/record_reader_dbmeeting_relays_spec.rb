@@ -92,12 +92,30 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     expect(results.last.swimmers.map(&:name)).to eq(['CONCHIGLIA DIOTAIUTI', 'DIOTAIUTI POCCI', 'FERRERO MARTORANO', 'POCCI LIONETTI'])
   end
 
-  # Toscana 2020 p. 66: a guest relay ranked "0)" opens no record (a rank is never 0: its lines stay unknown), and the
+  # Toscana 2020 p. 66: a guest relay ranked "0)" opened no record before 0.20.51 (its lines stayed unknown), and the
   # rest of its last leg time, "27 34)", then started a record of its own under the rank column.
   it 'reads no record from a wrapped time whose relay row was not read (Toscana 2020 p. 66)', :aggregate_failures do
     results = relays('dbmeeting_toscana20_p66')
     expect(results.map(&:relay_name)).to all(be_present)
     expect(results.map { |result| result.swimmers.size }).to all(eq(4))
+  end
+
+  # (0.20.51) "0)" ranks a guest relay (another region, "UMB" in the region column): out of the ranking and without
+  # points, its time recorded (the operator's ruling): an out-of-race row, as the "fc" rows of the same PDF.
+  it 'reads a guest relay ranked "0)" as an out-of-race row with its time, members and legs (Toscana 2020 p. 66)', :aggregate_failures do
+    document = tsv_document('dbmeeting_toscana20_p66', profile: 'dbmeeting')
+    results = tsv_results(document)
+    guests = results.select { |result| result.flags.map(&:code).include?(:out_of_race) }
+    expect(guests.map(&:timing)).to eq(%w[01.57.91 02.19.27])
+    expect(guests).to all(have_attributes(rank: nil, status: nil))
+    expect(guests.map { |guest| [guest.swimmers.size, guest.laps.size] }).to eq([[4, 3], [4, 3]])
+    expect(guests.flat_map(&:flags).find { |flag| flag.code == :out_of_race }.message).to eq('out of race: 0)')
+    expect(document.flags.map(&:code)).not_to include(:unknown_line)
+    expect(document.pages.map { |page| page.to_h.values_at(:words, :assigned_words) }).to all(satisfy { |words, assigned| words == assigned })
+  end
+
+  it 'never reads a bare "0" in the rank column as a guest row' do
+    expect(PdfResults::RecordReader::FieldTypes.accepts?(:rank, '0')).to be(false)
   end
 
   # (0.20.47 final review) Toscana 2020 prints no laps line under its relays: the leg time in brackets after each member

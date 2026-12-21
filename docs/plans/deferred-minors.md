@@ -30,9 +30,7 @@ Fixed in 0.20.45: the status in the heat-position cell (only with `heat_rank` in
 
 ### Left by F10 (0.20.47)
 
-Fixed in 0.20.50: the bracket wrap (the line's first bracket must close; across a page break the open record's last line), the zero-member relay in separator mode (an error). Kept, waiting on a ruling:
-
-- the 12 rows ranked "0)" of the Toscana regionals 2020 (DBMEETING, guests of another region, no points) open no record (a rank is never 0, `Tokens.rank`): their lines are unknown lines, as before 0.20.47. Reading them as out-of-race rows needs a ruling on what "0)" means; one PDF of season 192 only.
+Fixed in 0.20.50: the bracket wrap (the line's first bracket must close; across a page break the open record's last line), the zero-member relay in separator mode (an error). Fixed in 0.20.51: the 12 relays ranked "0)" of the Toscana regionals 2020 are out-of-race rows with their time (guests of another region, the operator's ruling of 2026-12-21).
 
 ### Left by the 0.20.45 final review
 

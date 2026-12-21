@@ -57,6 +57,9 @@ module PdfResults
     # in the year column of a relay made of swimmers who may not compete together; "FG", fuori gara: Niagara prints it
     # in the points column), matched without dots and spaces.
     OUT_OF_RACE_RE = /\A(?:FC|FG|FUORICONCORSO|FUORICLASSIFICA|FUORIGARA)\z/
+    # (0.20.51) A rank of 0 printed with its bracket: DBMEETING (Toscana regionals 2020) ranks "0)" a guest relay of
+    # another region, out of the ranking and without points, its time recorded. Never a bare "0" (FICR prints lane 0).
+    ZERO_RANK_RE = /\A0\)\z/
 
     # Record marks printed after the points of a row that set a record: RI (Italian), RR (regional), RE (European),
     # RM (world). Not an outcome: "RT" / "RIT" (retired) are statuses.
@@ -159,6 +162,9 @@ module PdfResults
 
     # True when +text+ is an out-of-race marker (see OUT_OF_RACE_RE): "FC", "F.C.", "Fuori Concorso".
     def out_of_race?(text) = OUT_OF_RACE_RE.match?(text.to_s.upcase.gsub(/[.\s]/, ''))
+
+    # True when +text+ is the rank of a guest row, "0)" (see ZERO_RANK_RE): an out-of-race marker of the rank column.
+    def zero_rank?(text) = ZERO_RANK_RE.match?(text.to_s.strip)
 
     # A name shorter than this is never taken for a cut name (see #same_or_cut_name?).
     CUT_NAME_MIN = 8

@@ -49,8 +49,11 @@ module PdfResults
       end
 
       # A rank, '-' (Niagara: a disqualified row), a status (FICR 'NP', DBMEETING 'nc') or an out-of-race marker
-      # (DBMEETING 'fc': the rank column of a result outside the ranking).
-      def rank?(text) = !Tokens.rank(text).nil? || text == '-' || !Tokens.status(text).nil? || Tokens.out_of_race?(text)
+      # (DBMEETING 'fc': the rank column of a result outside the ranking; 0.20.51: "0)", a guest relay).
+      def rank?(text)
+        !Tokens.rank(text).nil? || text == '-' || !Tokens.status(text).nil? || Tokens.out_of_race?(text) || Tokens.zero_rank?(text)
+      end
+
       def nation?(text) = NATION_RE.match?(text)
       def category?(text) = !Tokens.category(text).nil? || !Tokens.category(text, relay: true).nil? || RELAY_SUM_RE.match?(text)
 

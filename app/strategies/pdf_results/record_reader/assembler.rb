@@ -127,8 +127,12 @@ module PdfResults
         lap_flags + notes.filter_map { |code, message| Records::Flag.new(code:, message:, page:, severity: :warn) if message }
       end
 
-      # The rank cell when it holds an out-of-race marker (DBMEETING 'fc'), else nothing.
-      def rank_marker = Tokens.out_of_race?(@sheet[:rank]) ? @sheet.values[:rank] : []
+      # The rank cell when it holds an out-of-race marker (DBMEETING 'fc'; 0.20.51: the "0)" of a guest relay), else
+      # nothing.
+      def rank_marker
+        text = @sheet[:rank]
+        Tokens.out_of_race?(text) || Tokens.zero_rank?(text) ? @sheet.values[:rank] : []
+      end
 
       # The words no field takes (a name on a relay row with a relay-name value included).
       def unused_words
