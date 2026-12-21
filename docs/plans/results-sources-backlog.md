@@ -7,7 +7,7 @@ State on 2026-12-20 (code at 0.20.41): every reader and tooling item is done but
 | Id | Item | Kind | Status |
 |---|---|---|---|
 | O3, O5 | Operator queue: rank recomputes of seasons 192 and 202 (O3) and of the other FIN seasons (O5) | operator | done 2026-12-14 |
-| O6 | Rank findings left in the seasons of the other federations (67 findings, 27 seasons) | operator | decided 2026-12-18: run the recompute |
+| O6 | Rank findings left in the seasons of the other federations (67 findings, 27 seasons) | operator | done 2026-12-21: 18 recomputes (602 ranks, Outbox 0585-0602, to push); FINA/LEN seasons and meeting 16501 left out by the operator's ruling |
 | F1 | Niagara 1500 m pages not read | reader fix | done (0.20.24); with it the 400 m lap of the 800 m |
 | F2 | Swims read twice in 8 FIN/FICR PDFs (`duplicate_swim`, 882 flags; 939 in 9 before 0.20.20) | reader fix | done: flags gone in 0.20.23 (with F6), the `fin` name-cell "FC" in 0.20.25 |
 | F3 | 7° Trofeo Gonzaga PDF read poorly | reader fix | done (0.20.23, with F6) |
@@ -29,6 +29,8 @@ State on 2026-12-20 (code at 0.20.41): every reader and tooling item is done but
 State on 2026-12-18, from the operation history and the Outbox (nothing waits there: every script is applied remotely or archived).
 
 - **O6. Rank findings of the other federations' seasons (decided 2026-12-18: FIN is the reference for every federation, so these seasons get the same `ranks.recompute`; operator run, no code):** the recompute of 2026-12-14 covered the FIN seasons (92-262) and the old seasons 5-15; 21, 22 and 82 had nothing to change. The rank check still has 67 open findings in 27 seasons never recomputed: 6, 8, 10, 12, 14, 34, 43, 54, 91, 101, 111, 114, 121, 123, 131, 134, 141, 144, 151, 153, 161, 165, 171, 175, 181, 191 and 244. They hold 899 results with a wrong rank and 545 rows with a rank where the rule gives 0 (disqualified, out of race or timeless rows; e.g. meeting 77, "4A PROVA REGIONALE CSI": 86). The largest is 244 (428 wrong ranks), then 101 and 111 (about 75 each). The operator's answer: scoring may differ between federations, but FIN, FINA and LEN rank by the same rules (the base times of the federation records are the main difference), so the FIN rule stands for all. The findings were last checked before the recompute (latest 2026-12-14): run the results group of `/health` on these seasons first, then the recompute per season.
+
+  **Done 2026-12-21** (`recompute:ranks ... simulate=0` from the terminal; DB sync verdict unknown at the time, no job credentials: a warning for the rake). Operator's rulings of the same day: the **FINA and LEN seasons** (34, 43, 54, 114, 123, 134, 144, 153, 244) are **not** recomputed: only the Italian swimmers' results were imported, so their stored ranks are the official places among every nation, not contiguous by design; meeting **16501** (Campionati Regionali Master UISP 2017, season 165) is not recomputed either: 305 of its results were imported without a time, and their printed rank is the only ordering left. Recomputed: the CSI seasons 6, 8, 10, 12, 14, 91, 101, 111, 121, 131, 141, 151, 161, 171, 181, 191, the UISP season 175 and meeting 16502 (season 165): 602 ranks (the out-of-race and disqualified rows of the CSI rounds to 0, the off-by-one ranks fixed), scripts 0585-0602 in `results.new/misc`, waiting for the Outbox push. The results group re-run on the 27 seasons resolved 57 rank findings; 10 stay open, the excluded ones (one per FINA/LEN meeting, one for 16501), to ignore on `/health` with the reason above. Follow-up to decide (O7): a FINA/LEN import keeps the printed ranks (Phase 5 `ProgramRanks` would renumber the Italian swimmers 1..n) and the rank check leaves those seasons out.
 - **Done:**
   - O3 and O5, ranks recomputed on 2026-12-14 (dry run, apply and push per season; scripts 0561-0582 applied remotely). Rank updates per season: 92 (76), 102 (228), 112 (537), 122 (752), 132 (1,932), 142 (1,940), 152 (1,743), 162 (1,642), 172 (1,985), 192 (2,571), 202 (27), 212 (519), 222 (2,747), 232 (4,896), 242 (11,672), 252 (1,198), and 5, 7, 9, 11, 13, 15 (45-203 each); 182 and 262 had none left. The open question of O5 (232 and 242 with heat ranks?) was settled by applying the rule there too, the 2025 Herbalife championships (meeting 19985, 4,301 updates) included.
   - O1, invernale (meeting 20186): committed and pushed.
@@ -214,7 +216,7 @@ Next, in this order (2026-12-20):
 
 1. **0.20.42**: the Data-Fix minors (cut-name swimmers of 0.20.35, team keys of 0.20.36) and the spec focus groups, as listed in `docs/plans/deferred-minors.md`; the code of each line is mapped in the sweep plan ("0.20.42 notes").
 2. **The whole suite once** (`SKIP_SYSTEM=1 bundle exec rspec`), at the end of the sweep.
-3. **O6**: the operator's rank recompute of the other federations' seasons.
+3. ~~**O6**~~: done 2026-12-21 (push the Outbox scripts 0585-0602; ignore the 10 excluded findings on `/health`); O7 to decide.
 4. **S1-S6**: the season board brainstorm with the operator (the FIN calendar as the base of every season), once no deferred minor is left.
 5. Later: F7 (one PDF holding two meetings), F8 (season variants of a layout, when a second one shows up), the DBMEETING points column (`deferred-minors.md`).
 
