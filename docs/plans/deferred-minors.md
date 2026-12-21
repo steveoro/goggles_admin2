@@ -33,19 +33,17 @@ Fixed in 0.20.45: the status in the heat-position cell (only with `heat_rank` in
 Fixed in 0.20.50: the bracket wrap (the line's first bracket must close; across a page break the open record's last line), the zero-member relay in separator mode (an error). Kept, waiting on a ruling:
 
 - the 12 rows ranked "0)" of the Toscana regionals 2020 (DBMEETING, guests of another region, no points) open no record (a rank is never 0, `Tokens.rank`): their lines are unknown lines, as before 0.20.47. Reading them as out-of-race rows needs a ruling on what "0)" means; one PDF of season 192 only.
-- `PageWalker#bracket_wrap?` holds for every line of a DBMEETING page, individual events included: a line ending on an unclosed "(" (a points cell "(657,31", a DSQ note) would merge the next row into the record above it, with only an `unused_words` warning. No such line in the corpus (all 87 unbalanced lines are member-line wraps the next line closes). Tighter: also require the line's first bracket to be ")" (every corpus tail meets it), or only on relay events (0.20.47 final review).
-- a time wrapped across a page break ("(00" last on a page, "26 10)" first after the header) would start a bogus record again: the line above is the repeated header. No corpus case (27 relays span pages, all read). Fix: when the line above is a header, look at the open record's last line (0.20.47 final review).
-- in separator mode a relay reading 0 members (member text printed under the name column, or a missing member line) is a `relay_swimmers` warning, while its team text holds the names: an error would stop it on the report card (0.20.47 final review).
 
 ### Left by the 0.20.45 final review
 
 Fixed in 0.20.50, all five lines: `skip_page` closes the open record and prefixes "page skipped:", a fixture of Il Piastrà 2026 ("Punti" after "P.Tab"), `Regress::Diff` cuts the data root, `CrawlComparison::REPORT_VERSION` 3.
 
-- `RecordReader#skip_page` leaves the open record open: a continuation line at the top of the page after a programme would join the row before it (no corpus case; closing it with `PageWalker.close` would be the safe side).
-- no fixture of the DBMEETING order with "Punti" after "P.Tab" (Toscana, Natali, Valdinievole, Il Piastrà); the one fixture prints it between "Tempo" and "P.Tab" (Christmas 2025).
-- `Regress::Diff` calls `Summary.clean_message` without the data root: a baseline kept from before 0.20.37 (full paths) with a space in a file name shows one false message change.
-- `CrawlComparisonSummary` keeps the old laps note ("one in N") in cache until a file changes (`CrawlComparison::REPORT_VERSION` not bumped): cosmetic.
-- the `skipped` message of a whole page is the bare line text; a "page skipped:" prefix would read better on the report card.
+### Left by the 0.20.50 final review
+
+- a DBMEETING relay whose last line on a page ends on an unclosed "(" with no tail printed after it would take the next page's relay row of the same event ("2) ...", its first bracket closes too) as its rest: a fifth member and a `relay_swimmers` error, one row lost. No corpus case (a cut time always has its tail); a fix would refuse, on the cross-page path, a line that anchors a row with a timing.
+- `Validation#inline_members?` reads the separator from the registry profile named by `document.profile_id`, not from the profile the document was read with: a profile trial (`ProfileTrial`, the review page) of a candidate with a new id and a separator scores a zero-member relay as a warning. Fix: an optional `profile:` for `Validation.call`, passed by the trial.
+- tests: the page-break spec leaves out the category heading DBMEETING prints again under the title (it passes with it); the FICR skipped-page spec observes `PageWalker.close` instead of an unread line after the programme page.
+- the `PageWalker` class comment does not describe the leg-tail resume nor the tightened bracket wrap; the sweep plan's "Fixed so far" line stops at 0.20.46; Task 56's test lives in `record_reader_dbmeeting_spec`, not in the relays spec the plan named.
 
 ## FICR and Go&Swim crawls, crawl fallback
 
