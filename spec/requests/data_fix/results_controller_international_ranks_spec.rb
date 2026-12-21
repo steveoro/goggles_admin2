@@ -44,8 +44,11 @@ RSpec.describe DataFix::ResultsController do
     expect(ranks).to eq([4, 9])
   end
 
-  it 'shows no such alert for a FIN source' do
+  it 'shows no such alert for a FIN source, whose ranks are recomputed from the times', :aggregate_failures do
     get review_results_path(file_path: prepare_source(season_of('MASFIN')), phase5_v2: 1, filter_issues: 0)
     expect(response.parsed_body.at_css('#international-ranks-alert')).to be_nil
+    ranks = GogglesDb::DataImportMeetingIndividualResult.where(meeting_program_key: program_key).order(:seconds).pluck(:rank)
+    expect(ranks).to eq([1, 2])
+    expect(response.parsed_body.at_css('[data-rank-note="recomputed"]')).to be_present
   end
 end

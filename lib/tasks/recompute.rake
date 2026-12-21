@@ -34,6 +34,11 @@ namespace :recompute do
       - simulate: when set to '0' will enable script execution on localhost (toggled off by default);
       - index: an ovverride index for the generated files (default: <auto>);
 
+    On a FINA or LEN season (or a meeting of one) the ranks are the official places among every
+    nation (only the Italian swimmers are imported): the task prints a warning after the dry run
+    and writes the script only when the text "RERANK <FINA|LEN> <season or meeting id>" is typed
+    at the prompt; any other answer writes nothing ("Nothing written.", exit 0), in both simulate modes.
+
   DESC
   task(ranks: ['merge:check_needed_dirs']) do
     status = Maintenance::RakeRunner.call('recompute:ranks', data_root: SCRIPT_OUTPUT_DIR.dirname)

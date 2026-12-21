@@ -72,3 +72,11 @@ Fixed in 0.20.42, but one line kept by a ruling:
 
 - `SharedSwimmerIds#same_swimmer?` (the "same swimmer" marks and the commit's fold) and `bound_cut_pairs` read the years of the keys, while the Step 3 questions read the years of the cards (0.20.42): a yearless relay key whose card the operator gave another year is folded onto the swimmer of the key's name without a question.
 - A source ranking both an alias team key and its canonical key gives two team score rows for one team: the commit updates one `MeetingTeamScore` twice, the second printed rank wins.
+
+## Ranks of the FINA and LEN seasons
+
+### Left by the 0.20.43 final review
+
+- The Step 5 alert of a FINA/LEN source says "0 programs" while the source still holds a `_meta.ranks` block written before 0.20.43 (its cards still say "Ranks recomputed" until Step 5 is rebuilt, which the `ranks_stale` verdict line and the commit preflight already ask for), and on a result-free (manifest) FINA/LEN source, which has no ranks at all: show the alert only when the block is current and the source has results.
+- The alert count is not pluralised ("1 programs here" / "1 programmi qui"): `one` / `other` keys.
+- Spec and text nits: `rank_assigner_spec` (`populator_for`) leaves a `Dir.mktmpdir` behind on every run; the `results.ranks` howto in `health.it.yml` says both "Ricalcola le posizioni" and "Ricalcola posizioni" (the button is "Ricalcola posizioni").
