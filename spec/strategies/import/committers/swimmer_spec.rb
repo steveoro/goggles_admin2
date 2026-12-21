@@ -119,6 +119,15 @@ RSpec.describe Import::Committers::Swimmer do
         expect(sql_log).to be_empty
       end
 
+      # (0.20.44) a bound card saved with its year field blank stores 0 (DataFix::SwimmersController): the model takes 0
+      it 'never writes a missing year (0 or blank) onto the DB swimmer', :aggregate_failures do
+        [0, '0', '', nil].each do |year|
+          commit_names("MONDINELLI#{token}", 'ALESSANDRO', 'year_of_birth' => year)
+          expect(existing_swimmer.reload.year_of_birth).to eq(1990)
+        end
+        expect(sql_log.grep(/year_of_birth/)).to be_empty
+      end
+
       it 'still applies the other changes of a row with a cut name' do
         commit_names("MONDINELLI#{token}", 'ALESSAND', 'year_guessed' => true)
 

@@ -388,7 +388,7 @@ Every line still in `docs/plans/deferred-minors.md` is code (none is a stored-da
 
 ### Task 35: card years in the same-swimmer rule
 
-`SharedSwimmerIds.same_swimmer?(key_a, key_b, team_ids:, cut:, years: [card_a, card_b])`: the years can only keep two keys apart (`years_differ?`: card year, else key year, both known and different). Used by `same_swimmer_of` and the `same_swimmer_cut` check (`card_years`), by `bound_cut_pairs` (`card_identity`) and by `Committers::Swimmer#same_swimmer_key` (`@year_by_key`, the committed year). Tests: `shared_swimmer_ids_spec` 'the years of the cards', the cut describe, `swimmer_same_as_spec` 'with a yearless relay key'. `VERDICT_VERSION` 11.
+`SharedSwimmerIds.same_swimmer?(key_a, key_b, team_ids:, cut:, years: [card_a, card_b])`: the years can only keep two keys apart (`years_differ?`: the key's printed year, else its card year, both known and different; final review: a card year never overrides a printed one). Used by `same_swimmer_of` and the `same_swimmer_cut` check (`card_years`), by `bound_cut_pairs` (`card_identity`) and by `Committers::Swimmer#same_swimmer_key` (`@year_by_key`, the committed year). Tests: `shared_swimmer_ids_spec` 'the years of the cards', the cut describe, `swimmer_same_as_spec` 'with a yearless relay key'. `VERDICT_VERSION` 11.
 
 ### Task 36: one team score per team
 

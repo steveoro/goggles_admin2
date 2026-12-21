@@ -56,6 +56,9 @@ RSpec.describe 'data_fix/commit_reports/_stats.html.haml' do
 
     expect(rendered).to include(I18n.t('data_import.data_fix.team_scores.skipped'))
     expect(rendered).to match(%r{<strong>2</strong>\s*#{Regexp.escape(I18n.t('data_import.data_fix.team_scores.skipped'))}})
+    # (0.20.44 review) the count also holds the second score of a team ranked twice (Committers::Main#commit_team_scores)
+    expect(%i[en it].map { |locale| I18n.t('data_import.data_fix.team_scores.skipped', locale:) })
+      .to match([include('unresolved team', 'ranked twice'), include('squadra non risolta', 'classificata due volte')])
   end
 
   it 'shows the stored-relay card of a re-import only with relay reconciliation stats, the non-zero ones', :aggregate_failures do

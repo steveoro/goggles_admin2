@@ -248,7 +248,7 @@ it:
         ind_points: "Punti individuali"
         overall_points: "Punti totali"
         missing_team: "squadra mancante o nuova"
-        skipped: "Punteggi società saltati (squadra non risolta)"
+        skipped: "Punteggi società saltati (squadra non risolta, o squadra classificata due volte: tenuto il primo punteggio)"
     errors:
       invalid_request: 'Richiesta non valida'
       category_recompute_missing_inputs: 'Impossibile ricalcolare le categorie: la Fase 1 deve contenere stagione e data del meeting.'

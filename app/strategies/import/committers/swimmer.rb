@@ -92,7 +92,9 @@ module Import
         existing_row = GogglesDb::Swimmer.find_by(id: swimmer_id) if swimmer_id.to_i.positive?
 
         if existing_row
-          changes = changes_for_update(existing_row, keep_full_names(existing_row, attributes, swimmer_key))
+          # (0.20.44) a card saved with its year field blank holds 0: never a year written onto a DB swimmer
+          updates = attributes['year_of_birth'].to_i.positive? ? attributes : attributes.except('year_of_birth')
+          changes = changes_for_update(existing_row, keep_full_names(existing_row, updates, swimmer_key))
           if changes.any?
             existing_row.assign_attributes(changes)
             existing_row.save!

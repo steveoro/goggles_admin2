@@ -98,6 +98,14 @@ RSpec.describe Import::Committers::Swimmer do
     end
   end
 
+  # (0.20.44 review) two keys printed with the same year: a year corrected on the first card is the swimmer's
+  it 'creates one swimmer for two keys printed with the same year when the first card corrects it' do
+    first_id = committer.commit(swimmer_hash(short_key).merge('year_of_birth' => 2005))
+
+    expect { committer.commit(swimmer_hash(long_key)) }.not_to change(GogglesDb::Swimmer, :count)
+    expect(committer.resolve_id(long_key)).to eq(first_id)
+  end
+
   it 'does not take the id of a key of the other gender' do
     committer.commit(swimmer_hash(short_key))
 

@@ -64,6 +64,11 @@ Fixed in 0.20.40, but three lines kept by a ruling:
 
 ## Data-Fix
 
+### Left by the 0.20.44 final review
+
+- the commit summary (counts table, team scores card) still counts both scores of a team printed two ways; the commit stores one (its report says so since the final review).
+- no spec pins the year of a bound key's DB row in the commit's same-swimmer fold (`Committers::Swimmer`, `@year_by_key` on the existing-row path).
+
 Fixed in 0.20.42, but one line kept by a ruling:
 
 - `TwinAnswers.store_apart!` writes `not_twin_of` on a bound swimmer card too: kept, the two cards stay symmetric (`apart?` reads either card, `clear!` drops both) and a card unbound later still says "two swimmers".

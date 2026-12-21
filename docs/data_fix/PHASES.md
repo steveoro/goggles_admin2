@@ -380,9 +380,11 @@ logged (`team_score_skipped`, "same team as ..."), so the first printed rank sta
   when both team keys are bound to the same team id in Step 2 (`SharedSwimmerIds.same_swimmer?(..., team_ids:)`,
   `team_ids_for`): such keys never make a shared id, and a new swimmer under two keys is marked on the second card
   (pill **Same swimmer as another key**, `same_swimmer_as`, computed in memory by `annotate_same_swimmers!`) and counted
-  once among the new swimmers of the verdict. The commit creates it once (see *Phase 6*, swimmers). The years on the
-  cards can only keep two keys apart (0.20.44, `same_swimmer?(..., years:)`): a yearless relay key whose card you gave
-  another year is another swimmer, on the Step 3 marks, the cut pairs and the commit alike.
+  once among the new swimmers of the verdict. The commit creates it once (see *Phase 6*, swimmers). The year on the
+  card of a key printed without one can only keep it apart (0.20.44, `same_swimmer?(..., years:)`): a yearless relay
+  key whose card you gave another year is another swimmer, on the Step 3 marks, the cut pairs and the commit alike.
+  Two keys printed with the same year stay one swimmer when you correct the year on one card (the swimmer takes the
+  corrected year).
 - **A name cut by the column width (0.20.35).** A new swimmer printed whole in one event and cut in another
   (`FRANCESCO GIUSEPPE` / `FRANCESCO GIUS`) is one swimmer: same last name, same year and team (on both keys), no
   other gender, and the shorter "LAST FIRST" a cut of the longer one with at least 15 characters

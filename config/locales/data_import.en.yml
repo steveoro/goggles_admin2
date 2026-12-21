@@ -248,7 +248,7 @@ en:
         ind_points: "Individual points"
         overall_points: "Overall points"
         missing_team: "missing or new team"
-        skipped: "Team scores skipped (unresolved team)"
+        skipped: "Team scores skipped (unresolved team, or a team ranked twice: the first score kept)"
     errors:
       invalid_request: 'Invalid request'
       category_recompute_missing_inputs: 'Unable to recompute categories: Phase 1 must contain a season and meeting date.'

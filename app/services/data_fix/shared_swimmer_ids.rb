@@ -61,10 +61,11 @@ module DataFix
     end
 
     # True when the two swimmer keys can be the same source swimmer (see the module comment).
-    # (0.20.44) +years+ ([year_a, year_b], the years on the cards) can only keep two keys apart: never the same swimmer
-    # when the cards (or the key, for a card without one) give two years (the operator may give a yearless relay key
-    # another year). Two keys printed with two years stay apart whatever their cards say: the Step 3 question decides
-    # (#new_swimmer_twins, 0.20.42).
+    # (0.20.44) +years+ ([year_a, year_b], the years on the cards) can only keep two keys apart, and only through a key
+    # printed without a year: the operator may give a yearless relay key another year (it is then another swimmer). Two
+    # keys printed with the same year stay one swimmer whatever a card says (a year corrected on one card is the
+    # swimmer's: the commit gives the folded key the corrected year); two keys printed with two years stay apart
+    # whatever their cards say (the Step 3 question decides, #new_swimmer_twins, 0.20.42).
     def same_swimmer?(key_a, key_b, team_ids: nil, cut: true, years: nil)
       return true if key_a == key_b
 
@@ -301,23 +302,24 @@ module DataFix
       entry['year_of_birth'].to_i.positive? ? entry['year_of_birth'].to_i : identity[2]
     end
 
-    # (0.20.44) +identity+ with +year+ in place of its year when positive (nil for a nil +identity+).
+    # (0.20.44) +identity+ with +year+ in place of a missing year, when positive (nil for a nil +identity+): a key
+    # printed with a year keeps it (see #same_swimmer?).
     def with_year(identity, year)
-      return identity if identity.nil? || !year.to_i.positive?
+      return identity if identity.nil? || identity[2] || !year.to_i.positive?
 
       identity.dup.tap { |copy| copy[2] = year.to_i }
     end
 
-    # (0.20.44) True when the years of two identities, each replaced by its card year of +years+ when positive, are
-    # both known and differ.
+    # (0.20.44) True when the years of two identities, a key printed without one taking its card year of +years+
+    # (when positive), are both known and differ.
     def years_differ?(identity_a, identity_b, years)
       year_a, year_b = [identity_a[2], identity_b[2]].zip(Array(years)).map do |key_year, card_year|
-        card_year.to_i.positive? ? card_year.to_i : key_year
+        key_year || (card_year.to_i if card_year.to_i.positive?)
       end
       year_a.present? && year_b.present? && year_a != year_b
     end
 
-    # (0.20.44) The identity of the key of +entry+ with the year of its card (#card_year).
+    # (0.20.44) The identity of the key of +entry+, with the year of its card when the key prints none.
     def card_identity(entry) = with_year(identity(entry['key']), entry['year_of_birth'])
 
     # (0.20.44) [year of the card of +entry_a+, of +entry_b+] for #same_swimmer? (nil when a card has none).

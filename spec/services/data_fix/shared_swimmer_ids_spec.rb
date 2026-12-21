@@ -96,6 +96,19 @@ RSpec.describe DataFix::SharedSwimmerIds do
       end
     end
 
+    # (0.20.44 review) two keys printed with the same year are one swimmer: a year corrected on one card follows
+    it 'still mark two keys printed with the same year when one card corrects it, new or bound', :aggregate_failures do
+      gendered = whole_key
+      genderless = whole_key.sub(/\AM\|/, '|')
+      entries = [entry(gendered, nil).merge('year_of_birth' => 1981), entry(genderless, nil)]
+      expect(described_class.annotate_same_swimmers!(entries)).to eq(1)
+      expect(entries.last['same_swimmer_as']).to eq(gendered)
+
+      bound = [entry(gendered, 77).merge('year_of_birth' => 1981), entry(genderless, nil)]
+      expect(described_class.annotate_same_swimmers!(bound)).to eq(1)
+      expect(bound.last['same_swimmer_as']).to eq(gendered)
+    end
+
     it 'ask about two keys printed with two years whose cards say the same one, never mark them (0.20.42)' do
       other_key = whole_key.sub('|1980|', '|1908|')
       entries = [entry(whole_key, nil), entry(other_key, nil).merge('year_of_birth' => 1980)]
@@ -231,10 +244,10 @@ RSpec.describe DataFix::SharedSwimmerIds do
       expect(described_class.same_swimmer?(full_key, cut_key, cut: false)).to be(false)
     end
 
-    # (0.20.44) the card years
-    it 'asks no question for a new whole name whose card has another year than the bound cut one' do
+    # (0.20.44 review) a card year counts only for a key printed without one: both keys print 2004
+    it 'still asks about a new whole name whose card has another year than the bound cut one (both print a year)' do
       entries = [entry(cut_key, 42), entry(full_key, nil).merge('year_of_birth' => 2005)]
-      expect(described_class.new_swimmer_twins(entries)).to be_empty
+      expect(described_class.new_swimmer_twins(entries)).to eq(["#{full_key} + #{cut_key}"])
     end
 
     it 'never folds a new key onto a bound key by the cut alone: the pair waits for the operator' do
