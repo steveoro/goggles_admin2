@@ -78,6 +78,7 @@ Keys marked with * are required.
 | `header`* | the column labels of the page header |
 | `sections` | the headings that change the context of the rows |
 | `ignore` | regexps of page furniture lines to skip |
+| `skip_pages` | regexps of a line of a page that holds no results (0.20.45: FICR "Programma Manifestazione", the start lists printed among the results): the whole page is read as nothing, a `skipped` warning names the line |
 | `record`* | how a record starts and continues |
 | `relay` | how a relay and its swimmer rows look |
 | `defaults` | where the gender and the category come from when the row does not print them |

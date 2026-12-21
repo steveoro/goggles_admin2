@@ -83,15 +83,17 @@ module PdfResults
 
       # A warning when some relay members print a year and others none: a swimmer to match without a year, and, where the
       # years are read in print order (GoAndSwim prints them in a column of their own), years that may be shifted.
+      # (0.20.45) One warning per relay: in print order the member left without a year is not surely the one whose year
+      # is missing.
       def missing_member_years
         members = Array(@result.swimmers)
         blank = members.each_index.select { |idx| members[idx].year.to_s.strip.empty? }
         return if blank.empty? || blank.size == members.size
 
         printed = members.size - blank.size
-        blank.each do |idx|
-          add('year', :warn, "member #{idx + 1} prints no year while #{printed} of #{members.size} do (years read in print order may be shifted)")
-        end
+        who = blank.one? ? "member #{blank.first + 1} has" : "members #{blank.map { |idx| idx + 1 }.join(', ')} have"
+        others = blank.one? ? "the missing one may be another member's" : "the missing ones may be other members'"
+        add('year', :warn, "#{who} no year, #{printed} of #{members.size} do (where the years are read in print order, #{others})")
       end
 
       def year_problem(text)

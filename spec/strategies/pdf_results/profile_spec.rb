@@ -65,6 +65,15 @@ RSpec.describe PdfResults::Profile, type: :strategy do
       expect(invalid_message(minimal.merge(record: { anchor: 'shoe_size' }))).to start_with("'record.anchor' must be one of the fields")
       expect(invalid_message(minimal.merge(defaults: { gender: 'guess' }))).to start_with("'defaults.gender' must be one of")
       expect(invalid_message(minimal.merge(ignore: ['(unclosed']))).to start_with("'ignore.0' is not a valid regexp")
+      expect(invalid_message(minimal.merge(skip_pages: ['(unclosed']))).to start_with("'skip_pages.0' is not a valid regexp")
+    end
+
+    # (0.20.45) a page that holds no results (FICR "Programma Manifestazione": the start lists)
+    it 'compiles the skip_pages patterns (none by default)' do
+      expect(described_class.from_hash(minimal.deep_stringify_keys).skip_pages).to eq([])
+      skipping = described_class.from_hash(minimal.merge(skip_pages: ['^Programma Manifestazione$']).deep_stringify_keys)
+      expect(skipping.skip_pages.map { |pattern| pattern.match?('Programma Manifestazione') }).to eq([true])
+      expect(skipping.skip_pages).to all(satisfy { |pattern| pattern.timeout == described_class::REGEXP_TIMEOUT })
     end
 
     it 'gives no packed lap token and no team ranking table by default' do

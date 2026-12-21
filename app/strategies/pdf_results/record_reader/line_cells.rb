@@ -68,12 +68,14 @@ module PdfResults
       def cell_for(column) = cells.find { |cell| cell.column == column }
       def empty? = (cells + laps + timing).empty?
 
-      # The fields of +column+ (stack order); every field of the line's header.
+      # The fields of +column+ (stack order).
       def fields(column) = @fields_of.fetch(column, [])
+
+      # Every field of the line's header.
+      def all_fields = @fields_of.values.flatten.uniq
 
       # Takes +words+ out of the lap timings (they stay used): a relay's first leg time in brackets (SwimmerRows).
       def drop_laps(words) = @laps.reject! { |lap| words.include?(lap.word) }
-      def all_fields = @fields_of.values.flatten.uniq
       # The fields of each column, top label first ([[:name, :team], [:timing, :score], ...]).
       def stacks = @fields_of.values
       def text_column?(column) = FieldTypes.text?(fields(column).first)

@@ -21,9 +21,11 @@
 # Canottieri Baldesio 2026): before, its rows got no heat and the heading was an unknown line. Also reader changes: two
 # rows of one listing are one swim only with equal names, and an "NP" / "SQ" in the heat-position cell of a row with no
 # time is its status.
+# Version 7: the start lists printed among the results ("Programma Manifestazione": Baldesio 2026) are skipped; before,
+# their rows were results (lane as rank, entry time as time, no heat nor gender), a second result for each swimmer.
 id: ficr
 name: "FICR results (Federazione Italiana Cronometristi)"
-version: 6
+version: 7
 detect:
   header_labels: [Nominativo, Crs, Arrivo]
   page_text: ['^Riepilogo$']
@@ -59,6 +61,7 @@ sections:
   heat:     {match: '^(?:» segue )?Serie (?<heat>\d+)(?: (?:Femmine|Maschi|Misti))?$'}
   unranked: {match: '^Non Classificati$'}
   skip:     {match: '^(?:Punteggio Master|Classifica per Società)$'}
+skip_pages: ['^Programma Manifestazione$']
 ignore:
   - '^Risultati su https?://'
   - '^Riepilogo$'
@@ -68,7 +71,7 @@ ignore:
   - '^Orario Ufficializzazione'
 record:
   anchor: [rank, lane]
-  status_in: [timing, rank]
+  status_in: [timing, rank, heat_rank]
   continuation: {laps: delta_row, text: append, note: dsq_reason}
 relay:
   swimmer_rows: {count: 4, fields: [name, nation, year]}

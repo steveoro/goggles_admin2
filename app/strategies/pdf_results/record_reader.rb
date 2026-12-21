@@ -13,10 +13,11 @@ module PdfResults
   #   document = PdfResults::RecordReader.call(pages, profile: 'fin')  # or forced (id or Profile)
   #
   # Per page: lines (Geometry::LineBuilder), the profile (forced, else ProfileRegistry.detect, else the one of the page
-  # before), a PagePlan (lines known by their text, header blocks with refined bands), then a PageWalker (sections,
-  # titles, anchors, records built by RecordBuilder into the EventBook). The bands, the context (event, category,
-  # heat, unranked section) and an incomplete record carry over to the next page; a change of profile resets them. The
-  # meeting header comes from the first page (MeetingReader).
+  # before), nothing more for a page its +skip_pages+ name (0.20.45: one holding no results), else a PagePlan (lines
+  # known by their text, header blocks with refined bands), then a PageWalker (sections, titles, anchors, records built
+  # by RecordBuilder into the EventBook). The bands, the context (event, category, heat, unranked section) and an
+  # incomplete record carry over to the next page; a change of profile resets them. The meeting header comes from the
+  # first page read (MeetingReader).
   #
   # Bookkeeping: every Result keeps its page and the words it was built from; every page gets a Records::PageStat
   # (words, assigned words: those of records, headers, sections, titles, ignored and meeting lines; anchors; records).
@@ -62,7 +63,26 @@ module PdfResults
 
       switch_to(profile)
       @used[profile] += 1
+      skipped = skipped_line(lines, profile)
+      return skip_page(lines, skipped, profile:, page:) if skipped
+
       PageWalker.new(lines, plan: plan_for(lines, profile), profile:, state: @state, page:).call
+    end
+
+    # (0.20.45) The first line of +lines+ a +skip_pages+ pattern of +profile+ matches (a page holding no results), or nil.
+    def skipped_line(lines, profile)
+      return if profile.skip_pages.empty?
+
+      lines.find { |line| profile.skip_pages.any? { |pattern| Profile.match(pattern, line.text) } }
+    end
+
+    # A page holding no results: read as nothing (its words count as read), noted with a 'skipped' warning naming
+    # +line+. The open record, the bands and the context go on as if the page were not there; the meeting header comes
+    # from the next page read.
+    def skip_page(lines, line, profile:, page:)
+      @state.flags << Records::Flag.new(code: :skipped, message: line.text, page:, severity: :warn)
+      words = lines.sum { |each_line| each_line.words.size }
+      Records::PageStat.new(page:, profile_id: profile.id, words:, assigned_words: words, anchors: 0, records: 0)
     end
 
     # The PagePlan of the page; the first page also gives the meeting header.

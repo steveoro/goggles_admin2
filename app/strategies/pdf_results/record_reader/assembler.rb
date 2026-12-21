@@ -64,8 +64,10 @@ module PdfResults
       end
 
       # The status printed in the heat-position cell (FICR's second layout prints "NP" / "SQ" there again), taken when
-      # no time is printed: the record's status when neither the time nor the rank cell prints one.
-      def heat_rank_status = (Tokens.status(@sheet[:heat_rank]) if @sheet[:timing].nil?)
+      # no time is printed: the record's status when neither the time nor the rank cell prints one. (0.20.45) Only for a
+      # profile whose 'status_in' has heat_rank (ficr). A row's own token comes before its section's status (as the
+      # time and rank cells do): an "NP" under "Non classificati" is a no-show.
+      def heat_rank_status = (status_of(:heat_rank) if @sheet[:timing].nil?)
 
       # The printed token #status was read from (the timing, the rank or the heat-position cell), nil for a section's
       # status.

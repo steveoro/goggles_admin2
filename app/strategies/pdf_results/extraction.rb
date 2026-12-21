@@ -41,6 +41,8 @@ module PdfResults
     STATUSES = %i[ok no_profile exists failed].freeze
     OUTPUT_FOLDER = 'results.new'
     PDF_FOLDER = 'pdfs'
+    # The longest failure message kept (see #failed).
+    MESSAGE_LIMIT = 2_000
     FILE_DATE_RE = /\A(?<date>\d{4}-\d{2}-\d{2})-/
 
     # (backup_path: the copy of the output a forced run replaced, nil otherwise; read by DataFix::PdfRebuild)
@@ -204,7 +206,9 @@ module PdfResults
       backup ? "#{text}; previous output backed up as #{File.basename(backup)}" : text
     end
 
-    def failed(message) = result(:failed, message.to_s.truncate(300))
+    # (0.20.45) The message is kept whole up to MESSAGE_LIMIT: each reader cuts it to its own length (ScanState 500,
+    # the events 200), and pdf_results:regress cuts it only once the PDF folder is out of it (Regress::Summary).
+    def failed(message) = result(:failed, message.to_s.truncate(MESSAGE_LIMIT))
 
     def result(status, message, profile_id: nil, backup_path: nil)
       Result.new(status:, message:, lt4_path: @lt4_path&.to_s, profile_id:, report: @report, backup_path:)

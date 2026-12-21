@@ -30,6 +30,11 @@ module PdfResults
     #   title printed without a time, or a 'ranking' heading (RecordReader::SkipRule and PageWalker). Without it, the
     #   bands of the page before stay in force over such a table and its rows are read as results.
     #
+    # Extension of 0.20.45 (FICR "Programma Manifestazione"):
+    # - 'skip_pages: [regexp]': a line of a page that holds no results (the programme of a session, its start lists
+    #   with the entry times, printed among the result pages): the whole page is read as nothing, a 'skipped' warning
+    #   naming the line (RecordReader#read_page). Unlike 'sections.skip', its own event titles do not end it.
+    #
     # Engine rules of P8, for every profile (no key: each documented where it lives):
     # - the title of the current event or the heading of the current category printed again does not end an open record
     #   when the next line read goes on with it (packed laps): PageWalker;
@@ -82,7 +87,7 @@ module PdfResults
         'header' => { 'labels' => :labels, 'lap_labels' => :regexp, 'lap_spacing' => [:enum, %w[even]] },
         'sections' => { 'event' => :section, 'category' => :section, 'heat' => :section, 'unranked' => :section, 'ranking' => :ranking,
                         'skip' => :section },
-        'ignore' => [:list, :regexp],
+        'ignore' => [:list, :regexp], 'skip_pages' => [:list, :regexp],
         'record' => {
           'anchor' => :fields, 'status_in' => :fields, 'drop' => [:list, :regexp], 'peel' => :fields,
           'continuation' => { 'laps' => :laps, 'text' => [:enum, %w[append]], 'note' => [:enum, %w[dsq_reason]],

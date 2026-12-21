@@ -401,3 +401,31 @@ Every line still in `docs/plans/deferred-minors.md` is code (none is a stored-da
 ### Task 38: docs and release
 
 PHASES.md (card years, team scores), CHANGELOG, version 0.20.44, the fixed lines out of `deferred-minors.md`.
+
+### Review Focus (0.20.45)
+
+1. A PDF that stays where it is gives the same failure message, path cleaned, before and after; a message about a program's path is never cut.
+2. A DBMEETING 100 m or longer row keeps its laps; a 50 m row with no "Punti" value reads as before.
+3. A FIN row with "NP" or "SQ" in its second POS column is no longer read as that status; a FICR one still is.
+4. A FICR PDF without programme pages reads exactly as with version 6 (`pdf_results:regress`: only the profile version changes).
+5. A page holding both a result table and the word "Programma Manifestazione" in another line: none in the corpus (the pattern is the whole line).
+
+### Task 39: PDF rake tasks
+
+`Extraction::MESSAGE_LIMIT` (2,000), `Regress::Summary.call(result, data_root:)` (`clean_message`: data-root folder, then `PDF_FOLDER_RE` without spaces in the file name, then 300 characters), `CrawlComparison#counted`, the `same_name?` comment. Tests: `extraction_spec` (a long message equal in both folders), `regress/summary_spec`, `crawl_comparison_spec`.
+
+### Task 40: PDF reader minors
+
+`Assembler#heat_rank_status` only with `heat_rank` in `status_in` (`ficr.yml` gains it, output unchanged); `missing_member_years` one warning per relay; `LineCells` and `EventBook#keep_one` comments. Tests: `assembler_spec`, `validation_spec`.
+
+### Task 41: the DBMEETING points column
+
+`dbmeeting.yml` version 3: `Punti: {field: ignore}`. Fixture `dbmeeting_punti_50m.tsv` (Master Christmas 2025, page 33, four 50 m backstroke rows, FFaker names). Test: `record_reader_dbmeeting_spec` 'a 50 m page printing the Punti column'.
+
+### Task 42: pages holding no results
+
+Profile key `skip_pages` (schema, `Profile#skip_pages`, `ProfileAssist::SchemaGuide`, `RecordReader#skipped_line` / `#skip_page`), `ficr.yml` version 7 with `'^Programma Manifestazione$'`. Fixture `ficr_programme_p90.tsv` (Baldesio 2026, page 90, FFaker names, random codes). Tests: `profile_spec`, `record_reader_ficr_programme_spec`.
+
+### Task 43: docs and release
+
+`result_extraction.md` (`skip_pages`), CHANGELOG, version 0.20.45, the fixed lines out of `deferred-minors.md`; `pdf_results:regress` on every season before the commit.

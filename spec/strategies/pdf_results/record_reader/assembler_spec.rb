@@ -36,4 +36,15 @@ RSpec.describe PdfResults::RecordReader::Assembler, type: :strategy do
     expect(result_of(heat_rank: '3', timing: '30.10')).to have_attributes(status: nil, heat_rank: '3', timing: '30.10')
     expect(result_of(heat_rank: 'NP', timing: '30.10')).to have_attributes(status: nil, timing: '30.10')
   end
+
+  # (0.20.45) only where the profile says a status may be printed ('status_in': ficr since 0.20.45, not fin's second POS)
+  context 'with a profile whose status_in has no heat_rank' do
+    let(:profile) { PdfResults::ProfileRegistry.find('fin') }
+
+    it 'reads no status in the heat-position cell', :aggregate_failures do
+      expect(PdfResults::ProfileRegistry.find('ficr').status_fields).to include(:heat_rank)
+      expect(profile.status_fields).not_to include(:heat_rank)
+      expect(result_of(heat_rank: 'NP')).to have_attributes(status: nil, status_text: nil)
+    end
+  end
 end

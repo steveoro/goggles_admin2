@@ -25,15 +25,19 @@ module PdfResults
                     notes points laps swimmers lap_digest].freeze
       LAP_KEYS = %w[distance timing delta swimmer].freeze
       COUNT_KEYS = %w[events results relays errors warnings].freeze
-      # The absolute folder in front of a PDF file name ("/x/pdfs/242/a-res.pdf" => "a-res.pdf").
-      PDF_FOLDER_RE = %r{(?<![\w.])(?:/[^/\s]+)+/(?=[^/]*?\.pdf\b)}i
+      # Any other absolute folder in front of a PDF file name without spaces ("/tmp/a/b.PDF" => "b.PDF"); never a
+      # program path in front of a sentence ("/usr/bin/pdftotext failed on x.pdf" is kept).
+      PDF_FOLDER_RE = %r{(?<![\w.])(?:/[^/\s]+)+/(?=[^/\s]*\.pdf\b)}i
+      # The longest message kept, once the folders are out of it.
+      MESSAGE_LIMIT = 300
 
       module_function
 
-      # +result+: a PdfResults::Extraction::Result. => Hash (see the module notes)
-      def call(result)
+      # +result+: a PdfResults::Extraction::Result; +data_root+: the folder of pdfs/ and pdfs.done/ (cut from the
+      # message, spaces included). => Hash (see the module notes)
+      def call(result, data_root: nil)
         status = result.status.to_s
-        return { 'status' => status, 'message' => clean_message(result.message), 'rows' => [] } unless status == 'ok'
+        return { 'status' => status, 'message' => clean_message(result.message, data_root), 'rows' => [] } unless status == 'ok'
 
         lt4 = JSON.parse(File.read(result.lt4_path))
         report = result.report || {}
@@ -45,8 +49,12 @@ module PdfResults
       end
 
       # The message of an extraction not read, with each PDF path cut to its file name: the folder of a PDF (pdfs/ or
-      # pdfs.done/, the data root) is no change of the reader.
-      def clean_message(text) = text.to_s.gsub(PDF_FOLDER_RE, '')
+      # pdfs.done/, the data root) is no change of the reader. (0.20.45) First <data root>/pdfs(.done)/<season>/ or a
+      # relative pdfs(.done)/<season>/, then any other absolute folder (PDF_FOLDER_RE); cut to MESSAGE_LIMIT after.
+      def clean_message(text, data_root = nil)
+        root = "#{Regexp.escape(data_root.to_s.chomp('/'))}/|" if data_root.present?
+        text.to_s.gsub(%r{(?:#{root}(?<![\w./-]))pdfs(?:\.done)?/\d+/}, '').gsub(PDF_FOLDER_RE, '').truncate(MESSAGE_LIMIT)
+      end
 
       def rows(lt4)
         swimmers = lt4['swimmers'] || {}

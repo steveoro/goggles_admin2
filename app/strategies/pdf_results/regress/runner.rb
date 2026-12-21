@@ -50,7 +50,7 @@ module PdfResults
       def summaries(season_id)
         pdfs(season_id).to_h do |pdf|
           summary = Dir.mktmpdir('pdf_regress') do |dir|
-            Summary.call(Extraction.call(pdf_path: pdf.to_s, data_root: @data_root, output_dir: dir, season_id:))
+            Summary.call(Extraction.call(pdf_path: pdf.to_s, data_root: @data_root, output_dir: dir, season_id:), data_root: @data_root)
           end
           yield(pdf.basename.to_s, summary) if block_given?
           [pdf.basename.to_s, summary]

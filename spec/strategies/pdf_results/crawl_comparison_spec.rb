@@ -67,6 +67,8 @@ RSpec.describe PdfResults::CrawlComparison do
     expect(report.fields['laps']).to eq(compared: 0, equal: 0, different: 0, pdf_empty: 1, crawl_empty: 0)
     expect(report.differences.pluck(:field)).to contain_exactly('category', 'time')
     expect(report.notes).to include('rank: the PDF has none in any pair (the crawl has one in 2)')
+    # (0.20.45) laps count laps, not pairs
+    expect(report.notes).to include('laps: the PDF has none in any pair (the crawl has 1 lap)')
     expect(described_class::Formatter.call(report)).to include('PDF empty')
   end
 

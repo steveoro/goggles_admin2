@@ -47,7 +47,7 @@ module PdfResults
       nil
     end
 
-    attr_reader :id, :name, :version, :labels, :lap_label, :sections, :ignore
+    attr_reader :id, :name, :version, :labels, :lap_label, :sections, :ignore, :skip_pages
 
     def initialize(data)
       @data = data.freeze
@@ -57,8 +57,7 @@ module PdfResults
       @labels = build_labels(data.dig('header', 'labels')).freeze
       @lap_label = compile(data.dig('header', 'lap_labels'))
       @sections = build_sections(data['sections'] || {}).freeze
-      @ignore = Array(data['ignore']).map { |source| compile(source) }.freeze
-      @drop = Array(data.dig('record', 'drop')).map { |source| compile(source) }.freeze
+      @ignore, @skip_pages, @drop = [data['ignore'], data['skip_pages'], data.dig('record', 'drop')].map { |list| compile_all(list) }
     end
 
     # The validated profile as a Hash with string keys (what Profile.from_hash accepts).
@@ -141,6 +140,9 @@ module PdfResults
     private
 
     def compile(source) = source && Regexp.new(source, timeout: REGEXP_TIMEOUT)
+
+    # The frozen Array of the compiled regexps of +list+ (nil: none).
+    def compile_all(list) = Array(list).map { |source| compile(source) }.freeze
 
     def symbols(value) = Array(value).map(&:to_sym)
 

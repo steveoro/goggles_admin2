@@ -17,6 +17,7 @@ State on 2026-12-20 (code at 0.20.41): every reader and tooling item is done but
 | F7 | One PDF holding two meetings (Coppa FIN Calabria 1ª + 2ª tappa) | reader fix | later |
 | F9 | Values printed on 50 m swims of meetings that split every 50 m (Emilia-Romagna 2025; the DBMEETING rank points read as 25 m laps) | reader fix | done (0.20.41, `RecordReader::FiftySplits`); the DBMEETING points column itself is in `deferred-minors.md` |
 | F8 | Older layouts as exceptions on a shared base profile (section variants by season) | reader design | measured (2026-12-19): one season variant found (FICR records before 2022-23), 23 older PDFs of other families unread; waits on a need (older seasons checked against their PDFs) |
+| F10 | DBMEETING relays: members and leg times not read | reader fix | found by the 0.20.45 regression run (2026-12-21): every DBMEETING relay of the corpus (1535 in 22 PDFs, 2019-2026) reads one member holding the four names and their times, a `relay_swimmers` error each; see F10 |
 | T1 | `rake pdf_results:regress`: read every PDF, compare with a baseline | tooling | done (0.20.21) |
 | T2 | `rake pdf_results:compare_crawl`: PDF LT4 against a crawl LT4 | tooling | done (0.20.26) |
 | K1-K6 | FICR crawler as a reliable fallback | development | done: K3 (0.20.27), K2 and K4 already done by Data-Fix, K1 and K5 for FICR (0.20.28: passed for individual results, relays without category), the `goandswim` profile and K5 for Go&Swim (0.20.29: passed for individual results and relays), K6 (0.20.30 the link and the `auto_crawl_fallback` switch, 0.20.31 the source rule); FICR relays without category or swimmers: decided 2026-12-20, left out when no other source gives their category and members (no guesses), as the Step 1 card already lists them; plan `docs/plans/crawl-fallback-plan.md` |
@@ -131,6 +132,10 @@ Measured 2026-12-19 (`pdf_results:regress seasons=182,192,202,212,222,232 save=1
 - **The 23 unread PDFs are not one family**: 17 come from one timing program printed through "Microsoft: Print To PDF" (timings as `10'30"00`, a "Gara N" / "Categoria" block, world and Italian records above each event), the others are one of a kind (DXperience, Acrobat, Word, a scan). A new profile for the 17 if older seasons are ever re-imported from their PDFs; not a variant.
 - `fin`, `niagara` and `dbmeeting` show no season step: their flag rates in 182-232 are of the same order as in 242-262.
 Nothing waits on it: these seasons were imported from their FIN crawls. It pays off only if older seasons are checked against their PDFs (`compare_db`, S1-S6).
+
+### F10. DBMEETING relay members (found 2026-12-21)
+
+A DBMEETING relay row prints its team, then the four members with their leg times on one or two lines ("SURNAME Name (00 24 92) - SURNAME Name (00 33 80) - ..."): Toscana regionals 2020-2026, Natali, Livorno, Amici del Nuoto, Il Piastra and others, 1535 relays in 22 PDFs. The reader keeps such a line as one member (all the names and times, the year cell's value as its year) and the team text often takes the rest. Each relay is a `relay_swimmers` error (1 member instead of 4), so nothing reaches a commit unseen, but no DBMEETING relay can be imported from its PDF: the members come from the crawl. A fix reads the "<name> (mm ss hh)" segments separated by " - " into four members with their leg times, with a fixture of each wrap (one line, two lines). `dbmeeting` version 3 (0.20.45, the Punti column) changed only where the last leg time falls: it left the team text (and the lap swimmer, hence the regress `lap_digest` changes of those relays).
 
 ### F5. Team keys cut at two widths (done 0.20.36)
 

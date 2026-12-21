@@ -218,8 +218,18 @@ RSpec.describe PdfResults::Validation, type: :strategy do
                         swimmers: Array.new(4) { |idx| pdf_member("ZZREL Bare#{idx}", nil) }, grounded: true)
       validate([pdf_event('4x50 m Stile Libero Femmine', [partial, bare])])
       expect(partial.flags.map { |flag| [flag.code, flag.severity, flag.message] })
-        .to eq([['year', :warn, 'member 4 prints no year while 3 of 4 do (years read in print order may be shifted)']])
+        .to eq([['year', :warn, "member 4 has no year, 3 of 4 do (where the years are read in print order, the missing one may be another member's)"]])
       expect(codes(bare)).to be_empty
+    end
+
+    # (0.20.45) one warning per relay, naming no member as the one missing for sure
+    it 'warns once for a relay with two members without a year' do
+      members = [pdf_member('ZZREL Uno', '1980'), pdf_member('ZZREL Due', '1981'), pdf_member('ZZREL Tre', nil), pdf_member('ZZREL Quattro', '')]
+      relay = pdf_result(relay_name: 'Nuoto Prova C', team: 'Nuoto Prova', rank: '1', timing: '2:00.00', category: '160-199', swimmers: members,
+                         grounded: true)
+      validate([pdf_event('4x50 m Stile Libero Femmine', [relay])])
+      expect(relay.flags.map(&:message))
+        .to eq(["members 3, 4 have no year, 2 of 4 do (where the years are read in print order, the missing ones may be other members')"])
     end
 
     it 'takes the given meeting date when the document prints none' do

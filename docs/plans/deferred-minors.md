@@ -2,16 +2,11 @@
 
 The Minor findings of the final reviews of the PDF reader track, the crawl fallback and the external watchers, left unfixed by the review rule (Critical and Important fixed, Minor deferred). Moved here from the plans' working ledgers (git-ignored) on 2026-12-20 so they survive. Pick any for a sweep; none loses data today.
 
-The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37, the PDF reader in 0.20.38, the crawls and the crawl fallback in 0.20.39, the external watchers in 0.20.40, the Data-Fix lines and the spec focus groups in 0.20.42; round 2 (2026-12-21): the Data-Fix lines left by 0.20.42 and the FINA/LEN ranks lines in 0.20.44.
+The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37, the PDF reader in 0.20.38, the crawls and the crawl fallback in 0.20.39, the external watchers in 0.20.40, the Data-Fix lines and the spec focus groups in 0.20.42; round 2 (2026-12-21): the Data-Fix lines left by 0.20.42 and the FINA/LEN ranks lines in 0.20.44, the PDF rake tasks and the PDF reader lines in 0.20.45.
 
 ## PDF rake tasks
 
-### Review of 0.20.37 (the sweep's first delivery)
-
-- `Extraction#failed` cuts a message at 300 characters before `Regress::Summary` cleans its PDF path: a failure message over 300 characters of a PDF moved between `pdfs/` and `pdfs.done/` is cut at another point and shows as changed (the one real case, Christmas Swim 2024, has 264).
-- `Summary::PDF_FOLDER_RE` also cuts an absolute path that is not the PDF when ".pdf" follows with no slash between ("/usr/bin/pdftotext failed on x.pdf"), and misses folders with spaces and relative paths; both sides are cleaned alike, so it never makes a false change.
-- the empty-field note of `compare_crawl` says "(the PDF has one in 1086)" for laps, where 1086 counts laps, not pairs.
-- the `CrawlComparison#same_name?` comment names only cut names; `Names.match_one` also takes names equal apart from spaces ("DE LUCA" / "DELUCA").
+Fixed in 0.20.45: the four lines of the review of 0.20.37 (failure messages kept whole for `regress`, its PDF folder cleaning, the laps note of `compare_crawl`, the `same_name?` comment).
 
 ## PDF reader
 
@@ -24,15 +19,14 @@ Fixed in 0.20.38 (F4, F6 + F3, F1, F2, `goandswim`). Kept by a ruling, with a sp
 
 ### Found by the 0.20.41 regression run
 
-- `dbmeeting` reads the value printed between the time and the score of a 50 m row (the rank points "10,00", "8,00", ... of the Master Christmas 2025; the "0,00" of out-of-race rows in the Toscana regionals) into the lap band, as a 25 m lap. Since 0.20.41 `RecordReader::FiftySplits` drops them (all 7 such PDFs show the 50 m split evidence), but a DBMEETING PDF without 100 m swims would still read them: give the profile the points column, with a DBMEETING fixture (a 50 m row printing "10,00": dropped with the 50 m split evidence, kept without), which 0.20.41 does not have (final review). None reached the DB (the committed meetings have no 25 m lap on a 50 m swim).
+Fixed in 0.20.45 (`dbmeeting` version 3 reads the "Punti" column).
 
-Left by the 0.20.38 final review:
+### Left by the 0.20.38 final review
 
-- `Assembler#heat_rank_status` reads a status in the heat-position cell whatever the profile's `status_in` (fin's second POS column too), and an "NP" there overrides the `NC` of a "Non Classificati" section; no row of the corpus does either.
-- the relay `year` warning names the last member even when an earlier member's year is the one missing (years paired in print order).
-- `LineCells#drop_laps` sits between `#fields` and `#all_fields`: the comment above it belongs to `#all_fields`.
-- `EventBook#keep_one` drops the flags of the repeated copy (before 0.20.38 too).
-- 12° Trofeo Canottieri Baldesio 2026: the 100 m "Master Misti" events read 198 rows with no heat and no gender (pages 90-92 among others; the same before 0.20.38).
+Fixed in 0.20.45: the status in the heat-position cell (only with `heat_rank` in `status_in`), the relay `year` warning (every member without a year), the `LineCells` comment, the Baldesio 2026 start lists (`skip_pages`, `ficr` version 7). Kept by a ruling:
+
+- `EventBook#keep_one` drops the flags of the copy left out: they describe that copy's reading, not the row kept (unlike `#merge`, whose two copies make one row); written on the method.
+- an "NP" in the heat-position cell still comes before the `NC` of a "Non Classificati" section: a row's own token comes before its section's status, as for the time and rank cells.
 
 ## FICR and Go&Swim crawls, crawl fallback
 
@@ -64,13 +58,13 @@ Fixed in 0.20.40, but three lines kept by a ruling:
 
 ## Data-Fix
 
-### Left by the 0.20.44 final review
-
-- the commit summary (counts table, team scores card) still counts both scores of a team printed two ways; the commit stores one (its report says so since the final review).
-- no spec pins the year of a bound key's DB row in the commit's same-swimmer fold (`Committers::Swimmer`, `@year_by_key` on the existing-row path).
-
 Fixed in 0.20.42, but one line kept by a ruling:
 
 - `TwinAnswers.store_apart!` writes `not_twin_of` on a bound swimmer card too: kept, the two cards stay symmetric (`apart?` reads either card, `clear!` drops both) and a card unbound later still says "two swimmers".
 
 Fixed in 0.20.44: the card years in the same-swimmer rule, one team score per team, and the FINA/LEN alert lines (count, outdated block, result-free source, nits).
+
+### Left by the 0.20.44 final review
+
+- the commit summary (counts table, team scores card) still counts both scores of a team printed two ways; the commit stores one (its report says so since the final review).
+- no spec pins the year of a bound key's DB row in the commit's same-swimmer fold (`Committers::Swimmer`, `@year_by_key` on the existing-row path).

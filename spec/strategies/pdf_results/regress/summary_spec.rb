@@ -107,10 +107,27 @@ RSpec.describe PdfResults::Regress::Summary, type: :strategy do
     expect(described_class.call(none)).to eq('status' => 'no_profile', 'message' => 'no layout profile', 'rows' => [])
   end
 
+  def failed_with(message) = PdfResults::Extraction::Result.new(status: :failed, message:, lt4_path: nil, profile_id: nil, report: nil)
+
   it 'keeps only the file name of a PDF path in the message of an extraction that failed' do
-    failed = PdfResults::Extraction::Result.new(status: :failed, message: 'PDF refused (outside): /home/x/crawler/data/pdfs/242/2025-03-15-A res.pdf; ' \
-                                                                          'pdftotext: /tmp/a/b.PDF',
-                                                lt4_path: nil, profile_id: nil, report: nil)
-    expect(described_class.call(failed)['message']).to eq('PDF refused (outside): 2025-03-15-A res.pdf; pdftotext: b.PDF')
+    failed = failed_with('PDF refused (outside): /home/x/crawler/data/pdfs/242/2025-03-15-A res.pdf; pdftotext: /tmp/a/b.PDF')
+    expect(described_class.call(failed, data_root: '/home/x/crawler/data')['message']).to eq('PDF refused (outside): 2025-03-15-A res.pdf; pdftotext: b.PDF')
+  end
+
+  # (0.20.45)
+  it 'cuts the folder of a PDF of the data root also when a folder has a space, in pdfs/ as in pdfs.done/', :aggregate_failures do
+    root = '/home/x/My Data/crawler/data'
+    %w[pdfs pdfs.done].each do |folder|
+      message = described_class.call(failed_with("PDF refused (outside): #{root}/#{folder}/242/2025-03-15-A res.pdf"), data_root: root)['message']
+      expect(message).to eq('PDF refused (outside): 2025-03-15-A res.pdf')
+    end
+  end
+
+  it 'cuts a relative pdfs/<season>/ folder' do
+    expect(described_class.call(failed_with('cannot read pdfs.done/242/A b.pdf'))['message']).to eq('cannot read A b.pdf')
+  end
+
+  it 'never cuts the path of a program in front of a PDF name' do
+    expect(described_class.call(failed_with('/usr/bin/pdftotext failed on x.pdf'))['message']).to eq('/usr/bin/pdftotext failed on x.pdf')
   end
 end

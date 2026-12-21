@@ -81,7 +81,8 @@ module PdfResults
 
     def blank?(value) = value.nil? || value == ''
 
-    # A name pair Scoring counts as different (exact) that compare_db would count as the same (a cut name).
+    # A name pair Scoring counts as different (exact) that compare_db would count as the same
+    # (DbComparison::Names.match_one: a cut name, or two names equal apart from spaces, "DE LUCA" / "DELUCA").
     def same_name?(mismatch)
       mismatch[:measure] == :name_exact && !DbComparison::Names.match_one(mismatch[:truth], mismatch[:candidate]).nil?
     end
@@ -120,10 +121,13 @@ module PdfResults
     def empty_notes(fields)
       fields.select { |_label, stat| stat[:compared].zero? }.flat_map do |label, stat|
         { 'crawl' => [stat[:crawl_empty], 'PDF'], 'PDF' => [stat[:pdf_empty], 'crawl'] }.filter_map do |side, (count, other)|
-          "#{label}: the #{side} has none in any pair (the #{other} has one in #{count})" if count.positive?
+          "#{label}: the #{side} has none in any pair (the #{other} has #{counted(label, count)})" if count.positive?
         end
       end
     end
+
+    # (0.20.45) "one in <n>" pairs; for the laps, which count laps, "<n> lap(s)".
+    def counted(label, count) = label == FIELDS[:laps] ? "#{count} #{'lap'.pluralize(count)}" : "one in #{count}"
 
     # The codes whose printed genders differ, among those both sides print a gender for (a FIN or FICR riepilogo prints
     # none).

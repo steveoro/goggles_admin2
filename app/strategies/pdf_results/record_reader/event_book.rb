@@ -101,7 +101,8 @@ module PdfResults
       end
 
       # Keeps +existing+, or +incoming+ in its place when only the latter tells the gender (F or M); flags the copy left
-      # out.
+      # out (:repeated). (0.20.45, a ruling) The flags of the copy left out go with it: they describe its own reading, not
+      # the row kept (unlike #merge, whose two copies make one row).
       def keep_one(event, existing, incoming)
         dropped = incoming
         if GENDERS.exclude?(existing.gender) && GENDERS.include?(incoming.gender)

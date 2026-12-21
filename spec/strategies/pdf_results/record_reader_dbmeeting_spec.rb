@@ -16,6 +16,24 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     end
   end
 
+  # (0.20.45, profile version 3) The "Punti" column (rank points, "10,00" for the winner) printed between the time and
+  # the score is never a lap, also on a page with 50 m swims only: no 50 m split evidence there for FiftySplits, which
+  # used to drop it. A page of the Master Christmas 2025 cut above its 200 m events, names from FFaker.
+  describe 'a 50 m page printing the Punti column' do
+    subject(:document) { tsv_document('dbmeeting_punti_50m') }
+
+    it 'reads no lap and no warning from the points, every word assigned, the score from P.Tab', :aggregate_failures do
+      results = tsv_results(document)
+      expect(document.profile_id).to eq('dbmeeting')
+      expect(results.map(&:timing)).to eq(%w[00.50.01 00.54.89 00.58.03 01.03.20])
+      expect(results.map(&:laps)).to all(be_empty)
+      expect(results.map(&:score)).to eq(%w[671,27 611,59 626,23 575])
+      expect((document.flags + results.flat_map(&:flags)).map(&:code)).to be_empty
+      expect(document.pages.first.to_h).to include(records: 4)
+      expect(document.pages.first.to_h[:assigned_words]).to eq(document.pages.first.to_h[:words])
+    end
+  end
+
   describe 'Firenze p1 (800 m, laps packed one word each)' do
     subject(:document) { tsv_document('firenze_p1') }
 

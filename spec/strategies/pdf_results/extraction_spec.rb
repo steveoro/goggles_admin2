@@ -150,6 +150,16 @@ RSpec.describe PdfResults::Extraction, type: :strategy do
       expect(Dir.exist?(File.join(data_root, 'results.new'))).to be(false)
     end
 
+    # (0.20.45) the 300-character cut fell inside the PDF path, at another place for pdfs/ and pdfs.done/
+    it 'keeps a long failure message whole, so pdf_results:regress sees the same failure in both folders', :aggregate_failures do
+      allow(PdfResults::Geometry::WordSource).to receive(:call) { |path, **| raise StandardError, "#{'x' * 280} reading #{path}" }
+      working = described_class.call(pdf_path:, data_root:)
+      archived_copy = described_class.call(pdf_path: write_pdf(pdf_name, folder: 'pdfs.done', season: '242'), data_root:, season_id: 242,
+                                           output_dir: out_dir)
+      expect(working.message).to end_with(pdf_path)
+      expect(PdfResults::Regress::Summary.call(working, data_root:)).to eq(PdfResults::Regress::Summary.call(archived_copy, data_root:))
+    end
+
     it 'is read with season_id: into the output_dir only', :aggregate_failures do
       result = described_class.call(pdf_path: archived, data_root:, season_id: 262, output_dir: out_dir)
       expect(result.status).to eq(:ok)

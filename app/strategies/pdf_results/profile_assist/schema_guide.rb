@@ -39,6 +39,7 @@ module PdfResults
                            'ranking not read): its lines are read as nothing up to the next header with a timing column, event title or ' \
                            'ranking title',
         'ignore' => 'anchored regexps of the lines to skip everywhere (page furniture, legends, publication stamps)',
+        'skip_pages' => 'anchored regexps of a line of a page that holds no results (a programme, start lists): the whole page is read as nothing',
         'record' => 'how one result record is read',
         'record.anchor' => 'field(s) whose cell starts a new record (usually ["rank"]; add "lane" when unranked rows have a lane only)',
         'record.status_in' => 'fields whose cell may hold a status instead of a value (["timing", "rank"])',
