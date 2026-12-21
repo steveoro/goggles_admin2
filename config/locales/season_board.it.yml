@@ -59,6 +59,18 @@ it:
       code: 'Codice'
       meeting_id: 'ID meeting'
       fin_event_id: 'ID FIN'
+    statuses:
+      pending: 'in corso'
+      missing: 'mancante'
+      upcoming: 'in arrivo'
+      in: 'acquisito'
+      cancelled: 'annullato'
+    status_tooltips:
+      pending: "Qualcosa attende in locale: un sorgente da preparare o rivedere, un commit, SQL da inviare"
+      missing: 'Niente nel DB per un meeting già disputato'
+      upcoming: 'Ancora niente nel DB: il meeting è dopo oggi'
+      in: 'Risultati nel DB, niente in attesa'
+      cancelled: 'La riga di calendario o il meeting sono annullati'
     states:
       cancelled: 'Annullato'
       sql_pending: 'SQL da inviare'

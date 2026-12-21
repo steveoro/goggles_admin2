@@ -59,6 +59,18 @@ en:
       code: 'Code'
       meeting_id: 'Meeting ID'
       fin_event_id: 'FIN id'
+    statuses:
+      pending: 'pending'
+      missing: 'missing'
+      upcoming: 'upcoming'
+      in: 'in'
+      cancelled: 'cancelled'
+    status_tooltips:
+      pending: 'Something local waits: a source to prepare or review, a commit, SQL to push'
+      missing: 'Nothing in the DB for a meeting already swum'
+      upcoming: 'Nothing in the DB yet: the meeting is dated after today'
+      in: 'Results in the DB, nothing waiting'
+      cancelled: 'The calendar row or the meeting is cancelled'
     states:
       cancelled: 'Cancelled'
       sql_pending: 'SQL to push'
