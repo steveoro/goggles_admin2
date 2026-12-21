@@ -2,7 +2,7 @@
 
 The Minor findings of the final reviews of the PDF reader track, the crawl fallback and the external watchers, left unfixed by the review rule (Critical and Important fixed, Minor deferred). Moved here from the plans' working ledgers (git-ignored) on 2026-12-20 so they survive. Pick any for a sweep; none loses data today.
 
-The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37, the PDF reader in 0.20.38, the crawls and the crawl fallback in 0.20.39, the external watchers in 0.20.40, the Data-Fix lines and the spec focus groups in 0.20.42; round 2 (2026-12-21): the Data-Fix lines left by 0.20.42 and the FINA/LEN ranks lines in 0.20.44, the PDF rake tasks and the PDF reader lines in 0.20.45, the crawls and external watchers lines in 0.20.46.
+The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37, the PDF reader in 0.20.38, the crawls and the crawl fallback in 0.20.39, the external watchers in 0.20.40, the Data-Fix lines and the spec focus groups in 0.20.42; round 2 (2026-12-21): the Data-Fix lines left by 0.20.42 and the FINA/LEN ranks lines in 0.20.44, the PDF rake tasks and the PDF reader lines in 0.20.45, the crawls and external watchers lines in 0.20.46; round 3: the season board and Data-Fix lines in 0.20.49, the PDF reader lines in 0.20.50, the Toscana 2020 "0)" ranks in 0.20.51 (the operator's ruling); round 4: the lines left by the reviews of 0.20.50 and 0.20.51 in 0.20.52.
 
 ## PDF rake tasks
 
@@ -36,19 +36,9 @@ Fixed in 0.20.50: the bracket wrap (the line's first bracket must close; across 
 
 Fixed in 0.20.50, all five lines: `skip_page` closes the open record and prefixes "page skipped:", a fixture of Il Piastrà 2026 ("Punti" after "P.Tab"), `Regress::Diff` cuts the data root, `CrawlComparison::REPORT_VERSION` 3.
 
-### Left by the 0.20.50 final review
+### Left by the 0.20.50 and 0.20.51 final reviews
 
-- a DBMEETING relay whose last line on a page ends on an unclosed "(" with no tail printed after it would take the next page's relay row of the same event ("2) ...", its first bracket closes too) as its rest: a fifth member and a `relay_swimmers` error, one row lost. No corpus case (a cut time always has its tail); a fix would refuse, on the cross-page path, a line that anchors a row with a timing.
-- `Validation#inline_members?` reads the separator from the registry profile named by `document.profile_id`, not from the profile the document was read with: a profile trial (`ProfileTrial`, the review page) of a candidate with a new id and a separator scores a zero-member relay as a warning. Fix: an optional `profile:` for `Validation.call`, passed by the trial.
-- tests: the page-break spec leaves out the category heading DBMEETING prints again under the title (it passes with it); the FICR skipped-page spec observes `PageWalker.close` instead of an unread line after the programme page.
-- the `PageWalker` class comment does not describe the leg-tail resume nor the tightened bracket wrap; the sweep plan's "Fixed so far" line stops at 0.20.46; Task 56's test lives in `record_reader_dbmeeting_spec`, not in the relays spec the plan named.
-
-### Left by the 0.20.51 final review
-
-- `Anchor#banded?` opens a record when the first word of the rank cell is "0)" (or "fc"), while `Assembler#rank_marker` flags the row only when the whole cell is: a stray word in that cell would give an unflagged row, ranked among the others (no corpus case; test `@sheet.values[:rank].first&.text` too).
-- the Toscana 2020 p. 66 example "reads no record from a wrapped time whose relay row was not read" now reads that relay row: its title is out of date and the 0.20.47 case (a wrapped tail under a relay row that opened no record) has no fixture left (an in-memory variant with an unreadable rank would keep it).
-- no unit spec of `Tokens.zero_rank?` in `tokens_spec.rb` ("0)" and " 0) " true; "0", "00)", "10)", "0°" false).
-- `result_extraction.md` ("Status, notes, out of race"), `profile/schema.rb` and the `Assembler` class header still name only `fc` / `FG` as the out-of-race markers of the rank column.
+Fixed in 0.20.52: a line printing a timing is never the rest of a leg time (a relay row after a member line left open, on the same page or the next one), a profile trial validates with its candidate profile, the page-break and skipped-page specs pin the outcome, the Toscana 2020 p. 66 examples and `Tokens.zero_rank?` pinned, the comments and docs. Kept by a ruling: the stray word in an out-of-race rank cell (it gets a cell of its own, the row stays flagged: pinned by a spec).
 
 ## FICR and Go&Swim crawls, crawl fallback
 

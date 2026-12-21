@@ -60,7 +60,7 @@ module PdfResults
     def call
       profile = Profile.from_hash(@hash)
       document = RecordReader.call(@pages, profile:)
-      report = Validation.call(document)
+      report = Validation.call(document, profile:)
       build(profile, document, report)
     rescue Profile::Invalid => e
       invalid(e.message)

@@ -72,18 +72,36 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     end
   end
 
-  # (0.20.50) the same page cut before its last line, "26 10)" printed first on the next page under the event title and
-  # the column header printed again: the rest of the leg time joins the open relay (the line above it is the header),
-  # neither a record of its own nor an unknown line
+  # Page 23 of Il Piastrà 2026 cut before its last line ("26 10)", the rest of the last leg time of the page), and a
+  # page 24 opening as DBMEETING prints a page inside a category: the event title, the heading of the current category
+  # ("160 - 199", moved under the title) and the column header; then the rows the block gives (from the page 23 body
+  # and its cut line), on page 24. Gives the parsed pages.
+  def page_break
+    header, *body = tsv_rows('dbmeeting_piastra26_p23')
+    cut = body.select { |row| row[2] == '101' && row[4] == '1' }
+    next_page = (page_head(body) + yield(body, cut)).map { |row| row.dup.tap { |copy| copy[1] = '24' } }
+    parsed([header] + (body - cut) + next_page)
+  end
+
+  def tsv_rows(name) = Rails.root.join("spec/fixtures/pdf_results/tsv/#{name}.tsv").read.lines(chomp: true).map { |line| line.split("\t", -1) }
+
+  def parsed(rows) = PdfResults::Geometry::WordSource.parse_tsv(rows.map { |row| row.join("\t") }.join("\n"))
+
+  # The page row, the event title and the column header of page 23, with the "160 - 199" heading moved under the title.
+  def page_head(body)
+    head = body.select { |row| row[0] == '1' || row[7].to_f < 30 || row[7].to_f.between?(60, 70) }
+    heading = body.select { |row| row[0] == '5' && row[7].to_f.between?(612, 624) }
+    head + heading.map { |row| row.dup.tap { |copy| copy[7] = format('%.2f', copy[7].to_f - 571.79) } }
+  end
+
+  # The words of the first relay of page 23 that make it another relay (rank, code, time).
+  def other_relay_word(text) = { '3)' => '5)', '961595' => '961596', '02.05.72' => '02.25.72' }.fetch(text, text)
+
+  # (0.20.50) "26 10)" printed first on the next page: the rest of the leg time joins the open relay (the line above it
+  # is the header; the title and the category heading printed again keep the relay open), neither a record of its own
+  # nor an unknown line
   it 'reads no record from the rest of a time wrapped across a page break', :aggregate_failures do
-    rows = Rails.root.join('spec/fixtures/pdf_results/tsv/dbmeeting_piastra26_p23.tsv').read.lines(chomp: true).map { |line| line.split("\t", -1) }
-    header, *body = rows
-    wrap = body.select { |row| row[2] == '101' && row[4] == '1' }
-    repeated = body.select { |row| row[0] == '1' || row[7].to_f < 30 || row[7].to_f.between?(60, 70) } # (title and column header)
-    next_page = repeated.map { |row| row.dup.tap { |copy| copy[1] = '24' } }
-    next_page += wrap.map { |row| row.dup.tap { |copy| copy[1] = '24' }.tap { |copy| copy[7] = '81.62' } }
-    tsv = ([header] + (body - wrap) + next_page).map { |row| row.join("\t") }.join("\n")
-    document = described_class.call(PdfResults::Geometry::WordSource.parse_tsv(tsv), profile: 'dbmeeting')
+    document = described_class.call(page_break { |_body, cut| cut.map { |row| row.dup.tap { |copy| copy[7] = '81.62' } } }, profile: 'dbmeeting')
     results = tsv_results(document)
     expect(results.size).to eq(14)
     expect(document.pages.map { |page| page.to_h.values_at(:words, :assigned_words) }).to all(satisfy { |words, assigned| words == assigned })
@@ -92,12 +110,46 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     expect(results.last.swimmers.map(&:name)).to eq(['CONCHIGLIA DIOTAIUTI', 'DIOTAIUTI POCCI', 'FERRERO MARTORANO', 'POCCI LIONETTI'])
   end
 
-  # Toscana 2020 p. 66: a guest relay ranked "0)" opened no record before 0.20.51 (its lines stayed unknown), and the
-  # rest of its last leg time, "27 34)", then started a record of its own under the rank column.
-  it 'reads no record from a wrapped time whose relay row was not read (Toscana 2020 p. 66)', :aggregate_failures do
+  # (0.20.52) the cut line dropped (the last member line ends page 23 on "(00", no rest printed), and page 24 opening on
+  # another relay row ("5)" closes a bracket): that row prints a timing, so it opens a record of its own, never the
+  # rest of a leg time
+  it 'reads a relay row printed first on the next page after a member line left open', :aggregate_failures do
+    other_relay = lambda do |body, _cut|
+      body.select { |row| row[0] == '5' && row[7].to_f.between?(80, 100) } # (the first relay row and its member line)
+          .map { |row| row.dup.tap { |copy| copy[11] = other_relay_word(copy[11]) } }
+    end
+    results = tsv_results(described_class.call(page_break(&other_relay), profile: 'dbmeeting'))
+    expect(results.size).to eq(15)
+    expect(results.last).to have_attributes(page: 24, rank: '5)', timing: '02.25.72')
+    expect(results.last(2).map { |result| result.swimmers.size }).to eq([4, 4])
+
+    # the same relay row printed on page 23 itself, right under the member line left open
+    header, *body = tsv_rows('dbmeeting_piastra26_p23')
+    cut = body.select { |row| row[2] == '101' && row[4] == '1' }
+    shift = body.select { |row| row[0] == '5' && row[2] == '101' && row[4] == '0' }.map { |row| row[7].to_f }.max + 16 - 80.69
+    below = other_relay.call(body, cut).map { |row| row.dup.tap { |copy| copy[7] = format('%.2f', copy[7].to_f + shift) }.tap { |copy| copy[2] = "700#{copy[2]}" } }
+    same_page = parsed([header] + (body - cut) + below)
+    expect(tsv_results(described_class.call(same_page, profile: 'dbmeeting')).last).to have_attributes(page: 23, rank: '5)', timing: '02.25.72')
+  end
+
+  # Toscana 2020 p. 66: every relay whole, the guest ones (0.20.51) included, the rest of a wrapped time with its relay.
+  it 'reads every relay of the page with its four members (Toscana 2020 p. 66)', :aggregate_failures do
     results = relays('dbmeeting_toscana20_p66')
+    expect(results.size).to eq(18)
     expect(results.map(&:relay_name)).to all(be_present)
     expect(results.map { |result| result.swimmers.size }).to all(eq(4))
+  end
+
+  # (0.20.47, kept in 0.20.52) a relay row that opens no record (its rank made unreadable, as "0)" was before 0.20.51):
+  # its lines stay unknown, and the rest of its last leg time, "27 34)", never starts a record under the rank column
+  it 'reads no record from a wrapped time whose relay row was not read', :aggregate_failures do
+    tsv = Rails.root.join('spec/fixtures/pdf_results/tsv/dbmeeting_toscana20_p66.tsv').read.gsub(/\t0\)$/, "\t§")
+    document = described_class.call(PdfResults::Geometry::WordSource.parse_tsv(tsv), profile: 'dbmeeting')
+    results = tsv_results(document)
+    expect(results.size).to eq(16)
+    expect(results.map(&:relay_name)).to all(be_present)
+    expect(results.map { |result| result.swimmers.size }).to all(eq(4))
+    expect(document.flags.map(&:message)).to include(a_string_starting_with('§'), '27 34)')
   end
 
   # (0.20.51) "0)" ranks a guest relay (another region, "UMB" in the region column): out of the ranking and without
@@ -112,6 +164,20 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     expect(guests.flat_map(&:flags).find { |flag| flag.code == :out_of_race }.message).to eq('out of race: 0)')
     expect(document.flags.map(&:code)).not_to include(:unknown_line)
     expect(document.pages.map { |page| page.to_h.values_at(:words, :assigned_words) }).to all(satisfy { |words, assigned| words == assigned })
+  end
+
+  # (0.20.52) a stray word printed in the rank cell after "0)": the row opens on the first word of the cell, so does its
+  # out-of-race marker; a ranked row with one ("1) a") is never flagged
+  it 'flags a guest relay with a stray word in its rank cell out of race, never a ranked one', :aggregate_failures do
+    rows = tsv_rows('dbmeeting_toscana20_p66')
+    ranks = rows.select { |row| row[0] == '5' && row[11].match?(/\A[01]\)\z/) && row[7].to_f.between?(230, 281) }
+    ranks.each do |rank|
+      rows.insert(rows.index(rank) + 1, rank.dup.tap { |copy| copy[6] = '37.80' }.tap { |copy| copy[8] = '2.50' }.tap { |copy| copy[11] = 'a' })
+    end
+    results = tsv_results(described_class.call(parsed(rows), profile: 'dbmeeting'))
+    guest = results.find { |result| result.timing == '01.57.91' }
+    expect(guest.flags.map(&:code)).to include(:out_of_race)
+    expect(results[results.index(guest) + 1].flags.map(&:code)).not_to include(:out_of_race)
   end
 
   it 'never reads a bare "0" in the rank column as a guest row' do

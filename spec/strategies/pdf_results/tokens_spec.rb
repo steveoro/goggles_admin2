@@ -127,6 +127,17 @@ RSpec.describe PdfResults::Tokens do
     end
   end
 
+  # (0.20.51) the "0)" rank of a guest row (Toscana regionals 2020), never a bare "0" (FICR prints lane 0)
+  describe '.zero_rank?' do
+    ['0)', ' 0) '].each do |input|
+      it("recognises #{input.inspect}") { expect(described_class.zero_rank?(input)).to be(true) }
+    end
+
+    ['', nil, '0', '00)', '10)', '0°', '0.', '0 )', '(0)'].each do |input|
+      it("rejects #{input.inspect}") { expect(described_class.zero_rank?(input)).to be(false) }
+    end
+  end
+
   describe '.record_mark?' do
     %w[RI RR RE RM].each do |input|
       it("recognises #{input.inspect}") { expect(described_class.record_mark?(input)).to be(true) }

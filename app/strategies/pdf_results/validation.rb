@@ -52,9 +52,10 @@ module PdfResults
     FLAGGED_LIMIT = 50
 
     # +meeting_date+ ("YYYY-MM-DD", optional): the age reference when the document prints no readable date (the
-    # crawled link data or the PDF file name, see PdfResults::Extraction).
-    def self.call(document, meeting_date: nil)
-      new(document, meeting_date:).call
+    # crawled link data or the PDF file name, see PdfResults::Extraction). +profile+ (0.20.52, optional): the Profile
+    # the document was read with (a profile trial's candidate), else the registry profile of its +profile_id+.
+    def self.call(document, meeting_date: nil, profile: nil)
+      new(document, meeting_date:, profile:).call
     end
 
     # Appends to +record+ (a Records::Result or Records::Document) a Records::Flag with a String code, unless an equal
@@ -65,14 +66,16 @@ module PdfResults
       record.flags << flag unless record.flags.include?(flag)
     end
 
-    def initialize(document, meeting_date: nil)
+    def initialize(document, meeting_date: nil, profile: nil)
       @document = document
       @fallback_date = meeting_date
+      @profile = profile
     end
 
     # (0.20.50) True when the document's profile prints the relay members on one line (+relay.swimmer_rows.separator+).
     def inline_members?
-      @document.profile_id.present? && ProfileRegistry.find(@document.profile_id)&.relay_swimmer_separator.present?
+      profile = @profile || (ProfileRegistry.find(@document.profile_id) if @document.profile_id.present?)
+      profile&.relay_swimmer_separator.present?
     end
 
     def call

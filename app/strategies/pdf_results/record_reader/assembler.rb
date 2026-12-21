@@ -9,7 +9,7 @@ module PdfResults
     #
     # - Status (canonical, Tokens.status): a status token where the time (or the rank) should be, else the status the
     #   heading of an unranked section stands for ("NON CLASSIFICATI" => NC); a not-classified result with a DSQ reason
-    #   is disqualified (DBMEETING 'nc' + "Falsa partenza"). A rank that is not a rank ('-', 'fc') is nil.
+    #   is disqualified (DBMEETING 'nc' + "Falsa partenza"). A rank that is not a rank ('-', 'fc', "0)") is nil.
     #   +status_text+ keeps the token as printed ("NP", "Ass.", "RT"; nil for a section's status): the LT4 writer
     #   writes it, Data-Fix keeps it as the note of a no-show (Import::ResultOutcome).
     # - NAZ (+nation_or_category+): a 3-letter code is the nation; anything else the category as printed ("20M"), whose
@@ -20,9 +20,10 @@ module PdfResults
     # - Relay name: the relay-name column (FIN 'STAFFETTA'), else, in a header without one, the name printed on the
     #   relay row (FICR prints the relay, cut short, under 'Nominativo').
     # - Flags: the lap flags, :spill (values moved to another column), :out_of_race (an out-of-race marker such as the
-    #   "FC" FIN prints on a relay row, or DBMEETING's 'fc' in the rank column: the result stands, the federation does
-    #   not rank it), :unused_words (a name on a relay row with a relay-name value is one), :no_timing, :name_or_team
-    #   (FieldSheet#unsettled, individual results only: its message is the text of the line in doubt, see NameOrTeam).
+    #   "FC" FIN prints on a relay row, or DBMEETING's 'fc' or "0)" in the rank column: the result stands, the
+    #   federation does not rank it), :unused_words (a name on a relay row with a relay-name value is one), :no_timing,
+    #   :name_or_team (FieldSheet#unsettled, individual results only: its message is the text of the line in doubt, see
+    #   NameOrTeam).
     #
     class Assembler
       NATION_RE = FieldTypes::NATION_RE

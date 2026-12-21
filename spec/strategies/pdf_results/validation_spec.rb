@@ -286,6 +286,18 @@ RSpec.describe PdfResults::Validation, type: :strategy do
       validate([pdf_event('4x50 m Stile Libero Femmine', [fin])], profile_id: 'fin')
       expect(fin.flags.map { |flag| [flag.code, flag.severity] }).to eq([['relay_swimmers', :warn]])
     end
+
+    # (0.20.52) a profile trial validates with its candidate profile, whatever id it carries
+    it 'takes the separator mode of the profile it is given over the profile id of the document', :aggregate_failures do
+      not_inline = relay(0)
+      document = pdf_document(events: [pdf_event('4x50 m Stile Libero Femmine', [not_inline])], meeting:, pages:, profile_id: 'dbmeeting')
+      described_class.call(document, profile: PdfResults::ProfileRegistry.find('fin'))
+      expect(not_inline.flags.map { |flag| [flag.code, flag.severity] }).to eq([['relay_swimmers', :warn]])
+      inline = relay(0)
+      document = pdf_document(events: [pdf_event('4x50 m Stile Libero Femmine', [inline])], meeting:, pages:, profile_id: 'dbmeeting_draft')
+      described_class.call(document, profile: PdfResults::ProfileRegistry.find('dbmeeting'))
+      expect(inline.flags.map { |flag| [flag.code, flag.severity] }).to eq([['relay_swimmers', :error]])
+    end
   end
 
   describe 'page checks' do

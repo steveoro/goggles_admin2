@@ -513,7 +513,7 @@ CHANGELOG, version 0.20.49, the fixed lines out of `deferred-minors.md`.
 
 ### Task 56: the bracket wrap needs a closing bracket first
 
-`PageWalker#bracket_wrap?` also requires the current line's first bracket to be ")". Test: `record_reader_dbmeeting_relays_spec` (a row ending on "(657,31" followed by a new row).
+`PageWalker#bracket_wrap?` also requires the current line's first bracket to be ")". Test: `record_reader_dbmeeting_spec` (an individual row ending on "(657,31" followed by a new row; the plan named the relays spec, 0.20.52).
 
 ### Task 57: a leg time wrapped across a page break
 
@@ -538,3 +538,39 @@ Fixture from one page of a PDF printing "Punti" after "P.Tab" (`rake pdf_results
 ### Task 62: docs and release
 
 `result_extraction.md`, CHANGELOG, version 0.20.50, the fixed lines out of `deferred-minors.md`; `pdf_results:regress` on every season before the commit.
+
+## Round 4: the minors left by the reviews of 0.20.50 and 0.20.51 (operator's decision of 2026-12-21: "close the remaining open minors first")
+
+Same rules as the earlier rounds (Global Constraints above). One delivery, 0.20.52, PDF reader: the sections "Left by the 0.20.50 final review" and "Left by the 0.20.51 final review" of `deferred-minors.md`.
+
+### Review Focus (0.20.52)
+
+1. Every DBMEETING relay of the corpus still reads its members and leg times (`pdf_results:regress` on every season with a baseline: no PDF changed).
+2. The rest of a leg time ("26 10)", "27 34) - NAME ...") still joins its relay on the same page and across a page break: only a line printing a timing is refused.
+3. A relay row printed after a member line left open ("... (00") opens a record of its own, on the same page as on the next one.
+4. A profile trial and the extraction give the same `relay_swimmers` severity for the same profile.
+5. A ranked row with an extra word in its rank cell is never flagged out of race; an "fc" or "0)" cell with one is.
+
+### Task 63: a line printing a timing is never the rest of a leg time
+
+`PageWalker#leg_tail?` is false for a line holding a timing word (`Tokens.timing`): a relay row "2) <code> TEAM ... 02.05.29" after a member line ending on an unclosed "(" opens its record, on the same page and on the next one. Test: `record_reader_dbmeeting_relays_spec` (page 23 cut: the tail line dropped, a relay row first on the next page under the title, the category heading and the header).
+
+### Task 64: a profile trial validates with its candidate profile
+
+`Validation.call(document, profile: nil, ...)`: the separator mode comes from `profile` when given, else from the registry profile of `document.profile_id`; `ProfileTrial` passes its candidate. Tests: `validation_spec`, the trial spec.
+
+### Task 65: two specs pin the outcome
+
+The page-break spec prints the category heading again on the next page; the FICR skipped-page spec reads a continuation line after the programme page and expects it unread by the record of the page before (mutation check: no close in `skip_page`).
+
+### Task 66: an out-of-race rank cell with a stray word
+
+`Assembler#rank_marker` also tests the first word of the rank cell ("fc", "0)"). Test: `record_reader_dbmeeting_relays_spec` (a word added after "0)" in the rank cell), a ranked row with an extra word stays unflagged.
+
+### Task 67: the Toscana 2020 p. 66 examples and `Tokens.zero_rank?`
+
+The p. 66 example renamed; an in-memory variant with the "0)" made unreadable keeps the 0.20.47 case (a wrapped tail under a relay row that opened no record); `tokens_spec` pins `zero_rank?` ("0)", " 0) " true; "0", "00)", "10)", "0°" false). Mutation checks.
+
+### Task 68: comments, docs and release
+
+The `PageWalker` class comment (leg-tail resume, bracket wrap), `profile/schema.rb`, the `Assembler` class header, `result_extraction.md` ("Status, notes, out of race"), the "Fixed so far" line of `deferred-minors.md` (rounds 3 and 4), Task 56's test file in this plan; CHANGELOG, version 0.20.52, the fixed lines out of `deferred-minors.md`; `pdf_results:regress` on every season with a baseline before the commit.

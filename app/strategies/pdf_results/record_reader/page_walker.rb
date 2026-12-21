@@ -22,7 +22,12 @@ module PdfResults
     #    Geometry::ColumnBands#lap_row) with no other line in between, or when it is the first line of a page and the
     #    record is incomplete (a relay with fewer swimmer rows than the profile says, a record with no timing and no
     #    status yet), or when it holds only packed lap tokens (Profile#lap_token); else it is an unknown line (flagged,
-    #    its words unassigned).
+    #    its words unassigned);
+    # 6. with relay members on one line (+relay.swimmer_rows.separator+, DBMEETING), the rest of a leg time wrapped to
+    #    the next line ("... (00" / "26 10)") continues the record, never starts one, even with a rank-like number under
+    #    the rank column (#bracket_wrap?): its first bracket closes one the line it continues leaves open, and it prints
+    #    no timing (0.20.52: a relay row "3) ... 02.05.72" after a member line left open is a row); across a page break
+    #    the line it continues is the open record's last one (0.20.50).
     #
     # An unranked section ends at the next category, heat or event heading, and at the first anchor line printing a rank
     # and a lane (Anchor#ranked?: a ranked row; FIN prints relay heats with no heading between them).
@@ -31,7 +36,8 @@ module PdfResults
     # ignored line or a footer do not end it, so a record broken by a page break goes on on the next page. Nor does the
     # title of its own event or the heading of its own category printed again, when the first line read after the
     # lines taken whole that follow goes on with the record (DBMEETING prints the title, the category heading and the
-    # header again at the top of a page, then the packed laps of the record broken by the page break).
+    # header again at the top of a page, then the packed laps of the record broken by the page break, or, 0.20.50, the
+    # rest of a leg time it left open: #resumed?).
     #
     # A record read under the header of a team ranking table (PagePlan#ranking_at?) becomes a Records::TeamRank.
     #
@@ -255,9 +261,12 @@ module PdfResults
       def bracket_wrap? = leg_tail?(@lines[@index], wrapped_head_text)
 
       # True when +line+ is the rest of a leg time that +head_text+ (the line it would continue) leaves open, in separator
-      # mode: +head_text+ opens a bracket it does not close, and the first bracket of +line+ closes.
+      # mode: +head_text+ opens a bracket it does not close, and the first bracket of +line+ closes. (0.20.52) A line
+      # printing a timing never is: it is a row ("3) <code> TEAM ... 02.05.72", its rank closing a bracket), also when
+      # the member line above it was left open with no rest printed.
       def leg_tail?(line, head_text)
         return false unless @profile.relay_swimmer_separator && line.text[/[()]/] == ')'
+        return false if line.words.any? { |word| Tokens.timing?(word.text) }
 
         !head_text.nil? && head_text.count('(') > head_text.count(')')
       end

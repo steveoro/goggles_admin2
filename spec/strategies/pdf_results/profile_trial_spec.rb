@@ -28,6 +28,13 @@ RSpec.describe PdfResults::ProfileTrial do
     expect(trial.score).to be < hand.score
   end
 
+  # (0.20.52) the validation reads the candidate profile (its relay separator), not the registry one of the same id
+  it 'validates with the candidate profile' do
+    allow(PdfResults::Validation).to receive(:call).and_call_original
+    described_class.call(pages, fin.merge('id' => 'fin_candidate'))
+    expect(PdfResults::Validation).to have_received(:call).with(a_kind_of(PdfResults::Records::Document), profile: have_attributes(id: 'fin_candidate'))
+  end
+
   it 'gives an invalid result naming the key path for a profile the schema refuses' do
     bad = fin.deep_merge('header' => { 'labels' => { 'POS' => { 'field' => 'rank', 'colour' => 'red' } } })
     trial = described_class.call(pages, bad)

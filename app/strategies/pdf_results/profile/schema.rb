@@ -43,7 +43,8 @@ module PdfResults
     #   Tokens.seconds_hundredths);
     # - a run of words (with a letter) printed within or after the timing column of a row with a status is its DSQ note;
     #   an 'NC' status with a note is a DSQ: LineCells, Assembler; a run with no letter never joins a text column;
-    # - an out-of-race marker ('fc', 'FG') in the rank column or past the points: FieldTypes, Tokens.out_of_race?;
+    # - an out-of-race marker ('fc', 'FG') in the rank column or past the points, or (0.20.51) the "0)" rank of a guest
+    #   row: FieldTypes, Tokens.out_of_race?, Tokens.zero_rank?;
     # - a word that joins no cell, right before a text band, starts a cell of that band when the bands are refined
     #   (Niagara relay names start far left of their 'Società' label): Geometry::BandLayout, ColumnBands;
     # - a word of a text column reaching into a typed column moves there only when a label of that column is still free
