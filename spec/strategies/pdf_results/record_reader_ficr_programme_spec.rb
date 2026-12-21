@@ -19,7 +19,20 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     page = document.pages.first.to_h
     expect(page).to include(page: 90, anchors: 0, records: 0)
     expect(page[:assigned_words]).to eq(page[:words])
-    expect(document.flags.map { |flag| [flag.code, flag.page, flag.message] }).to eq([[:skipped, 90, 'Programma Manifestazione']])
+    expect(document.flags.map { |flag| [flag.code, flag.page, flag.message] }).to eq([[:skipped, 90, 'page skipped: Programma Manifestazione']])
+  end
+
+  # (0.20.50) the record left open by the race page before it is closed there: a line at the top of the page after the
+  # programme never continues it
+  it 'closes the record the page before left open' do
+    open_after_skip = []
+    allow(PdfResults::RecordReader::PageWalker).to receive(:close).and_wrap_original do |original, state|
+      open_after_skip << state.record.present? if state.flags.any? { |flag| flag.code == :skipped }
+      original.call(state)
+    end
+    document = tsv_document('ficr_baldesio26_p6', 'ficr_programme_p90', profile: 'ficr')
+    expect(tsv_results(document).map(&:page).uniq).to eq([6])
+    expect(open_after_skip).not_to include(true)
   end
 
   it 'reads the race page after it as usual' do

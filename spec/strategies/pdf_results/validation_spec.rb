@@ -275,6 +275,17 @@ RSpec.describe PdfResults::Validation, type: :strategy do
       expect(six.flags.map(&:message)).to eq(['5 relay member(s) instead of 6'])
       expect(report).to include('relays' => 4, 'relay_swimmers' => 12)
     end
+
+    # (0.20.50) with the members printed on one line (DBMEETING, relay.swimmer_rows.separator) a relay reading none has
+    # its member text read elsewhere (in the team): an error; the other profiles print no member for some relays
+    it 'flags a relay without members as an error with a separator profile only', :aggregate_failures do
+      dbmeeting = relay(0)
+      validate([pdf_event('4x50 m Stile Libero Femmine', [dbmeeting])], profile_id: 'dbmeeting')
+      expect(dbmeeting.flags.map { |flag| [flag.code, flag.severity] }).to eq([['relay_swimmers', :error]])
+      fin = relay(0)
+      validate([pdf_event('4x50 m Stile Libero Femmine', [fin])], profile_id: 'fin')
+      expect(fin.flags.map { |flag| [flag.code, flag.severity] }).to eq([['relay_swimmers', :warn]])
+    end
   end
 
   describe 'page checks' do

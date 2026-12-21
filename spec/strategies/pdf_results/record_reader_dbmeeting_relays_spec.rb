@@ -72,6 +72,26 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     end
   end
 
+  # (0.20.50) the same page cut before its last line, "26 10)" printed first on the next page under the event title and
+  # the column header printed again: the rest of the leg time joins the open relay (the line above it is the header),
+  # neither a record of its own nor an unknown line
+  it 'reads no record from the rest of a time wrapped across a page break', :aggregate_failures do
+    rows = Rails.root.join('spec/fixtures/pdf_results/tsv/dbmeeting_piastra26_p23.tsv').read.lines(chomp: true).map { |line| line.split("\t", -1) }
+    header, *body = rows
+    wrap = body.select { |row| row[2] == '101' && row[4] == '1' }
+    repeated = body.select { |row| row[0] == '1' || row[7].to_f < 30 || row[7].to_f.between?(60, 70) } # (title and column header)
+    next_page = repeated.map { |row| row.dup.tap { |copy| copy[1] = '24' } }
+    next_page += wrap.map { |row| row.dup.tap { |copy| copy[1] = '24' }.tap { |copy| copy[7] = '81.62' } }
+    tsv = ([header] + (body - wrap) + next_page).map { |row| row.join("\t") }.join("\n")
+    document = described_class.call(PdfResults::Geometry::WordSource.parse_tsv(tsv), profile: 'dbmeeting')
+    results = tsv_results(document)
+    expect(results.size).to eq(14)
+    expect(document.pages.map { |page| page.to_h.values_at(:words, :assigned_words) }).to all(satisfy { |words, assigned| words == assigned })
+    expect((document.flags + results.flat_map(&:flags)).map(&:code)).not_to include(:unused_words, :spill, :unknown_line)
+    expect(results.map(&:relay_name)).to all(be_present)
+    expect(results.last.swimmers.map(&:name)).to eq(['CONCHIGLIA DIOTAIUTI', 'DIOTAIUTI POCCI', 'FERRERO MARTORANO', 'POCCI LIONETTI'])
+  end
+
   # Toscana 2020 p. 66: a guest relay ranked "0)" opens no record (a rank is never 0: its lines stay unknown), and the
   # rest of its last leg time, "27 34)", then started a record of its own under the rank column.
   it 'reads no record from a wrapped time whose relay row was not read (Toscana 2020 p. 66)', :aggregate_failures do

@@ -85,6 +85,13 @@ RSpec.describe PdfResults::Regress::Diff, type: :strategy do
     expect(diff(before, after).kind).to eq(:unchanged)
   end
 
+  # (0.20.50) a baseline kept from before 0.20.37 (full paths) whose PDF name holds a space: only the data root cuts it
+  it 'cuts the data root of a baseline message whose PDF name holds a space' do
+    before = { 'status' => 'failed', 'message' => 'Error: /home/x/crawler/data/pdfs/242/Trofeo Roma-res.pdf damaged', 'rows' => [] }
+    after = { 'status' => 'failed', 'message' => 'Error: Trofeo Roma-res.pdf damaged', 'rows' => [] }
+    expect(described_class.call(before, after, data_root: '/home/x/crawler/data').kind).to eq(:unchanged)
+  end
+
   it 'cancels the equal rows of a large PDF in linear time' do
     rows = Array.new(20_000) { |index| a.merge('rank' => index, 'timing' => "#{index}.00") }
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)

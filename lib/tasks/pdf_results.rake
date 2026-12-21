@@ -316,7 +316,7 @@ namespace :pdf_results do # rubocop:disable Metrics/BlockLength
 
       stored = stored_pdfs.fetch(season)
       stored = stored.select { |name, _summary| name.include?(only) } if only
-      results = (stored.keys | current.keys).sort.index_with { |name| PdfResults::Regress::Diff.call(stored[name], current[name]) }
+      results = (stored.keys | current.keys).sort.index_with { |name| PdfResults::Regress::Diff.call(stored[name], current[name], data_root: runner.data_root) }
       blocks = results.reject { |_name, result| result.kind == :unchanged }.map { |name, result| formatter.pdf_block(name, result, limit:) }
       [formatter.season_line(season, results, current), *blocks].join("\n\n")
     end

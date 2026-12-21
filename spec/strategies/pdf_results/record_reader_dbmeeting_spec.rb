@@ -34,6 +34,34 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     end
   end
 
+  # (0.20.49 sweep) the other DBMEETING order, "Tempo P.Tab Punti" (Il Piastrà 2026 p. 12, 50 m backstroke, the names
+  # from FFaker, the codes random): the points read as no lap, the score from P.Tab
+  describe 'a 50 m page printing "Punti" after "P.Tab" (Il Piastrà 2026 p. 12)' do
+    subject(:document) { tsv_document('dbmeeting_piastra26_p12') }
+
+    it 'reads no lap and no warning from the points, every word assigned, the score from P.Tab', :aggregate_failures do
+      results = tsv_results(document)
+      expect(document.profile_id).to eq('dbmeeting')
+      expect(results.size).to eq(24)
+      expect(results.first(2).map(&:timing)).to eq(%w[00.35.94 00.39.41])
+      expect(results.first(2).map(&:score)).to eq(%w[784,92 715,81])
+      expect(results.map(&:laps)).to all(be_empty)
+      expect((document.flags + results.flat_map(&:flags)).map(&:code)).to be_empty
+      expect(document.pages.first.to_h[:assigned_words]).to eq(document.pages.first.to_h[:words])
+    end
+  end
+
+  # (0.20.50) a DBMEETING line ending on an unclosed "(" (a points cell "(657,31", a DSQ note) no longer makes the next
+  # row a wrapped leg time: a wrap's first bracket closes ("26 10)"); the fixture above with one word added
+  it 'reads the row after a line ending on an unclosed bracket as a row of its own' do
+    rows = Rails.root.join('spec/fixtures/pdf_results/tsv/dbmeeting_piastra26_p12.tsv').read.lines(chomp: true).map { |line| line.split("\t", -1) }
+    last_word = rows.select { |row| row[0] == '5' && row[11] == '784,92' }.max_by { |row| row[6].to_f } # (the Punti cell)
+    rows.insert(rows.index(last_word) + 1, last_word.dup.tap { |row| row[6] = format('%.2f', row[6].to_f + 40) }.tap { |row| row[11] = '(657,31' })
+    pages = PdfResults::Geometry::WordSource.parse_tsv(rows.map { |row| row.join("\t") }.join("\n"))
+    results = tsv_results(described_class.call(pages, profile: 'dbmeeting'))
+    expect(results.first(3).map(&:timing)).to eq(%w[00.35.94 00.39.41 00.44.10])
+  end
+
   describe 'Firenze p1 (800 m, laps packed one word each)' do
     subject(:document) { tsv_document('firenze_p1') }
 

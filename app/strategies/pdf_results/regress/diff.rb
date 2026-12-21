@@ -32,12 +32,13 @@ module PdfResults
 
       module_function
 
-      def call(before, after)
+      # +data_root+ (0.20.50): the data root of the PDFs, cut from the failure messages (Summary.clean_message).
+      def call(before, after, data_root: nil)
         old = before || {}
         new = after || {}
         removed, added = cancel_equal(Array(old['rows']), Array(new['rows']))
         changed = pair!(removed, added)
-        parts = { header: changes(header_of(old), header_of(new), HEADER_KEYS), counts: changes(old['counts'] || {}, new['counts'] || {}),
+        parts = { header: changes(header_of(old, data_root), header_of(new, data_root), HEADER_KEYS), counts: changes(old['counts'] || {}, new['counts'] || {}),
                   flags: flag_changes(old['flags'] || {}, new['flags'] || {}), changed:, removed:, added: }
         Result.new(kind: kind_of(before, after, parts), **parts)
       end
@@ -51,9 +52,9 @@ module PdfResults
 
       # The HEADER_KEYS of a summary, its message with each PDF path cut to its file name (a baseline written before
       # 0.20.37 keeps the full path).
-      def header_of(summary)
+      def header_of(summary, data_root = nil)
         header = summary.slice(*HEADER_KEYS)
-        header['message'] = Summary.clean_message(header['message']) if header.key?('message')
+        header['message'] = Summary.clean_message(header['message'], data_root) if header.key?('message')
         header
       end
 

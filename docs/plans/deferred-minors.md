@@ -30,12 +30,16 @@ Fixed in 0.20.45: the status in the heat-position cell (only with `heat_rank` in
 
 ### Left by F10 (0.20.47)
 
+Fixed in 0.20.50: the bracket wrap (the line's first bracket must close; across a page break the open record's last line), the zero-member relay in separator mode (an error). Kept, waiting on a ruling:
+
 - the 12 rows ranked "0)" of the Toscana regionals 2020 (DBMEETING, guests of another region, no points) open no record (a rank is never 0, `Tokens.rank`): their lines are unknown lines, as before 0.20.47. Reading them as out-of-race rows needs a ruling on what "0)" means; one PDF of season 192 only.
 - `PageWalker#bracket_wrap?` holds for every line of a DBMEETING page, individual events included: a line ending on an unclosed "(" (a points cell "(657,31", a DSQ note) would merge the next row into the record above it, with only an `unused_words` warning. No such line in the corpus (all 87 unbalanced lines are member-line wraps the next line closes). Tighter: also require the line's first bracket to be ")" (every corpus tail meets it), or only on relay events (0.20.47 final review).
 - a time wrapped across a page break ("(00" last on a page, "26 10)" first after the header) would start a bogus record again: the line above is the repeated header. No corpus case (27 relays span pages, all read). Fix: when the line above is a header, look at the open record's last line (0.20.47 final review).
 - in separator mode a relay reading 0 members (member text printed under the name column, or a missing member line) is a `relay_swimmers` warning, while its team text holds the names: an error would stop it on the report card (0.20.47 final review).
 
 ### Left by the 0.20.45 final review
+
+Fixed in 0.20.50, all five lines: `skip_page` closes the open record and prefixes "page skipped:", a fixture of Il Piastrà 2026 ("Punti" after "P.Tab"), `Regress::Diff` cuts the data root, `CrawlComparison::REPORT_VERSION` 3.
 
 - `RecordReader#skip_page` leaves the open record open: a continuation line at the top of the page after a programme would join the row before it (no corpus case; closing it with `PageWalker.close` would be the safe side).
 - no fixture of the DBMEETING order with "Punti" after "P.Tab" (Toscana, Natali, Valdinievole, Il Piastrà); the one fixture prints it between "Tempo" and "P.Tab" (Christmas 2025).

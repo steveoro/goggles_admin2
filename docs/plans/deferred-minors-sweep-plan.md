@@ -502,3 +502,39 @@ Spec only: `swimmer_same_as_spec` 'keeps the DB year of a bound key whose card y
 ### Task 55: docs and release
 
 CHANGELOG, version 0.20.49, the fixed lines out of `deferred-minors.md`.
+
+### Review Focus (0.20.50)
+
+1. Every DBMEETING relay of the corpus still reads its four members and leg times (`pdf_results:regress`: the 336 relays of 0.20.47 unchanged).
+2. A DBMEETING individual row ending on an unclosed "(" no longer swallows the next row; a wrapped leg time ("(00" / "26 10)") still joins its relay.
+3. A wrapped leg time across a page break joins the open relay, not a bogus record.
+4. A zero-member relay of a non-separator profile (FIN, FICR, Niagara, Go&Swim) stays a warning.
+5. A FICR PDF with programme pages reads its records exactly as in 0.20.45 but for the warning text.
+
+### Task 56: the bracket wrap needs a closing bracket first
+
+`PageWalker#bracket_wrap?` also requires the current line's first bracket to be ")". Test: `record_reader_dbmeeting_relays_spec` (a row ending on "(657,31" followed by a new row).
+
+### Task 57: a leg time wrapped across a page break
+
+`PageWalker#bracket_wrap?` reads the open record's last line when the line above is the page header (or none). Test: the relays spec, a member line ending on "(00" last on a page.
+
+### Task 58: zero members in separator mode is an error
+
+`Validation` gives `ResultChecks` the profile's separator mode (`ProfileRegistry.find(document.profile_id)`); a relay reading no member there is a `relay_swimmers` error. Tests: `validation_spec`.
+
+### Task 59: a skipped page closes the open record
+
+`RecordReader#skip_page` closes the open record (`PageWalker.close`) and its warning reads "page skipped: <line>". Tests: `record_reader_ficr_programme_spec`.
+
+### Task 60: the DBMEETING "Punti" after "P.Tab"
+
+Fixture from one page of a PDF printing "Punti" after "P.Tab" (`rake pdf_results:fixture`, FFaker names). Test: `record_reader_dbmeeting_spec`.
+
+### Task 61: regress and crawl comparison nits
+
+`Regress::Diff` passes the data root to `Summary.clean_message`; `CrawlComparison::REPORT_VERSION` 3. Tests: `regress/diff_spec`, `crawl_comparison_summary_spec`.
+
+### Task 62: docs and release
+
+`result_extraction.md`, CHANGELOG, version 0.20.50, the fixed lines out of `deferred-minors.md`; `pdf_results:regress` on every season before the commit.

@@ -21,7 +21,7 @@ module PdfResults
     class Runner
       FOLDERS = [Extraction::PDF_FOLDER, ExtractionPaths::ARCHIVE_PDF_FOLDER].freeze
 
-      attr_reader :seasons
+      attr_reader :seasons, :data_root
 
       # - seasons: season ids; only: read only the PDFs whose file name contains this text.
       def initialize(seasons:, data_root: Rails.root.join('crawler/data'), only: nil)

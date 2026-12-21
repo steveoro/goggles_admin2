@@ -35,8 +35,9 @@ module PdfResults
 
     Report = Data.define(:rows, :fields, :differences, :only_pdf, :only_crawl, :notes)
     # Raised with every change of what the report counts: the Step 1 card (DataFix::CrawlComparisonSummary) caches the
-    # report under it. 2: 0.20.37 (cut names equal, laps of the PDF only counted, gender notes).
-    REPORT_VERSION = 2
+    # report under it. 2: 0.20.37 (cut names equal, laps of the PDF only counted, gender notes); 3: 0.20.45 (the laps
+    # note, raised in 0.20.50).
+    REPORT_VERSION = 3
 
     # +pdf_lt4+, +crawl_lt4+: parsed LT4 hashes (string keys).
     def self.call(pdf_lt4, crawl_lt4) = new(pdf_lt4, crawl_lt4).call

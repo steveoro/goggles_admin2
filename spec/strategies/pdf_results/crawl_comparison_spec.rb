@@ -147,4 +147,10 @@ RSpec.describe PdfResults::CrawlComparison do
       expect(described_class.results?('layoutType' => 2, 'sections' => [{ 'rows' => [{}] }])).to be(false)
     end
   end
+
+  # (0.20.50) 0.20.45 changed the laps note ("N lap lines" instead of "one in N"): the Step 1 cards cached before compare
+  # again (DataFix::CrawlComparisonSummary keys its cache on the version)
+  it 'raises the report version for the laps note of 0.20.45' do
+    expect(described_class::REPORT_VERSION).to eq(3)
+  end
 end

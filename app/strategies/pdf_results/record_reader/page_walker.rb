@@ -223,29 +223,58 @@ module PdfResults
       end
 
       # True when a record is open and the first line after the current one that is not taken whole by its text (nor a
-      # title) goes on with it: a line of packed lap tokens.
+      # title) goes on with it: a line of packed lap tokens, or (0.20.50) the rest of a leg time the record's last line
+      # leaves open (a time wrapped across a page break, under the title printed again).
       def resumed?
-        return false unless @state.record && @profile.lap_token
+        return false unless @state.record
 
-        following = @lines[(@index + 1)..].each_with_index.find do |line, offset|
+        following = next_open_line
+        !following.nil? && (packed_laps?(following) || leg_tail?(following, open_record_text))
+      end
+
+      # The first line after the current one that is not taken whole by its text (nor a title), or nil.
+      def next_open_line
+        @lines[(@index + 1)..].each_with_index.find do |line, offset|
           kind = @plan.kinds[@index + 1 + offset]
           !(TAKEN_WHOLE.include?(kind&.type) || kind || event_title(line))
-        end
-        following && packed_laps?(following.first)
+        end&.first
+      end
+
+      # The text of the last line of the open record, or nil.
+      def open_record_text
+        entries = @state.record
+        entries && entries.last.first.text
       end
 
       # (0.20.47) True when the line above the current one opens a bracket it does not close, with relay members on one
       # line (+relay.swimmer_rows.separator+): the current line is the rest of a wrapped leg time (DBMEETING "... (00" /
       # "26 10)"), never a record of its own, even with a rank-like number under the rank column (and also when the relay
-      # row above opened no record: Toscana 2020 ranks a guest relay "0)").
-      def bracket_wrap?
-        text = (@lines[@index - 1].text if @profile.relay_swimmer_separator && @index.positive?)
-        !text.nil? && text.count('(') > text.count(')')
+      # row above opened no record: Toscana 2020 ranks a guest relay "0)"). (0.20.50) The current line's first bracket
+      # closes (a row after a line ending on a points cell "(657,31" is a row), and under the page header the line
+      # continued is the open record's last one (a time wrapped across a page break).
+      def bracket_wrap? = leg_tail?(@lines[@index], wrapped_head_text)
+
+      # True when +line+ is the rest of a leg time that +head_text+ (the line it would continue) leaves open, in separator
+      # mode: +head_text+ opens a bracket it does not close, and the first bracket of +line+ closes.
+      def leg_tail?(line, head_text)
+        return false unless @profile.relay_swimmer_separator && line.text[/[()]/] == ')'
+
+        !head_text.nil? && head_text.count('(') > head_text.count(')')
+      end
+
+      # The text of the line a wrapped leg time would continue: the line above, else (the line above is the page header,
+      # or the page starts) the last line of the open record.
+      def wrapped_head_text
+        above = @index - 1
+        return @lines[above].text if above >= 0 && @plan.kinds[above]&.type != :header
+
+        open_record_text
       end
 
       def continues?(line)
         record = @state.record
         return false unless record
+        return true if bracket_wrap? # (0.20.50: also after the page header)
         return true if packed_laps?(line)
         return within_gap?(record, line) unless @interrupted
 

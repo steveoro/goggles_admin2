@@ -77,10 +77,12 @@ module PdfResults
     end
 
     # A page holding no results: read as nothing (its words count as read), noted with a 'skipped' warning naming
-    # +line+. The open record, the bands and the context go on as if the page were not there; the meeting header comes
+    # +line+ ("page skipped: <line>", 0.20.50). The open record is closed there (0.20.50: a line at the top of the next
+    # page never continues it); the bands and the context go on as if the page were not there; the meeting header comes
     # from the next page read.
     def skip_page(lines, line, profile:, page:)
-      @state.flags << Records::Flag.new(code: :skipped, message: line.text, page:, severity: :warn)
+      PageWalker.close(@state)
+      @state.flags << Records::Flag.new(code: :skipped, message: "page skipped: #{line.text}", page:, severity: :warn)
       words = lines.sum { |each_line| each_line.words.size }
       Records::PageStat.new(page:, profile_id: profile.id, words:, assigned_words: words, anchors: 0, records: 0)
     end

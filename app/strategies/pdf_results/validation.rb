@@ -27,8 +27,8 @@ module PdfResults
   #   reference year is the FIN one (the season's second calendar year for a meeting from September on, as
   #   GogglesDb::Swimmer#age_for_category_range);
   # - 'no_timing' (error): neither a timing nor a status (DSQ, DNS, DNF, NC);
-  # - 'relay_swimmers' (error; warn when none is printed): a relay with a number of named members other than the
-  #   phases of its event (4x, 6x, 8x);
+  # - 'relay_swimmers' (error; warn when none is printed, but with a separator profile, 0.20.50): a relay with a number of
+  #   named members other than the phases of its event (4x, 6x, 8x);
   # - 'anchors_vs_records' (error): a page whose rank anchors differ from its records;
   # - 'coverage' (warn under COVERAGE_WARN, error under COVERAGE_ERROR): assigned words / words of a page;
   # - 'no_profile': a page with words and no profile (warn); no profile on any page (error);
@@ -70,9 +70,14 @@ module PdfResults
       @fallback_date = meeting_date
     end
 
+    # (0.20.50) True when the document's profile prints the relay members on one line (+relay.swimmer_rows.separator+).
+    def inline_members?
+      @document.profile_id.present? && ProfileRegistry.find(@document.profile_id)&.relay_swimmer_separator.present?
+    end
+
     def call
       PageChecks.new(@document).call
-      checks = ResultChecks.new(reference_year:)
+      checks = ResultChecks.new(reference_year:, inline_members: inline_members?)
       Array(@document.events).each do |event|
         info = Lt4Writer::Values.event_info(event)
         Array(event.results).each { |result| checks.call(result, info) }

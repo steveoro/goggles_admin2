@@ -14,9 +14,11 @@ module PdfResults
       # A number printed inside a word: a lap value may be one (a packed lap token, '-50m00.35.21(35,21)').
       NUMBER_RE = /\d[\d.,:'"’”]*\d|\d/
 
-      # - reference_year: the FIN age reference year of the meeting (see Validation#reference_year).
-      def initialize(reference_year:)
+      # - reference_year: the FIN age reference year of the meeting (see Validation#reference_year);
+      # - inline_members: true when the profile prints the relay members on one line (a relay reading none is an error).
+      def initialize(reference_year:, inline_members: false)
         @reference_year = reference_year
+        @inline_members = inline_members
       end
 
       # +info+: Lt4Writer::Values.event_info of the event (nil when its code is unknown: no lap or relay check).
@@ -115,7 +117,7 @@ module PdfResults
         count = Array(@result.swimmers).count { |member| Values.text(member.name) }
         return if count == expected
 
-        add('relay_swimmers', count.zero? ? :warn : :error, "#{count} relay member(s) instead of #{expected}")
+        add('relay_swimmers', count.zero? && !@inline_members ? :warn : :error, "#{count} relay member(s) instead of #{expected}")
       end
     end
   end
