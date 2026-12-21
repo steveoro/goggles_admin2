@@ -79,4 +79,10 @@ RSpec.describe SeasonBoard::ActionPaths do
     expect(described_class.post?(:link)).to be false
     expect(described_class.link?(nil)).to be false
   end
+
+  # (0.20.48) links about the board's FIN season open the current year pair
+  it 'names the current pair in a link to the board' do
+    expect(described_class.current_pair_path).to eq('/season_board?pair=current')
+    expect(described_class.current_pair_path(anchor: 'x')).to eq('/season_board?pair=current#x')
+  end
 end

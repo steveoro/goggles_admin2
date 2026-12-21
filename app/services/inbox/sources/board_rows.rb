@@ -32,8 +32,9 @@ module Inbox
       # Row states never emitted (phase 10: their own sources).
       SKIPPED_STATES = SeasonBoard::StateResolver::PIPELINE_STATES
 
+      # (the board on the current year pair, whatever pair was chosen last: 0.20.48)
       def self.more_path
-        Rails.application.routes.url_helpers.season_board_path
+        SeasonBoard::ActionPaths.current_pair_path
       end
 
       def items(context)

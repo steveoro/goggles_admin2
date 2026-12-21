@@ -97,6 +97,12 @@ module SeasonBoard
       url_helpers.season_board_path({ state: state.presence&.to_s, row: fin_event_id.to_s.presence, anchor: row_dom_id(fin_event_id) }.compact)
     end
 
+    # (0.20.48) The board on the current year pair (the one of its FIN season), whatever pair was chosen last: the links
+    # about the FIN board (FIN calendar alert, dashboard, inbox, status probe). Options as season_board_path (e.g. anchor:).
+    def current_pair_path(**options)
+      url_helpers.season_board_path({ pair: 'current' }.merge(options))
+    end
+
     # DOM id of the board row (see SeasonBoard::RowComponent).
     def row_dom_id(fin_event_id)
       "season-board-row-#{fin_event_id}"

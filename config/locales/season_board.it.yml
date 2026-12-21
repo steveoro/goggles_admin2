@@ -78,6 +78,7 @@ it:
         needs_review: 'da rivedere'
         ready_to_commit: 'pronto per il commit'
         sql_pending: 'SQL da inviare'
+        in_review: 'in revisione (passo %{step})'
     statuses:
       pending: 'in corso'
       missing: 'mancante'

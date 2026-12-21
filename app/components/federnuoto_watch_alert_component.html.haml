@@ -51,7 +51,7 @@
           %li
             %em= t('federnuoto_watch.alert.more', count: rows.size - MAX_ITEMS)
   .d-flex.flex-wrap.mt-2
-    = link_to(season_board_path, class: 'btn btn-sm btn-primary me-2 mb-1', data: { turbo: false },
+    = link_to(SeasonBoard::ActionPaths.current_pair_path, class: 'btn btn-sm btn-primary me-2 mb-1', data: { turbo: false },
               title: t('federnuoto_watch.alert.open_board_tooltip')) do
       %i.fa.fa-th-list{ 'aria-hidden' => 'true' }
       = t('federnuoto_watch.alert.open_board')

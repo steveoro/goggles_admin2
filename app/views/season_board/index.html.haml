@@ -69,5 +69,5 @@
           = link_to(t('sources.cleanup.board.link'), sources_cleanup_path(season_id: @season.id), id: 'season-board-cleanup-link')
 
   %div{ data: { controller: 'season-board', 'season-board-interval-value': 20_000,
-                'season-board-ping-id-value': 'season-board-ping' } }
+                'season-board-ping-id-value': 'season-board-ping', 'season-board-year-value': @year } }
     = render(partial: 'season_board/rows_frame', locals: rows_frame_locals)

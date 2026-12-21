@@ -25,7 +25,7 @@ RSpec.describe Inbox::Sources::FINChange do
     item = described_class.new.items(inbox_context).first
     expect(item).to have_attributes(key: 'fin_change', band: :notice, since: first)
     expect(item.title).to eq(I18n.t('inbox.fin_change.title', count: 2))
-    expect(item.action.path).to eq('/season_board')
+    expect(item.action.path).to eq('/season_board?pair=current')
   end
 
   describe 'with the progress of the automation (0.10.103)' do

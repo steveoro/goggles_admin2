@@ -9,7 +9,8 @@ module SeasonBoard
   #   a meeting in the DB) or :source (a source waiting in results.new tied to no row);
   # - key: "<season id>-c<calendar id>", "-m<meeting id>", "-s" or "-src-<base>" (also the DOM id);
   # - status: one of PairStatus::STATUSES; detail (pending rows only): :waiting (not prepared yet), :preparing,
-  #   :prepare_failed, :needs_review, :ready_to_commit or :sql_pending (a commit SQL waiting to be pushed, no source);
+  #   :prepare_failed, :needs_review, :ready_to_commit, :in_review (phase files, no pipeline record: a session opened by
+  #   hand) or :sql_pending (a commit SQL waiting to be pushed, no source);
   # - source_path / review_phase: the waiting source tied to the row and the Data-Fix step to open.
   #
   SeasonRow = Data.define(:season_id, :season_type_code, :kind, :key, :date, :name, :place, :calendar_id, :meeting_id,

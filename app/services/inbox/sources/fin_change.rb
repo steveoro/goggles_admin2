@@ -24,7 +24,7 @@ module Inbox
         rows = SECTIONS.flat_map { |section| Array(change[section]) }
         [item(
           key: 'fin_change', kind: :fin_change, band: :notice, title: t(:title, count: rows.size), detail: detail_of(rows, progress),
-          subject: {}, action: action(t(:open_board), url_helpers.season_board_path),
+          subject: {}, action: action(t(:open_board), SeasonBoard::ActionPaths.current_pair_path),
           since: parse_time(change['first_detected_at']) || parse_time(change['detected_at']) || context.now
         )]
       end

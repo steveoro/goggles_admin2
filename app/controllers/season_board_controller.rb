@@ -26,14 +26,17 @@
 # Year pairs (0.20.48, SeasonBoard::PairChoice / PairView): the page shows the seasons of one championship year. The
 # current pair is the board of the latest FIN season (above) with the rows of the other seasons of its year (LEN, FINA,
 # ...) slotted in by date; a past pair lists the rows of its seasons (SeasonBoard::SeasonRows), read live, with no board
-# action and nothing automatic. The 'year' param picks the pair (remembered in the ops setting 'season_board.year'); a
-# link to a board row or state (the dashboard, the inbox, the redirects of the row actions) opens the current pair.
+# action and nothing automatic. The 'year' param picks the pair (remembered in the ops setting 'season_board.year', never
+# by the live refresh, which carries the year of the page); a link about the FIN board (pair=current: the FIN calendar
+# alert, the dashboard, the inbox; or a link to a board row or state) opens the current pair, and so does the page
+# after a board action (every POST here remembers the current pair).
 #
 class SeasonBoardController < ApplicationController # rubocop:disable Metrics/ClassLength
   # Extraction engines offered by the existing manifest extraction form (see pull/calendar_meetings):
   ENGINES = %w[devin ollama].freeze
 
   before_action :set_season, except: :index
+  before_action :remember_current_pair, except: :index
   helper_method :rows_frame_locals
 
   # [GET] The board, always built live (the build is stored as the board summary).
@@ -343,9 +346,21 @@ class SeasonBoardController < ApplicationController # rubocop:disable Metrics/Cl
   # row or state without a 'year' param opens the current pair (and remembers it).
   def chosen_year
     current = SeasonBoard::YearPairs.year_of(@season)
-    return SeasonBoard::PairChoice.call(current.to_s) || current if params[:year].blank? && (params[:row].present? || params[:state].present?)
+    store = params[:frame].blank?
+    return SeasonBoard::PairChoice.call(current.to_s, store:) || current if current_pair_link?
 
-    SeasonBoard::PairChoice.call(params[:year]) || current
+    SeasonBoard::PairChoice.call(params[:year], store:) || current
+  end
+
+  # True for a link about the FIN board: pair=current (SeasonBoard::ActionPaths.current_pair_path), or a link to a board
+  # row or state without a year (ActionPaths.board_row_path, the dashboard chips).
+  def current_pair_link?
+    params[:pair] == 'current' || (params[:year].blank? && (params[:row].present? || params[:state].present?))
+  end
+
+  # A board action (every POST here acts on the board's FIN season): the page after it shows the current pair.
+  def remember_current_pair
+    SeasonBoard::PairChoice.call(SeasonBoard::YearPairs.year_of(@season).to_s) if @season
   end
 
   # The pair of +year+ (@pair): the board of the latest FIN season (@board, built live and stored as the board summary)

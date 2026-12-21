@@ -32,7 +32,7 @@ RSpec.describe Inbox::Sources::FINNotice do
                                                                       I18n.t('inbox.fin_notice.without_link', count: 2)].join(', ')))
     expect(item.detail).to eq(I18n.t('inbox.fin_notice.detail', names: 'Gone meeting, No link yet, Another'))
     expect(item.action).to have_attributes(path: '/federnuoto_watch/dismiss_notice', http_method: :post, params: { id: event.id })
-    expect(item.secondary_action.path).to eq('/season_board')
+    expect(item.secondary_action.path).to eq('/season_board?pair=current')
     expect(item.since.to_i).to eq(event.occurred_at.to_i)
   end
 

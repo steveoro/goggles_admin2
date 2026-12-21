@@ -50,7 +50,7 @@ RSpec.describe FedernuotoWatchAlertComponent, type: :component do
     end
 
     it 'renders the check form without CSRF tokens and a link to the Season board' do
-      expect(html).to include('action="/federnuoto_watch/check"', 'href="/season_board"')
+      expect(html).to include('action="/federnuoto_watch/check"', 'href="/season_board?pair=current"')
       expect(html).not_to include('authenticity_token')
     end
   end

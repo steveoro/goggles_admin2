@@ -20,7 +20,7 @@ RSpec.describe Inbox::ListComponent, type: :component do
     expect(lines.map { |line| line.text.strip })
       .to eq([I18n.t('inbox.more', count: 3, source: I18n.t('inbox.sources.board_rows')),
               I18n.t('inbox.more', count: 1, source: I18n.t('inbox.sources.fin_change'))])
-    expect(lines.first.at_css('a')['href']).to eq('/season_board')
+    expect(lines.first.at_css('a')['href']).to eq('/season_board?pair=current')
     expect(lines.last.at_css('a')).to be_nil
   end
 end

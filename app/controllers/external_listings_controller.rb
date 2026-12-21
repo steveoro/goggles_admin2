@@ -42,15 +42,16 @@ class ExternalListingsController < ApplicationController
   def crawl
     row = board_row
     refusal = crawl_refusal(row)
-    return answer(:warning, "season_board.external_watch.flash.#{refusal}", season_board_path) if refusal
+    return answer(:warning, "season_board.external_watch.flash.#{refusal}", SeasonBoard::ActionPaths.current_pair_path) if refusal
 
     request = Sources::CrawlRequest.from(kind: @listing.site, season_id: @listing.season_id, url: @listing.url, fin_event_id: @listing.fin_event_id)
     problems = request_problems(request)
-    return answer(:warning, 'season_board.external_watch.flash.crawl_invalid', season_board_path, name: @listing.title, problems:) if problems
+    board = SeasonBoard::ActionPaths.current_pair_path
+    return answer(:warning, 'season_board.external_watch.flash.crawl_invalid', board, name: @listing.title, problems:) if problems
 
     queued = SeasonBoard::Scheduler.provider_crawl!(request:, origin: :manual)
     flash[queued ? :notice : :warning] = I18n.t("season_board.external_watch.flash.#{queued ? 'crawl_queued' : 'crawl_busy'}", name: @listing.title)
-    redirect_to(season_board_path(anchor: SeasonBoard::ActionPaths.row_dom_id(@listing.fin_event_id)))
+    redirect_to(SeasonBoard::ActionPaths.current_pair_path(anchor: SeasonBoard::ActionPaths.row_dom_id(@listing.fin_event_id)))
   end
 
   private
@@ -65,7 +66,7 @@ class ExternalListingsController < ApplicationController
     Ops.record_event!(kind: "external_watch.#{status}", actor: 'operator', season_id: @listing.season_id, subject_type: 'external_listing',
                       subject_key: @listing.id, data: { 'site' => @listing.site, 'title' => @listing.title, 'fin_event_id' => fin_event_id,
                                                         'user_id' => current_user&.id },
-                      link_path: season_board_path)
+                      link_path: SeasonBoard::ActionPaths.current_pair_path)
   end
 
   def board_row

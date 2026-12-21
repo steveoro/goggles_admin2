@@ -121,6 +121,7 @@ module SeasonBoard
       state = facts&.state_and_detail&.first
       return PIPELINE_DETAILS[state] if PIPELINE_DETAILS.key?(state)
       return :sql_pending if source.nil? && entry.sql_pending?
+      return :in_review if source&.in_review?
 
       :waiting
     end

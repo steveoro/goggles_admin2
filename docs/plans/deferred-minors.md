@@ -79,3 +79,15 @@ Fixed in 0.20.44: the card years in the same-swimmer rule, one team score per te
 
 - the commit summary (counts table, team scores card) still counts both scores of a team printed two ways; the commit stores one (its report says so since the final review).
 - no spec pins the year of a bound key's DB row in the commit's same-swimmer fold (`Committers::Swimmer`, `@year_by_key` on the existing-row path).
+
+## Season board by year pair
+
+### Left by the 0.20.48 final review
+
+- a later pair (2027/2028, FINA 264 upcoming) is subtitled "past seasons" (`season_board/index.html.haml`): the subtitle of a pair without the board should not say past or future.
+- a Prepare from a row of another season makes Sources remember that season (`Sources::BaseController#set_season`), and a path refused because the file moved since the render lands on Sources, not on the board (`refused_path` / `safe_return_to` ignore `return_to=season_board`).
+- `SeasonRows#build` shows only the first waiting source joined to a row (a FIN crawl and a PDF LT4 tied by its Phase 1 on the same row: the second is not visible), and `first_by` picks the lowest calendar id for a duplicated FIN id where `DbIndex#calendars_by_fin_id` prefers the linked one. Neither happens in the dev DB today.
+- `SeasonRows` rebuilds the Phase 1 file name from the working copy (`PhaseOneMeeting.id_for`) instead of using `source.phase_paths[1]`, which `DiskIndex` already found: a source whose phase files are named after its LT2 would not join its meeting.
+- the Sources Results tab (and the Outbox script rows) still treat a FIN source of a past season as "prepared from the board": **Open**, not **Prepare**, and its FIN badge links a board row that the current pair does not show.
+- Italian: "in corso" is both the *pending* status and the current-pair marker of the year menu.
+

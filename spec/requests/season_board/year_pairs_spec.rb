@@ -87,6 +87,37 @@ RSpec.describe 'Season board year pairs' do
     expect(table_row_ids).to eq(%w[season-board-row-1 season-board-row-2])
   end
 
+  # (final review, 0.20.48) the pair is explicit in every URL the page emits
+  it 'keeps the pair of the page on its live refresh (frame=1 with its year), without storing it', :aggregate_failures do
+    get(season_board_path(year: 2032, locale: 'en'))
+    get(season_board_path(year: 2034, frame: 1, locale: 'en'))
+    expect(table_row_ids).to include('season-board-row-1')
+    get(season_board_path(locale: 'en'))
+    expect(table_row_ids).to eq(["season-row-#{past_csi.id}-c#{past_cal.id}"])
+  end
+
+  it 'names the pair in every chip and toggle link, and gives the live refresh the year of the page', :aggregate_failures do
+    get(season_board_path(locale: 'en'))
+    hrefs = page.css('#season-board-filters a').pluck('href')
+    expect(hrefs).to be_present
+    expect(hrefs).to all(include('year=2034'))
+    expect(page.at_css('[data-controller="season-board"]')['data-season-board-year-value']).to eq('2034')
+  end
+
+  it 'returns to the current pair after a board row action, whatever pair was chosen' do
+    allow(SeasonBoard::Scheduler).to receive(:crawl!).and_return(true)
+    get(season_board_path(year: 2032, locale: 'en'))
+    post(season_board_crawl_path, params: { fin_event_id: '1' })
+    follow_redirect!
+    expect(table_row_ids).to include('season-board-row-1')
+  end
+
+  it 'opens the current pair from a link naming it (the FIN alert, the dashboard, the inbox)' do
+    get(season_board_path(year: 2032, locale: 'en'))
+    get(SeasonBoard::ActionPaths.current_pair_path(locale: 'en'))
+    expect(table_row_ids).to include('season-board-row-1')
+  end
+
   it 'ignores an unknown year' do
     get(season_board_path(year: '1890', locale: 'en'))
     expect(table_row_ids).to include('season-board-row-1')

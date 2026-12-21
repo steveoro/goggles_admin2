@@ -62,7 +62,7 @@ module Inbox
           key: "fin_notice:#{event.id}", kind: :fin_notice, band: :notice, title: t(:title, parts: parts_of(data)),
           detail: detail_of(data), subject: { event_id: event.id },
           action: action(t(:dismiss), url_helpers.federnuoto_watch_dismiss_notice_path, http_method: :post, params: { id: event.id }),
-          secondary_action: action(t(:open_board), url_helpers.season_board_path), since: event.occurred_at
+          secondary_action: action(t(:open_board), SeasonBoard::ActionPaths.current_pair_path), since: event.occurred_at
         )
       end
 

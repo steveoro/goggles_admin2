@@ -72,8 +72,17 @@ RSpec.describe SeasonBoard::SeasonRows, type: :service do
       rows = rows_for(season).index_by(&:key)
       expect(rows.size).to eq(5)
       expect(rows["#{season.id}-c#{cal_missing.id}"]).to have_attributes(status: :pending, detail: :waiting, source_path: fin_source)
-      expect(rows["#{season.id}-m#{lone_meeting.id}"]).to have_attributes(status: :pending, detail: :waiting, source_path: pdf_source,
+      # (its Phase 1, the stored link, makes it a session in review: final review of 0.20.48)
+      expect(rows["#{season.id}-m#{lone_meeting.id}"]).to have_attributes(status: :pending, detail: :in_review, source_path: pdf_source,
                                                                           review_phase: 1)
+    end
+
+    it 'shows a source already in review without a pipeline record as in review, not to prepare', :aggregate_failures do
+      path = write_source(season, 'Review-Trophy-lt4.json', lt4_hash(results: true))
+      write_source(season, 'Review-Trophy-lt4-phase4.json', 'data' => {})
+      row = rows_for(season).last
+      expect(row).to have_attributes(kind: :source, status: :pending, detail: :in_review, review_phase: 4, source_path: path)
+      expect(row).not_to be_preparable
     end
 
     it 'lists a waiting source matched to no row on its own, after the dated rows' do

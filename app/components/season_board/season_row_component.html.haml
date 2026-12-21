@@ -29,7 +29,7 @@
     %span.badge{ class: status_css, title: t("season_board.status_tooltips.#{row.status}") }= t("season_board.statuses.#{row.status}")
     - if row.detail
       %br
-      %small.text-body-secondary= t("season_board.season_rows.details.#{row.detail}")
+      %small.text-body-secondary= t("season_board.season_rows.details.#{row.detail}", step: row.review_phase)
   %td
     %span.text-body-secondary -
   %td.text-nowrap

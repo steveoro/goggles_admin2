@@ -214,7 +214,7 @@ RSpec.describe 'Dashboard inbox actions' do
         state.merge('change' => { 'detected_at' => Time.current.iso8601, 'added' => [{ 'name' => 'New meeting' }] })
       end
       method, path, = primary_action(inbox_item('fin_change'))
-      expect([method, path]).to eq([:get, season_board_path])
+      expect([method, path]).to eq([:get, season_board_path(pair: 'current')])
     end
   end
 

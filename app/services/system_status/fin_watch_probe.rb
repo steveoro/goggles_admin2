@@ -42,7 +42,7 @@ module SystemStatus
 
     def pending_result(change, last_checked)
       detail = detail_text(:pending, time: format_time(parse_time(change['detected_at'])))
-      result(:warn, detail:, checked_at: last_checked, action: action_for(:season_board, url_helpers.season_board_path))
+      result(:warn, detail:, checked_at: last_checked, action: action_for(:season_board, SeasonBoard::ActionPaths.current_pair_path))
     end
 
     def check_action

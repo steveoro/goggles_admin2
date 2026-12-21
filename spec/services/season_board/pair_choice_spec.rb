@@ -23,6 +23,11 @@ RSpec.describe SeasonBoard::PairChoice, type: :service do
     expect(described_class.call('abc')).to eq(2033)
   end
 
+  it 'stores nothing when asked not to (the live refresh of the page)', :aggregate_failures do
+    expect(described_class.call('2033', store: false)).to eq(2033)
+    expect(Ops::Setting.fetch(described_class::SETTING_KEY)).to be_nil
+  end
+
   it 'opens on the current pair without a stored choice' do
     expect(described_class.call(nil)).to eq(SeasonBoard::YearPairs.current_year)
   end

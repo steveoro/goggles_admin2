@@ -78,6 +78,7 @@ en:
         needs_review: 'needs review'
         ready_to_commit: 'ready to commit'
         sql_pending: 'SQL to push'
+        in_review: 'in review (step %{step})'
     statuses:
       pending: 'pending'
       missing: 'missing'

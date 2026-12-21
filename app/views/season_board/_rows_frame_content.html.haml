@@ -3,10 +3,9 @@
   (SeasonBoardController#render_rows_stream). Chip and toggle links carry filters=1: an explicit choice (SeasonBoard::Filters).
   (0.20.48) The rows are the entries of the year pair (SeasonBoard::PairView): board rows (RowComponent) and rows of the
   other seasons (SeasonRowComponent). Without the board (a past pair) there are no state chips, orphans, unmatched or
-  off-board sources, and the filter links name the pair (a state chip is ignored there).
+  off-board sources (a state chip is ignored there). Every filter link names the pair (year=).
 :ruby
-  toggles = { show_unlinked: (1 if show_unlinked), show_done: (1 if show_done) }.compact.merge(filters: 1)
-  toggles = toggles.merge(year: pair.year) unless board
+  toggles = { show_unlinked: (1 if show_unlinked), show_done: (1 if show_done) }.compact.merge(filters: 1, year: pair.year)
   effective_state = (state_filter if board)
 - if board
   %span.d-none{ data: { 'season-board-busy': board.active_activities.any?.to_s } }

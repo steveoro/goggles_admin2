@@ -289,7 +289,7 @@ RSpec.describe 'SystemStatus probes' do # rubocop:disable RSpec/DescribeClass
       end
       result = described_class.new.call
       expect(result.level).to eq(:warn)
-      expect(result.action[:path]).to eq('/season_board')
+      expect(result.action[:path]).to eq('/season_board?pair=current')
     end
 
     it 'is :ok while the automation found nothing actionable in the pending change (0.10.103: no alert shown)' do

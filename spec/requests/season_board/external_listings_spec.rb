@@ -80,7 +80,7 @@ RSpec.describe 'Season board external listings' do
         expect { post(season_board_external_crawl_path(listing)) }
           .to have_enqueued_job(SourceCrawlJob).with(hash_including(kind: 'ficr', url: listing.url, fin_event_id: '150645', season_id: 262,
                                                                     origin: 'operator'))
-        expect(response).to redirect_to(season_board_path(anchor: 'season-board-row-150645'))
+        expect(response).to redirect_to(season_board_path(pair: 'current', anchor: 'season-board-row-150645'))
       end
 
       # (0.20.39 deferred, E2) an invalid request is not "already queued or running"

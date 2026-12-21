@@ -4,7 +4,7 @@
   - elsif summary.nil? || total.zero?
     %p.text-body-secondary.mb-0
       = t('dashboard.season_progress.no_data')
-      = link_to(t('dashboard.season_progress.open_board'), helpers.season_board_path, data: { turbo_frame: '_top' })
+      = link_to(t('dashboard.season_progress.open_board'), SeasonBoard::ActionPaths.current_pair_path, data: { turbo_frame: '_top' })
   - else
     .d-flex.flex-wrap.justify-content-between.align-items-baseline.gap-2.mb-2
       %span.fw-semibold= t('dashboard.season_progress.title', description: season.description)
