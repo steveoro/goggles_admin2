@@ -5,9 +5,9 @@
 # 50 m); the value printed on a 50 m swim between the time and the score (the rank points "10,00", "8,00", ... of the
 # Master Christmas 2025, the "0,00" of an out-of-race row), read as a 25 m lap before, is no lap but a
 # `lap_not_a_split` warning (RecordReader::FiftySplits).
-# Version 3 (0.20.45): the "Punti" column (those rank points, printed under their own label between "Tempo" and
-# "P.Tab") is a column of its own, ignored: never a lap, also in a meeting with no 100 m swim to give FiftySplits its
-# 50 m split evidence.
+# Version 3 (0.20.45): the "Punti" column (those rank points, under their own label after "P.Tab", or between "Tempo"
+# and "P.Tab" on the Master Christmas 2025) is a column of its own, ignored: never a lap nor team text, also in a
+# meeting with no 100 m swim to give FiftySplits its 50 m split evidence.
 id: dbmeeting
 name: "DBMEETING results (category tables, packed laps)"
 version: 3

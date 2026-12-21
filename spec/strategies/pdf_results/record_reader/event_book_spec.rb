@@ -68,6 +68,18 @@ RSpec.describe PdfResults::RecordReader::EventBook, type: :strategy do
       expect(event.results.size).to eq(1)
       expect(book.flags.map(&:code)).to eq([:repeated])
     end
+
+    # (0.20.45 final review; Le Bandie 2026: a no-show relay printed twice, "FC" on the second copy only) the out-of-race
+    # marker is data, not a note on one reading: the copy kept takes it, its other flags stay its own
+    it 'gives the copy kept the out-of-race flag of the copy left out', :aggregate_failures do
+      fc = PdfResults::Records::Flag.new(code: :out_of_race, message: 'out of race: FC', page: 1, severity: :warn)
+      spill = PdfResults::Records::Flag.new(code: :spill, message: 'moved: X', page: 1, severity: :warn)
+      name = "#{last_name} #{first_name.upcase}"
+      [result(name:, year: 1980, timing: '30.10', gender: 'F'), result(name:, year: 1980, timing: '30.10', flags: [fc, spill])]
+        .each { |one| book.add(event, one, summary: false) }
+      expect(event.results.size).to eq(1)
+      expect(event.results.first.flags).to eq([fc])
+    end
   end
 
   # Friuli 2025: two copies of a swim both print "FC": one :out_of_race flag, not two.

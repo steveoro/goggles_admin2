@@ -33,6 +33,14 @@ RSpec.describe PdfResults::ProfileDraft do
   it_behaves_like 'a draft as good as the hand-written profile', %w[firenze_p1 firenze_p2 firenze_p52], 'dbmeeting'
   it_behaves_like 'a draft as good as the hand-written profile', %w[belluno_p1 belluno_p2], 'niagara'
 
+  # (0.20.45 final review) a status in the heat-position cell is read only when status_in names heat_rank: a draft with
+  # that column names it (every profile read it before 0.20.45)
+  it 'names the heat-position column in status_in when the header has one' do
+    scan = PdfResults::ProfileDraft::ColumnScan::Scan.new(labels: { 'POS' => [:rank, nil], 'POS#2' => [:heat_rank, nil], 'TEMPO' => [:timing, :right] },
+                                                          anchor: [:rank], laps: nil, notes: [])
+    expect(described_class.new([], id: 'x').send(:record_rule, scan)['status_in']).to eq(%w[timing rank heat_rank])
+  end
+
   describe 'FIN (Calvino)' do
     subject(:profile) { draft_of(%w[calvino_p1 calvino_p7], 'fin').profile }
 

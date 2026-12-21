@@ -102,16 +102,26 @@ module PdfResults
 
       # Keeps +existing+, or +incoming+ in its place when only the latter tells the gender (F or M); flags the copy left
       # out (:repeated). (0.20.45, a ruling) The flags of the copy left out go with it: they describe its own reading, not
-      # the row kept (unlike #merge, whose two copies make one row).
+      # the row kept (unlike #merge, whose two copies make one row); but its :out_of_race flag is data (the LT4
+      # 'out_of_race', Lt4Writer::RowBuilder), so the copy kept takes it (final review, Le Bandie 2026).
       def keep_one(event, existing, incoming)
+        kept = existing
         dropped = incoming
         if GENDERS.exclude?(existing.gender) && GENDERS.include?(incoming.gender)
           event.results[event.results.index { |other| other.equal?(existing) }] = incoming
+          kept = incoming
           dropped = existing
         end
+        keep_out_of_race(kept, dropped)
         who = dropped.name || dropped.relay_name || dropped.team
         @flags << Records::Flag.new(code: :repeated, message: "#{event.title}: #{who} printed again (#{dropped.category || 'no heading'}), left out",
                                     page: dropped.page, severity: :warn)
+      end
+
+      # Gives +kept+ the :out_of_race flag of +dropped+ when it has none.
+      def keep_out_of_race(kept, dropped)
+        flag = Array(dropped.flags).find { |one| one.code == :out_of_race }
+        kept.flags << flag if flag && kept.flags.none? { |one| one.code == :out_of_race }
       end
 
       # The one result of an earlier listing +result+ repeats: the one not merged yet, else the only one when they share a

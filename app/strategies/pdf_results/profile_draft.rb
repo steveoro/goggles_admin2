@@ -108,7 +108,8 @@ module PdfResults
 
     def record_rule(columns)
       fields = columns.labels.values.map(&:first)
-      status_in = %i[timing rank].select { |field| fields.include?(field) }
+      # (0.20.45) a heat-position column reads a status ("NP" / "SQ") only when status_in names it: a draft names it
+      status_in = %i[timing rank heat_rank].select { |field| fields.include?(field) }
       continuation = {
         'laps' => columns.laps, 'text' => SchemaFit.enum_value(%w[record continuation text], 'append'),
         'note' => SchemaFit.enum_value(%w[record continuation note], 'dsq_reason')

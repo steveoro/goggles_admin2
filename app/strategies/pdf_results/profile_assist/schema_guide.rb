@@ -42,7 +42,8 @@ module PdfResults
         'skip_pages' => 'anchored regexps of a line of a page that holds no results (a programme, start lists): the whole page is read as nothing',
         'record' => 'how one result record is read',
         'record.anchor' => 'field(s) whose cell starts a new record (usually ["rank"]; add "lane" when unranked rows have a lane only)',
-        'record.status_in' => 'fields whose cell may hold a status instead of a value (["timing", "rank"])',
+        'record.status_in' => 'fields whose cell may hold a status instead of a value (["timing", "rank"]; add "heat_rank" when ' \
+                              'the heat-position column may print "NP" / "SQ")',
         'record.drop' => 'anchored regexps of the words no field takes that are read as nothing (a ",0" printed before the points)',
         'record.peel' => 'fields a trailing word of a name may be moved into although the header has no column for them ' \
                          '(["nation_or_category"]: a nation code printed after the name)',

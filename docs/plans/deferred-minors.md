@@ -28,6 +28,14 @@ Fixed in 0.20.45: the status in the heat-position cell (only with `heat_rank` in
 - `EventBook#keep_one` drops the flags of the copy left out: they describe that copy's reading, not the row kept (unlike `#merge`, whose two copies make one row); written on the method.
 - an "NP" in the heat-position cell still comes before the `NC` of a "Non Classificati" section: a row's own token comes before its section's status, as for the time and rank cells.
 
+### Left by the 0.20.45 final review
+
+- `RecordReader#skip_page` leaves the open record open: a continuation line at the top of the page after a programme would join the row before it (no corpus case; closing it with `PageWalker.close` would be the safe side).
+- no fixture of the DBMEETING order with "Punti" after "P.Tab" (Toscana, Natali, Valdinievole, Il Piastrà); the one fixture prints it between "Tempo" and "P.Tab" (Christmas 2025).
+- `Regress::Diff` calls `Summary.clean_message` without the data root: a baseline kept from before 0.20.37 (full paths) with a space in a file name shows one false message change.
+- `CrawlComparisonSummary` keeps the old laps note ("one in N") in cache until a file changes (`CrawlComparison::REPORT_VERSION` not bumped): cosmetic.
+- the `skipped` message of a whole page is the bare line text; a "page skipped:" prefix would read better on the report card.
+
 ## FICR and Go&Swim crawls, crawl fallback
 
 ### Crawl link and `auto_crawl_fallback` (D4, 0.20.30)
