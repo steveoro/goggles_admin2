@@ -21,7 +21,9 @@ module PdfResults
     # - Relays (header label +relay.when.header_has+, or a relay event): the lines below the relay row are swimmer rows
     #   (up to +relay.swimmer_rows.count+, see SwimmerRows), their timings relay legs. With +relay.swimmer_rows.marker+
     #   the text of a line below the relay row carrying the first swimmer year continues the relay name (GoAndSwim
-    #   prints a long relay name over two lines, the years starting on the second one).
+    #   prints a long relay name over two lines, the years starting on the second one). With
+    #   +relay.swimmer_rows.separator+ a line starting left of the name column is member text, read whole before
+    #   anything else (DBMEETING, SwimmerRows#inline?).
     # - A text-only line after a record with a status is the DSQ note (+continuation.note: dsq_reason+), unless it starts
     #   where the text above it in the same column starts (a wrapped team: FICR "MANTOVA NUOTO" / "MASTER ASD" under an
     #   NP row; a FIN note is indented), and so is the text-only line right below such a note line (a note printed
@@ -61,12 +63,7 @@ module PdfResults
           next unless line
 
           bands = lap_row_bands(line, bands)
-          cells = LineCells.new(line, bands:, fields_of: @fields_of[bands] ||= LineCells.fields_of(bands))
-          next read_note(cells, index) if note_line?(cells, index)
-
-          trailing_note(cells)
-          collect(cells)
-          index.zero? ? read_anchor(cells) : read_continuation(cells)
+          read_line(LineCells.new(line, bands:, fields_of: @fields_of[bands] ||= LineCells.fields_of(bands)), index)
         end
         @sheet.set(:timing, [@laps.full_distance_word]) if @laps.full_distance_word
         @sheet.restack! # (continuation.stacked: a name wrapped above the team)
@@ -74,6 +71,17 @@ module PdfResults
       end
 
       private
+
+      # Line +index+ of the record: the member text of a relay (separator mode, read whole), a note line, or its cells
+      # read as usual.
+      def read_line(cells, index)
+        return @words.concat(@swimmers.read_inline(cells)) if index.positive? && @swimmers.inline?(cells)
+        return read_note(cells, index) if note_line?(cells, index)
+
+        trailing_note(cells)
+        collect(cells)
+        index.zero? ? read_anchor(cells) : read_continuation(cells)
+      end
 
       # (the words the profile drops count as read: Profile#dropped_word?)
       def parts
@@ -120,9 +128,7 @@ module PdfResults
         delta ? @sheet.unused.concat(@laps.final_delta(cells.timing)) : read_timing(cells.timing)
       end
 
-      def lap_row?(cells)
-        @profile.continuation(:laps) == :delta_row && (cells.laps.any? || (cells.timing.any? && @sheet.key?(:timing)))
-      end
+      def lap_row?(cells) = @profile.continuation(:laps) == :delta_row && (cells.laps.any? || (cells.timing.any? && @sheet.key?(:timing)))
 
       # The first timing-band value of the record is the final time (or a status); later ones are unused.
       # The first word of the timing column is the timing (or its status); a status printed in two words ("Non part",

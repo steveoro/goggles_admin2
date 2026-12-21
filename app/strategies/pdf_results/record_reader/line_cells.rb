@@ -76,6 +76,9 @@ module PdfResults
 
       # Takes +words+ out of the lap timings (they stay used): a relay's first leg time in brackets (SwimmerRows).
       def drop_laps(words) = @laps.reject! { |lap| words.include?(lap.word) }
+      # (0.20.47) The left edge of the column of +field+, or nil (SwimmerRows: the relay members printed left of the name).
+      def left_of(field) = @fields_of.find { |_band, fields| fields.include?(field) }&.first&.left
+
       # The fields of each column, top label first ([[:name, :team], [:timing, :score], ...]).
       def stacks = @fields_of.values
       def text_column?(column) = FieldTypes.text?(fields(column).first)

@@ -34,6 +34,9 @@ module PdfResults
     #   first line below the relay row on (#take_values!: a relay name wrapped to that line carries the first year);
     #   one more than the swimmers is unused.
     #
+    # (0.20.47) With +relay.swimmer_rows.separator+ (DBMEETING "-") the members are printed on one line below the relay
+    # row: InlineMembers reads them (#inline?, #read_inline), no line is a swimmer row.
+    #
     class SwimmerRows
       # +unused+: the Array collecting the words no field takes (FieldSheet#unused); +relay+: false for an individual
       # record (no line of it is a swimmer line); +legs+: the swimmers of the relay event (4 for a 4x50) or nil;
@@ -46,6 +49,7 @@ module PdfResults
         @rows = []
         @fields = profile.relay_swimmer_fields - [:name]
         @marker = profile.relay_swimmer_marker
+        @inline = (InlineMembers.new(profile.relay_swimmer_separator) if relay && profile.relay_swimmer_separator)
         @limit = (legs if @marker && legs&.positive?) || profile.relay_swimmer_count
         @values = Hash.new { |hash, field| hash[field] = [] }
         @bracket = false
@@ -56,7 +60,7 @@ module PdfResults
 
       # True when +cells+ (LineCells of a relay continuation line) is a swimmer row.
       def row?(cells)
-        return false if !@relay || full? || cells.text_cells.empty?
+        return false if !@relay || @inline || full? || cells.text_cells.empty?
         return marked?(cells) if @marker
 
         valued?(cells) || aligned_name?(cells)
@@ -77,6 +81,12 @@ module PdfResults
       end
 
       def text_only?(cells) = cells.typed_cells.empty? && cells.laps.empty? && cells.timing.empty?
+
+      # True when +cells+ (a continuation line of a relay) is member text in separator mode (InlineMembers#line?).
+      def inline?(cells) = !@inline.nil? && @inline.line?(cells)
+
+      # Reads the member text +cells+ (#inline?) whole; => its words (all assigned).
+      def read_inline(cells) = @inline.read(cells)
 
       # Marker mode, before the first swimmer row: moves the swimmer-field values of the relay line +cells+ (below the
       # relay row) to their queue, out of the line; => the cells moved (none in the other modes or after a swimmer row).
@@ -119,7 +129,11 @@ module PdfResults
       def add(cells) = continue(cells)
 
       # The Records::RelaySwimmers read.
-      def to_a = rows.map { |fields| Assembler.swimmer(fields.transform_values { |words| words.map(&:text).join(' ') }) }
+      def to_a
+        return @inline.names.map { |name| Assembler.swimmer({ name: }) } if @inline
+
+        rows.map { |fields| Assembler.swimmer(fields.transform_values { |words| words.map(&:text).join(' ') }) }
+      end
 
       private
 

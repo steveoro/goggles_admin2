@@ -28,6 +28,10 @@ Fixed in 0.20.45: the status in the heat-position cell (only with `heat_rank` in
 - `EventBook#keep_one` drops the flags of the copy left out: they describe that copy's reading, not the row kept (unlike `#merge`, whose two copies make one row); written on the method.
 - an "NP" in the heat-position cell still comes before the `NC` of a "Non Classificati" section: a row's own token comes before its section's status, as for the time and rank cells.
 
+### Left by F10 (0.20.47)
+
+- the 12 rows ranked "0)" of the Toscana regionals 2020 (DBMEETING, guests of another region, no points) open no record (a rank is never 0, `Tokens.rank`): their lines are unknown lines, as before 0.20.47. Reading them as out-of-race rows needs a ruling on what "0)" means; one PDF of season 192 only.
+
 ### Left by the 0.20.45 final review
 
 - `RecordReader#skip_page` leaves the open record open: a continuation line at the top of the page after a programme would join the row before it (no corpus case; closing it with `PageWalker.close` would be the safe side).

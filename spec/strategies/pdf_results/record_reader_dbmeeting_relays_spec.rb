@@ -1,0 +1,92 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+# (0.20.47, backlog F10) DBMEETING relays: the relay row prints its team in the "Atleta" column ("11)" as its rank, a
+# wrapped team word under it), then its four members on one line, each with its leg time in brackets, "SURNAME Name
+# (00 33 41) - SURNAME Name (00 40 66) - ...", wrapping onto a second line where the line ends (in a name or in a
+# time); the disqualified member of an NC relay prints a word in its brackets ("(SQUAL.)"). Two relay pages of the
+# Campionato Regionale Master Toscana 2024 (pages 68 and 78), the names from FFaker, the codes random. Before, the member
+# line ran into the relay name and the team, and one "member" held the rest; the "Categoria 120 - 159 (B)" headings of
+# the relays gave no category.
+RSpec.describe PdfResults::RecordReader, type: :strategy do
+  include PdfTsvFixtures
+
+  def relays(name) = tsv_results(tsv_document(name, profile: 'dbmeeting'))
+
+  def relay(name, team) = relays(name).find { |result| result.relay_name == team }
+
+  describe 'a page of 4x50 relays (Toscana 2024 p. 78)' do
+    subject(:document) { tsv_document('dbmeeting_toscana24_p78', profile: 'dbmeeting') }
+
+    let(:results) { tsv_results(document) }
+
+    it 'reads the team whole, the category of the heading and the four members without their leg times', :aggregate_failures do
+      lucca = relay('dbmeeting_toscana24_p78', 'CIRCOLO NUOTO LUCCA')
+      expect(lucca).to have_attributes(rank: '11)', category: '120 - 159', timing: '02.10.38', team: nil)
+      expect(lucca.swimmers.map(&:name)).to eq(['RIZZO CANTALAMESSA', 'CANELLA VERDI', 'BIANCHI BIANCHI', 'ARRIGO ARRIGO'])
+      expect(lucca.swimmers.map(&:year)).to all(be_nil)
+      expect(relay('dbmeeting_toscana24_p78', 'H. SPORT SSD - FIRENZE')).to have_attributes(category: '160 - 199')
+    end
+
+    it 'joins a member line wrapped in a name or in a time, and keeps a wrapped team word in the team', :aggregate_failures do
+      rosignano = relay('dbmeeting_toscana24_p78', 'MASTERLAB ROSIGNANO ASD')
+      expect(rosignano.swimmers.map(&:name)).to eq(['MARTINEZ ARRIGO SEGONI', 'MICCHICHÈ OLIVETTI', 'SANTANDREA PIERVINCENTI', 'LONZI ALEMANGA'])
+      pisa = relay('dbmeeting_toscana24_p78', 'PISA ROAD RUNNERS CLUB ASD')
+      expect(pisa.swimmers.map(&:name)).to eq(['SABATINO RICCARDI', 'CARELLI PICCOLO', 'PECORA FERRERO MESSINA FUMANTI', 'MESSINEO MESSINA'])
+    end
+
+    it 'reads the NC relay as disqualified with its reason, the word in brackets of its member left out', :aggregate_failures do
+      esseci = relay('dbmeeting_toscana24_p78', 'ESSECI NUOTO SSD')
+      expect(esseci).to have_attributes(status: 'DSQ', dsq_reason: 'Cambio anticipato', timing: '02.31.48')
+      expect(esseci.swimmers.map(&:name)).to eq(['CUPELLARO MESSINA', 'BIANCHI PECORA', 'CARELLI ALEMANGA', 'SANTANDREA FUMANTI'])
+    end
+
+    it 'gives every relay four members whose names hold no time, every word of the page assigned', :aggregate_failures do
+      expect(results.size).to eq(14)
+      expect(results.map { |result| result.swimmers.size }).to all(eq(4))
+      names = results.flat_map { |result| result.swimmers.map(&:name) } + results.map(&:relay_name)
+      expect(names).to all(match(/\A[[:alpha:] .'’-]+\z/))
+      expect(results.flat_map(&:flags).map(&:code)).not_to include(:unused_words, :spill)
+      expect(results.map { |result| result.laps.size }).to all(eq(3))
+      expect(document.pages.first.to_h[:assigned_words]).to eq(document.pages.first.to_h[:words])
+    end
+  end
+
+  # Il Piastrà 2026 p. 23: a member line wrapped inside the last leg time leaves "26 10)" on the next line, whose "26"
+  # under the rank column started a record of its own (no team, no members) before.
+  describe 'a page whose last member line wraps inside a time (Il Piastrà 2026 p. 23)' do
+    subject(:results) { relays('dbmeeting_piastra26_p23') }
+
+    it 'reads no record from the rest of a wrapped time, the members of that relay whole', :aggregate_failures do
+      expect(results.size).to eq(14)
+      expect(results.map(&:relay_name)).to all(be_present)
+      expect(results.map { |result| result.swimmers.size }).to all(eq(4))
+      expect(results.last).to have_attributes(relay_name: 'NUOTO VALDINIEVOLE', timing: '02.14.02', category: '160 - 199')
+      expect(results.last.swimmers.map(&:name)).to eq(['CONCHIGLIA DIOTAIUTI', 'DIOTAIUTI POCCI', 'FERRERO MARTORANO', 'POCCI LIONETTI'])
+    end
+
+    it 'reads the "80 - 99" heading and a team printing a number', :aggregate_failures do
+      expect(results.first).to have_attributes(relay_name: 'NUOTO VALDINIEVOLE', category: '80 - 99')
+      expect(results.map(&:relay_name)).to include('NUOTO UISP 2003 - CASCINA', '055 IL POLICENTRO SSD')
+    end
+  end
+
+  # Toscana 2020 p. 66: a guest relay ranked "0)" opens no record (a rank is never 0: its lines stay unknown), and the
+  # rest of its last leg time, "27 34)", then started a record of its own under the rank column.
+  it 'reads no record from a wrapped time whose relay row was not read (Toscana 2020 p. 66)', :aggregate_failures do
+    results = relays('dbmeeting_toscana20_p66')
+    expect(results.map(&:relay_name)).to all(be_present)
+    expect(results.map { |result| result.swimmers.size }).to all(eq(4))
+  end
+
+  describe 'a page with an FG relay (Toscana 2024 p. 68)' do
+    it 'reads the members of the out-of-race relay', :aggregate_failures do
+      prato = relay('dbmeeting_toscana24_p68', 'POL. AMATORI PRATO ASD')
+      expect(prato).to have_attributes(rank: nil, status: 'NC', status_text: 'FG', category: '100 - 119', timing: '02.05.29')
+      expect(prato.flags.map(&:code)).to eq([:out_of_race])
+      expect(prato.swimmers.map(&:name)).to eq(['PACITTO PERPIGLIA', 'MONACHELLO CASÀ', 'MASTROGIACOMO TIRINNANZI BARBAGALLO', 'MARINELLI PERSICHETTI'])
+      expect(relays('dbmeeting_toscana24_p68').map { |result| result.swimmers.size }).to all(eq(4))
+    end
+  end
+end

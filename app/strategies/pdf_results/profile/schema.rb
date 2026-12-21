@@ -94,7 +94,7 @@ module PdfResults
                               'stacked' => [:enum, %w[by_values]] }
         },
         'relay' => { 'when' => { 'header_has' => :string },
-                     'swimmer_rows' => { 'count' => :integer, 'fields' => :fields, 'marker' => :string } },
+                     'swimmer_rows' => { 'count' => :integer, 'fields' => :fields, 'marker' => :string, 'separator' => :string } },
         'defaults' => {
           'gender' => [:enum, %w[from_event_or_category from_category none]],
           'category' => [:enum, %w[from_row_or_section from_row none]]

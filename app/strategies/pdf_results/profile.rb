@@ -128,6 +128,9 @@ module PdfResults
     def relay_swimmer_fields = symbols(@data.dig('relay', 'swimmer_rows', 'fields')).presence || %i[name year nation_or_category]
     # The word opening each relay swimmer row (+relay.swimmer_rows.marker+, GoAndSwim "~"), or nil: RecordReader::SwimmerRows.
     def relay_swimmer_marker = @data.dig('relay', 'swimmer_rows', 'marker')
+    # (0.20.47) The word between two relay members printed on one line (+relay.swimmer_rows.separator+, DBMEETING "-"),
+    # or nil: RecordReader::SwimmerRows.
+    def relay_swimmer_separator = @data.dig('relay', 'swimmer_rows', 'separator')
 
     def default_gender = (@data.dig('defaults', 'gender') || 'from_event_or_category').to_sym
     def default_category = (@data.dig('defaults', 'category') || 'from_row_or_section').to_sym

@@ -60,6 +60,9 @@ module PdfResults
         'relay.swimmer_rows' => 'the rows of the relay swimmers under each relay row',
         'relay.swimmer_rows.count' => 'swimmers per relay (4)',
         'relay.swimmer_rows.fields' => 'fields printed on each swimmer row, left to right',
+        'relay.swimmer_rows.separator' => 'the word between two members printed on one line ("-": DBMEETING "SURNAME Name (00 33 41) - ' \
+                                          'SURNAME Name (00 40 66) - ..."); the lines of a relay starting left of the name column are its ' \
+                                          'members, wrapped or not, the words in brackets (leg times) left out',
         'relay.swimmer_rows.marker' => 'the word opening each swimmer row ("~"): the lines up to the next one continue the name, ' \
                                        'the years pair with the swimmers in print order',
         'defaults' => 'how gender and category are found',

@@ -8,9 +8,12 @@
 # Version 3 (0.20.45): the "Punti" column (those rank points, under their own label after "P.Tab", or between "Tempo"
 # and "P.Tab" on the Master Christmas 2025) is a column of its own, ignored: never a lap nor team text, also in a
 # meeting with no 100 m swim to give FiftySplits its 50 m split evidence.
+# Version 4 (0.20.47, reader change): a relay prints its team under "Atleta" ("11)" as rank), then its members on one
+# line, "SURNAME Name (00 33 41) - ...", wrapped or not: read as four members (separator "-", leg times left out);
+# before, that line ran into the relay name and the team. The relay headings "Categoria 120 - 159 (B)" give a category.
 id: dbmeeting
 name: "DBMEETING results (category tables, packed laps)"
-version: 3
+version: 4
 detect:
   header_labels: ["Cl.", Codice, Atleta, "P.Tab"]
   page_text: ['^Categoria \S+ ?\d* Tempo Base:']
@@ -31,7 +34,7 @@ header:
     "Reg.":    {field: region}
 sections:
   event:    {match: event_title}
-  category: {match: '^Categoria (?<cat>[MU] ?\d{2})\b'}
+  category: {match: '^Categoria (?<cat>[MU] ?\d{2}|\d{2,3} - \d{2,3})\b'}
   ranking:
     match: "^CLASSIFICA SOCIETA'"
     table:
@@ -51,6 +54,8 @@ ignore:
   - '^fc = Fuori Classifica'
   - '^-{10,}$'
   - '^Pagina \d+$'
+relay:
+  swimmer_rows: {count: 4, separator: '-'}
 record:
   anchor: [rank]
   status_in: [timing, rank]

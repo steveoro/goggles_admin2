@@ -127,7 +127,7 @@ module PdfResults
       end
 
       def read(line, kind)
-        return start(line) if @state.bands && Anchor.new(@state.bands, @profile, @state.context).anchor?(line)
+        return start(line) if @state.bands && !bracket_wrap? && Anchor.new(@state.bands, @profile, @state.context).anchor?(line)
         return take(line, kind) if kind
 
         info = event_title(line)
@@ -232,6 +232,15 @@ module PdfResults
           !(TAKEN_WHOLE.include?(kind&.type) || kind || event_title(line))
         end
         following && packed_laps?(following.first)
+      end
+
+      # (0.20.47) True when the line above the current one opens a bracket it does not close, with relay members on one
+      # line (+relay.swimmer_rows.separator+): the current line is the rest of a wrapped leg time (DBMEETING "... (00" /
+      # "26 10)"), never a record of its own, even with a rank-like number under the rank column (and also when the relay
+      # row above opened no record: Toscana 2020 ranks a guest relay "0)").
+      def bracket_wrap?
+        text = (@lines[@index - 1].text if @profile.relay_swimmer_separator && @index.positive?)
+        !text.nil? && text.count('(') > text.count(')')
       end
 
       def continues?(line)
