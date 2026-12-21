@@ -59,6 +59,25 @@ en:
       code: 'Code'
       meeting_id: 'Meeting ID'
       fin_event_id: 'FIN id'
+    pairs:
+      label: 'Years %{label}'
+      tooltip: 'Choose the years: the seasons of one championship year (a FIN season, its FINA and LEN championships, ...)'
+      current: 'current'
+      subtitle_past: 'Years %{label}: past seasons, rows read live from the DB and the local files, nothing automatic'
+      sources_link: 'Sources'
+      pdfs_link: 'PDFs'
+      empty: 'No calendar row, meeting or waiting source in the seasons of these years.'
+    season_rows:
+      no_meeting: 'no meeting in the DB'
+      source: 'file waiting in results.new, tied to no row'
+      open: 'Open in Data-Fix'
+      details:
+        waiting: 'not prepared yet'
+        preparing: 'preparing'
+        prepare_failed: 'prepare failed'
+        needs_review: 'needs review'
+        ready_to_commit: 'ready to commit'
+        sql_pending: 'SQL to push'
     statuses:
       pending: 'pending'
       missing: 'missing'

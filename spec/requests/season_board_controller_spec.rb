@@ -214,7 +214,14 @@ RSpec.describe SeasonBoardController do
         raw.present? ? JSON.parse(CGI.unescape(raw)) : nil
       end
 
-      def visible_names = response.parsed_body.css('#season-board-table tbody tr[id^="season-board-row-"]').map { |tr| tr.at_css('td:nth-child(2)').text.strip }
+      # (the name cell without its federation badge, 0.20.48)
+      def visible_names
+        response.parsed_body.css('#season-board-table tbody tr[id^="season-board-row-"]').map do |tr|
+          cell = tr.at_css('td:nth-child(2)')
+          cell.css('[data-federation]').each(&:remove)
+          cell.text.strip
+        end
+      end
 
       it 'marks every chip and toggle link as an explicit choice (filters=1)' do
         get(season_board_path(locale: 'en'))
@@ -600,9 +607,9 @@ RSpec.describe SeasonBoardController do
         before(:each) { get(season_board_path, params: { locale: 'en' }) }
 
         it 'renders the three states with their details' do
-          expect(page.at_css('#season-board-row-11 .badge').text).to eq('Preparation failed at step 4: solver exploded')
-          expect(page.at_css('#season-board-row-12 .badge').text).to eq('Needs review at step 3 · 4 issues')
-          expect(page.at_css('#season-board-row-13 .badge').text).to eq('Ready to commit · +2 teams, +37 swimmers')
+          expect(page.at_css('#season-board-row-11 td:nth-child(5) .badge').text).to eq('Preparation failed at step 4: solver exploded')
+          expect(page.at_css('#season-board-row-12 td:nth-child(5) .badge').text).to eq('Needs review at step 3 · 4 issues')
+          expect(page.at_css('#season-board-row-13 td:nth-child(5) .badge').text).to eq('Ready to commit · +2 teams, +37 swimmers')
         end
 
         it 'pins the Retry form (POST season_board/prepare) and the Commit link (the commit summary, never a commit)' do

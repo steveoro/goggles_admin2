@@ -1,42 +1,64 @@
 -#
   Content of the rows frame (season_board/_rows_frame, same locals), also sent alone by the turbo stream of a row action
   (SeasonBoardController#render_rows_stream). Chip and toggle links carry filters=1: an explicit choice (SeasonBoard::Filters).
-- toggles = { show_unlinked: (1 if show_unlinked), show_done: (1 if show_done) }.compact.merge(filters: 1)
-%span.d-none{ data: { 'season-board-busy': board.active_activities.any?.to_s } }
-= render(SeasonBoard::ActivityStripComponent.new(activities: board.active_activities,
-                                                 names: board.rows.to_h { |r| [r.fin_event_id.to_s, r.name] }))
+  (0.20.48) The rows are the entries of the year pair (SeasonBoard::PairView): board rows (RowComponent) and rows of the
+  other seasons (SeasonRowComponent). Without the board (a past pair) there are no state chips, orphans, unmatched or
+  off-board sources, and the filter links name the pair (a state chip is ignored there).
+:ruby
+  toggles = { show_unlinked: (1 if show_unlinked), show_done: (1 if show_done) }.compact.merge(filters: 1)
+  toggles = toggles.merge(year: pair.year) unless board
+  effective_state = (state_filter if board)
+- if board
+  %span.d-none{ data: { 'season-board-busy': board.active_activities.any?.to_s } }
+  = render(SeasonBoard::ActivityStripComponent.new(activities: board.active_activities,
+                                                   names: board.rows.to_h { |r| [r.fin_event_id.to_s, r.name] }))
 
-- if board.warnings.any? && board.rows.any?
-  .alert.alert-warning.py-2.mb-2#season-board-warnings
-    %b= t('season_board.header.warnings')
-    %ul.mb-0.small
-      - board.warnings.each do |warning|
-        %li= warning
+  - if board.warnings.any? && board.rows.any?
+    .alert.alert-warning.py-2.mb-2#season-board-warnings
+      %b= t('season_board.header.warnings')
+      %ul.mb-0.small
+        - board.warnings.each do |warning|
+          %li= warning
 
-- if board.rows.empty?
-  .alert.alert-info#season-board-empty
-    = t('season_board.empty.no_rows')
-    = button_to(federnuoto_watch_check_path, method: :post, class: 'btn btn-sm btn-primary ms-2',
-                form_class: 'd-inline') do
-      %i.fa-solid.fa-rotate{ 'aria-hidden' => 'true' }
-      = t('season_board.empty.check_now')
-- else
+  - if board.rows.empty?
+    .alert.alert-info#season-board-empty
+      = t('season_board.empty.no_rows')
+      = button_to(federnuoto_watch_check_path, method: :post, class: 'btn btn-sm btn-primary ms-2',
+                  form_class: 'd-inline') do
+        %i.fa-solid.fa-rotate{ 'aria-hidden' => 'true' }
+        = t('season_board.empty.check_now')
+- elsif pair.entries.empty?
+  .alert.alert-info#season-board-empty-pair= t('season_board.pairs.empty')
+
+- if pair.entries.any?
   .mb-2#season-board-filters
     -# (theme-aware chips: the selected one is primary)
     - chip_css = 'bg-body-tertiary text-body-emphasis border'
-    -# ("All" clears the state chip, also in the cookie; the toggles below keep their own links)
-    = link_to(t('season_board.filters.all', count: board.rows.size), season_board_path(toggles),
-              class: "badge rounded-pill me-1 #{state_filter ? chip_css : 'text-bg-primary'}",
+    -# ("All" clears the state and status chips, also in the cookie; the toggles below keep their own links)
+    = link_to(t('season_board.filters.all', count: pair.entries.size), season_board_path(toggles),
+              class: "badge rounded-pill me-1 #{effective_state || status_filter ? chip_css : 'text-bg-primary'}",
               id: 'season-board-chip-all', title: t('season_board.filters.all_tooltip'),
-              data: { state_chip: 'all', chip_selected: state_filter.nil?.to_s })
-    -# (the selected chip is always shown, also when no row is left in its state: it can be seen and cleared)
-    - chip_counts = state_filter.nil? || state_counts.keys.map(&:to_s).include?(state_filter) ? state_counts : state_counts.merge(state_filter.to_sym => 0)
-    - chip_counts.each do |state, count|
-      = link_to("#{state == :in_review ? t('season_board.states.in_review_chip') : t("season_board.states.#{state}")} (#{count})",
-                season_board_path(toggles.merge(state: state)),
-                class: "badge rounded-pill me-1 #{state_filter == state.to_s ? 'text-bg-primary' : chip_css}",
-                title: t("season_board.state_tooltips.#{state}"),
-                data: { state_chip: state, chip_selected: (state_filter == state.to_s).to_s })
+              data: { state_chip: 'all', chip_selected: (effective_state.nil? && status_filter.nil?).to_s })
+    -# (0.20.48) one chip per status of the pair's rows (the selected one always shown, also when no row is left in it)
+    %span#season-board-status-chips
+      - status_counts = pair.status_counts
+      - status_counts = status_counts.merge(status_filter.to_sym => 0) if status_filter && !status_counts.key?(status_filter.to_sym)
+      - status_counts.each do |status, count|
+        = link_to("#{t("season_board.statuses.#{status}")} (#{count})", season_board_path(toggles.merge(status:)),
+                  class: "badge rounded-pill me-1 #{status_filter == status.to_s ? 'text-bg-primary' : chip_css}",
+                  title: t("season_board.status_tooltips.#{status}"),
+                  data: { status_chip: status, chip_selected: (status_filter == status.to_s).to_s })
+    - if board
+      %br
+      -# (the selected chip is always shown, also when no row is left in its state: it can be seen and cleared)
+      - chip_counts = state_counts
+      - chip_counts = state_counts.merge(state_filter.to_sym => 0) unless state_filter.nil? || state_counts.keys.map(&:to_s).include?(state_filter)
+      - chip_counts.each do |state, count|
+        = link_to("#{state == :in_review ? t('season_board.states.in_review_chip') : t("season_board.states.#{state}")} (#{count})",
+                  season_board_path(toggles.merge(state: state)),
+                  class: "badge rounded-pill me-1 #{state_filter == state.to_s ? 'text-bg-primary' : chip_css}",
+                  title: t("season_board.state_tooltips.#{state}"),
+                  data: { state_chip: state, chip_selected: (state_filter == state.to_s).to_s })
     %br
     %small
       - if unlinked_count.positive? || show_unlinked
@@ -65,48 +87,15 @@
           %th= t('season_board.columns.action')
       %tbody
         -# (0.20.33: the FICR / Go&Swim listings matched with each row, read from the ops DB at each render)
-        - external = ExternalWatch::BoardListings.for_board(board.season&.id)
-        - rows.each do |row|
-          = render(SeasonBoard::RowComponent.new(row:, orphans: board.link_candidates, csrf_token: form_authenticity_token,
-                                                 external: external.fetch(row.fin_event_id.to_s, [])))
-        - if rows.empty?
+        - external = board ? ExternalWatch::BoardListings.for_board(board.season&.id) : {}
+        - entries.each do |entry|
+          - if entry.board?
+            = render(SeasonBoard::RowComponent.new(row: entry.row, orphans: board.link_candidates, csrf_token: form_authenticity_token,
+                                                   external: external.fetch(entry.row.fin_event_id.to_s, [])))
+          - else
+            = render(SeasonBoard::SeasonRowComponent.new(row: entry.row, csrf_token: form_authenticity_token))
+        - if entries.empty?
           %tr
             %td.text-center.text-body-secondary{ colspan: 7 }= t('season_board.filters.none_visible')
 
-.mb-2#season-board-orphans
-  %a{ href: '#orphans-collapse', data: { bs_toggle: 'collapse' }, 'aria-expanded' => 'false',
-      'aria-controls' => 'orphans-collapse' }
-    %i.fa-solid.fa-caret-right{ 'aria-hidden' => 'true' }
-    = t('season_board.orphans.title', count: board.orphans.size)
-  #orphans-collapse.collapse.mt-2
-    - if board.orphans.empty?
-      %small.text-body-secondary= t('season_board.orphans.empty')
-    - else
-      %table.table.table-sm.mb-0
-        %thead
-          %tr
-            %th= t('season_board.columns.id')
-            %th= t('season_board.columns.code')
-            %th= t('season_board.columns.name')
-            %th= t('season_board.columns.date')
-            %th= t('season_board.columns.meeting_id')
-            %th= t('season_board.columns.fin_event_id')
-        %tbody
-          - board.orphans.each do |orphan|
-            %tr{ data: { orphan_id: orphan.id } }
-              %td= orphan.id
-              %td= orphan.meeting_code
-              %td= orphan.meeting_name
-              %td= orphan.scheduled_date
-              %td= orphan.meeting_id
-              %td
-                - if orphan.fin_event_id
-                  = orphan.fin_event_id
-                  %span.badge.text-bg-warning{ title: t('season_board.orphans.not_on_calendar_tooltip') }
-                    = t('season_board.orphans.not_on_calendar')
-
-- if board.unmatched_sources.any?
-  %p.small.text-body-secondary.mb-0#season-board-unmatched
-    = t('season_board.unmatched.text', count: board.unmatched_sources.size)
-    = link_to(t('season_board.unmatched.link'), sources_results_path, data: { turbo_frame: '_top' })
-= render(SeasonBoard::OffBoardSourcesComponent.from_board(board, csrf_token: form_authenticity_token))
+= render(partial: 'season_board/board_extras', locals: { board: }) if board

@@ -1,44 +1,72 @@
-- checked_at = @board.snapshot_checked_at
-= render(Shell::PageHeaderComponent.new(title: t('season_board.title'), count: nil,
-                                        subtitle: t('season_board.header.season', description: @season.description))) do |header|
+:ruby
+  checked_at = @board&.snapshot_checked_at
+  current_year = SeasonBoard::YearPairs.year_of(@season)
+  past_subtitle = t('season_board.pairs.subtitle_past', label: SeasonBoard::YearPairs.label(@year))
+  subtitle = @board ? t('season_board.header.season', description: @season.description) : past_subtitle
+= render(Shell::PageHeaderComponent.new(title: t('season_board.title'), count: nil, subtitle:)) do |header|
   - header.with_actions do
-    = render('season_board/prepare_all_button')
-    = button_to(federnuoto_watch_check_path, method: :post, class: 'btn btn-sm btn-outline-secondary',
-                form_class: 'd-inline', id: 'btn-season-board-check') do
-      %i.fa-solid.fa-rotate{ 'aria-hidden' => 'true' }
-      = t('federnuoto_watch.check.now')
-    = button_to(season_board_external_check_path, method: :post, class: 'btn btn-sm btn-outline-secondary', form_class: 'd-inline',
-                id: 'btn-season-board-external-check', title: t('season_board.external_watch.check_tooltip')) do
-      %i.fa-solid.fa-magnifying-glass{ 'aria-hidden' => 'true' }
-      = t('season_board.external_watch.check')
+    -# (0.20.48) the year pair shown: every championship year holding a season, newest first
+    .dropdown.d-inline-block#season-board-pairs
+      %button.btn.btn-sm.btn-outline-primary.dropdown-toggle{ type: 'button', title: t('season_board.pairs.tooltip'),
+                                                              data: { bs_toggle: 'dropdown' }, 'aria-expanded' => 'false' }
+        %i.fa-solid.fa-calendar-days{ 'aria-hidden' => 'true' }
+        = t('season_board.pairs.label', label: SeasonBoard::YearPairs.label(@year))
+      %ul.dropdown-menu.season-board-pairs-menu
+        - @pair_years.each do |year|
+          %li
+            = link_to(season_board_path(year:), class: "dropdown-item#{' active' if year == @year}", data: { pair_year: year }) do
+              = SeasonBoard::YearPairs.label(year)
+              - if year == current_year
+                %small (#{t('season_board.pairs.current')})
+    - if @board
+      = render('season_board/prepare_all_button')
+      = button_to(federnuoto_watch_check_path, method: :post, class: 'btn btn-sm btn-outline-secondary',
+                  form_class: 'd-inline', id: 'btn-season-board-check') do
+        %i.fa-solid.fa-rotate{ 'aria-hidden' => 'true' }
+        = t('federnuoto_watch.check.now')
+      = button_to(season_board_external_check_path, method: :post, class: 'btn btn-sm btn-outline-secondary', form_class: 'd-inline',
+                  id: 'btn-season-board-external-check', title: t('season_board.external_watch.check_tooltip')) do
+        %i.fa-solid.fa-magnifying-glass{ 'aria-hidden' => 'true' }
+        = t('season_board.external_watch.check')
 
 %section#season-board
-  %p.small.text-body-secondary.mb-2
-    - if checked_at
-      = t('season_board.header.last_checked', time: l(checked_at.in_time_zone, format: :short))
-    - else
-      = t('season_board.header.never_checked')
-    %br
-    -# (a switch flipped here is answered with a turbo stream replacing only the panel and the badge: the <details> stays open)
-    %details.d-inline-block#season-board-automation{ open: (true if DataFix::Automation.env_off?) }
-      %summary
-        = render('season_board/automation_badge')
-        = t('pipeline_automation.board.switches')
-      .border.rounded.bg-body-tertiary.px-3.py-2.mt-1
-        = render('automation/switches', return_to: 'season_board')
-    - if @board.pending_board_sql_paths.any?
+  -# (0.20.48) the seasons of the pair: federation, id, description, dates and their Sources pages
+  %ul.list-unstyled.small.mb-2#season-board-seasons
+    - @pair_seasons.each do |pair_season|
+      %li{ data: { season_id: pair_season.id } }
+        = render(SeasonBoard::FederationBadgeComponent.new(season_type_code: pair_season.season_type&.code))
+        %b ##{pair_season.id}
+        = pair_season.description
+        %span.text-body-secondary #{pair_season.begin_date} – #{pair_season.end_date}
+        = link_to(t('season_board.pairs.sources_link'), sources_results_path(season_id: pair_season.id), class: 'ms-2')
+        = link_to(t('season_board.pairs.pdfs_link'), sources_pdfs_path(season_id: pair_season.id), class: 'ms-1')
+  - if @board
+    %p.small.text-body-secondary.mb-2
+      - if checked_at
+        = t('season_board.header.last_checked', time: l(checked_at.in_time_zone, format: :short))
+      - else
+        = t('season_board.header.never_checked')
       %br
-      %span#season-board-sql-pending{ title: t('season_board.header.board_sql_pending_tooltip') }
-        %span.badge.text-bg-danger= t('season_board.header.board_sql_pending', count: @board.pending_board_sql_paths.size)
-        = link_to(t('season_board.header.board_sql_pending_link'),
-                  SeasonBoard::ActionPaths.outbox_focus_path(@board.pending_board_sql_paths.min_by { |path| File.basename(path.to_s) }))
-    -# (0.10.104: rows flagged "redundant file" / "PDF pending" lead to the Sources clean-up page, a dry run first)
-    - cleanup_rows = @board.rows.count { |row| row.flags.intersect?(%i[redundant_result_free_source manifest_pdf_pending]) }
-    - if cleanup_rows.positive?
-      %br
-      %span#season-board-cleanup{ title: t('sources.cleanup.board.tooltip') }
-        %span.badge.text-bg-secondary= t('sources.cleanup.board.rows', count: cleanup_rows)
-        = link_to(t('sources.cleanup.board.link'), sources_cleanup_path(season_id: @season.id), id: 'season-board-cleanup-link')
+      -# (a switch flipped here is answered with a turbo stream replacing only the panel and the badge: the <details> stays open)
+      %details.d-inline-block#season-board-automation{ open: (true if DataFix::Automation.env_off?) }
+        %summary
+          = render('season_board/automation_badge')
+          = t('pipeline_automation.board.switches')
+        .border.rounded.bg-body-tertiary.px-3.py-2.mt-1
+          = render('automation/switches', return_to: 'season_board')
+      - if @board.pending_board_sql_paths.any?
+        %br
+        %span#season-board-sql-pending{ title: t('season_board.header.board_sql_pending_tooltip') }
+          %span.badge.text-bg-danger= t('season_board.header.board_sql_pending', count: @board.pending_board_sql_paths.size)
+          = link_to(t('season_board.header.board_sql_pending_link'),
+                    SeasonBoard::ActionPaths.outbox_focus_path(@board.pending_board_sql_paths.min_by { |path| File.basename(path.to_s) }))
+      -# (0.10.104: rows flagged "redundant file" / "PDF pending" lead to the Sources clean-up page, a dry run first)
+      - cleanup_rows = @board.rows.count { |row| row.flags.intersect?(%i[redundant_result_free_source manifest_pdf_pending]) }
+      - if cleanup_rows.positive?
+        %br
+        %span#season-board-cleanup{ title: t('sources.cleanup.board.tooltip') }
+          %span.badge.text-bg-secondary= t('sources.cleanup.board.rows', count: cleanup_rows)
+          = link_to(t('sources.cleanup.board.link'), sources_cleanup_path(season_id: @season.id), id: 'season-board-cleanup-link')
 
   %div{ data: { controller: 'season-board', 'season-board-interval-value': 20_000,
                 'season-board-ping-id-value': 'season-board-ping' } }

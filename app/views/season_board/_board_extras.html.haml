@@ -1,0 +1,40 @@
+-#
+  (0.20.48) The blocks under the table of the board's FIN season only (season_board/_rows_frame_content): the calendar
+  rows linked to no FIN row (orphans), the sources tied to no row and the off-board sources. Local: board.
+.mb-2#season-board-orphans
+  %a{ href: '#orphans-collapse', data: { bs_toggle: 'collapse' }, 'aria-expanded' => 'false',
+      'aria-controls' => 'orphans-collapse' }
+    %i.fa-solid.fa-caret-right{ 'aria-hidden' => 'true' }
+    = t('season_board.orphans.title', count: board.orphans.size)
+  #orphans-collapse.collapse.mt-2
+    - if board.orphans.empty?
+      %small.text-body-secondary= t('season_board.orphans.empty')
+    - else
+      %table.table.table-sm.mb-0
+        %thead
+          %tr
+            %th= t('season_board.columns.id')
+            %th= t('season_board.columns.code')
+            %th= t('season_board.columns.name')
+            %th= t('season_board.columns.date')
+            %th= t('season_board.columns.meeting_id')
+            %th= t('season_board.columns.fin_event_id')
+        %tbody
+          - board.orphans.each do |orphan|
+            %tr{ data: { orphan_id: orphan.id } }
+              %td= orphan.id
+              %td= orphan.meeting_code
+              %td= orphan.meeting_name
+              %td= orphan.scheduled_date
+              %td= orphan.meeting_id
+              %td
+                - if orphan.fin_event_id
+                  = orphan.fin_event_id
+                  %span.badge.text-bg-warning{ title: t('season_board.orphans.not_on_calendar_tooltip') }
+                    = t('season_board.orphans.not_on_calendar')
+
+- if board.unmatched_sources.any?
+  %p.small.text-body-secondary.mb-0#season-board-unmatched
+    = t('season_board.unmatched.text', count: board.unmatched_sources.size)
+    = link_to(t('season_board.unmatched.link'), sources_results_path, data: { turbo_frame: '_top' })
+= render(SeasonBoard::OffBoardSourcesComponent.from_board(board, csrf_token: form_authenticity_token))

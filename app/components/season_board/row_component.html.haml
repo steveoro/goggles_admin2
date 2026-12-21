@@ -5,6 +5,8 @@
     = row.date_text
     %small.text-body-secondary= row.year
   %td
+    -# (0.20.48) the board rows are the FIN season's
+    = render(SeasonBoard::FederationBadgeComponent.new(season_type_code: 'MASFIN'))
     - if FINEventId.fin_url?(row.url)
       = link_to(row.name, row.url, target: '_blank', rel: 'noopener')
     - else

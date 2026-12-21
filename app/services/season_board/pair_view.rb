@@ -39,15 +39,19 @@ module SeasonBoard
       PairStatus::STATUSES.each_with_object({}) { |status, hash| hash[status] = tally[status] if tally[status] }
     end
 
-    # The entries the +filters+ (Filters) show: a state chip keeps the board rows in that state only; a status chip
-    # every row of that status; otherwise the board rule (unlinked and past done rows hidden unless toggled on) and the
-    # past rows of the other seasons already in hidden unless "show done".
+    # The entries the +filters+ (Filters) show: a state chip keeps the board rows in that state only (ignored on a pair
+    # without the board, which shows no state chip); a status chip every row of that status; otherwise the board rule
+    # (unlinked and past done rows hidden unless toggled on) and the past rows of the other seasons already in hidden
+    # unless "show done".
     def visible(filters)
-      return entries.select { |entry| entry.board? && entry.row.state.to_s == filters.state } if filters.state
+      return entries.select { |entry| entry.board? && entry.row.state.to_s == filters.state } if filters.state && current?
       return entries.select { |entry| entry.status.to_s == filters.status } if filters.status
 
       entries.reject { |entry| hidden?(entry, filters) }
     end
+
+    # Rows hidden as done unless "show done" (the count of its toggle).
+    def done_count = entries.count { |entry| done?(entry) }
 
     private
 
@@ -68,9 +72,14 @@ module SeasonBoard
     end
 
     def hidden?(entry, filters)
-      return entry.status == :in && entry.row.date.present? && entry.row.date < @today && !filters.show_done unless entry.board?
+      (done?(entry) && !filters.show_done) || (entry.board? && entry.row.state == :not_linked && !filters.show_unlinked)
+    end
 
-      (entry.row.state == :not_linked && !filters.show_unlinked) || (Builder.hidden_as_done?(entry.row, today: @today) && !filters.show_done)
+    # A past board row committed with results (Builder.hidden_as_done?), a past row of another season already in.
+    def done?(entry)
+      return Builder.hidden_as_done?(entry.row, today: @today) if entry.board?
+
+      entry.status == :in && entry.row.date.present? && entry.row.date < @today
     end
   end
 end

@@ -56,6 +56,16 @@ RSpec.describe SeasonBoard::PairView, type: :service do
     expect(keys(pair.visible(filters(state: 'needs_review')))).to eq(%w[b2])
   end
 
+  it 'ignores a state chip on a pair without the board (its chips are not shown there)' do
+    rows = [season_row('a', Date.new(2023, 11, 5), :missing)]
+    expect(keys(view(rows, board: nil).visible(filters(state: 'needs_review')))).to eq(%w[a])
+  end
+
+  it 'counts the rows hidden as done: the past board rows committed with results, the past rows of the other seasons in' do
+    rows = [season_row('old', Date.new(2026, 8, 20), :in), season_row('soon', Date.new(2027, 3, 1), :in)]
+    expect(view(rows).done_count).to eq(2)
+  end
+
   it 'hides the past rows already in unless show_done, and the unlinked board rows unless show_unlinked', :aggregate_failures do
     rows = [season_row('old', Date.new(2026, 8, 20), :in), season_row('soon', Date.new(2027, 3, 1), :upcoming)]
     pair = view(rows)

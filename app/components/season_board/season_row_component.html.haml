@@ -1,0 +1,44 @@
+%tr{ id: dom_id, class: ('table-body-secondary' if row.status == :cancelled),
+     data: { status: row.status, kind: row.kind, season_id: row.season_id } }
+  %td.text-nowrap
+    - if row.date
+      = row.date.strftime('%d/%m')
+      %small.text-body-secondary= row.date.year
+    - else
+      %span.text-body-secondary -
+  %td
+    = render(SeasonBoard::FederationBadgeComponent.new(season_type_code: row.season_type_code))
+    = row.name
+    - if kind_note
+      %br
+      %small.text-body-secondary= kind_note
+  %td= row.place
+  %td
+    - if row.meeting_id
+      %b ##{row.meeting_id}
+      %br
+      %span.badge.text-bg-secondary{ title: t('season_board.counts.mir_tooltip') }
+        #{t('season_board.counts.mir')} #{row.mir_count}
+      %span.badge.text-bg-secondary{ title: t('season_board.counts.mrr_tooltip') }
+        #{t('season_board.counts.mrr')} #{row.mrr_count}
+    - elsif row.calendar_id
+      %small.text-body-secondary cal. ##{row.calendar_id}
+    - else
+      %span.text-body-secondary -
+  %td
+    %span.badge{ class: status_css, title: t("season_board.status_tooltips.#{row.status}") }= t("season_board.statuses.#{row.status}")
+    - if row.detail
+      %br
+      %small.text-body-secondary= t("season_board.season_rows.details.#{row.detail}")
+  %td
+    %span.text-body-secondary -
+  %td.text-nowrap
+    - if actions?
+      - if row.preparable?
+        = form_with(url: prepare_path, method: :post, authenticity_token: false, class: 'd-inline', data: { turbo_frame: '_top' }) do
+          = hidden_field_tag(:path, row.source_path, id: nil)
+          = hidden_field_tag(:season_id, row.season_id, id: nil)
+          = hidden_field_tag(:return_to, 'season_board', id: nil)
+          = hidden_field_tag(:authenticity_token, csrf_token, id: nil) if csrf_token
+          %button.btn.btn-sm.btn-primary{ type: 'submit' }= t('season_board.actions.prepare')
+      = link_to(t('season_board.season_rows.open'), open_path, class: 'btn btn-sm btn-outline-primary', data: { turbo_frame: '_top' })

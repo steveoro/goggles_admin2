@@ -1,0 +1,9 @@
+// = Season board (app/views/season_board, app/components/season_board) =
+//
+// Native Bootstrap 5 markup; theme colours come from the Bootstrap utilities on the elements, so both themes work.
+
+// (0.20.48) The year pair selector: every championship year holding a season (several decades), scrolled in place.
+.season-board-pairs-menu {
+  max-height: 60vh;
+  overflow-y: auto;
+}

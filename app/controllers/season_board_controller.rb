@@ -23,6 +23,12 @@
 # with filter params) is stored in the cookie +season_board_filters+; a request without one (the sidebar link, the
 # redirects after every POST, the live refresh, the turbo stream of +hold+) restores the last choice from it.
 #
+# Year pairs (0.20.48, SeasonBoard::PairChoice / PairView): the page shows the seasons of one championship year. The
+# current pair is the board of the latest FIN season (above) with the rows of the other seasons of its year (LEN, FINA,
+# ...) slotted in by date; a past pair lists the rows of its seasons (SeasonBoard::SeasonRows), read live, with no board
+# action and nothing automatic. The 'year' param picks the pair (remembered in the ops setting 'season_board.year'); a
+# link to a board row or state (the dashboard, the inbox, the redirects of the row actions) opens the current pair.
+#
 class SeasonBoardController < ApplicationController # rubocop:disable Metrics/ClassLength
   # Extraction engines offered by the existing manifest extraction form (see pull/calendar_meetings):
   ENGINES = %w[devin ollama].freeze
@@ -35,7 +41,9 @@ class SeasonBoardController < ApplicationController # rubocop:disable Metrics/Cl
   # - state: shows only the rows in that state;
   # - show_unlinked: includes the rows w/o a FIN link (state not_linked);
   # - show_done: includes the past rows already committed with results;
+  # - status: shows only the rows of the pair with that status (SeasonBoard::PairStatus);
   # - filters=1: marks an explicit choice (stored even when it filters nothing, e.g. the "All" chip).
+  # - year: the year pair to show (see the class notes).
   # With <tt>frame=1</tt> only the rows frame ('season-board-rows') is rendered, without the layout
   # (used by the live refresh, see season_board_controller.js; it never stores the filters).
   def index
@@ -46,10 +54,9 @@ class SeasonBoardController < ApplicationController # rubocop:disable Metrics/Cl
     end
 
     @season = season
-    @board = SeasonBoard::Snapshot.build!(season)
-    assign_counts
+    build_pair(chosen_year)
     assign_filters(store: params[:frame].blank?)
-    @rows = visible_rows
+    @entries = visible_entries
     render_rows_frame if params[:frame].present?
   end
 
@@ -198,10 +205,9 @@ class SeasonBoardController < ApplicationController # rubocop:disable Metrics/Cl
   # Turbo stream of a row action: the content of the rows frame (a fresh build, the stored filters) and the toasts
   # (shown by this response only).
   def render_rows_stream
-    @board = SeasonBoard::Snapshot.build!(@season)
-    assign_counts
+    build_pair(SeasonBoard::YearPairs.year_of(@season))
     assign_filters(store: false)
-    @rows = visible_rows
+    @entries = visible_entries
     render(turbo_stream: helpers.safe_join([
                                              turbo_stream.update('season-board-rows', partial: 'season_board/rows_frame_content',
                                                                                       locals: rows_frame_locals),
@@ -213,8 +219,9 @@ class SeasonBoardController < ApplicationController # rubocop:disable Metrics/Cl
   # Locals of the 'season_board/rows_frame' partial.
   def rows_frame_locals
     {
-      board: @board, rows: @rows, state_counts: @state_counts, unlinked_count: @unlinked_count, done_count: @done_count,
-      state_filter: @state_filter, show_unlinked: @show_unlinked, show_done: @show_done
+      pair: @pair, entries: @entries, board: @board, state_counts: @state_counts, unlinked_count: @unlinked_count,
+      done_count: @done_count, state_filter: @state_filter, status_filter: @status_filter, show_unlinked: @show_unlinked,
+      show_done: @show_done
     }
   end
 
@@ -317,6 +324,7 @@ class SeasonBoardController < ApplicationController # rubocop:disable Metrics/Cl
                 reveal_linked_row(SeasonBoard::Filters.load(cookies[SeasonBoard::Filters.cookie_name]))
               end
     @state_filter = filters.state
+    @status_filter = filters.status
     @show_unlinked = filters.show_unlinked
     @show_done = filters.show_done
   end
@@ -331,15 +339,31 @@ class SeasonBoardController < ApplicationController # rubocop:disable Metrics/Cl
     end
   end
 
-  def assign_counts
-    @state_counts = @board.state_counts
-    @unlinked_count = @board.unlinked_count
-    @done_count = @board.done_count
+  # The year pair of the request: the 'year' param (or the remembered one, see SeasonBoard::PairChoice); a link to a board
+  # row or state without a 'year' param opens the current pair (and remembers it).
+  def chosen_year
+    current = SeasonBoard::YearPairs.year_of(@season)
+    return SeasonBoard::PairChoice.call(current.to_s) || current if params[:year].blank? && (params[:row].present? || params[:state].present?)
+
+    SeasonBoard::PairChoice.call(params[:year]) || current
   end
 
-  # Past rows already committed with results: hidden by default
-  def hidden_as_done?(row)
-    SeasonBoard::Builder.hidden_as_done?(row)
+  # The pair of +year+ (@pair): the board of the latest FIN season (@board, built live and stored as the board summary)
+  # when that season is one of the pair's, plus the rows of the pair's other seasons.
+  def build_pair(year)
+    @year = year
+    @pair_years = SeasonBoard::YearPairs.years
+    @pair_seasons = SeasonBoard::YearPairs.seasons(year)
+    @board = @pair_seasons.include?(@season) ? SeasonBoard::Snapshot.build!(@season) : nil
+    season_rows = (@pair_seasons - [@season]).flat_map { |season| SeasonBoard::SeasonRows.new(season:).call }
+    @pair = SeasonBoard::PairView.new(year:, board: @board, season_rows:)
+    assign_counts
+  end
+
+  def assign_counts
+    @state_counts = @board ? @board.state_counts : {}
+    @unlinked_count = @board ? @board.unlinked_count : 0
+    @done_count = @pair.done_count
   end
 
   # The restored +filters+, or no filter at all (unlinked and done rows shown too) when they would hide the row named
@@ -347,21 +371,15 @@ class SeasonBoardController < ApplicationController # rubocop:disable Metrics/Cl
   # only: nothing is stored, and +row+ is no filter param.
   def reveal_linked_row(filters)
     fin_event_id = params[:row].to_s.strip
-    row = @board.rows.find { |candidate| candidate.fin_event_id.to_s == fin_event_id } if fin_event_id.present?
-    return filters if row.nil? || row_visible?(row, filters)
+    row = @board.rows.find { |candidate| candidate.fin_event_id.to_s == fin_event_id } if @board && fin_event_id.present?
+    return filters if row.nil? || @pair.visible(filters).any? { |entry| entry.row.equal?(row) }
 
     SeasonBoard::Filters.new(state: nil, show_unlinked: true, show_done: true)
   end
 
-  # True when the +filters+ (SeasonBoard::Filters) show the +row+.
-  def row_visible?(row, filters)
-    return row.state.to_s == filters.state if filters.state
-
-    !((row.state == :not_linked && !filters.show_unlinked) || (hidden_as_done?(row) && !filters.show_done))
-  end
-
-  def visible_rows
-    filters = SeasonBoard::Filters.new(state: @state_filter, show_unlinked: @show_unlinked, show_done: @show_done)
-    @board.rows.select { |row| row_visible?(row, filters) }
+  # The entries of the pair the request's filters show.
+  def visible_entries
+    @pair.visible(SeasonBoard::Filters.new(state: @state_filter, status: @status_filter, show_unlinked: @show_unlinked,
+                                           show_done: @show_done))
   end
 end
