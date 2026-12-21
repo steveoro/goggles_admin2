@@ -59,7 +59,8 @@ module Sources
       id = FINEventId.digits(fin_event_id)
       refuse!(:not_fin_event_id) unless id
       refuse!(:not_provider_crawl) unless crawl_lt4?(real) && PROVIDERS.include?(probe(real)[:provider])
-      refuse!(:busy) if busy?(real)
+      busy = busy_refusal(real)
+      refuse!(busy == :ops_unavailable ? :ops_unavailable : :busy) if busy
 
       atomic_write(real, JSON.pretty_generate(linked(read_crawl(real), id, user_id)))
       DataFix::SourceResolver.new.rebase_unaffected_phases!(real.to_s, targets: [1, 3])
@@ -145,8 +146,10 @@ module Sources
                               .reject { |word| word.size < 3 || word.match?(/\A[ivxlc]+\z/) }.uniq - STOP_WORDS
     end
 
-    def busy?(real)
-      Cleanup::Safety.new(season_id: @season_id, data_root: @data_root).busy_base_refusal(Ops::PipelineSource.base_for(real.to_s)).present?
+    # The Cleanup::Safety#busy_base_refusal reason of the source at +real+, or nil (0.20.46: :ops_unavailable has a text
+    # of its own, the others are "being built").
+    def busy_refusal(real)
+      Cleanup::Safety.new(season_id: @season_id, data_root: @data_root).busy_base_refusal(Ops::PipelineSource.base_for(real.to_s))
     end
 
     # +data+ with the link first in its '_meta' (the other '_meta' keys kept).

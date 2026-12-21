@@ -429,3 +429,31 @@ Profile key `skip_pages` (schema, `Profile#skip_pages`, `ProfileAssist::SchemaGu
 ### Task 43: docs and release
 
 `result_extraction.md` (`skip_pages`), CHANGELOG, version 0.20.45, the fixed lines out of `deferred-minors.md`; `pdf_results:regress` on every season before the commit.
+
+### Review Focus (0.20.46)
+
+1. An operator crawl whose crawler cannot start fails as before and releases nothing; an automatic Microplus or calendar crawl releases nothing.
+2. An automatic provider crawl refused as invalid, or failing after the crawler API call, keeps its attempt used.
+3. `CrawlLink#link!` still answers "being built" for a lease, a pending prepare or a commit in progress.
+4. A crawl LT4 whose `meetingURL` is printed after a long `_meta`, or cut at the head's end, is still matched by the crawler's scan.
+5. The crawl facts cached before 0.20.46 (key without a version) are simply not found again: no error.
+
+### Task 44: the attempt of an automatic provider crawl
+
+`SourceCrawlJob#wait_for_crawler!` (`ensure_crawler!` + `wait_until_idle!`; on `Failure`, `release_external_listings` when automatic, then re-raise). Tests: `source_crawl_job_spec` 'an automatic FICR crawl that fails' (3), and the DB-restore release through `perform_now` with `lock_with_run`.
+
+### Task 45: two Sources / Data-Fix minors
+
+`Sources::CrawlLink#busy_refusal` and `sources.crawl_link.refused.ops_unavailable` (en/it); `DataFix::SourceChoiceComponent::CRAWL_FACTS_VERSION` in the `crawl_facts` cache key. Tests: `crawl_link_spec`, `source_choice_component_spec`.
+
+### Task 46: the season board doc
+
+`docs/season_board.md`: a PDF LT4 of unknown error count is not chosen and offers no switch; "Extract again" writes the count.
+
+### Task 47: the crawler's scan of the season folder
+
+`crawler/server/utility.js` `headOf` + `HEAD_URL_RE` in `linkOfSameMeeting`. Tests: `crawler/test/fin-event-link.test.js` 'the scan of the season folder' (3).
+
+### Task 48: release
+
+CHANGELOG, version 0.20.46, the fixed lines out of `deferred-minors.md`; groups `--tag crawls --tag external_watch`, `npm test`.

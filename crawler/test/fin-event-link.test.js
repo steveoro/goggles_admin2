@@ -66,6 +66,50 @@ describe('FIN event link of a provider crawl', () => {
     expect(CrawlUtil.withFinEventLink(output(), null, path.join(folder, 'new-lt4.json'))).to.deep.equal(output());
   });
 
+  // (0.20.46) the season folder holds every crawl of the season: only a file whose head names the URL is read in full
+  describe('the scan of the season folder', () => {
+    const big = (meetingURL, meta = { fin_event_id: '150777' }) =>
+      JSON.stringify({ _meta: meta, meetingURL, events: Array.from({ length: 3000 }, (_, i) => ({ id: i, title: 'x'.repeat(40) })) });
+    let fullReads;
+    let original;
+
+    beforeEach(() => {
+      fullReads = [];
+      original = fs.readFileSync;
+      fs.readFileSync = (file, ...args) => { fullReads.push(path.basename(String(file))); return original(file, ...args); };
+    });
+    afterEach(() => { fs.readFileSync = original; });
+
+    it('reads in full no crawl of another meeting', () => {
+      fs.writeFileSync(path.join(folder, '2026-11-08-other-lt4.json'), big('https://nuoto.ficr.it/other'));
+      fs.writeFileSync(path.join(folder, '2026-11-08-old-name-lt4.json'),
+        JSON.stringify({ _meta: { fin_event_id: '150091' }, meetingURL: 'https://nuoto.ficr.it/x' }));
+      const later = new Date(Date.now() + 60000);
+      fs.utimesSync(path.join(folder, '2026-11-08-other-lt4.json'), later, later); // (the newest: scanned first)
+
+      const linked = CrawlUtil.withFinEventLink(output(), null, path.join(folder, '2026-11-09-new-name-lt4.json'));
+      expect(linked._meta).to.deep.equal({ fin_event_id: '150091' });
+      expect(fullReads).not.to.include('2026-11-08-other-lt4.json');
+    });
+
+    it('still finds the meeting when the head cuts its meetingURL', () => {
+      const prefix = JSON.stringify({ _meta: { fin_event_id: '150091', notes: '' } }).length;
+      const meta = { fin_event_id: '150091', notes: 'n'.repeat(64 * 1024 - prefix - 12) };
+      fs.writeFileSync(path.join(folder, '2026-11-08-old-name-lt4.json'), JSON.stringify({ _meta: meta, meetingURL: 'https://nuoto.ficr.it/x' }));
+
+      const linked = CrawlUtil.withFinEventLink(output(), null, path.join(folder, '2026-11-09-new-name-lt4.json'));
+      expect(linked._meta).to.deep.equal({ fin_event_id: '150091' });
+    });
+
+    it('still finds the meeting in a file whose head holds no meetingURL (a long _meta first)', () => {
+      const meta = { fin_event_id: '150091', notes: 'n'.repeat(70000) };
+      fs.writeFileSync(path.join(folder, '2026-11-08-old-name-lt4.json'), JSON.stringify({ _meta: meta, meetingURL: 'https://nuoto.ficr.it/x' }));
+
+      const linked = CrawlUtil.withFinEventLink(output(), null, path.join(folder, '2026-11-09-new-name-lt4.json'));
+      expect(linked._meta).to.deep.equal({ fin_event_id: '150091' });
+    });
+  });
+
   it("keeps the operator's link record when the request carries the same id, and drops it for another id", () => {
     const file = path.join(folder, 'old-lt4.json');
     const link = { at: '2026-12-19T10:00:00Z', user_id: 1 };

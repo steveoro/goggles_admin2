@@ -63,6 +63,19 @@ RSpec.describe DataFix::SourceChoiceComponent, type: :component do
     expect(File).to have_received(:read).with(crawl_path).twice
   end
 
+  # (0.20.46) a code change that changes the facts bumps the version: the cached facts of an unchanged file are not served
+  it 'reads the crawl file again when its facts version changes' do
+    allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+    crawl!(warnings: %w[w1])
+    pdf!(status: :no_profile)
+    allow(File).to receive(:read).and_call_original
+
+    render_for(crawl_path)
+    stub_const("#{described_class}::CRAWL_FACTS_VERSION", described_class::CRAWL_FACTS_VERSION + 1)
+    render_for(crawl_path)
+    expect(File).to have_received(:read).with(crawl_path).twice
+  end
+
   it "offers the board row's \"Switch to the PDF\" on the crawl when the rule chooses the PDF (crawl of the board's season)", :aggregate_failures do
     allow(SeasonBoard::Builder).to receive(:latest_season).and_return(GogglesDb::Season.find(262))
     crawl!

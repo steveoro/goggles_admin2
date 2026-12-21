@@ -7,6 +7,7 @@ en:
         not_fin_event_id: "not a FIN event id"
         not_provider_crawl: "not a FICR or Go&Swim crawl of the season folder"
         busy: "the source is being built: try again when the job ends"
+        ops_unavailable: "the local ops DB cannot be read, so whether the source is being built is unknown (run bin/rails ops:prepare)"
         unreadable: "the file cannot be read (a crawl still being written?): try again"
     nav: "Sources"
     title: "Sources"

@@ -103,6 +103,15 @@ RSpec.describe Sources::CrawlLink do
       expect(JSON.parse(File.read(ficr))).not_to have_key('_meta')
     end
 
+    # (0.20.46) the ops DB unreadable is not a source being built
+    it 'says so when the ops DB cannot be read' do
+      ficr = crawl!('2026-11-08-ficr-lt4.json', meeting_name: 'x')
+      allow(Ops).to receive(:available?).and_return(false)
+      expect { link.link!(path: link.relative(ficr), fin_event_id: '150096', user_id: 1) }
+        .to raise_error(described_class::Refused, I18n.t('sources.crawl_link.refused.ops_unavailable'))
+      expect(JSON.parse(File.read(ficr))).not_to have_key('_meta')
+    end
+
     it 'refuses a source with a pending prepare run or a commit in progress, as the Archive button does', :aggregate_failures do
       ficr = crawl!('2026-11-08-ficr-lt4.json', meeting_name: 'x')
       base = Ops::PipelineSource.base_for(ficr.to_s)

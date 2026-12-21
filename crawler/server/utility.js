@@ -444,18 +444,35 @@ const linkOfFile = (filePath) => {
   }
 }
 
+// The first HEAD_BYTES of +file+ as text (the top-level keys of an LT4 come before its events).
+const HEAD_BYTES = 64 * 1024
+const HEAD_URL_RE = /"meetingURL"\s*:\s*"((?:[^"\\]|\\.)*)"/
+const headOf = (file) => {
+  const fd = Fs.openSync(file, 'r')
+  try {
+    const buffer = Buffer.alloc(HEAD_BYTES)
+    return buffer.toString('utf8', 0, Fs.readSync(fd, buffer, 0, HEAD_BYTES, 0))
+  } finally {
+    Fs.closeSync(fd)
+  }
+}
+
 // The FIN event link of an LT4 of +folder+ crawled from +meetingUrl+ (a re-crawl writes another file name when the
-// meeting's name or first date changed), the newest file first; null when none.
+// meeting's name or first date changed), the newest file first; null when none. (0.20.46) A file whose head prints
+// another whole meetingURL is not read in full; a head without it (a long _meta first, the value cut) is read in full.
 const linkOfSameMeeting = (folder, meetingUrl) => {
   if (!meetingUrl || !folder || !Fs.existsSync(folder)) return null
   const files = Fs.readdirSync(folder)
     .filter((name) => name.endsWith('-lt4.json'))
     .map((name) => path.join(folder, name))
     .sort((a, b) => Fs.statSync(b).mtimeMs - Fs.statSync(a).mtimeMs)
+  const url = JSON.stringify(meetingUrl).slice(1, -1)
   for (const file of files) {
     try {
+      const printed = headOf(file).match(HEAD_URL_RE)
+      if (printed && JSON.parse(`"${printed[1]}"`) !== meetingUrl) continue
       const text = Fs.readFileSync(file, 'utf8')
-      if (!text.includes(JSON.stringify(meetingUrl).slice(1, -1))) continue
+      if (!text.includes(url)) continue
       if (JSON.parse(text)?.meetingURL !== meetingUrl) continue
       const link = linkOfFile(file)
       if (link) return link

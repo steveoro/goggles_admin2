@@ -420,15 +420,54 @@ RSpec.describe SourceCrawlJob do
         expect(released.pluck(:subject_key)).not_to include(crawled.id.to_s)
       end
 
+      # (0.20.46) run through perform_now with the lock held: the around_perform wiring and the deserialized arguments
       it 'releases the listings of an automatic provider crawl dropped by a DB restore, and nothing for an operator one' do
         url = 'https://risultati.goandswim.it/evento/1234'
         listing = external_listing!(site: 'goandswim', url:)
         gas = request(kind: 'goandswim', url:, fin_event_id: '150645')
-        described_class.new(**gas.to_job_args, key: '150645', label: gas.label, origin: 'operator').send(:skipped_by_db_restore)
+        lock_with_run
+        described_class.perform_now(**gas.to_job_args, key: '150645', label: gas.label, origin: 'operator')
         expect(Ops::Event.where(kind: ExternalWatch::CrawlPlanner::RELEASED_KIND)).to be_empty
 
-        described_class.new(**gas.to_job_args, key: '150645', label: gas.label, origin: 'auto').send(:skipped_by_db_restore)
+        described_class.perform_now(**gas.to_job_args, key: '150645', label: gas.label, origin: 'auto')
+        expect(crawler.calls).to be_empty
         expect(Ops::Event.where(kind: ExternalWatch::CrawlPlanner::RELEASED_KIND).pluck(:subject_key)).to eq([listing.id.to_s])
+      end
+
+      # (0.20.46) the crawler not started or stuck: the crawl never reached its provider
+      describe 'an automatic FICR crawl that fails', :aggregate_failures do
+        let(:url) { 'https://nuoto.ficr.it/#/NUO/programma/x/2026/22/2000' }
+        let!(:listing) { external_listing!(url:) }
+
+        before(:each) { DataFix::Automation.store!(:auto_external_crawl, true) }
+
+        def perform_auto(url: self.url)
+          ficr = request(kind: 'ficr', url:, fin_event_id: '150645')
+          described_class.perform_now(**ficr.to_job_args, key: '150645', label: ficr.label, origin: 'auto')
+        end
+
+        def released = Ops::Event.where(kind: ExternalWatch::CrawlPlanner::RELEASED_KIND).pluck(:subject_key)
+
+        it 'gives its listings their attempt back when the crawler cannot be started' do
+          allow(launcher).to receive(:ensure_running!).and_return(:failed)
+          perform_auto
+          expect(crawler.calls).to be_empty
+          expect(activity_log.entry('150645', :crawl)).to have_attributes(status: :failed)
+          expect(released).to eq([listing.id.to_s])
+        end
+
+        it 'keeps the attempt used once the crawler was asked (it may have started)' do
+          crawler.pull_result = CrawlerClient::Result.new(ok: false, code: 500, body: {}, error: 'boom')
+          perform_auto
+          expect(crawler.calls.map(&:first)).to eq([:pull_ficr])
+          expect(released).to be_empty
+        end
+
+        it 'keeps the attempt used for a request refused as invalid (it would fail again)' do
+          perform_auto(url: 'https://example.com/not-ficr')
+          expect(activity_log.entry('150645', :crawl).message).to start_with('refused:')
+          expect(released).to be_empty
+        end
       end
 
       it 'runs an automatic Go&Swim crawl with auto_external_crawl on, whatever auto_calendar says' do

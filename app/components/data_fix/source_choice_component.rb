@@ -13,6 +13,8 @@ module DataFix
   #
   class SourceChoiceComponent < ViewComponent::Base
     WARNINGS_LIMIT = 5
+    # (0.20.46) Part of the cache key of #crawl_facts: bump it when the facts read from a crawl file change.
+    CRAWL_FACTS_VERSION = 1
 
     # - source_path: the Data-Fix source; data_root: the Sources data root (the Sources routes resolve paths against it).
     def initialize(source_path:, id: 'data-fix-source-choice', data_root: Sources.data_root)
@@ -120,11 +122,12 @@ module DataFix
     def relays_without_category = crawl_facts[:relays_without_category]
 
     # What the card shows of the crawl ({ warnings:, relays_without_category: }), read once per version of the file
-    # (Rails.cache, keyed by path, time and size: the stepper renders the card on every step page).
+    # (Rails.cache, keyed by path, time and size, and CRAWL_FACTS_VERSION: the stepper renders the card on every step page).
     def crawl_facts
       @crawl_facts ||= if on_crawl? && File.file?(@source_path)
                          stat = File.stat(@source_path)
-                         Rails.cache.fetch(['data_fix/source_choice/crawl', @source_path, stat.mtime.to_f, stat.size]) { read_crawl_facts }
+                         key = ['data_fix/source_choice/crawl', CRAWL_FACTS_VERSION, @source_path, stat.mtime.to_f, stat.size]
+                         Rails.cache.fetch(key) { read_crawl_facts }
                        else
                          { warnings: [], relays_without_category: 0 }
                        end

@@ -102,8 +102,7 @@ class SourceCrawlJob < ApplicationJob # rubocop:disable Metrics/ClassLength
   # Runs the crawl; returns the end message (raises Failure).
   def crawl!
     refuse_invalid_request!
-    watcher.ensure_crawler!
-    watcher.wait_until_idle!(on_wait: -> { heartbeat })
+    wait_for_crawler!
     before = Sources::CrawlOutputs.listing(root, @request.season_id)
     since, baseline = start_crawl!
     final = watcher.wait_for_crawl_end!(since, baseline, timeout: @request.timeout, on_poll: -> { heartbeat })
@@ -187,6 +186,17 @@ class SourceCrawlJob < ApplicationJob # rubocop:disable Metrics/ClassLength
     return if problems.empty?
 
     raise Failure, "refused: #{problems.map { |key| I18n.t("sources.crawl.errors.#{key}") }.join(', ')}".truncate(200)
+  end
+
+  # Starts the local crawler when needed and waits until it is idle (raises Failure). (0.20.46) The crawl never reached
+  # its provider: an automatic provider crawl gives its listings their attempt back (#release_external_listings), as a
+  # refused one does; once the crawler API is called (#start_crawl!) the attempt stays used (the crawler may have started).
+  def wait_for_crawler!
+    watcher.ensure_crawler!
+    watcher.wait_until_idle!(on_wait: -> { heartbeat })
+  rescue Failure
+    release_external_listings(@request.kind, @request.url) if automatic?
+    raise
   end
 
   # Returns [crawl start time (whole seconds), status Hash before the call].

@@ -2,7 +2,7 @@
 
 The Minor findings of the final reviews of the PDF reader track, the crawl fallback and the external watchers, left unfixed by the review rule (Critical and Important fixed, Minor deferred). Moved here from the plans' working ledgers (git-ignored) on 2026-12-20 so they survive. Pick any for a sweep; none loses data today.
 
-The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37, the PDF reader in 0.20.38, the crawls and the crawl fallback in 0.20.39, the external watchers in 0.20.40, the Data-Fix lines and the spec focus groups in 0.20.42; round 2 (2026-12-21): the Data-Fix lines left by 0.20.42 and the FINA/LEN ranks lines in 0.20.44, the PDF rake tasks and the PDF reader lines in 0.20.45.
+The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37, the PDF reader in 0.20.38, the crawls and the crawl fallback in 0.20.39, the external watchers in 0.20.40, the Data-Fix lines and the spec focus groups in 0.20.42; round 2 (2026-12-21): the Data-Fix lines left by 0.20.42 and the FINA/LEN ranks lines in 0.20.44, the PDF rake tasks and the PDF reader lines in 0.20.45, the crawls and external watchers lines in 0.20.46.
 
 ## PDF rake tasks
 
@@ -46,9 +46,7 @@ Fixed in 0.20.39, but one line kept by a ruling:
 
 ### Left by the 0.20.39 final review
 
-- `Sources::CrawlLink#link!` answers "the source is being built" also when the ops DB cannot be read (`busy_base_refusal` reason `:ops_unavailable`): give that reason its own text.
-- `crawler/server/utility.js` `withFinEventLink` reads every `*-lt4.json` of the season folder in full (`linkOfSameMeeting`) even when the crawl request carries a FIN id: read only the head, or skip the scan when an id is given (negligible today: 54 sources, 13 MB at most).
-- (pre-existing) `docs/season_board.md` says a row whose PDF LT4 has an unknown error count "waits for Switch to the PDF on the row", but the row never offers it (`:pdf_turned_good` needs a known error count, as `ResultsHandover` does): let the forced handover take an unknown count, or correct the doc.
+Fixed in 0.20.46: the `CrawlLink` refusal without the ops DB, the crawler's scan of the season folder (`withFinEventLink` reads only the head of another meeting's LT4), the `season_board.md` line on a PDF LT4 of unknown error count (the doc was wrong: such an LT4 is not chosen, "Extract again" writes the count).
 
 ## External watchers
 
@@ -60,9 +58,7 @@ Fixed in 0.20.40, but three lines kept by a ruling:
 
 ### Left by the 0.20.40 final review
 
-- An automatic FICR / Go&Swim crawl that fails before reaching the provider (the local crawler does not start, or reports a stuck "running") uses up the listing's one attempt: release it on a `SourceCrawlJob::Failure` raised before `start_crawl!` (never after the crawler API call: the crawler may have started).
-- `spec/jobs/source_crawl_job_spec.rb` checks the DB-restore release by calling the private `skipped_by_db_restore`: run the job with `perform_now` and `DbRestore::Lock` held, to cover the `around_perform` wiring and the deserialized arguments.
-- (0.20.39 code) the cache key of `SourceChoiceComponent#crawl_facts` has no code version: a card can be served from cache after a code change until the crawl file changes.
+Fixed in 0.20.46: an automatic FICR / Go&Swim crawl whose crawler cannot start or stays busy gives its listings their attempt back; the DB-restore release is tested through `perform_now`; the cache key of `SourceChoiceComponent#crawl_facts` has a code version.
 
 ## Data-Fix
 
