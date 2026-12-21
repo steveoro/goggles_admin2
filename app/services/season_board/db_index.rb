@@ -78,6 +78,18 @@ module SeasonBoard
       { mir: info&.mir_count.to_i, mrr: info&.mrr_count.to_i }
     end
 
+    # (0.20.48) Meetings of the season no calendar row links (MeetingInfo with their MIR/MRR counts, cancelled ones
+    # included), by header date then id: rows of a season of a year pair other than the board's (SeasonRows).
+    def meetings_without_calendar
+      @meetings_without_calendar ||= begin
+        rows = GogglesDb::Meeting.unscoped.where(season_id:).where.not(id: calendars.filter_map(&:meeting_id))
+                                 .order(:header_date, :id)
+                                 .pluck(:id, :description, :code, :header_date, :cancelled, :results_acquired, :manifest)
+        counts = result_counts(rows.map(&:first))
+        rows.map { |row| build_meeting(row, counts) }
+      end
+    end
+
     # Calendars whose FIN id is blank or not among the given (snapshot) FIN ids.
     def orphans(known_fin_event_ids)
       known = known_fin_event_ids.to_set(&:to_s)

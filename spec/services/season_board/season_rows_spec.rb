@@ -1,0 +1,114 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+require_relative 'disk_fixtures'
+
+# (0.20.48) The rows of a season of a year pair other than the board's FIN season: one per calendar row and per
+# meeting without a calendar row, a season row for a FINA / LEN season with neither, plus the sources waiting.
+RSpec.describe SeasonBoard::SeasonRows, type: :service do
+  include SeasonBoardDiskFixtures
+
+  let(:data_dir) { Dir.mktmpdir('season-rows') }
+  let(:today) { Date.new(2032, 1, 15) }
+
+  after(:each) { FileUtils.rm_rf(data_dir) }
+
+  def season_of(code, from, to)
+    FactoryBot.create(:season, season_type: GogglesDb::SeasonType.find_by(code:), begin_date: Date.parse(from), end_date: Date.parse(to))
+  end
+
+  def rows_for(season) = described_class.new(season:, today:, data_dir:).call
+
+  def write_source(season, name, hash)
+    path = File.join(data_dir, 'results.new', season.id.to_s, name)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, JSON.generate(hash))
+    path
+  end
+
+  def meeting_with_results(season, header_date)
+    meeting = FactoryBot.create(:meeting_individual_result).meeting_program.meeting_event.meeting_session.meeting
+    meeting.update_columns(season_id: season.id, header_date:) # rubocop:disable Rails/SkipsModelValidations
+    meeting
+  end
+
+  def blank_calendar(season, date, **attrs)
+    FactoryBot.create(:calendar_with_blank_meeting, season:, scheduled_date: date, **attrs)
+  end
+
+  describe 'a circuit season' do
+    let(:season) { season_of('MASCSI', '2031-10-01', '2032-09-30') }
+    let!(:in_meeting) { meeting_with_results(season, Date.new(2031, 11, 9)) }
+    let!(:cal_in) { FactoryBot.create(:calendar, season:, meeting: in_meeting) }
+    let!(:cal_missing) { blank_calendar(season, '2031-12-07') }
+    let!(:cal_cancelled) { blank_calendar(season, '2032-02-01', cancelled: true) }
+    let!(:cal_upcoming) { blank_calendar(season, '2032-03-01') }
+    let!(:lone_meeting) { FactoryBot.create(:meeting, season:, header_date: Date.new(2031, 10, 20), results_acquired: false) }
+
+    it 'gives one row per calendar row and one per meeting without a calendar row, by date' do
+      expect(rows_for(season).map(&:key)).to eq(
+        ["#{season.id}-m#{lone_meeting.id}", "#{season.id}-c#{cal_in.id}", "#{season.id}-c#{cal_missing.id}",
+         "#{season.id}-c#{cal_cancelled.id}", "#{season.id}-c#{cal_upcoming.id}"]
+      )
+    end
+
+    it 'marks a meeting with results in, a calendar row without a meeting missing, a cancelled one cancelled', :aggregate_failures do
+      rows = rows_for(season).index_by(&:key)
+      expect(rows["#{season.id}-c#{cal_in.id}"]).to have_attributes(
+        kind: :calendar, status: :in, meeting_id: in_meeting.id, mir_count: 1, date: Date.new(2031, 11, 9), season_id: season.id,
+        season_type_code: 'MASCSI'
+      )
+      expect(rows["#{season.id}-c#{cal_missing.id}"]).to have_attributes(status: :missing, meeting_id: nil, date: Date.new(2031, 12, 7))
+      expect(rows["#{season.id}-c#{cal_cancelled.id}"].status).to eq(:cancelled)
+      expect(rows["#{season.id}-c#{cal_upcoming.id}"].status).to eq(:upcoming)
+      expect(rows["#{season.id}-m#{lone_meeting.id}"]).to have_attributes(kind: :meeting, status: :missing, name: lone_meeting.description)
+    end
+
+    it 'joins a waiting source to its calendar row by FIN id, and by the meeting id of its Phase 1 otherwise', :aggregate_failures do
+      cal_missing.update!(results_code: '150500')
+      fin_source = write_source(season, '2031-12-07-Trofeo.json', lt2_hash(fin_id: 150_500, results: true))
+      pdf_source = write_source(season, 'pdf-meeting-lt4.json', lt4_hash(results: true))
+      write_source(season, 'pdf-meeting-lt4-phase1.json', 'data' => { 'id' => lone_meeting.id })
+      rows = rows_for(season).index_by(&:key)
+      expect(rows.size).to eq(5)
+      expect(rows["#{season.id}-c#{cal_missing.id}"]).to have_attributes(status: :pending, detail: :waiting, source_path: fin_source)
+      expect(rows["#{season.id}-m#{lone_meeting.id}"]).to have_attributes(status: :pending, detail: :waiting, source_path: pdf_source,
+                                                                          review_phase: 1)
+    end
+
+    it 'lists a waiting source matched to no row on its own, after the dated rows' do
+      path = write_source(season, 'Loose-Trophy-lt4.json', lt4_hash(results: true))
+      expect(rows_for(season).last).to have_attributes(
+        kind: :source, key: "#{season.id}-src-Loose-Trophy", date: nil, name: 'Loose-Trophy', status: :pending, detail: :waiting,
+        source_path: path
+      )
+    end
+  end
+
+  it 'leaves out a manifest PDF waiting alone: manifests are extracted for the board season only' do
+    season = season_of('MASCSI', '2033-10-01', '2034-09-30')
+    path = File.join(data_dir, 'manifests', season.id.to_s, 'manifest-2033-11-09-Trofeo.pdf')
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, '%PDF-1.4')
+    expect(rows_for(season)).to eq([])
+  end
+
+  it 'gives a FINA or LEN season without a meeting one season row, upcoming when it starts after today, missing when past', :aggregate_failures do
+    fina = season_of('MASFINA', '2031-07-20', '2031-08-05')
+    len = season_of('MASLEN', '2032-06-26', '2032-07-05')
+    expect(rows_for(fina)).to contain_exactly(
+      have_attributes(kind: :season, key: "#{fina.id}-s", date: Date.new(2031, 7, 20), name: fina.description, status: :missing)
+    )
+    expect(rows_for(len)).to contain_exactly(have_attributes(kind: :season, status: :upcoming, season_type_code: 'MASLEN'))
+  end
+
+  it 'gives a FINA season with a meeting one row per meeting' do
+    fina = season_of('MASFINA', '2031-07-20', '2031-08-05')
+    meeting = meeting_with_results(fina, Date.new(2031, 7, 25))
+    expect(rows_for(fina)).to contain_exactly(have_attributes(kind: :meeting, meeting_id: meeting.id, status: :in))
+  end
+
+  it 'gives a CSI season with nothing at all no row' do
+    expect(rows_for(season_of('MASCSI', '2033-10-01', '2034-09-30'))).to eq([])
+  end
+end

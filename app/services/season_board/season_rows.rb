@@ -1,0 +1,128 @@
+# frozen_string_literal: true
+
+module SeasonBoard
+  #
+  # = SeasonBoard::SeasonRows
+  #
+  # (0.20.48) The rows (SeasonRow) of a season of a year pair other than the board's FIN season, built live from the same
+  # per-season indexes as the board (DbIndex, DiskIndex, PipelineIndex); nothing is stored and nothing automatic acts on
+  # them. One row per calendar row (its date: Builder.calendar_date) and per meeting no calendar row links (its header
+  # date); a FINA / LEN season with neither gets one :season row (its start date). A source waiting in results.new joins
+  # a row only through a stored link: its FIN id equal to the calendar row's, else the meeting id its Phase 1 resolved
+  # (PhaseOneMeeting); otherwise it is a :source row of its own, listed after the dated rows.
+  # Status, first match: cancelled (calendar row or meeting) > pending (a source joined) > in (results in the DB) >
+  # upcoming (dated after today) > missing.
+  #
+  class SeasonRows
+    # PipelineIndex state => row detail.
+    PIPELINE_DETAILS = { preparing: :preparing, prepare_queued: :preparing, prepare_failed: :prepare_failed,
+                         needs_review: :needs_review, ready_to_commit: :ready_to_commit }.freeze
+
+    def initialize(season:, today: Date.current, data_dir: DiskIndex.default_data_dir, db_index: nil, disk_index: nil, # rubocop:disable Metrics/ParameterLists
+                   pipeline_index: nil)
+      @season = season
+      @today = today
+      @db_index = db_index || DbIndex.new(season_id: season.id)
+      @disk_index = disk_index || DiskIndex.new(season_id: season.id, data_dir:)
+      @pipeline_index = pipeline_index || PipelineIndex.new(season_id: season.id)
+    end
+
+    # Array of SeasonRow: the dated rows by date (then key), the rows without a date after them, the :source rows last.
+    def call
+      drafts = calendar_drafts + meeting_drafts
+      drafts << season_draft if drafts.empty? && YearPairs.championship?(@season)
+      loose = join_sources(drafts)
+      drafts.sort_by { |draft| [draft[:date] ? 0 : 1, draft[:date] || Date.new(0), draft[:key]] }.map { |draft| build(draft) } +
+        loose.map { |draft| build(draft) }
+    end
+
+    private
+
+    def prefix = "#{@season.id}-"
+
+    def calendar_drafts
+      @db_index.calendars.map do |cal|
+        meeting = cal.meeting
+        { kind: :calendar, key: "#{prefix}c#{cal.id}", date: Builder.calendar_date(cal), name: cal.meeting_name.presence || meeting&.description,
+          place: cal.meeting_place, calendar_id: cal.id, fin_event_id: cal.fin_event_id, cancelled: cal.cancelled? || meeting&.cancelled? }
+          .merge(meeting_facts(meeting))
+      end
+    end
+
+    def meeting_drafts
+      @db_index.meetings_without_calendar.map do |info|
+        { kind: :meeting, key: "#{prefix}m#{info.id}", date: info.header_date, name: info.description, cancelled: info.cancelled? }
+          .merge(meeting_facts(info))
+      end
+    end
+
+    def meeting_facts(info)
+      return {} unless info
+
+      { meeting_id: info.id, mir_count: info.mir_count, mrr_count: info.mrr_count, results: info.results? }
+    end
+
+    def season_draft = { kind: :season, key: "#{prefix}s", date: @season.begin_date, name: @season.description }
+
+    # Ties each pending disk entry to its row (adding it to the row's :entries); returns the :source drafts of the others.
+    def join_sources(drafts)
+      by_fin = first_by(drafts, :fin_event_id)
+      by_meeting = first_by(drafts, :meeting_id)
+      pending_entries.filter_map do |entry|
+        source = PipelineIndex.active_source(entry)
+        target = by_fin[entry.fin_event_id&.to_s] || by_meeting[phase_one_meeting_id(source)]
+        next source_draft(entry, source) unless target
+
+        (target[:entries] ||= []) << entry
+        nil
+      end
+    end
+
+    # Hash of the non-nil values of +field+ => the first draft having it.
+    def first_by(drafts, field)
+      drafts.each_with_object({}) { |draft, hash| hash[draft[field]] ||= draft if draft[field] }
+    end
+
+    def phase_one_meeting_id(source) = source && PhaseOneMeeting.id_for(PipelineIndex.working_copy(nil, source))
+
+    def source_draft(entry, source)
+      base = source&.base || entry.bases.first
+      { kind: :source, key: "#{prefix}src-#{base}", date: nil, name: base, entries: [entry] }
+    end
+
+    # Disk entries with a source or a commit SQL waiting; a manifest PDF waiting alone is left out (manifests are extracted
+    # for the board's FIN season only: a past season keeps dozens of them, never extracted).
+    def pending_entries
+      (@disk_index.entries.values + @disk_index.unmatched).select { |entry| entry.sources.any? || entry.sql_pending? }
+                                                          .uniq.sort_by { |entry| entry.bases.first.to_s }
+    end
+
+    def build(draft)
+      entry = Array(draft[:entries]).first
+      source = entry && PipelineIndex.active_source(entry)
+      facts = entry && @pipeline_index.for_entry(entry)
+      SeasonRow.new(
+        season_id: @season.id, season_type_code: @season.season_type&.code, **draft.slice(:kind, :key, :date, :name, :place, :calendar_id),
+        meeting_id: draft[:meeting_id], mir_count: draft[:mir_count].to_i, mrr_count: draft[:mrr_count].to_i,
+        status: status_for(draft, entry), detail: entry && detail_for(entry, source, facts), source_path: source&.review_path,
+        review_phase: facts ? facts.review_step : source&.phase
+      )
+    end
+
+    def status_for(draft, entry)
+      return :cancelled if draft[:cancelled]
+      return :pending if entry
+      return :in if draft[:results]
+
+      draft[:date] && draft[:date] > @today ? :upcoming : :missing
+    end
+
+    def detail_for(entry, source, facts)
+      state = facts&.state_and_detail&.first
+      return PIPELINE_DETAILS[state] if PIPELINE_DETAILS.key?(state)
+      return :sql_pending if source.nil? && entry.sql_pending?
+
+      :waiting
+    end
+  end
+end

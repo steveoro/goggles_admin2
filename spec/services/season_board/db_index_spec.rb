@@ -52,6 +52,17 @@ RSpec.describe SeasonBoard::DbIndex do
     expect(index.calendar_for('150093')).not_to be_linked
   end
 
+  # (0.20.48) the rows of a season of a year pair other than the board's FIN season.
+  it 'lists the meetings of the season no calendar row links, with their result counts', :aggregate_failures do
+    lone = FactoryBot.create(:meeting_individual_result).meeting_program.meeting_event.meeting_session.meeting
+    lone.update_columns(season_id: season.id) # rubocop:disable Rails/SkipsModelValidations
+    cancelled = FactoryBot.create(:meeting, season:, cancelled: true)
+    infos = index.meetings_without_calendar.index_by(&:id)
+    expect(infos.keys).to contain_exactly(lone.id, cancelled.id)
+    expect(infos[lone.id]).to have_attributes(mir_count: 1, mrr_count: 0, header_date: lone.header_date)
+    expect(infos[cancelled.id]).to be_cancelled
+  end
+
   it 'loads the meeting facts with the MIR/MRR counts' do
     expect(index.calendar_for('150091').meeting).to have_attributes(
       id: meeting_with_results.id, description: meeting_with_results.description,
