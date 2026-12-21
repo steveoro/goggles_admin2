@@ -14,11 +14,12 @@ module Sources
 
     module_function
 
-    # Returns the season id (Integer) to show, storing a valid +param+ as the new choice.
-    def call(param)
+    # Returns the season id (Integer) to show, storing a valid +param+ as the new choice (unless +store+ is false: a
+    # Prepare from the Season board, 0.20.49).
+    def call(param, store: true)
       requested = valid_id(param)
       if requested
-        Ops.safely { Ops::Setting.store!(SEASON_SETTING_KEY, requested) if Ops.available? }
+        Ops.safely { Ops::Setting.store!(SEASON_SETTING_KEY, requested) if Ops.available? } if store
         return requested
       end
 

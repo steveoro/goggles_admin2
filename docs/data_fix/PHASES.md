@@ -259,6 +259,9 @@ Two other differences of a crawled source need no change in the crawler: its ran
   to its LT2 sibling) into `data.team_scores`. Every ranked team gets a team entry, even when it has no results.
   The review page shows a collapsed "Team rankings (N)" card (rank, source key, matched team, points) with a
   warning badge on keys whose team entry is missing or new. Rebuilding Phase 2 rebuilds the list from the source.
+  The commit stores one score per team, the first (a team printed two ways, or two keys bound to one team): the card
+  and the commit summary count those, and a later score says "same team as ..., not committed" (0.20.49,
+  `DataFix::TeamScores`).
 - **One team printed two ways (0.20.36, `DataFix::TeamAliases`).** A PDF may cut a team name at two widths ("All Round
   Sport & Wellne" on the relay rows, "All Round Sport & Wellnes" on the individual ones): Phase 2 keeps both keys, and
   decides on every read (never stored) which keys are one team:

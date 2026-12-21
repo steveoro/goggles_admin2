@@ -20,8 +20,17 @@ module Sources
 
     attr_reader :season_id
 
+    # (0.20.49) a Prepare from the Season board (return_to=season_board) is no choice of the Sources season: not stored.
     def set_season
-      @season_id = Sources::SeasonSelection.call(params[:season_id])
+      @season_id = Sources::SeasonSelection.call(params[:season_id], store: !board_return?)
+    end
+
+    # True when the action came from the Season board and goes back there (only the literal 'season_board').
+    def board_return? = params[:return_to] == 'season_board'
+
+    # The Season board on the year pair of the season (0.20.48 rows of the other seasons prepare their sources here).
+    def board_return_path
+      season_board_path({ year: SeasonBoard::YearPairs.year_of(GogglesDb::Season.find_by(id: season_id)) }.compact)
     end
 
     def season_options
@@ -61,7 +70,7 @@ module Sources
 
     def refused_path(error)
       flash[:warning] = I18n.t("sources.files.refused.#{error.reason}", default: error.message)
-      redirect_to(safe_return_to, status: :see_other)
+      redirect_to(board_return? ? board_return_path : safe_return_to, status: :see_other)
     end
   end
 end

@@ -63,7 +63,7 @@ en:
       label: 'Years %{label}'
       tooltip: 'Choose the years: the seasons of one championship year (a FIN season, its FINA and LEN championships, ...)'
       current: 'current'
-      subtitle_past: 'Years %{label}: past seasons, rows read live from the DB and the local files, nothing automatic'
+      subtitle_other: 'Years %{label}: seasons outside the board, rows read live from the DB and the local files, nothing automatic'
       sources_link: 'Sources'
       pdfs_link: 'PDFs'
       empty: 'No calendar row, meeting or waiting source in the seasons of these years.'

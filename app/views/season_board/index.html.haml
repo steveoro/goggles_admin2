@@ -1,8 +1,8 @@
 :ruby
   checked_at = @board&.snapshot_checked_at
   current_year = SeasonBoard::YearPairs.year_of(@season)
-  past_subtitle = t('season_board.pairs.subtitle_past', label: SeasonBoard::YearPairs.label(@year))
-  subtitle = @board ? t('season_board.header.season', description: @season.description) : past_subtitle
+  other_subtitle = t('season_board.pairs.subtitle_other', label: SeasonBoard::YearPairs.label(@year))
+  subtitle = @board ? t('season_board.header.season', description: @season.description) : other_subtitle
 = render(Shell::PageHeaderComponent.new(title: t('season_board.title'), count: nil, subtitle:)) do |header|
   - header.with_actions do
     -# (0.20.48) the year pair shown: every championship year holding a season, newest first

@@ -23,6 +23,14 @@ RSpec.describe Outbox::ScriptRowComponent, type: :component do
     expect(row).to have_css('details pre', text: 'UPDATE x;', visible: :all)
   end
 
+  # (0.20.49) a script of a season the board does not show: its FIN id opens the board on the year pair of that season
+  it 'links the FIN id of a script of another season to the year pair of that season' do
+    other = create_sql_script(data_root, 'results.new/242/0013-c-lt4.sql', origin: { 'fin_event_id' => '150092' })
+    render_inline(described_class.new(script: other))
+    year = SeasonBoard::YearPairs.year_of(GogglesDb::Season.find(242))
+    expect(page).to have_link(I18n.t('outbox.origin.fin_event', id: '150092'), href: "/season_board?year=#{year}")
+  end
+
   it 'shows the remote id and push time instead of the origin for the scripts on the server' do
     script.update!(state: 'sent', remote_iq_id: 4321, pushed_at: Time.current)
     render_inline(described_class.new(script:, remote: true, selectable: true))

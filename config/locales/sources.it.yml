@@ -50,6 +50,7 @@ it:
         meeting_only: "solo manifesto"
         no_results: "senza risultati"
         board_row: "Apri la riga della plancia stagione"
+        pair_row: "Una stagione che la plancia non mostra: apri la sua coppia di anni sulla plancia stagione (si prepara da qui)"
         non_fin: "non FIN"
         non_fin_tooltip: "Non presente nel calendario FIN: preparala da qui"
         off_board: "FIN %{fin_event_id} · non in plancia"

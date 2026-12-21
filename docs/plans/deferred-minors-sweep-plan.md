@@ -457,3 +457,48 @@ Profile key `skip_pages` (schema, `Profile#skip_pages`, `ProfileAssist::SchemaGu
 ### Task 48: release
 
 CHANGELOG, version 0.20.46, the fixed lines out of `deferred-minors.md`; groups `--tag crawls --tag external_watch`, `npm test`.
+
+## Round 3: the minors left by 0.20.44-0.20.48 (operator's "keep going" of 2026-12-21, after 0.20.48)
+
+Same rules as rounds 1 and 2 (Global Constraints above). The "0)" ranks of the Toscana regionals 2020 (left by F10) wait on the operator's ruling on what "0)" means; every other line is code.
+
+| Version | Area | Sections of deferred-minors.md |
+|---|---|---|
+| 0.20.49 | Season board and Data-Fix | Season board by year pair (0.20.48 final review), Data-Fix (0.20.44 final review) |
+| 0.20.50 | PDF reader | Left by F10 (0.20.47) but the "0)" ranks, Left by the 0.20.45 final review |
+
+### Review Focus (0.20.49)
+
+1. A FIN source of the board season keeps Open, its board-row badge and the Sources refusal of Prepare; only another season's FIN source gets Prepare.
+2. A Prepare from the board leaves the Sources season as it was; a Prepare from the Sources page still remembers its season.
+3. A row of another season with one waiting file reads as in 0.20.48; only a second file joined to the same row becomes its own row.
+4. A commit summary of a source whose teams are each printed once counts its team scores as before.
+5. A team score whose team is missing (no Phase 2 entry) is still listed and counted as before.
+
+### Task 49: a pair without the board is not "past"
+
+`season_board.pairs.subtitle_other` (replaces `subtitle_past`, en/it); `season_board.pairs.current` it: "attuale" (no more the *pending* label). Tests: `year_pairs_spec` 'subtitles a later pair without calling it past', a locale check.
+
+### Task 50: Prepare from the board, seen from Sources
+
+`Sources::SeasonSelection.call(param, store: true)`; `Sources::BaseController#set_season` stores nothing when `return_to=season_board`; `#board_return_path` (the board on the pair of the season, `year:`) used by `ResultsController#redirect_with` and `#refused_path`. Tests: `results_spec` 'a Prepare from the board leaves the Sources season as it was', 'a refused path from the board goes back to the board'.
+
+### Task 51: another season's FIN source in Sources and the Outbox
+
+`SeasonBoard::ActionPaths.fin_row_path(fin_event_id, season_id:)` (the board row for the board season or no season, else the board on the pair of that season); `Sources::Index::Results` gives a FIN source of another season **Prepare** and that badge; `Outbox::ScriptRowComponent` uses `fin_row_path` with the script's `season_id`. Tests: `action_paths_spec`, the Sources results index spec, `script_row_component_spec`.
+
+### Task 52: SeasonRows joins
+
+A second waiting entry joined to a row becomes its own source row; FIN ids join through `DbIndex#calendars_by_fin_id` (linked calendar first); the Phase 1 lookup falls back to `source.phase_paths[1]`. Tests: `season_rows_spec` (3).
+
+### Task 53: one team score per team in the summary
+
+`DataFix::TeamScores` (rows with `same_as`, `kept_count`, the commit's rule: Phase 2 team id, else the canonical key of `same_team_as`); the Step 2 card and the commit summary count the kept scores and mark the others. Tests: `team_scores_spec`, `commit_summary_spec`, the card view spec.
+
+### Task 54: the bound key's DB year in the same-swimmer fold
+
+Spec only: `swimmer_same_as_spec` 'keeps the DB year of a bound key whose card year is blank' (mutation-checked).
+
+### Task 55: docs and release
+
+CHANGELOG, version 0.20.49, the fixed lines out of `deferred-minors.md`.

@@ -50,6 +50,7 @@ en:
         meeting_only: "manifest only"
         no_results: "no results"
         board_row: "Open the Season board row"
+        pair_row: "A season the board does not show: open its year pair on the Season board (prepare it here)"
         non_fin: "non-FIN"
         non_fin_tooltip: "Not on the FIN calendar: prepare it from here"
         off_board: "FIN %{fin_event_id} · not on the board"

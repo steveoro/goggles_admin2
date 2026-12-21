@@ -15,8 +15,12 @@ module SeasonBoard
     def id_for(source_path)
       return if source_path.blank?
 
-      path = phase1_path(source_path)
-      return unless File.file?(path)
+      id_in(phase1_path(source_path))
+    end
+
+    # Meeting id (positive Integer) held by the Phase 1 file at +path+, or nil (0.20.49: the file DiskIndex found).
+    def id_in(path)
+      return if path.blank? || !File.file?(path)
 
       data = JSON.parse(File.read(path))['data']
       id = data.is_a?(Hash) ? (data['id'] || data['meeting_id']).to_s : ''

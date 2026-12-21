@@ -85,4 +85,19 @@ RSpec.describe SeasonBoard::ActionPaths do
     expect(described_class.current_pair_path).to eq('/season_board?pair=current')
     expect(described_class.current_pair_path(anchor: 'x')).to eq('/season_board?pair=current#x')
   end
+
+  # (0.20.49) a FIN id of a season the board does not show opens the board on the year pair of that season
+  describe '.fin_row_path' do
+    let(:board_season) { GogglesDb::Season.find(262) }
+    let(:other_season) { GogglesDb::Season.find(242) }
+
+    before(:each) { allow(SeasonBoard::Builder).to receive(:latest_season).and_return(board_season) }
+
+    it 'is the board row for the board season or no season, else the year pair of the season', :aggregate_failures do
+      expect(described_class.fin_row_path('150091', season_id: 262)).to eq(described_class.board_row_path('150091'))
+      expect(described_class.fin_row_path('150091', season_id: nil)).to eq(described_class.board_row_path('150091'))
+      expect(described_class.fin_row_path('150091', season_id: 242))
+        .to eq("/season_board?year=#{SeasonBoard::YearPairs.year_of(other_season)}")
+    end
+  end
 end

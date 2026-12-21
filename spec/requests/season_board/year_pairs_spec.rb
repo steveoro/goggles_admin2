@@ -118,6 +118,19 @@ RSpec.describe 'Season board year pairs' do
     expect(table_row_ids).to include('season-board-row-1')
   end
 
+  # (0.20.49) a pair without the board may be a later one (a FINA season already in the calendar)
+  it 'subtitles a later pair without calling it past', :aggregate_failures do
+    season_of('MASFINA', '2035-10-10', '2035-10-20')
+    get(season_board_path(year: 2035, locale: 'en'))
+    subtitle = page.at_css('main').text
+    expect(subtitle).to include('Years 2035/2036')
+    expect(subtitle).not_to include('past seasons')
+  end
+
+  it 'marks the current pair in Italian with a word other than the pending status' do
+    expect(I18n.t('season_board.pairs.current', locale: :it)).not_to eq(I18n.t('season_board.statuses.pending', locale: :it))
+  end
+
   it 'ignores an unknown year' do
     get(season_board_path(year: '1890', locale: 'en'))
     expect(table_row_ids).to include('season-board-row-1')

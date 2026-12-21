@@ -8,7 +8,9 @@ module Sources
     # Rows of the Results tab: one per source pending in 'results.new/<season>' (the LT2 file, else the LT4 one, else
     # the highest phase file), newest first, with its FIN id (or "non-FIN"), layout, phase files, staged rows and
     # pipeline state. The one primary action:
-    # - a FIN source: the Data-Fix entry (open, or resume at its step), the board row being one badge away;
+    # - a FIN source of the board's season: the Data-Fix entry (open, or resume at its step), the board row being one
+    #   badge away; a FIN source of another season (0.20.49) is prepared here like a non-FIN one, its badge opening the
+    #   board on the year pair of its season;
     # - a non-FIN source (Microplus, FICR, Go&Swim, PDF-derived): "Prepare" (phase 10 DataFixPrepareJob through
     #   SeasonBoard::Scheduler.prepare!), then the step to review or the commit summary once prepared.
     #
@@ -73,7 +75,9 @@ module Sources
       end
 
       def fin_badge(entry)
-        if entry.fin_event_id && off_board?(entry.fin_event_id)
+        if entry.fin_event_id && !board_season?
+          pair_badge(entry.fin_event_id)
+        elsif entry.fin_event_id && off_board?(entry.fin_event_id)
           Badge.new(label: I18n.t('sources.results.badges.off_board', fin_event_id: entry.fin_event_id), tone: 'warning',
                     title: I18n.t('sources.results.badges.off_board_tooltip'))
         elsif entry.fin_event_id
@@ -84,12 +88,29 @@ module Sources
         end
       end
 
+      # (0.20.49) FIN source of a season the board does not show: its badge opens the board on the year pair of the season.
+      def pair_badge(fin_event_id)
+        Badge.new(label: "FIN #{fin_event_id}", tone: 'primary', title: I18n.t('sources.results.badges.pair_row'),
+                  path: SeasonBoard::ActionPaths.fin_row_path(fin_event_id, season_id: @index.season_id, board_season_id:))
+      end
+
       # True when the stored board summary of the season has no row with the FIN id (0.10.102: a meeting only on the
       # 'Eventi' calendar, or an adopted link no longer taken). Unknown (no stored summary, e.g. another season): false.
       def off_board?(fin_event_id)
         @board_ids = SeasonBoard::Snapshot.board_fin_event_ids(@index.season_id) unless defined?(@board_ids)
         @board_ids ? @board_ids.exclude?(fin_event_id) : false
       end
+
+      # (0.20.49) True when the season shown is the board's (Builder.latest_season): its FIN sources are prepared there.
+      def board_season? = @index.season_id.to_i == board_season_id.to_i
+
+      def board_season_id
+        @board_season_id = SeasonBoard::Builder.latest_season&.id unless defined?(@board_season_id)
+        @board_season_id
+      end
+
+      # A FIN source whose Prepare is the board's (the board's season only).
+      def board_prepared?(entry) = entry.fin_event_id.present? && board_season?
 
       def phase_badge(source)
         Badge.new(label: I18n.t('sources.results.badges.phase', phase: source.phase), tone: 'info') if source.in_review?
@@ -120,8 +141,8 @@ module Sources
         when :preparing, :prepare_queued then waiting_action(state.first)
         when :ready_to_commit then commit_action(path)
         when :needs_review then review_action(path, state.last[:step])
-        when :prepare_failed then entry.fin_event_id ? resume_or_open(source, path) : prepare_action(path, again: true)
-        else entry.fin_event_id || source.in_review? ? resume_or_open(source, path) : prepare_action(path)
+        when :prepare_failed then board_prepared?(entry) ? resume_or_open(source, path) : prepare_action(path, again: true)
+        else board_prepared?(entry) || source.in_review? ? resume_or_open(source, path) : prepare_action(path)
         end
       end
 

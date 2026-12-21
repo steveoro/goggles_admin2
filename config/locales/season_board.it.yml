@@ -62,8 +62,8 @@ it:
     pairs:
       label: 'Anni %{label}'
       tooltip: "Scegli gli anni: le stagioni di un anno di campionato (una stagione FIN, i suoi campionati FINA e LEN, ...)"
-      current: 'in corso'
-      subtitle_past: 'Anni %{label}: stagioni passate, righe lette dal DB e dai file locali, niente di automatico'
+      current: 'attuale'
+      subtitle_other: 'Anni %{label}: stagioni fuori dalla plancia, righe lette dal DB e dai file locali, niente di automatico'
       sources_link: 'Sorgenti'
       pdfs_link: 'PDF'
       empty: 'Nessuna riga di calendario, meeting o sorgente in attesa nelle stagioni di questi anni.'

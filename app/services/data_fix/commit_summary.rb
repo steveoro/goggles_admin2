@@ -150,6 +150,9 @@ module DataFix
 
     def team_scores = Array(pipeline.phase_data(2)['team_scores'])
 
+    # (0.20.49) The team scores the commit stores: one per team (DataFix::TeamScores).
+    def team_scores_count = DataFix::TeamScores.new(team_scores, pipeline.phase_data(2)['teams']).kept_count
+
     delegate :result_free?, to: :pipeline
 
     # (0.20.31) The source rule recorded by Phase 1 (DataFix::SourceChoice::Choice#to_meta: 'source', 'reason', 'pdf',
@@ -181,7 +184,7 @@ module DataFix
         'relay_overwrite_deletions' => relay_overwrite_deletions, 'relay_overwrite_breakdown' => relay_overwrite_breakdown,
         'result_outcomes' => outcome_counts, 'result_warnings' => result_outcome_planner.warnings,
         'badge_team_changes' => badge_team_changes.first(LIST_LIMIT), 'badge_team_changes_count' => badge_team_changes.size,
-        'team_scores' => team_scores.size, 'result_free' => result_free? }
+        'team_scores' => team_scores_count, 'result_free' => result_free? }
     end
 
     private

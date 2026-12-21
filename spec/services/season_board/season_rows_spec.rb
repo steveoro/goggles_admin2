@@ -77,6 +77,36 @@ RSpec.describe SeasonBoard::SeasonRows, type: :service do
                                                                           review_phase: 1)
     end
 
+    # (0.20.49) nothing hidden: a row shows one waiting file, a second one tied to the same row is a row of its own
+    it 'gives a second waiting file tied to the same row a row of its own', :aggregate_failures do
+      first = write_source(season, 'a-pdf-lt4.json', lt4_hash(results: true))
+      write_source(season, 'a-pdf-lt4-phase1.json', 'data' => { 'id' => lone_meeting.id })
+      second = write_source(season, 'b-pdf-lt4.json', lt4_hash(results: true))
+      write_source(season, 'b-pdf-lt4-phase1.json', 'data' => { 'id' => lone_meeting.id })
+      rows = rows_for(season)
+      expect(rows.find { |row| row.key == "#{season.id}-m#{lone_meeting.id}" }.source_path).to eq(first)
+      expect(rows.last).to have_attributes(kind: :source, key: "#{season.id}-src-b-pdf", source_path: second, status: :pending)
+    end
+
+    # (0.20.49) the rule of DbIndex#calendars_by_fin_id: of two calendar rows with the same FIN id, the linked one
+    it 'ties a waiting file to the linked calendar row when two rows share its FIN id', :aggregate_failures do
+      cal_missing.update!(results_code: '150600')
+      linked = FactoryBot.create(:calendar, season:, meeting: lone_meeting, scheduled_date: '2031-10-20', results_code: '150600')
+      fin_source = write_source(season, '2031-10-20-Trofeo.json', lt2_hash(fin_id: 150_600, results: true))
+      rows = rows_for(season).index_by(&:key)
+      expect(rows["#{season.id}-c#{linked.id}"]).to have_attributes(status: :pending, source_path: fin_source)
+      expect(rows["#{season.id}-c#{cal_missing.id}"].status).to eq(:missing)
+    end
+
+    # (0.20.49) the Phase 1 file DiskIndex found, when it is not named after the working copy (an LT2 + LT4 pair whose
+    # phase files carry the LT2 name)
+    it 'reads the meeting id of the Phase 1 file found on disk when it is not named after the working copy' do
+      write_source(season, 'pair.json', lt2_hash(results: true))
+      write_source(season, 'pair-lt4.json', lt4_hash(results: true))
+      write_source(season, 'pair-phase1.json', 'data' => { 'id' => lone_meeting.id })
+      expect(rows_for(season).find { |row| row.key == "#{season.id}-m#{lone_meeting.id}" }.status).to eq(:pending)
+    end
+
     it 'shows a source already in review without a pipeline record as in review, not to prepare', :aggregate_failures do
       path = write_source(season, 'Review-Trophy-lt4.json', lt4_hash(results: true))
       write_source(season, 'Review-Trophy-lt4-phase4.json', 'data' => {})

@@ -17,6 +17,15 @@ RSpec.describe DataFix::CommitSummary do
     allow(DataFix::BadgeTeamChange).to receive(:for_pipeline).and_return({})
   end
 
+  # (0.20.49) one score per team, as the commit stores them (DataFix::TeamScores)
+  it 'counts one team score per team in the summary JSON' do
+    phase2 = { 'teams' => [{ 'key' => 'A', 'team_id' => 7 }, { 'key' => 'A bis', 'team_id' => 7 }, { 'key' => 'B', 'team_id' => 8 }],
+               'team_scores' => [{ 'team_key' => 'A', 'rank' => 1 }, { 'team_key' => 'B', 'rank' => 2 }, { 'team_key' => 'A bis', 'rank' => 3 }] }
+    allow(pipeline).to receive(:phase_data) { |phase| phase == 2 ? phase2 : {} }
+    summary = described_class.new(pipeline:, summary: Object.new)
+    expect([summary.team_scores_count, summary.team_scores.size]).to eq([2, 3])
+  end
+
   # 0.20.31 (DataFix::SourceChoice, recorded by Phase 1)
   describe '#source_choice_text' do
     def text_for(choice, source: '/d/results.new/262/ficr-lt4.json')

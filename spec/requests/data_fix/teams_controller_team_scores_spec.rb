@@ -55,6 +55,25 @@ RSpec.describe DataFix::TeamsController do
     expect(rows[2].text).to include('Ranked Removed', I18n.t('data_import.data_fix.team_scores.missing_team'))
   end
 
+  # (0.20.49) the commit stores one score per team (the first): the card counts those and marks the others
+  it 'counts one score per team and marks a later score of the same team', :aggregate_failures do
+    teams = phase2_data['teams'] + [{ 'key' => 'Ranked Matched Bis', 'name' => team.name, 'editable_name' => team.editable_name, 'team_id' => team.id,
+                                      'fuzzy_matches' => [] }]
+    write_phase2(phase2_data.merge('teams' => teams, 'team_scores' => [
+                                     { 'team_key' => 'Ranked Matched', 'rank' => 1, 'ind_score' => 2.0, 'overall_score' => 2.0 },
+                                     { 'team_key' => 'Ranked New', 'rank' => 2, 'ind_score' => 1.0, 'overall_score' => 1.0 },
+                                     { 'team_key' => 'Ranked Matched Bis', 'rank' => 3, 'ind_score' => 0.5, 'overall_score' => 0.5 }
+                                   ]))
+
+    get review_teams_path(file_path: source_file, phase2_v2: 1)
+
+    card = response.parsed_body.at_css('#phase2-team-scores-card')
+    expect(card.at_css('.card-header').text).to include(I18n.t('data_import.data_fix.team_scores.kept_of', kept: 2, total: 3))
+    rows = card.css('tbody tr')
+    expect(rows[2].text).to include(I18n.t('data_import.data_fix.team_scores.same_team', key: 'Ranked Matched'))
+    expect(rows[0].text).not_to include(I18n.t('data_import.data_fix.team_scores.same_team', key: 'Ranked Matched'))
+  end
+
   # (0.20.42) the commit gives an alias key the team of its canonical key (DataFix::TeamAliases)
   it 'shows the team of the canonical key on a row of an alias key, without the warning', :aggregate_failures do
     cut = "#{team.name} Mas"

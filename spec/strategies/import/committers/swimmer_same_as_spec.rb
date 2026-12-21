@@ -98,6 +98,19 @@ RSpec.describe Import::Committers::Swimmer do
     end
   end
 
+  # (0.20.49) a yearless key bound to a DB swimmer, its card year blank: the DB row keeps its year, and that year is the
+  # one the fold compares, so a later key of the same name printed with another year is another swimmer
+  it 'keeps the DB year of a bound yearless key whose card year is blank in the same-swimmer fold' do
+    existing = FactoryBot.create(:swimmer, last_name:, first_name: first_name.upcase, complete_name: "#{last_name} #{first_name.upcase}", year_of_birth: 2006,
+                                           gender_type: GogglesDb::GenderType.female)
+    bound_key = "|#{last_name}|#{first_name}||#{short_team}"
+    committer.commit(swimmer_hash(bound_key, swimmer_id: existing.id).merge('year_of_birth' => nil))
+    other_key = "F|#{last_name}|#{first_name}|2001|#{long_team}"
+
+    expect { committer.commit(swimmer_hash(other_key).merge('year_of_birth' => 2001)) }.to change(GogglesDb::Swimmer, :count).by(1)
+    expect(committer.resolve_id(other_key)).not_to eq(existing.id)
+  end
+
   # (0.20.44 review) two keys printed with the same year: a year corrected on the first card is the swimmer's
   it 'creates one swimmer for two keys printed with the same year when the first card corrects it' do
     first_id = committer.commit(swimmer_hash(short_key).merge('year_of_birth' => 2005))

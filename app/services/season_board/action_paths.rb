@@ -97,6 +97,15 @@ module SeasonBoard
       url_helpers.season_board_path({ state: state.presence&.to_s, row: fin_event_id.to_s.presence, anchor: row_dom_id(fin_event_id) }.compact)
     end
 
+    # (0.20.49) The link of a FIN event id of season +season_id+: its board row for the board's season (or no season known),
+    # else the board on the year pair of that season (whose rows are not keyed by FIN id).
+    def fin_row_path(fin_event_id, season_id:, board_season_id: Builder.latest_season&.id)
+      return board_row_path(fin_event_id) if season_id.blank? || season_id.to_i == board_season_id.to_i
+
+      year = YearPairs.year_of(GogglesDb::Season.find_by(id: season_id))
+      url_helpers.season_board_path({ year: }.compact)
+    end
+
     # (0.20.48) The board on the current year pair (the one of its FIN season), whatever pair was chosen last: the links
     # about the FIN board (FIN calendar alert, dashboard, inbox, status probe). Options as season_board_path (e.g. anchor:).
     def current_pair_path(**options)

@@ -63,7 +63,7 @@ module Outbox
       links = []
       if origin['fin_event_id'].present?
         links << [t('outbox.origin.fin_event', id: origin['fin_event_id']),
-                  SeasonBoard::ActionPaths.board_row_path(origin['fin_event_id'])]
+                  SeasonBoard::ActionPaths.fin_row_path(origin['fin_event_id'], season_id: script.season_id)]
       end
       links << [t('outbox.origin.meeting', id: origin['meeting_id']), nil] if origin['meeting_id'].present?
       links << [t('outbox.origin.calendar', id: origin['calendar_id']), nil] if origin['calendar_id'].present?

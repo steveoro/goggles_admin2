@@ -248,6 +248,8 @@ it:
         ind_points: "Punti individuali"
         overall_points: "Punti totali"
         missing_team: "squadra mancante o nuova"
+        kept_of: "%{kept} da salvare su %{total}"
+        same_team: "stessa squadra di '%{key}': non salvato"
         skipped: "Punteggi società saltati (squadra non risolta, o squadra classificata due volte: tenuto il primo punteggio)"
     errors:
       invalid_request: 'Richiesta non valida'

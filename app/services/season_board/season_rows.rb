@@ -64,18 +64,26 @@ module SeasonBoard
 
     def season_draft = { kind: :season, key: "#{prefix}s", date: @season.begin_date, name: @season.description }
 
-    # Ties each pending disk entry to its row (adding it to the row's :entries); returns the :source drafts of the others.
+    # Ties each pending disk entry to its row (the row's :entry); returns the :source drafts of the others, a second
+    # entry tied to a row already holding one included (0.20.49: a row shows one waiting file, nothing is hidden).
     def join_sources(drafts)
-      by_fin = first_by(drafts, :fin_event_id)
+      by_fin = fin_targets(drafts)
       by_meeting = first_by(drafts, :meeting_id)
       pending_entries.filter_map do |entry|
         source = PipelineIndex.active_source(entry)
         target = by_fin[entry.fin_event_id&.to_s] || by_meeting[phase_one_meeting_id(source)]
-        next source_draft(entry, source) unless target
+        next source_draft(entry, source) if target.nil? || target[:entry]
 
-        (target[:entries] ||= []) << entry
+        target[:entry] = entry
         nil
       end
+    end
+
+    # FIN event id => the calendar draft, by the rule of DbIndex#calendars_by_fin_id (of two calendar rows sharing a
+    # FIN id, the one linked to a meeting, then the lowest id; 0.20.49).
+    def fin_targets(drafts)
+      by_calendar = drafts.select { |draft| draft[:kind] == :calendar }.index_by { |draft| draft[:calendar_id] }
+      @db_index.calendars_by_fin_id.transform_values { |cal| by_calendar[cal.id] }.compact
     end
 
     # Hash of the non-nil values of +field+ => the first draft having it.
@@ -83,11 +91,17 @@ module SeasonBoard
       drafts.each_with_object({}) { |draft, hash| hash[draft[field]] ||= draft if draft[field] }
     end
 
-    def phase_one_meeting_id(source) = source && PhaseOneMeeting.id_for(PipelineIndex.working_copy(nil, source))
+    # The meeting id of the source's Phase 1: the file named after its working copy, else the one DiskIndex found
+    # (phase files named after the LT2 of an LT2 + LT4 pair; 0.20.49).
+    def phase_one_meeting_id(source)
+      return unless source
+
+      PhaseOneMeeting.id_for(PipelineIndex.working_copy(nil, source)) || PhaseOneMeeting.id_in(source.phase_paths[1])
+    end
 
     def source_draft(entry, source)
       base = source&.base || entry.bases.first
-      { kind: :source, key: "#{prefix}src-#{base}", date: nil, name: base, entries: [entry] }
+      { kind: :source, key: "#{prefix}src-#{base}", date: nil, name: base, entry: }
     end
 
     # Disk entries with a source or a commit SQL waiting; a manifest PDF waiting alone is left out (manifests are extracted
@@ -98,7 +112,7 @@ module SeasonBoard
     end
 
     def build(draft)
-      entry = Array(draft[:entries]).first
+      entry = draft[:entry]
       source = entry && PipelineIndex.active_source(entry)
       facts = entry && @pipeline_index.for_entry(entry)
       SeasonRow.new(

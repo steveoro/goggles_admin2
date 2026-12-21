@@ -44,7 +44,7 @@ module Sources
 
     def redirect_with(level, message)
       flash[level] = message
-      return redirect_to(season_board_path, status: :see_other) if params[:return_to] == 'season_board'
+      return redirect_to(board_return_path, status: :see_other) if board_return?
 
       redirect_to(sources_results_path(season_id:, focus: params[:path].to_s.split('/').last), status: :see_other)
     end

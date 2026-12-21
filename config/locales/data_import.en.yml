@@ -248,6 +248,8 @@ en:
         ind_points: "Individual points"
         overall_points: "Overall points"
         missing_team: "missing or new team"
+        kept_of: "%{kept} to commit of %{total}"
+        same_team: "same team as '%{key}': not committed"
         skipped: "Team scores skipped (unresolved team, or a team ranked twice: the first score kept)"
     errors:
       invalid_request: 'Invalid request'
