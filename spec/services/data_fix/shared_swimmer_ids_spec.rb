@@ -89,6 +89,28 @@ RSpec.describe DataFix::SharedSwimmerIds do
         .to eq([nil, first_new['key'], bound['key'], nil, nil])
     end
 
+    # (0.20.42) Step 3 of a 2,000-swimmer meeting: only the keys with the same last name are compared
+    it 'compares a new swimmer only with the keys of the same last name' do
+      swimmers = Array.new(60) do |index|
+        last = "#{FFaker::NameIT.last_name.upcase.delete("' ")}#{(65 + (index / 26)).chr}#{(65 + (index % 26)).chr}"
+        entry("M|#{last}|#{FFaker::NameIT.first_name.upcase}|1990|asd Anzianotti Nuoto", index.even? ? nil : 1000 + index)
+      end
+      allow(described_class).to receive(:same_swimmer?).and_call_original
+
+      expect(described_class.annotate_same_swimmers!(swimmers)).to eq(0)
+      expect(described_class).to have_received(:same_swimmer?).at_most(60).times
+    end
+
+    it 'pairs a new swimmer only with the new swimmers of its year' do
+      swimmers = Array.new(60) do |index|
+        entry("M|#{FFaker::NameIT.last_name.upcase.delete("' ")}|#{FFaker::NameIT.first_name.upcase}|#{1930 + index}|asd Anzianotti Nuoto", nil)
+      end
+      allow(described_class).to receive(:twins?).and_call_original
+
+      expect(described_class.new_swimmer_twins(swimmers)).to be_empty
+      expect(described_class).to have_received(:twins?).at_most(60).times
+    end
+
     it 'clears a stale mark' do
       swimmers = [entry(andrea, nil).merge('same_swimmer_as' => 'old')]
       described_class.annotate_same_swimmers!(swimmers, team_ids:)
@@ -187,6 +209,19 @@ RSpec.describe DataFix::SharedSwimmerIds do
         expect(described_class.annotate_same_swimmers!(entries)).to eq(0)
         expect(described_class.new_swimmer_twins(entries)).to be_empty
       end
+    end
+
+    # (0.20.42) the year of the card, the key's when the card has none
+    it 'pairs two new keys on the years of their cards' do
+      short_last = last_name[0, 4]
+      short_first = first_name.split.first[0, 4]
+      key = "M|#{short_last}|#{short_first}|2004|#{team}"
+      longer = "M|#{short_last}|#{short_first}XY|2004|#{team}"
+      without_year = entry(longer.sub('|2004|', '||'), nil).merge('year_of_birth' => 2004)
+      expect(described_class.new_swimmer_twins([entry(key, nil), without_year])).to eq(["#{key} + #{without_year['key']}"])
+
+      other_year = entry(longer, nil).merge('year_of_birth' => 2005)
+      expect(described_class.new_swimmer_twins([entry(key, nil).merge('year_of_birth' => 2004), other_year])).to be_empty
     end
 
     it 'flags a fold made by the cut alone, so that the card offers the other answer' do

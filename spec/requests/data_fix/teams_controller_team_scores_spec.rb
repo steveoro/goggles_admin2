@@ -55,6 +55,20 @@ RSpec.describe DataFix::TeamsController do
     expect(rows[2].text).to include('Ranked Removed', I18n.t('data_import.data_fix.team_scores.missing_team'))
   end
 
+  # (0.20.42) the commit gives an alias key the team of its canonical key (DataFix::TeamAliases)
+  it 'shows the team of the canonical key on a row of an alias key, without the warning', :aggregate_failures do
+    cut = "#{team.name} Mas"
+    teams = [phase2_data['teams'].first.merge('key' => "#{team.name} Master"),
+             { 'key' => cut, 'name' => cut, 'editable_name' => cut, 'team_id' => nil, 'alias_of' => "#{team.name} Master", 'fuzzy_matches' => [] }]
+    write_phase2(phase2_data.merge('teams' => teams, 'team_scores' => [{ 'team_key' => cut, 'rank' => 1, 'ind_score' => 10.0, 'overall_score' => 12.0 }]))
+
+    get review_teams_path(file_path: source_file, phase2_v2: 1)
+
+    row = response.parsed_body.at_css('#phase2-team-scores-card tbody tr')
+    expect(row.text).to include(cut, "(ID: #{team.id})")
+    expect(row.text).not_to include(I18n.t('data_import.data_fix.team_scores.missing_team'))
+  end
+
   it 'omits the card when the Phase 2 data has no team_scores' do
     write_phase2(phase2_data)
 

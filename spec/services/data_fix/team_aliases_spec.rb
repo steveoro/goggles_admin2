@@ -54,6 +54,35 @@ RSpec.describe DataFix::TeamAliases do
       expect(described_class.twin_pairs(teams)).to be_empty
     end
 
+    # (0.20.42) case, punctuation and spaces only: one team, at any length
+    it 'merges two new keys equal once normalised, the first one kept on equal names' do
+      expect(described_class.aliases([team('Roma-Nuoto Master'), team('ROMA NUOTO MASTER')])).to eq('ROMA NUOTO MASTER' => 'Roma-Nuoto Master')
+      expect(described_class.aliases([team('CN UISP'), team('C.N. Uisp')])).to eq('CN UISP' => 'C.N. Uisp')
+    end
+
+    it 'asks about a new key equal to a bound one once normalised' do
+      teams = [team('Roma-Nuoto Master', 7), team('ROMA NUOTO MASTER')]
+      expect(described_class.aliases(teams)).to be_empty
+      expect(described_class.twin_pairs(teams).map { |pair| pair.pluck('key') }).to eq([['Roma-Nuoto Master', 'ROMA NUOTO MASTER']])
+    end
+
+    # (0.20.42) the joins follow the list order, whatever the buckets of the pair loops
+    it 'joins in the order of the list: the first join decides which one a "two teams" answer refuses' do
+      shorter = 'All Round Sport & Well'
+      expect(described_class.aliases([team(shorter, nil, not_twin_of: [whole]), team(cut), team(whole)])).to eq(shorter => cut)
+      expect(described_class.aliases([team(whole), team(cut), team(shorter, nil, not_twin_of: [whole])])).to eq(cut => whole)
+    end
+
+    # (0.20.42) Step 2 of a meeting with hundreds of new team keys: only the keys that can be a cut are compared
+    it 'compares only the keys that can be one cut short of the other' do
+      teams = Array.new(60) { |index| team("#{(65 + (index / 26)).chr}#{(65 + (index % 26)).chr} #{FFaker::NameIT.last_name} Nuoto Club") }
+      allow(described_class).to receive(:cut_of).and_call_original
+
+      expect(described_class.aliases(teams)).to be_empty
+      expect(described_class.twin_pairs(teams)).to be_empty
+      expect(described_class).to have_received(:cut_of).at_most(60).times
+    end
+
     it "follows the operator's answers over an automatic pair that contradicts them (no question left)" do
       shorter = 'All Round Sport & Well'
       teams = [team(whole, 7), team(cut, nil, not_twin_of: [whole]), team(shorter, nil, alias_of: whole)]

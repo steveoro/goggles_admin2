@@ -10,12 +10,14 @@ module DataFix
   # 'alias_of' / 'not_twin_of', DataFix::TwinAnswers), two keys are one team:
   # - on the operator's answer ('alias_of'), joined first;
   # - on their own when both are bound to the same team id, or both are new and one name is the other cut in the
-  #   middle of a word with AUTO_LENGTH characters or more (normalised, Import::Solvers::MeetingRoster.shortened?);
+  #   middle of a word with AUTO_LENGTH characters or more (normalised, Import::Solvers::MeetingRoster.shortened?), or
+  #   (0.20.42) both are new and their names differ only by case, punctuation or spaces ("Roma-Nuoto Master" /
+  #   "ROMA NUOTO MASTER", "CN UISP" / "C.N. Uisp", any length);
   # - never when the group would hold two team ids, or two keys either card calls two teams ('not_twin_of'): such a
   #   join is left out (the rest of the group stays together).
   # The doubtful pairs need the operator's answer (#twin_pairs, a red blocking question on Step 2): one key bound and
-  # the other new with one name the other cut short (CUT_LENGTH characters or more), two new keys cut between two
-  # words or under AUTO_LENGTH characters, and an answer that could not be joined.
+  # the other new with one name the other cut short (CUT_LENGTH characters or more) or equal to it once normalised,
+  # two new keys cut between two words or under AUTO_LENGTH characters, and an answer that could not be joined.
   # The canonical key of a group: a bound one first, then the longest name, then the first in the list.
   #
   # The aliases are derived on every read, never stored. #rewrite gives a parsed source the canonical team names (in
@@ -27,12 +29,16 @@ module DataFix
     CUT_LENGTH = Import::Solvers::MeetingRoster::CUT_LENGTH
     # (review of 0.20.36) two new keys cut in the middle of a word are one team on their own from this length only
     AUTO_LENGTH = 20
+    # (0.20.42) the pair loops compare only the keys whose normalised names, spaces left out, start with the same
+    # PREFIX_LENGTH characters: a cut (#cut_of) needs a shorter name of CUT_LENGTH characters, single spaces and none
+    # at the ends, so at least PREFIX_LENGTH without spaces
+    PREFIX_LENGTH = (CUT_LENGTH + 1) / 2
     Names = PdfResults::DbComparison::Names
     private_constant :Names
 
     # The groups of one list of entries: +entries+ (unique keys), +norms+ (key => normalised name), +group_of+ (key =>
-    # its group, an Array of entries).
-    Analysis = Data.define(:entries, :norms, :group_of)
+    # its group, an Array of entries), +pairs+ (#candidate_pairs).
+    Analysis = Data.define(:entries, :norms, :group_of, :pairs)
     private_constant :Analysis
 
     module_function
@@ -132,8 +138,28 @@ module DataFix
       end
 
       entries.each { |entry| join.call(entry, by_key[entry['alias_of']]) if by_key[entry['alias_of']] }
-      entries.combination(2) { |entry_a, entry_b| join.call(entry_a, entry_b) if automatic?(entry_a, entry_b, norms) }
-      Analysis.new(entries:, norms:, group_of:)
+      pairs = candidate_pairs(entries, norms, by_key)
+      pairs.each { |entry_a, entry_b| join.call(entry_a, entry_b) if automatic?(entry_a, entry_b, norms) }
+      Analysis.new(entries:, norms:, group_of:, pairs:)
+    end
+
+    # (0.20.42) The pairs of +entries+ that can be joined or asked about, in the order of +entries.combination(2)+ (the
+    # order of the joins decides which one a "two teams" answer refuses): two keys bound to one team id, two keys whose
+    # normalised names start alike (PREFIX_LENGTH), and a key with the one its 'alias_of' names. Every other pair is
+    # neither #automatic? nor a #question? nor answered.
+    def candidate_pairs(entries, norms, by_key)
+      indexed = entries.each_with_index.to_a
+      index_of = indexed.to_h { |entry, index| [entry['key'], index] }
+      buckets = indexed.group_by { |entry, _index| norms[entry['key']].delete(' ')[0, PREFIX_LENGTH] }.values +
+                indexed.select { |entry, _index| bound_id(entry) }.group_by { |entry, _index| bound_id(entry) }.values
+      pairs = buckets.flat_map { |bucket| bucket.combination(2).to_a }
+      indexed.each do |entry, index|
+        target = by_key[entry['alias_of']]
+        pairs << [[entry, index], [target, index_of[target['key']]]].sort_by(&:last) if target && !target.equal?(entry)
+      end
+      pairs.uniq { |(_entry_a, index_a), (_entry_b, index_b)| [index_a, index_b] }
+           .sort_by { |(_entry_a, index_a), (_entry_b, index_b)| [index_a, index_b] }
+           .map { |(entry_a, _index_a), (entry_b, _index_b)| [entry_a, entry_b] }
     end
 
     def aliases_of(analysis)
@@ -146,14 +172,14 @@ module DataFix
     end
 
     def twin_pairs_of(analysis)
-      analysis.entries.combination(2).select do |entry_a, entry_b|
+      analysis.pairs.select do |entry_a, entry_b|
         group_a = analysis.group_of[entry_a['key']]
         group_b = analysis.group_of[entry_b['key']]
         next false if group_a.equal?(group_b)
         # (an answer that could not be joined: two team ids, or a "two teams" answer of another key of the groups)
         next true if answered_pair?(entry_a, entry_b)
 
-        joinable?(group_a, group_b) && question?(entry_a, entry_b, analysis.norms)
+        question?(entry_a, entry_b, analysis.norms) && joinable?(group_a, group_b)
       end
     end
 
@@ -180,8 +206,8 @@ module DataFix
       return id_a == id_b if id_a && id_b
       return false if id_a || id_b
 
-      cut_of(norms[entry_a['key']], norms[entry_b['key']]) == :mid_word &&
-        [norms[entry_a['key']].length, norms[entry_b['key']].length].min >= AUTO_LENGTH
+      cut = cut_of(norms[entry_a['key']], norms[entry_b['key']])
+      cut == :same || (cut == :mid_word && [norms[entry_a['key']].length, norms[entry_b['key']].length].min >= AUTO_LENGTH)
     end
 
     def question?(entry_a, entry_b, norms)
@@ -192,9 +218,12 @@ module DataFix
       cut_of(norms[entry_a['key']], norms[entry_b['key']]).present? && !automatic?(entry_a, entry_b, norms)
     end
 
-    # :mid_word, :between_words (or spaces ignored) or nil: how one of two normalised team names is the other cut
-    # short (Import::Solvers::MeetingRoster.shortened?, on names normalised once).
+    # :same (0.20.42: equal once the spaces are left out, at any length), :mid_word, :between_words (or spaces
+    # ignored) or nil: how one of two normalised team names is the other cut short
+    # (Import::Solvers::MeetingRoster.shortened?, on names normalised once).
     def cut_of(norm_a, norm_b)
+      return :same if norm_a.delete(' ').present? && norm_a.delete(' ') == norm_b.delete(' ')
+
       short, long = [norm_a, norm_b].sort_by(&:length)
       return nil if short.length < CUT_LENGTH || short.length >= long.length
       return nil unless long.start_with?(short) || long.delete(' ').start_with?(short.delete(' '))

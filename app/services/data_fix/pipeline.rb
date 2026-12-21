@@ -46,8 +46,9 @@ module DataFix
     # relay overwrite block, its preflight errors and the stored relays left beside a created twin; 5: Phase 3 swimmer
     # ids shared by two swimmers of the source, Phase 5 swimmers staged twice in a program; 6: Phase 3 keys of one
     # swimmer on two spellings of one team, a new swimmer under two keys counted once; 7: new swimmers that may be one,
-    # a new key that is a bound key's name cut short; 8: a team printed two ways, Phase 2 question and alias keys)
-    VERDICT_VERSION = 8
+    # a new key that is a bound key's name cut short; 8: a team printed two ways, Phase 2 question and alias keys; 9:
+    # new swimmers paired on the years of their cards, two new team keys equal once normalised are one team)
+    VERDICT_VERSION = 9
     # Phase 3 fields of a re-resolved new swimmer (#refresh_new_swimmers!) taken as the solver returns them, removed
     # when it returns none (a flag of the previous resolution must not survive it): the meeting-roster binding
     # (Import::Solvers::MeetingRoster), its conflicts and the team cross-reference.

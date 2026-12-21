@@ -266,12 +266,13 @@ Two other differences of a crawled source need no change in the crawler: its ran
   - then on their own when both are bound to the same team, or both are new and one name is the other cut in the
     middle of a word with at least 20 characters (normalised, `TeamAliases::AUTO_LENGTH`): the alias card shows a
     yellow **Same team as another key** pill and its answer reads "One team with <key> (automatic)" (saved as no
-    answer); "Two teams: not <key>" splits them;
+    answer); "Two teams: not <key>" splits them; (0.20.42) also two new keys whose names differ only by case,
+    punctuation or spaces ("Roma-Nuoto Master" / "ROMA NUOTO MASTER", "CN UISP" / "C.N. Uisp"), at any length;
   - never into a group holding two team ids or two keys called two teams (`not_twin_of`): that join alone is left
     out, the rest of the group stays together.
   The doubtful pairs need the operator: one key bound to a DB team and the other new with one name the other cut short
-  (at least 15 characters, `MeetingRoster::CUT_LENGTH`), two new keys cut between two words or under 20 characters,
-  and an answer that could not be joined. They show a red **SAME TEAM?** badge on both cards and a red sticky alert,
+  (at least 15 characters, `MeetingRoster::CUT_LENGTH`) or equal to it but for case, punctuation or spaces, two new
+  keys cut between two words or under 20 characters, and an answer that could not be joined. They show a red **SAME TEAM?** badge on both cards and a red sticky alert,
   keep the cards in the review filter and block Phase 2 (`team_twins`) until answered (`DataFix::TwinAnswers`, shared
   with the Step 3 swimmer answers; "One team with" also drops the "two teams" answers between the two groups).
   Binding one card of a group whose other keys are all new binds the whole group (its affiliations and cascades
@@ -283,7 +284,12 @@ Two other differences of a crawled source need no change in the crawler: its ran
   (`p2_aliases`, `Digests::BUILD_ONLY_INPUTS`): recorded only by a build, never by a card save or a runner write, so an
   answer that changes them leaves both stale until they are built again, and the commit preflight refuses the commit
   meanwhile (`team_groups_outdated`). A Phase 3 or 5 built before 0.20.36 is stale only when a group holds a new key
-  (two keys of one bound team commit right as they are). The relay names of the Phase 3 relay-enrichment detector keep
+  (two keys of one bound team commit right as they are); one built before 0.20.42 only when two new keys differ by
+  case, punctuation or spaces alone. (0.20.42) The commit summary counts no alias key among the new teams, the team
+  scores card shows an alias key's row with its canonical key's team, "Verify via swimmers" on a bound alias card reads
+  the swimmers of its canonical key, and the exact-name commit preflight check skips the alias keys. Only the keys
+  that can be a cut of each other (their normalised names start alike) or share a team id are compared: Step 2 stays
+  fast with hundreds of new keys. The relay names of the Phase 3 relay-enrichment detector keep
   the printed team (display only).
 
 ### Pre-Matching Pattern
@@ -376,14 +382,17 @@ Phase 2 files without the key are valid: Phase 6 simply commits no team scores.
   (`MeetingRoster::CUT_LENGTH`). The cut card points at the whole one (the longest name is the target) and offers "Two
   swimmers" to undo it (`same_swimmer_cut`); the commit creates the swimmer with the whole name (when the cut key comes
   first, the row it inserted then takes the whole names, an UPDATE in the SQL log after the INSERT; a DB swimmer is
-  never renamed). Two new swimmers of one team, year and last name that may still be one (a shorter first name, under
-  the cut length, or two cards given the same name), and a new key whose name is a bound swimmer's cut short or the
+  never renamed). Two new swimmers of one team, year (the cards' years since 0.20.42: two keys printed with two years
+  whose cards give one year are asked about) and last name that may still be one (a shorter first name, under the cut
+  length, or two cards given the same name), and a new key whose name is a bound swimmer's cut short or the
   other way round (never folded onto a DB swimmer by the cut alone), block Phase 3 (`new_swimmer_twins`): red **SAME
   NEW SWIMMER?** badge on the new card, a red sticky alert, the card kept in the review filter, and on the card the
   choice "One swimmer with <key>" (`alias_of`: this key takes that card's id; committed after it) or "Two swimmers: not
   <key>" (`not_twin_of`, written on both new cards and honoured by the commit; refused for two equal names, which the
   DB key `name_and_year` would reject). The latest answer about a pair holds on both cards, and `alias_of` always names
-  the end of a chain of answers (never a loop).
+  the end of a chain of answers (never a loop). (0.20.42) A new swimmer is compared only with the keys of its last name,
+  and with the new swimmers of its year for the questions (Step 3 of a 2,000-swimmer meeting: 17.5 s → 0.15 s); the
+  commit summary counts a key folded onto another as no new swimmer.
 - **Saving a card** cascades its id, key and badge to the Phase 5 staged rows (`DataFix::SwimmerCascade`) of that
   swimmer only: a row matches by its key (exact or partial); its old or new swimmer id matches only a row without a
   key or with a key no other Phase 3 swimmer has (0.20.6: the id alone moved the twin's results to the saved swimmer).

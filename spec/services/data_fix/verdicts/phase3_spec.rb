@@ -209,6 +209,15 @@ RSpec.describe DataFix::Verdicts::Phase3 do
       expect(verdict.issues.pluck('code')).to include('new_swimmer_twins')
     end
 
+    # (0.20.42) the commit would refuse the second on the DB key 'name_and_year'
+    it 'blocks on two keys printed with two years whose cards give the same name and year' do
+      other_key = "M|#{short_last}|#{short_first}|2005|#{team_key}"
+      verdict = verdict_with(row(short_last, short_first), row(short_last, short_first, 'key' => other_key))
+
+      pair = "M|#{short_last}|#{short_first}|2004|#{team_key} + #{other_key}"
+      expect(verdict.issues).to include(include('code' => 'new_swimmer_twins', 'level' => 'blocked', 'details' => [pair]))
+    end
+
     it "takes the operator's answer: the same swimmer as the other card, or two swimmers" do
       same = verdict_with(row(short_last, "#{short_first} XY"), row(short_last, short_first, 'alias_of' => "M|#{short_last}|#{short_first} XY|2004|#{team_key}"))
       expect(same.issues.pluck('code')).not_to include('new_swimmer_twins')

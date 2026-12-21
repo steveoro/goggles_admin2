@@ -47,8 +47,8 @@ module DataFix
       moved = badge_team_change_detections.select { |_key, detection| detection['action'] == 'move' }
       [
         split(:sessions, Array(p1['meeting_session'])) { |row| row['id'].present? },
-        split(:teams, Array(p2['teams'])) { |row| row['team_id'].present? },
-        split(:swimmers, Array(p3['swimmers'])) { |row| row['swimmer_id'].present? },
+        split(:teams, teams_once(Array(p2['teams']))) { |row| row['team_id'].present? },
+        split(:swimmers, swimmers_once(Array(p3['swimmers']), Array(p2['teams']))) { |row| row['swimmer_id'].present? },
         # (a badge moved to the new team keeps its id: existing, although its 'badge_id' is nil, i.e. "no exact match")
         split(:badges, Array(p3['badges'])) { |row| row['badge_id'].present? || moved.key?(DataFix::BadgeTeamChange.key_for(row)) },
         split(:events, events) { |row| row['id'].present? || row['meeting_event_id'].present? },
@@ -217,6 +217,21 @@ module DataFix
     end
 
     def relay_candidates = Array(relay_overwrite_metadata.dig('snapshot', 'candidates'))
+
+    # (0.20.42) The Phase 2 teams without the new keys the commit joins to another key (DataFix::TeamAliases, as the
+    # Phase 2 verdict counts them).
+    def teams_once(teams)
+      aliases = DataFix::TeamAliases.aliases(teams)
+      teams.reject { |team| team['team_id'].blank? && aliases.key?(team['key']) }
+    end
+
+    # (0.20.42) The Phase 3 swimmers without the new keys the commit gives the id of another key ('same_swimmer_as' of
+    # DataFix::SharedSwimmerIds, on copies, as the Phase 3 verdict counts them).
+    def swimmers_once(swimmers, teams)
+      copies = swimmers.map(&:dup)
+      DataFix::SharedSwimmerIds.annotate_same_swimmers!(copies, team_ids: DataFix::SharedSwimmerIds.team_ids_for(teams))
+      copies.reject { |swimmer| swimmer['swimmer_id'].blank? && swimmer['same_swimmer_as'].present? }
+    end
 
     def split(key, list, &)
       existing = list.count(&)

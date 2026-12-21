@@ -25,7 +25,7 @@
 | 0.20.39 | crawls and crawl fallback | D1, D2, Go&Swim crawler, D4, D5 |
 | 0.20.40 | external watchers | E1, E2 + E3 |
 | 0.20.41 | PDF reader (added 2026-12-20, Steve's ruling) | a time printed on a 50 m swim of a meeting with 50 m splits |
-| 0.20.42 | Data-Fix | cut-name swimmers (0.20.35), team keys (0.20.36) |
+| 0.20.42 | Data-Fix and spec focus groups | cut-name swimmers (0.20.35), team keys (0.20.36), spec focus groups |
 
 Each later delivery gets its task list here when it starts (the code it touches is read then, not now).
 
@@ -295,3 +295,73 @@ Every line of `deferred-minors.md` "Data-Fix" and "Spec focus groups" is still t
 7. **Preflight on an alias name** — `Import::CommitPreflight#team_name_hits` (~137-155): `next if team['team_id'].present? || aliases.key?(team['key'])`. Spec: `commit_preflight_spec.rb` 'the exact-name check', a joined pair with names + a DB team named as the cut key → no `existing_team_name`.
 8. **Focus groups** — `spec/support/focus_groups.rb`: drop `microplus` (also its comment and CLAUDE.md), add an explicit `fin` file map (`record_reader_spec.rb`, `record_reader/line_cells_spec.rb`), no source tag for `spec/system/`. Spec: three new rows in `spec/focus_groups_spec.rb`.
 9. **Hook not proven** — `spec/focus_groups_spec.rb` last example: apply the configured hooks to a metadata hash (`RSpec.configuration.apply_derived_metadata_to`, rspec-core private API) for a `spec/services/data_fix/` path → `data_import: true`; an explicit `data_import: false` stays false.
+
+## 0.20.42: Data-Fix minors and spec focus groups (task list written 2026-12-21 at 22b67b56)
+
+Steve's go of 2026-12-21 ("I agree with your rulings, I've already pushed the commits, we can go on"). One `VERDICT_VERSION` bump (8 → 9) for Tasks 27 and 30 together. Line 4 of the notes (`store_apart!` on a bound card) is closed by a ruling, no code: the mirror keeps the two cards symmetric (`apart?` reads either card, `clear!` drops both), and a card unbound later still says "two swimmers".
+
+### Review Focus (0.20.42)
+
+1. The team groups after the bucketing are the ones of the pair loops: a join refused by the order of the joins (A–B and B–C automatic, A–C "two teams") must refuse the same one.
+2. A swimmer key without a year next to a card with one: the card year decides.
+3. Two new team keys equal once normalised but under CUT_LENGTH ("CN UISP" / "C.N. Uisp"): one team, no question.
+4. A bound alias card: "Verify via swimmers" reads the swimmers of the canonical key; a new alias card shows no Verify button (as before).
+5. The commit summary counts: the teams row and the swimmers row agree with the Phase 2 / Phase 3 verdict counts ('new').
+
+### Task 27: two-year keys, same name and year on the cards (notes 1)
+
+**Files:** `app/services/data_fix/shared_swimmer_ids.rb` (`twins?`), `app/services/data_fix/pipeline.rb` (VERDICT_VERSION 9); test `spec/services/data_fix/verdicts/phase3_spec.rb`, `spec/services/data_fix/shared_swimmer_ids_spec.rb`.
+
+- [x] RED: Phase 3 verdict, keys `...|2004|team` and `...|2005|team`, both cards `year_of_birth` 2004 and the same complete name → `new_swimmer_twins` blocks; `twins?` with a key without a year and a card year equal to the other → a pair; cards with two different years (keys equal) → no pair.
+- [x] GREEN: `twins?` compares the card years (`year_of_birth` when positive, else the key's).
+
+### Task 28: `annotate_same_swimmers!` looks only at the entries with the same last name (notes 2)
+
+**Files:** `app/services/data_fix/shared_swimmer_ids.rb` (`annotate_same_swimmers!`, `same_swimmer_of`, `better_new_twin`); test `spec/services/data_fix/shared_swimmer_ids_spec.rb`.
+
+**Interfaces:** unchanged public API; the candidates of a new entry are the entries whose key has the same normalised last name (`identity[0]`), each with its list index (order: the bound one first in list order, then the longest name, ties to the earlier index); `alias_of` still looked up among all entries.
+
+- [x] RED: 60 new swimmers with 60 distinct last names → `same_swimmer?` called at most 60 times (about 3,540 today).
+- [x] GREEN; the existing examples of `shared_swimmer_ids_spec` and the Phase 3 verdict stay green.
+
+### Task 29: `TeamAliases` pair loops by buckets (notes 3)
+
+**Files:** `app/services/data_fix/team_aliases.rb` (`analyse`, `twin_pairs_of`); test `spec/services/data_fix/team_aliases_spec.rb`.
+
+**Interfaces:** candidate pairs = bound keys with the same `team_id`, keys whose space-less norm starts with the same 8 characters (any non-nil `cut_of` needs the shorter norm of CUT_LENGTH 15+ characters: 8+ without spaces), and the `alias_of` pairs; joined and listed in the order of `combination(2)` (by list index), `question?` before `joinable?`.
+
+- [x] RED: 60 new keys with distinct names → `cut_of` called at most 60 times; Review Focus 1 (three keys, join order) pinned.
+- [x] GREEN; `team_aliases_spec`, Phase 2 verdict and `team_twins_spec` stay green.
+
+### Task 30: two new keys equal once normalised (notes 6)
+
+**Files:** `app/services/data_fix/team_aliases.rb` (`cut_of`, `automatic?`); test `spec/services/data_fix/team_aliases_spec.rb`.
+
+- [x] RED: `.aliases` of 'Roma-Nuoto Master' / 'ROMA NUOTO MASTER' (both new) → one alias; 'CN UISP' / 'C.N. Uisp' (under CUT_LENGTH) → one alias; a bound key and a new key equal once normalised → a twin pair (question), no alias.
+- [x] GREEN: `cut_of` returns `:same` when the space-less norms are equal; `automatic?` takes `:same` for two new keys (no length limit).
+
+### Task 31: alias keys in the commit summary, Verify on an alias card (notes 5)
+
+**Files:** `app/services/data_fix/commit_summary.rb` (`rows`), `app/views/data_fix/_team_scores_card.html.haml`, `app/views/data_fix/_team_form_card.html.haml`; tests `spec/services/data_fix/commit_summary_spec.rb`, `spec/requests/data_fix/teams_controller_team_scores_spec.rb`, `spec/requests/data_fix/team_twins_spec.rb`.
+
+- [x] RED: commit summary teams row with a bound key, a new key and its cut (new) → existing 1, new 1; swimmers row with a new swimmer and its cut name → new 1; team scores card: a score row on an alias key shows the canonical's team, no "missing team" badge; a bound alias card's Verify URL carries the canonical key.
+- [x] GREEN: the teams row drops the unbound alias keys (as `verdicts/phase2.rb`), the swimmers row the new entries with `same_swimmer_as` (`annotate_same_swimmers!` on copies, `team_ids_for` the Phase 2 teams); the two partials follow `same_team_as`.
+
+### Task 32: the exact-name preflight skips alias keys (notes 7)
+
+**Files:** `app/strategies/import/commit_preflight.rb` (`team_name_hits`); test `spec/strategies/import/commit_preflight_spec.rb`.
+
+- [x] RED: 'the exact-name check': a joined pair (whole + cut, both new) and a DB team named as the cut key → no `existing_team_name`.
+- [x] GREEN: `next if team['team_id'].present? || aliases.key?(team['key'])`.
+
+### Task 33: focus groups (notes 8, 9)
+
+**Files:** `spec/support/focus_groups.rb`, `spec/focus_groups_spec.rb`, `CLAUDE.md` (source list).
+
+- [x] RED: `record_reader_spec.rb` and `record_reader/line_cells_spec.rb` → `pdf_parsing fin`; `spec/system/fin_watch_alert_spec.rb` → no source tag; `:microplus` gone from SOURCES; the configured hooks applied to a `spec/services/data_fix/` path give `data_import: true`, and an explicit `data_import: false` stays false.
+- [x] GREEN.
+
+### Task 34: docs and release
+
+- [x] CHANGELOG 0.20.42, `lib/version.rb` PATCH '42', the Data-Fix and Spec focus groups lines removed from deferred-minors (the `store_apart!` line closed by its ruling), docs (`docs/data_fix/PHASES.md` if it names the rules changed).
+- [ ] Focus groups `--tag data_import --tag guards`, rubocop on the changed files; commit; final review (opus); one fix pass; commit.

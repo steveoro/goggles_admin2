@@ -97,6 +97,32 @@ RSpec.describe DataFix::CommitSummary do
   end
 
   # 0.10.111: the badge team changes of the import (DataFix::BadgeTeamChange) and the results changing team.
+  # (0.20.42) a key the commit joins to another one (DataFix::TeamAliases, DataFix::SharedSwimmerIds) is not new
+  describe 'the teams and swimmers rows, with keys printed two ways' do
+    let(:last_name) { FFaker::NameIT.last_name.upcase.delete("' ") }
+    let(:first_name) { "#{FFaker::NameIT.first_name.upcase.delete("' ")} #{FFaker::NameIT.first_name.upcase.delete("' ")} MARIA" }
+    let(:phase_data) do
+      whole = 'ZZ Gamma Nuoto Master Club'
+      swimmer = ->(first, id) { { 'key' => "F|#{last_name}|#{first}|2004|#{whole}", 'swimmer_id' => id, 'complete_name' => "#{last_name} #{first}" } }
+      {
+        2 => { 'teams' => [{ 'key' => 'Alpha Swim Team', 'team_id' => 7 }, { 'key' => whole, 'team_id' => nil }, { 'key' => whole[0..-2], 'team_id' => nil }] },
+        3 => { 'swimmers' => [swimmer.call(first_name, nil), swimmer.call(first_name[0..-2], nil), swimmer.call('BOUND', 42)], 'badges' => [] }
+      }
+    end
+    let(:pipeline) do
+      instance_double(DataFix::Pipeline, source_path: '/tmp/commit-summary-spec.json', season: nil, phase_meta: {}, result_free?: false).tap do |double|
+        allow(double).to receive(:phase_data) { |phase| phase_data.fetch(phase, {}) }
+      end
+    end
+
+    it 'counts a cut key as the team or the swimmer of its whole name, not as a new one' do
+      rows = described_class.new(pipeline:, summary: Object.new).rows.index_by(&:key)
+
+      expect(rows[:teams]).to have_attributes(existing: 1, new: 1)
+      expect(rows[:swimmers]).to have_attributes(existing: 1, new: 1)
+    end
+  end
+
   describe 'team changes' do
     let(:new_team_label) { "Ita 12001 ssd (#{I18n.t('data_import.data_fix.new_team_label')})" }
     let(:detections) do

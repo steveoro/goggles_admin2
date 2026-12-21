@@ -21,8 +21,8 @@ module DataFix
   # never takes a bound key's id by the cut alone (the pair is a twin pair, below), and never when the operator called
   # them two swimmers ('not_twin_of' on either card).
   #
-  # Two NEW swimmers of one team and year that may still be one (#new_swimmer_twins: a shorter first name that is a
-  # prefix of the other, or two cards the operator gave the same name), and a new key that is a bound key's name cut
+  # Two NEW swimmers of one team and year (the cards' years, 0.20.42) that may still be one (#new_swimmer_twins: a
+  # shorter first name that is a prefix of the other, or two cards the operator gave the same name), and a new key that is a bound key's name cut
   # short (or the other way round), need the operator's answer on Step 3: the card 'alias_of' => <the other key> (the
   # same swimmer: one row is created or bound, the other key takes its id) or 'not_twin_of' => [<keys>] (two swimmers;
   # never for two equal names, which the DB key 'name_and_year' refuses).
@@ -109,8 +109,18 @@ module DataFix
     # whose names are one cut by the column width (the new key never takes a DB swimmer's id by the cut alone).
     def twin_pairs(swimmers, team_ids: nil)
       fresh, bound = Array(swimmers).select { |swimmer| swimmer['key'].present? }.partition { |swimmer| swimmer['swimmer_id'].to_i <= 0 }
-      pairs = fresh.combination(2).select { |entry_a, entry_b| twins?(entry_a, entry_b, team_ids) } + bound_cut_pairs(fresh, bound, team_ids)
+      pairs = same_year_pairs(fresh).select { |entry_a, entry_b| twins?(entry_a, entry_b, team_ids) } + bound_cut_pairs(fresh, bound, team_ids)
       pairs.reject { |entry_a, entry_b| answered?(entry_a, entry_b) }
+    end
+
+    # (0.20.42) The pairs of +fresh+ (new entries) of one card year (#twins? needs it), in the order of
+    # +fresh.combination(2)+: Step 3 of a meeting with hundreds of new swimmers no longer compares every two of them.
+    def same_year_pairs(fresh)
+      fresh.each_with_index.group_by { |entry, _index| card_year(entry, identity(entry['key'])) }
+           .except(nil).values
+           .flat_map { |group| group.combination(2).to_a }
+           .sort_by { |(_entry_a, index_a), (_entry_b, index_b)| [index_a, index_b] }
+           .map { |(entry_a, _index_a), (entry_b, _index_b)| [entry_a, entry_b] }
     end
 
     # { swimmer_id => [phase 3 swimmer entries] } for each id held by two swimmers that are not the same one.
@@ -134,13 +144,18 @@ module DataFix
     # its id), else the first new one in the list (the commit creates that one and gives the others its id); with
     # 'same_swimmer_cut' => true when only the cut rule made them one (the card offers "two swimmers"). Any other entry
     # loses the marks. Returns the number of marked entries. In memory only (Step 3 page, Phase 3 verdict).
+    # (0.20.42) A new swimmer is compared only with the keys of its last name (#same_swimmer? needs it, by either rule):
+    # Step 3 of a 2,000-swimmer meeting no longer compares each new swimmer with every entry.
     def annotate_same_swimmers!(swimmers, team_ids: nil)
       entries = Array(swimmers)
       entries.each { |swimmer| swimmer.except!('same_swimmer_as', 'same_swimmer_cut') }
+      by_key = entries.each_with_object({}) { |entry, index| index[entry['key']] ||= entry if entry['key'].present? }
+      by_last = entries.each_with_index.group_by { |entry, _index| identity(entry['key'])&.first }
       entries.each_with_index.count do |swimmer, index|
         next false if swimmer['swimmer_id'].to_i.positive?
 
-        twin = same_swimmer_of(entries, swimmer, index, team_ids)
+        last = identity(swimmer['key'])&.first
+        twin = same_swimmer_of(swimmer, index, last ? by_last[last] : [], by_key, team_ids)
         next false unless twin
 
         swimmer['same_swimmer_as'] = twin['key']
@@ -175,21 +190,22 @@ module DataFix
     end
 
     # The entry +swimmer+ (new, at +index+) is the same swimmer as: the entry its 'alias_of' names (the operator's
-    # answer), else a bound entry (not by the cut rule alone), else the new one with the longest name (the whole one
-    # of a cut name; on equal lengths an earlier one), so the commit creates the swimmer with the whole name; never an
-    # entry the operator called another swimmer (#apart?).
-    def same_swimmer_of(entries, swimmer, index, team_ids)
+    # answer, looked up in +by_key+: the first entry of each key), else a bound entry (not by the cut rule alone), else
+    # the new one with the longest name (the whole one of a cut name; on equal lengths an earlier one), so the commit
+    # creates the swimmer with the whole name; never an entry the operator called another swimmer (#apart?). The
+    # bound and new candidates are +candidates+ ([entry, list index] pairs of its last name, in list order).
+    def same_swimmer_of(swimmer, index, candidates, by_key, team_ids)
       key = swimmer['key']
       return nil if key.blank?
 
-      alias_target = entries.find { |other| other['key'].present? && other['key'] != key && other['key'] == swimmer['alias_of'] }
+      alias_target = by_key[swimmer['alias_of']] if swimmer['alias_of'].present? && swimmer['alias_of'] != key
       return alias_target if alias_target
 
       same = lambda do |other, cut|
         other['key'].present? && other['key'] != key && !apart?(swimmer, other) && same_swimmer?(other['key'], key, team_ids:, cut:)
       end
-      entries.find { |other| other['swimmer_id'].to_i.positive? && same.call(other, false) } ||
-        better_new_twin(entries, key, index, ->(other) { same.call(other, true) })
+      candidates.find { |other, _other_index| other['swimmer_id'].to_i.positive? && same.call(other, false) }&.first ||
+        better_new_twin(candidates, key, index, ->(other) { same.call(other, true) })
     end
 
     # True when the operator called the two entries two swimmers ('not_twin_of' on either card).
@@ -219,11 +235,11 @@ module DataFix
       end
     end
 
-    # The new entry of +entries+ that +same+ (a lambda) says is the swimmer of +key+ (at +index+) with a longer name,
-    # or the same length and earlier in the list; nil when +key+ holds the longest name.
-    def better_new_twin(entries, key, index, same)
+    # The new entry of +candidates+ ([entry, list index] pairs) that +same+ (a lambda) says is the swimmer of +key+ (at
+    # +index+) with a longer name, or the same length and earlier in the list; nil when +key+ holds the longest name.
+    def better_new_twin(candidates, key, index, same)
       own = name_length(key)
-      better = entries.each_with_index.filter_map do |other, other_index|
+      better = candidates.filter_map do |other, other_index|
         next unless other['swimmer_id'].to_i <= 0 && other['alias_of'].blank? && same.call(other)
 
         length = name_length(other['key'])
@@ -235,11 +251,15 @@ module DataFix
     def name_length(key) = identity(key)&.values_at(0, 1)&.join(' ').to_s.length
 
     # Two new entries of one team, year, last name (and gender) whose first names may be one swimmer's (see
-    # #new_swimmer_twins).
+    # #new_swimmer_twins). (0.20.42) The years are the cards' (the key's when the card has none): the commit's DB key
+    # 'name_and_year' reads the cards.
     def twins?(entry_a, entry_b, team_ids)
       identity_a = identity(entry_a['key'])
       identity_b = identity(entry_b['key'])
-      return false if identity_a.nil? || identity_b.nil? || identity_a[2].nil? || identity_a[2] != identity_b[2]
+      return false if identity_a.nil? || identity_b.nil?
+
+      year = card_year(entry_a, identity_a)
+      return false if year.nil? || year != card_year(entry_b, identity_b)
       return false unless same_gender?(entry_a, entry_b) && same_team?(entry_a['key'], entry_b['key'], identity_a[3], identity_b[3], team_ids)
 
       same_complete_name?(entry_a, entry_b) ||
@@ -265,6 +285,14 @@ module DataFix
     def same_complete_name?(entry_a, entry_b)
       name_a = normalize(entry_a['complete_name'])
       name_a.present? && name_a == normalize(entry_b['complete_name'])
+    end
+
+    # The year of birth on the card (the operator may have edited it), the key's when the card has none (nil for an
+    # unparseable key, +identity+ nil).
+    def card_year(entry, identity)
+      return nil if identity.nil?
+
+      entry['year_of_birth'].to_i.positive? ? entry['year_of_birth'].to_i : identity[2]
     end
 
     # [LAST, FIRST] as on the card (the operator may have edited them), the key's when blank.

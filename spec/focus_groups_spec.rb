@@ -28,7 +28,11 @@ RSpec.describe FocusGroups do
     'spec/services/data_fix/category_recomputer_spec.rb' => %i[data_import crawls],
     'spec/services/external_watch/sites/go_and_swim_spec.rb' => %i[external_watch goandswim],
     'spec/services/season_board/state_resolver_spec.rb' => [],
-    'spec/services/drift/fingerprint_spec.rb' => []
+    'spec/services/drift/fingerprint_spec.rb' => [],
+    # (0.20.42) FIN fixtures without "fin" in the file name; a system spec needs Chrome, never in a source group
+    'spec/strategies/pdf_results/record_reader_spec.rb' => %i[pdf_parsing fin],
+    'spec/strategies/pdf_results/record_reader/line_cells_spec.rb' => %i[pdf_parsing fin],
+    'spec/system/fin_watch_alert_spec.rb' => []
   }.each do |path, tags|
     it "tags #{path} with #{tags.inspect}" do
       expect(described_class.tags_for(path)).to match_array(tags)
@@ -37,5 +41,20 @@ RSpec.describe FocusGroups do
 
   it 'tags the examples of this run from their file' do |example|
     expect(example.metadata.slice(*FocusGroups::AREAS.keys, *FocusGroups::SOURCES.map(&:to_sym))).to be_empty
+  end
+
+  # (0.20.42) the hooks RSpec applies to every example (rspec-core's apply_derived_metadata_to, marked @private)
+  it 'tags an example through the configured hook, a tag written in the spec kept' do
+    derived = { file_path: './spec/services/data_fix/any_spec.rb' }
+    written = { file_path: './spec/services/data_fix/any_spec.rb', data_import: false }
+    [derived, written].each { |metadata| RSpec.configuration.apply_derived_metadata_to(metadata) }
+
+    expect(derived).to include(data_import: true)
+    expect(written).to include(data_import: false)
+  end
+
+  it 'has no source tag that tags no spec file' do
+    tagged = Rails.root.glob('spec/**/*_spec.rb').flat_map { |path| described_class.tags_for(path.relative_path_from(Rails.root)) }
+    expect(FocusGroups::SOURCES.map(&:to_sym) - tagged).to be_empty
   end
 end

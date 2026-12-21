@@ -124,6 +124,17 @@ RSpec.describe Import::CommitPreflight do
       expect(relaxed).to be_ok
       expect(codes(relaxed.warnings)).to contain_exactly('existing_team_name', 'existing_swimmer_name')
     end
+
+    # (0.20.42) the commit creates the canonical team only (DataFix::TeamAliases)
+    it 'does not look up the name of a key the commit joins to another one' do
+      whole = 'ZZ Gamma Nuoto Master Club'
+      cut = 'ZZ Gamma Nuoto Master Clu'
+      FactoryBot.create(:team, name: cut, editable_name: cut)
+      teams = [whole, cut].map { |key| { 'key' => key, 'name' => key, 'editable_name' => key, 'team_id' => nil } }
+      PhaseFileManager.new(pipeline.phase_path(2)).write!(data: pipeline.phase_data(2).merge('teams' => teams), meta: {})
+
+      expect(codes(described_class.new(pipeline: pipeline.reload!).call.errors)).not_to include('existing_team_name')
+    end
   end
 
   it 'warns about a team score without a Phase 2 team' do

@@ -2,7 +2,7 @@
 
 The Minor findings of the final reviews of the PDF reader track, the crawl fallback and the external watchers, left unfixed by the review rule (Critical and Important fixed, Minor deferred). Moved here from the plans' working ledgers (git-ignored) on 2026-12-20 so they survive. Pick any for a sweep; none loses data today.
 
-The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37, the PDF reader in 0.20.38, the crawls and the crawl fallback in 0.20.39, the external watchers in 0.20.40.
+The sweep (`docs/plans/deferred-minors-sweep-plan.md`) removes each line it fixes; a line it keeps carries the ruling that keeps it. Fixed so far: `pdf_results:regress` (T1) and `pdf_results:compare_crawl` (T2) in 0.20.37, the PDF reader in 0.20.38, the crawls and the crawl fallback in 0.20.39, the external watchers in 0.20.40, the Data-Fix lines and the spec focus groups in 0.20.42.
 
 ## PDF rake tasks
 
@@ -64,23 +64,6 @@ Fixed in 0.20.40, but three lines kept by a ruling:
 
 ## Data-Fix
 
-### Cut-name new swimmers (0.20.35)
+Fixed in 0.20.42, but one line kept by a ruling:
 
-- keys printed with two years, given the same name and year on their cards, do not block Phase 3 (the commit rolls back on `name_and_year`, a safe failure).
-- `better_new_twin` scans every entry for each new swimmer: Step 3 about 25% slower on a 2,000-swimmer meeting (memoize the identity per key, or group by last name and year first).
-
-### Team keys printed two ways (F5, 0.20.36)
-
-- Step 2 speed on hundreds of new team keys: the pair loops of `DataFix::TeamAliases` stay quadratic (norms computed once per read).
-- `TwinAnswers.store_apart!` writes `not_twin_of` on a bound swimmer card too (harmless, symmetric).
-- the commit summary's teams row and the team scores card count an alias key as new; "Verify via swimmers" is empty on an alias card.
-- two new keys equal once normalised (case or punctuation only) are neither joined nor asked (two teams).
-- the exact-name commit preflight check still looks up an alias key's name (a false "would duplicate team" if a DB team has the cut name).
-
-
-## Spec focus groups
-
-Left by the 0.20.38 final review (`spec/support/focus_groups.rb`):
-
-- `:microplus` tags no spec; `:fin` misses `record_reader_spec.rb` and `record_reader/line_cells_spec.rb` (FIN fixtures, no "fin" in the file names) and takes the system spec `fin_watch_alert_spec.rb` (needs Chrome; `SKIP_SYSTEM=1` skips it).
-- the last example of `spec/focus_groups_spec.rb` passes even without the `define_derived_metadata` hook installed.
+- `TwinAnswers.store_apart!` writes `not_twin_of` on a bound swimmer card too: kept, the two cards stay symmetric (`apart?` reads either card, `clear!` drops both) and a card unbound later still says "two swimmers".

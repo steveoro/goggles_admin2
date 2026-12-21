@@ -16,10 +16,12 @@
   keep_params = %i[teams_page teams_per_page q filter_state unmatched name_differs]
   card_data = { controller: 'team-card', team_card_index_value: team_index, team_card_baseline_value: baseline_data.to_json,
                 issue: data_fix_issue_marker(issue_codes) }
-  # ("Verify via swimmers": GET data_fix/verify_team, JSON)
+  # ("Verify via swimmers": GET data_fix/verify_team, JSON; 0.20.42: an alias card reads the swimmers of its canonical
+  # key, the one Phase 3 files them under)
   verify_data = if has_match
                   { controller: 'verify-team',
-                    verify_team_url_value: data_fix_verify_team_path(file_path:, team_key:, candidate_team_id: team_id),
+                    verify_team_url_value: data_fix_verify_team_path(file_path:, team_key: team_hash['same_team_as'].presence || team_key,
+                                                                     candidate_team_id: team_id),
                     verify_team_failed_label_value: t('data_fix.wizard.teams.verify_failed'),
                     verify_team_empty_label_value: t('data_fix.wizard.teams.verify_empty') }
                 end

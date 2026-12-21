@@ -22,6 +22,8 @@
           %tbody
             - team_scores.each do |score|
               - team_entry = teams_by_key[score['team_key']]
+              -# (0.20.42) an alias key takes the team of its canonical key at commit (DataFix::TeamAliases, 'same_team_as')
+              - team_entry = teams_by_key.fetch(team_entry['same_team_as'], team_entry) if team_entry&.dig('same_team_as').present?
               %tr
                 %td.text-center= score['rank']
                 %td

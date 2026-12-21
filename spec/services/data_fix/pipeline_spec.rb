@@ -305,10 +305,11 @@ RSpec.describe DataFix::Pipeline do
   end
 
   describe 'VERDICT_VERSION' do
-    it 'is 8 (3: the Phase 5 ranks, the overwrite actions counted by mode and the new preflight errors; 4: the relay overwrite block; ' \
+    it 'is 9 (3: the Phase 5 ranks, the overwrite actions counted by mode and the new preflight errors; 4: the relay overwrite block; ' \
        '5: swimmer ids shared by two swimmers, swimmers staged twice in a program; 6: one swimmer under two spellings of a team; ' \
-       '7: new swimmers that may be one, a new key that is a bound one cut short; 8: a team printed two ways)' do
-      expect(described_class::VERDICT_VERSION).to eq(8)
+       '7: new swimmers that may be one, a new key that is a bound one cut short; 8: a team printed two ways; ' \
+       '9: new swimmers paired on the years of their cards, two new team keys equal once normalised)' do
+      expect(described_class::VERDICT_VERSION).to eq(9)
     end
 
     # (SeasonBoard::PipelineIndex judges the stored verdicts of a source nobody opens by it)

@@ -87,6 +87,15 @@ RSpec.describe 'Data-Fix Step 2: a team printed two ways' do
     expect(stored_teams[other_cut].keys).not_to include('alias_of', 'not_twin_of')
   end
 
+  # (0.20.42) the swimmers of an alias key are in Phase 3 under the canonical key (TeamAliases.rewrite)
+  it 'verifies a bound alias card through the swimmers of its canonical key' do
+    write_teams!(team(whole, bound_team.id), team('ZZ Gamma Nuoto', bound_team.id))
+    get review_teams_path(file_path: source_file, phase2_v2: 1, filter_state: 'all')
+
+    urls = response.parsed_body.css('[data-verify-team-url-value]').pluck('data-verify-team-url-value')
+    expect(urls.map { |url| Rack::Utils.parse_query(URI.parse(url).query)['team_key'] }).to eq([whole, whole])
+  end
+
   # (review of 0.20.36) binding one card of an automatic pair of new keys binds the pair: one team, nothing to rebuild
   it 'binds both keys of an automatic pair of new keys to the team chosen on one card' do
     other_whole = 'ZZ Polisportiva Fantasia Acquatica'
