@@ -129,7 +129,9 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     shift = body.select { |row| row[0] == '5' && row[2] == '101' && row[4] == '0' }.map { |row| row[7].to_f }.max + 16 - 80.69
     below = other_relay.call(body, cut).map { |row| row.dup.tap { |copy| copy[7] = format('%.2f', copy[7].to_f + shift) }.tap { |copy| copy[2] = "700#{copy[2]}" } }
     same_page = parsed([header] + (body - cut) + below)
-    expect(tsv_results(described_class.call(same_page, profile: 'dbmeeting')).last).to have_attributes(page: 23, rank: '5)', timing: '02.25.72')
+    same_page_results = tsv_results(described_class.call(same_page, profile: 'dbmeeting'))
+    expect(same_page_results.last).to have_attributes(page: 23, rank: '5)', timing: '02.25.72')
+    expect(same_page_results.last(2).map { |result| result.swimmers.size }).to eq([4, 4])
   end
 
   # Toscana 2020 p. 66: every relay whole, the guest ones (0.20.51) included, the rest of a wrapped time with its relay.
@@ -176,7 +178,7 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
     end
     results = tsv_results(described_class.call(parsed(rows), profile: 'dbmeeting'))
     guest = results.find { |result| result.timing == '01.57.91' }
-    expect(guest.flags.map(&:code)).to include(:out_of_race)
+    expect(guest.flags.map { |flag| [flag.code, flag.message] }).to include([:out_of_race, 'out of race: 0)'], [:unused_words, 'unused: a'])
     expect(results[results.index(guest) + 1].flags.map(&:code)).not_to include(:out_of_race)
   end
 

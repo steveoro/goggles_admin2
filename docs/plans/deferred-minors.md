@@ -38,7 +38,7 @@ Fixed in 0.20.50, all five lines: `skip_page` closes the open record and prefixe
 
 ### Left by the 0.20.50 and 0.20.51 final reviews
 
-Fixed in 0.20.52: a line printing a timing is never the rest of a leg time (a relay row after a member line left open, on the same page or the next one), a profile trial validates with its candidate profile, the page-break and skipped-page specs pin the outcome, the Toscana 2020 p. 66 examples and `Tokens.zero_rank?` pinned, the comments and docs. Kept by a ruling: the stray word in an out-of-race rank cell (it gets a cell of its own, the row stays flagged: pinned by a spec).
+Fixed in 0.20.52: a line printing a timing is never the rest of a leg time (a relay row after a member line left open, on the same page or the next one), a profile trial validates with its candidate profile, the page-break and skipped-page specs pin the outcome, the Toscana 2020 p. 66 examples and `Tokens.zero_rank?` pinned, the comments and docs. Kept by a ruling: the stray word in an out-of-race rank cell (`LineCells#typed_words` keeps it out of the rank cell, it is counted among the unused words and the row stays flagged: pinned by a spec).
 
 ## FICR and Go&Swim crawls, crawl fallback
 
