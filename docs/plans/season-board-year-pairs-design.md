@@ -1,7 +1,7 @@
 # Season board by year pair — design (backlog S1-S6)
 
-Draft, 2026-12-21: approach picked by the operator (approach 1 below, with the GoggleCup season rule); builder check
-done (seven questions, all settled below as my calls); waiting for the operator's approval of this document.
+Approved by the operator on 2026-12-21 (approach 1 below, with the shared championship-year rule as it is; builder
+check done, its seven questions settled below as my calls).
 
 ## Intent
 
@@ -24,6 +24,14 @@ What the corpus shows (no fix in this round, data health is postponed):
 - 2023/2024 holds two FINA seasons (224 Fukuoka, Aug 2023; 234 Doha, Feb 2024): both are listed.
 - A June start counts in its end year: LEN 233 (Belgrade, 26 Jun 2024) is in 2024/2025, FINA 264 (26 Jun 2027) in
   2027/2028.
+
+The operator's own pivot is the end of the Italian Master Championship finals (Riccione, usually late June): what
+happens after them belongs to the next year, for scores and cups. The shared rule pivots on the start month instead, and
+agrees with the finals pivot on every FINA / LEN season except a June start before the finals end: FINA 2004 (1-13 Jun)
+and FINA 2012 (3-17 Jun) would be the earlier year, LEN Belgrade 2024 began during the 2024 finals, and FINA 2027
+depends on the 2027 finals dates, not published yet. **Operator's decision (2026-12-21): the board keeps the shared rule
+as it is**: one definition across the framework, and it places a season before FIN publishes the finals dates; an exact
+finals pivot would be a goggles_db change, for every app at once.
 - Season 184 ("FINA 2019 (Gwangju)") carries the dates of LEN 213 (Rome, Aug 2022), so it falls in 2022/2023.
 
 ## Goals
@@ -113,8 +121,8 @@ today (`DbIndex`, `DiskIndex`, `PipelineIndex`, per season), its summary stored 
 
 ## Decided
 
-- Operator: approach 1; the pair is the GoggleCup championship year; no crawl automation for FINA / LEN seasons other
-  than the current one.
+- Operator: approach 1; the pair is the shared championship year, kept as it is (June cases above); no crawl automation
+  for FINA / LEN seasons other than the current one; the design approved with the calls below.
 - My calls: the current pair is the pair of the board's FIN season; a later pair holding only a FINA / LEN season is
   selectable; **no automation for FINA / LEN in this round** (proposed earlier as prepare-only automation for the
   current FINA / LEN season: dropped, because a FINA / LEN source is one hand-built file a year that the operator
