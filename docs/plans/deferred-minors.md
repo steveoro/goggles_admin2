@@ -43,6 +43,13 @@ Fixed in 0.20.50, all five lines: `skip_page` closes the open record and prefixe
 - tests: the page-break spec leaves out the category heading DBMEETING prints again under the title (it passes with it); the FICR skipped-page spec observes `PageWalker.close` instead of an unread line after the programme page.
 - the `PageWalker` class comment does not describe the leg-tail resume nor the tightened bracket wrap; the sweep plan's "Fixed so far" line stops at 0.20.46; Task 56's test lives in `record_reader_dbmeeting_spec`, not in the relays spec the plan named.
 
+### Left by the 0.20.51 final review
+
+- `Anchor#banded?` opens a record when the first word of the rank cell is "0)" (or "fc"), while `Assembler#rank_marker` flags the row only when the whole cell is: a stray word in that cell would give an unflagged row, ranked among the others (no corpus case; test `@sheet.values[:rank].first&.text` too).
+- the Toscana 2020 p. 66 example "reads no record from a wrapped time whose relay row was not read" now reads that relay row: its title is out of date and the 0.20.47 case (a wrapped tail under a relay row that opened no record) has no fixture left (an in-memory variant with an unreadable rank would keep it).
+- no unit spec of `Tokens.zero_rank?` in `tokens_spec.rb` ("0)" and " 0) " true; "0", "00)", "10)", "0°" false).
+- `result_extraction.md` ("Status, notes, out of race"), `profile/schema.rb` and the `Assembler` class header still name only `fc` / `FG` as the out-of-race markers of the rank column.
+
 ## FICR and Go&Swim crawls, crawl fallback
 
 ### Crawl link and `auto_crawl_fallback` (D4, 0.20.30)
