@@ -24,6 +24,13 @@ RSpec.describe SeasonBoard::SeasonRowComponent, type: :component do
     expect(page).to have_text(I18n.t('season_board.season_rows.details.waiting'))
   end
 
+  # (0.20.49 final review) a second file of a row names that row, never "tied to no row"
+  it 'names the row a second file is tied to', :aggregate_failures do
+    render_row(season_row(detail: :waiting, source_path: '/data/results.new/252/b.json', tied_to: 'Trofeo di Natale'))
+    expect(page).to have_text(I18n.t('season_board.season_rows.second_source', name: 'Trofeo di Natale'))
+    expect(page).to have_no_text(I18n.t('season_board.season_rows.source'))
+  end
+
   it 'opens the step in review without Prepare for a source already prepared', :aggregate_failures do
     path = '/data/results.new/252/Trofeo.json'
     render_row(season_row(detail: :needs_review, source_path: path, review_phase: 3))

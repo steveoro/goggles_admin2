@@ -26,6 +26,23 @@ RSpec.describe DataFix::CommitSummary do
     expect([summary.team_scores_count, summary.team_scores.size]).to eq([2, 3])
   end
 
+  # (0.20.49 final review) the raw Phase 2 entries, as the commit reads them: the aliases are derived (DataFix::TeamAliases),
+  # never stored, so a new team printed two ways and an answered alias count one score each
+  it 'counts one team score for a new team printed two ways and for an answered alias, from the raw Phase 2 teams', :aggregate_failures do
+    cut = { 'phase2' => { 'teams' => [{ 'key' => 'Aquatic Sport Wellnes', 'team_id' => nil }, { 'key' => 'Aquatic Sport Wellne', 'team_id' => nil },
+                                      { 'key' => 'Other Club', 'team_id' => 9 }],
+                          'team_scores' => [{ 'team_key' => 'Aquatic Sport Wellnes', 'rank' => 1 }, { 'team_key' => 'Other Club', 'rank' => 2 },
+                                            { 'team_key' => 'Aquatic Sport Wellne', 'rank' => 3 }] }, 'kept' => 2 }
+    answered = { 'phase2' => { 'teams' => [{ 'key' => 'Rari Nantes Roma', 'team_id' => 7 },
+                                           { 'key' => 'Rari Nantes Roma Nord', 'team_id' => nil, 'alias_of' => 'Rari Nantes Roma' }],
+                               'team_scores' => [{ 'team_key' => 'Rari Nantes Roma Nord', 'rank' => 1 }, { 'team_key' => 'Rari Nantes Roma', 'rank' => 2 }] },
+                 'kept' => 1 }
+    [cut, answered].each do |example|
+      allow(pipeline).to receive(:phase_data) { |phase| phase == 2 ? example['phase2'] : {} }
+      expect(described_class.new(pipeline:, summary: Object.new).team_scores_count).to eq(example['kept'])
+    end
+  end
+
   # 0.20.31 (DataFix::SourceChoice, recorded by Phase 1)
   describe '#source_choice_text' do
     def text_for(choice, source: '/d/results.new/262/ficr-lt4.json')

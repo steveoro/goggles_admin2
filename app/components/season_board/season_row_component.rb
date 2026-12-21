@@ -34,7 +34,7 @@ module SeasonBoard
     def kind_note
       case row.kind
       when :season then t('season_board.season_rows.no_meeting')
-      when :source then t('season_board.season_rows.source')
+      when :source then row.tied_to ? t('season_board.season_rows.second_source', name: row.tied_to) : t('season_board.season_rows.source')
       end
     end
 

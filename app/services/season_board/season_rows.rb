@@ -65,18 +65,31 @@ module SeasonBoard
     def season_draft = { kind: :season, key: "#{prefix}s", date: @season.begin_date, name: @season.description }
 
     # Ties each pending disk entry to its row (the row's :entry); returns the :source drafts of the others, a second
-    # entry tied to a row already holding one included (0.20.49: a row shows one waiting file, nothing is hidden).
+    # entry tied to a row already holding one included, naming that row (0.20.49: a row shows one waiting file, nothing
+    # is hidden). The FIN id is the row's own link: those entries take their rows first, then the Phase 1 ones.
     def join_sources(drafts)
-      by_fin = fin_targets(drafts)
       by_meeting = first_by(drafts, :meeting_id)
-      pending_entries.filter_map do |entry|
-        source = PipelineIndex.active_source(entry)
-        target = by_fin[entry.fin_event_id&.to_s] || by_meeting[phase_one_meeting_id(source)]
-        next source_draft(entry, source) if target.nil? || target[:entry]
-
-        target[:entry] = entry
-        nil
+      fin_claims(drafts).filter_map do |entry, source, fin_target|
+        tie(entry, source, fin_target || by_meeting[phase_one_meeting_id(source)])
       end
+    end
+
+    # [entry, active source, row of its FIN id] of every pending entry, the rows of a FIN id already holding their entry.
+    def fin_claims(drafts)
+      by_fin = fin_targets(drafts)
+      pending_entries.map { |entry| [entry, PipelineIndex.active_source(entry), by_fin[entry.fin_event_id&.to_s]] }
+                     .each { |entry, _source, target| target[:entry] ||= entry if target }
+    end
+
+    # Ties +entry+ to the +target+ row: nil when the row holds it or takes it, else the entry's :source draft (naming the
+    # row when the row already shows another file).
+    def tie(entry, source, target)
+      return source_draft(entry, source) unless target
+      return if target[:entry].equal?(entry)
+      return source_draft(entry, source, tied_to: target[:name]) if target[:entry]
+
+      target[:entry] = entry
+      nil
     end
 
     # FIN event id => the calendar draft, by the rule of DbIndex#calendars_by_fin_id (of two calendar rows sharing a
@@ -99,9 +112,9 @@ module SeasonBoard
       PhaseOneMeeting.id_for(PipelineIndex.working_copy(nil, source)) || PhaseOneMeeting.id_in(source.phase_paths[1])
     end
 
-    def source_draft(entry, source)
+    def source_draft(entry, source, tied_to: nil)
       base = source&.base || entry.bases.first
-      { kind: :source, key: "#{prefix}src-#{base}", date: nil, name: base, entry: }
+      { kind: :source, key: "#{prefix}src-#{base}", date: nil, name: base, entry:, tied_to: }
     end
 
     # Disk entries with a source or a commit SQL waiting; a manifest PDF waiting alone is left out (manifests are extracted
@@ -119,7 +132,7 @@ module SeasonBoard
         season_id: @season.id, season_type_code: @season.season_type&.code, **draft.slice(:kind, :key, :date, :name, :place, :calendar_id),
         meeting_id: draft[:meeting_id], mir_count: draft[:mir_count].to_i, mrr_count: draft[:mrr_count].to_i,
         status: status_for(draft, entry), detail: entry && detail_for(entry, source, facts), source_path: source&.review_path,
-        review_phase: facts ? facts.review_step : source&.phase
+        review_phase: facts ? facts.review_step : source&.phase, tied_to: draft[:tied_to]
       )
     end
 

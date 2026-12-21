@@ -70,6 +70,7 @@ it:
     season_rows:
       no_meeting: 'nessun meeting nel DB'
       source: 'file in attesa in results.new, legato a nessuna riga'
+      second_source: 'secondo file in attesa in results.new per la riga "%{name}" (quella riga mostra il primo)'
       open: 'Apri in Data-Fix'
       details:
         waiting: 'non ancora preparato'

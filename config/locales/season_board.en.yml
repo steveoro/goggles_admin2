@@ -70,6 +70,7 @@ en:
     season_rows:
       no_meeting: 'no meeting in the DB'
       source: 'file waiting in results.new, tied to no row'
+      second_source: 'second file waiting in results.new for the row "%{name}" (that row shows the first one)'
       open: 'Open in Data-Fix'
       details:
         waiting: 'not prepared yet'

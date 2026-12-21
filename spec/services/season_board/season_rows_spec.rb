@@ -77,15 +77,33 @@ RSpec.describe SeasonBoard::SeasonRows, type: :service do
                                                                           review_phase: 1)
     end
 
-    # (0.20.49) nothing hidden: a row shows one waiting file, a second one tied to the same row is a row of its own
-    it 'gives a second waiting file tied to the same row a row of its own', :aggregate_failures do
+    # (0.20.49) nothing hidden: a row shows one waiting file, a second one tied to the same row is a row of its own that
+    # names the row it is tied to (final review: not "tied to no row")
+    it 'gives a second waiting file tied to the same row a row of its own, naming that row', :aggregate_failures do
       first = write_source(season, 'a-pdf-lt4.json', lt4_hash(results: true))
       write_source(season, 'a-pdf-lt4-phase1.json', 'data' => { 'id' => lone_meeting.id })
       second = write_source(season, 'b-pdf-lt4.json', lt4_hash(results: true))
       write_source(season, 'b-pdf-lt4-phase1.json', 'data' => { 'id' => lone_meeting.id })
       rows = rows_for(season)
-      expect(rows.find { |row| row.key == "#{season.id}-m#{lone_meeting.id}" }.source_path).to eq(first)
-      expect(rows.last).to have_attributes(kind: :source, key: "#{season.id}-src-b-pdf", source_path: second, status: :pending)
+      expect(rows.find { |row| row.key == "#{season.id}-m#{lone_meeting.id}" }).to have_attributes(source_path: first, tied_to: nil)
+      expect(rows.last).to have_attributes(kind: :source, key: "#{season.id}-src-b-pdf", source_path: second, status: :pending,
+                                           tied_to: lone_meeting.description)
+    end
+
+    # (0.20.49 final review) the FIN id is the row's own link: its file takes the row before a file tied by its Phase 1
+    it 'gives the row to the file with its FIN id before a file tied by its Phase 1, whatever their names', :aggregate_failures do
+      cal_missing.update!(results_code: '150500')
+      pdf_source = write_source(season, 'a-pdf-lt4.json', lt4_hash(results: true))
+      write_source(season, 'a-pdf-lt4-phase1.json', 'data' => { 'id' => lone_meeting.id })
+      lone_meeting.update!(header_date: cal_missing.scheduled_date)
+      FactoryBot.create(:calendar, season:, meeting: lone_meeting, scheduled_date: cal_missing.scheduled_date)
+      cal_missing.destroy!
+      linked = GogglesDb::Calendar.find_by(meeting_id: lone_meeting.id)
+      linked.update!(results_code: '150500')
+      fin_source = write_source(season, 'z-Trofeo.json', lt2_hash(fin_id: 150_500, results: true))
+      rows = rows_for(season)
+      expect(rows.find { |row| row.key == "#{season.id}-c#{linked.id}" }.source_path).to eq(fin_source)
+      expect(rows.last).to have_attributes(kind: :source, source_path: pdf_source)
     end
 
     # (0.20.49) the rule of DbIndex#calendars_by_fin_id: of two calendar rows with the same FIN id, the linked one
