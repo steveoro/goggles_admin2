@@ -22,6 +22,24 @@ RSpec.describe SeasonBoard::Filters do
     end
   end
 
+  # (0.20.48) the status chips of a year pair.
+  describe 'status' do
+    it 'reads and stores a status', :aggregate_failures do
+      filters = described_class.from_params(params(status: 'pending'))
+      expect(filters).to have_attributes(status: 'pending', state: nil)
+      expect(described_class.explicit?(params(status: 'missing'))).to be true
+      expect(filters.to_cookie).to eq('{"status":"pending"}')
+      expect(described_class.load(filters.to_cookie)).to eq(filters)
+      expect(described_class.new(state: nil, show_unlinked: false, show_done: false)).to have_attributes(status: nil)
+    end
+
+    it 'drops an unknown status', :aggregate_failures do
+      expect(described_class.from_params(params(status: 'drop_tables'))).to be_none
+      expect(described_class.load({ 'status' => 'nope' }.to_json)).to be_none
+      expect(described_class.load({ 'status' => %w[in] }.to_json)).to be_none
+    end
+  end
+
   describe '.load / #to_cookie' do
     it 'round-trips the filters through the cookie value' do
       filters = described_class.new(state: 'results_ready', show_unlinked: false, show_done: true)

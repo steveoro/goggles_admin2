@@ -4,7 +4,8 @@ module SeasonBoard
   #
   # = SeasonBoard::Filters
   #
-  # The Season board filters (state chip, "show unlinked", "show done") and their persistence in the cookie
+  # The Season board filters (state chip, status chip (0.20.48: every row of a year pair), "show unlinked", "show done")
+  # and their persistence in the cookie
   # +season_board_filters+ (a small JSON object), so that the sidebar link, the redirects after a POST (crawl, prepare,
   # hold, link, switch) and the links without filter params land on the last chosen chip.
   #
@@ -12,7 +13,8 @@ module SeasonBoard
   #   link of the board) or any filter param (a deep link such as <tt>?state=sql_pending</tt> from the dashboard):
   #   that choice wins and is stored.
   # - Otherwise the filters come from the cookie. Only known keys and values are read back (a state of
-  #   SeasonBoard::Builder::STATES, true toggles); anything else (bad JSON, unknown keys or states, an oversized
+  #   SeasonBoard::Builder::STATES, a status of SeasonBoard::PairStatus::STATUSES, true toggles); anything else (bad
+  #   JSON, unknown keys, states or statuses, an oversized
   #   value) is ignored.
   #
   # == Usage
@@ -20,7 +22,9 @@ module SeasonBoard
   #   filters.state          # => 'sql_pending' or nil
   #   filters.to_cookie      # => '{"state":"sql_pending"}' (nil when nothing is filtered)
   #
-  Filters = Data.define(:state, :show_unlinked, :show_done) do
+  Filters = Data.define(:state, :status, :show_unlinked, :show_done) do
+    def initialize(state:, show_unlinked:, show_done:, status: nil) = super
+
     # Cookie name.
     def self.cookie_name = 'season_board_filters'
 
@@ -28,7 +32,7 @@ module SeasonBoard
     def self.marker = 'filters'
 
     # Filter params (besides the marker).
-    def self.keys = %w[state show_unlinked show_done]
+    def self.keys = %w[state status show_unlinked show_done]
 
     # Largest cookie value read back (a valid one is well below it).
     def self.max_bytes = 256
@@ -43,7 +47,7 @@ module SeasonBoard
 
     # Filters from the request params (a present toggle param is on; an unknown state is ignored).
     def self.from_params(params)
-      new(state: valid_state(params[:state] || params['state']),
+      new(state: valid_state(params[:state] || params['state']), status: valid_status(params[:status] || params['status']),
           show_unlinked: (params[:show_unlinked] || params['show_unlinked']).present?,
           show_done: (params[:show_done] || params['show_done']).present?)
     end
@@ -59,7 +63,8 @@ module SeasonBoard
       data = JSON.parse(text)
       return none unless data.is_a?(Hash)
 
-      new(state: valid_state(data['state']), show_unlinked: data['show_unlinked'] == true, show_done: data['show_done'] == true)
+      new(state: valid_state(data['state']), status: valid_status(data['status']), show_unlinked: data['show_unlinked'] == true,
+          show_done: data['show_done'] == true)
     rescue StandardError
       none
     end
@@ -69,16 +74,22 @@ module SeasonBoard
       value.is_a?(String) || value.is_a?(Symbol) ? value.to_s.presence_in(Builder::STATES.map(&:to_s)) : nil
     end
 
+    # (0.20.48) The status when it is one of the year-pair statuses (String), else nil.
+    def self.valid_status(value)
+      value.is_a?(String) || value.is_a?(Symbol) ? value.to_s.presence_in(PairStatus::STATUSES.map(&:to_s)) : nil
+    end
+
     # True when nothing is filtered.
     def none?
-      state.nil? && !show_unlinked && !show_done
+      state.nil? && status.nil? && !show_unlinked && !show_done
     end
 
     # JSON value of the cookie, or nil when nothing is filtered (the cookie is then deleted).
     def to_cookie
       return nil if none?
 
-      { 'state' => state, 'show_unlinked' => (true if show_unlinked), 'show_done' => (true if show_done) }.compact.to_json
+      { 'state' => state, 'status' => status, 'show_unlinked' => (true if show_unlinked), 'show_done' => (true if show_done) }
+        .compact.to_json
     end
   end
 end
