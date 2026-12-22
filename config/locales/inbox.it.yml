@@ -17,6 +17,7 @@ it:
       board_rows: "plancia stagione"
       unmatched_sources: "file senza id FIN"
       data_fix_sessions: "sessioni Data-Fix"
+      pair_catch_up: "coppie di anni da recuperare"
       fin_change: "calendario FIN"
       fin_notice: "note sul calendario FIN"
       external_matches: "abbinamenti FICR e Go&Swim"
@@ -96,6 +97,16 @@ it:
       actions:
         review: "Apri in Data-Fix"
         manifests: "Apri la scheda Manifesti"
+    pair_catch_up:
+      title: "%{pair}: fonti in attesa"
+      waiting: "%{count} in attesa"
+      ready:
+        one: "1 pronta al commit"
+        other: "%{count} pronte al commit"
+      review:
+        one: "1 da rivedere"
+        other: "%{count} da rivedere"
+      action: "Apri nella plancia"
     data_fix_sessions:
       idle_title: "Ferma da %{days} giorni: %{name}"
       idle_detail: "Stagione %{season}, passo %{phase}, ultima modifica %{time}"

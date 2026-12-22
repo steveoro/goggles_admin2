@@ -11,6 +11,8 @@ module Inbox
     #   opened with the review filter), else the highest phase file; the stored stage is added to the detail;
     # - staging rows whose source file is gone => "Purge staging rows" (DELETE to the sessions list, with confirm).
     # A session also shown by the Season board (same source file) is de-duplicated by Inbox::Builder: the board wins.
+    # (0.20.53) The idle session of a waiting source of a season other than the board's is left out: the item of its
+    # year pair (Inbox::Sources::PairCatchUp) counts it.
     #
     # Key: 'session:<source_path>' and 'session:<source_path>:purge'.
     #
@@ -28,16 +30,19 @@ module Inbox
         index = DataFix::SessionIndex.new(data_dir: context.data_dir)
         rows = index.rows
         sources = pipeline_sources(rows, context)
+        covered = {}
         rows.filter_map do |row|
           if row.orphan?
             purge_item(row, context)
-          elsif row.source_exists? && row.highest_phase.positive? && row.idle_days(context.now).to_i >= IDLE_DAYS
+          elsif idle?(row, context) && !PairCatchUp.covers?(row.source_path, row.season_id, context, cache: covered)
             idle_item(row, context, sources[[row.season_id.to_i, Ops::PipelineSource.base_for(row.source_path)]])
           end
         end
       end
 
       private
+
+      def idle?(row, context) = row.source_exists? && row.highest_phase.positive? && row.idle_days(context.now).to_i >= IDLE_DAYS
 
       def idle_item(row, context, source)
         review = source && REVIEW_STAGES.include?(source.stage) && source.review_phase.present?

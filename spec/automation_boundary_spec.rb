@@ -12,7 +12,7 @@ RSpec.describe 'Automation boundary' do # rubocop:disable RSpec/DescribeClass
   # The automation side (scanned).
   let(:scanned_globs) do
     %w[app/jobs/**/*.rb app/services/season_board/**/*.rb app/services/data_fix/pipeline.rb app/services/data_fix/pipeline/**/*.rb
-       app/services/data_fix/automation.rb app/services/inbox/**/*.rb app/controllers/season_board_controller.rb
+       app/services/data_fix/automation.rb app/services/inbox/**/*.rb app/controllers/season_board_controller.rb app/controllers/season_board/**/*.rb
        app/controllers/automation_controller.rb app/services/sources.rb app/services/sources/**/*.rb app/controllers/sources/**/*.rb
        app/services/crawler/**/*.rb app/strategies/pdf_manifests/**/*.rb app/strategies/pdf_results/scan_*.rb
        app/services/federnuoto_watch.rb app/services/federnuoto_watch/**/*.rb app/controllers/federnuoto_watch_controller.rb

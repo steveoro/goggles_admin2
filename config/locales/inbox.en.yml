@@ -17,6 +17,7 @@ en:
       board_rows: "Season board"
       unmatched_sources: "files without a FIN id"
       data_fix_sessions: "Data-Fix sessions"
+      pair_catch_up: "year pairs to catch up"
       fin_change: "FIN calendar"
       fin_notice: "FIN calendar notices"
       external_matches: "FICR and Go&Swim matches"
@@ -96,6 +97,16 @@ en:
       actions:
         review: "Open in Data-Fix"
         manifests: "Open the Manifests tab"
+    pair_catch_up:
+      title: "%{pair}: sources waiting"
+      waiting: "%{count} waiting"
+      ready:
+        one: "1 ready to commit"
+        other: "%{count} ready to commit"
+      review:
+        one: "1 needs review"
+        other: "%{count} need review"
+      action: "Open on the board"
     data_fix_sessions:
       idle_title: "Idle for %{days} days: %{name}"
       idle_detail: "Season %{season}, step %{phase}, last change %{time}"

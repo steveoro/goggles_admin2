@@ -11,6 +11,7 @@ Rails.application.config.to_prepare do
     Inbox::Sources::BoardRows,
     Inbox::Sources::UnmatchedSources,
     Inbox::Sources::DataFixSessions,
+    Inbox::Sources::PairCatchUp, # (0.20.53: the year pairs holding waiting sources outside the board season)
     Inbox::Sources::FINChange,
     Inbox::Sources::FINNotice, # (0.10.103: the FIN changes acknowledged with nothing to crawl, until dismissed)
     Drift::InboxSource, # (key :drift; 08: the DB fingerprint verdict took the slot of the 05 drift v0 source)

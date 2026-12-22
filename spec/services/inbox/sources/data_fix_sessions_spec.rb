@@ -39,6 +39,20 @@ RSpec.describe Inbox::Sources::DataFixSessions do
     expect(described_class.new.items(inbox_context(now:, data_dir:)).count { |item| item.kind == :idle_session }).to eq(1)
   end
 
+  # (0.20.53) the pair item (Inbox::Sources::PairCatchUp) counts the waiting sources of the seasons other than the board's
+  it 'leaves out an idle session a pair item counts' do
+    board = FactoryBot.create(:season, begin_date: Date.new(2034, 10, 1), end_date: Date.new(2035, 9, 30))
+    past = FactoryBot.create(:season, begin_date: Date.new(2032, 10, 1), end_date: Date.new(2033, 9, 30))
+    folder = File.join(data_dir, 'results.new', past.id.to_s)
+    FileUtils.mkdir_p(folder)
+    File.write(File.join(folder, 'past-lt4.json'), JSON.generate(lt4_hash(results: true)))
+    File.write(File.join(folder, 'past-lt4-phase2.json'), '{}')
+    File.utime(4.days.ago.to_time, 4.days.ago.to_time, File.join(folder, 'past-lt4-phase2.json'))
+    context = Inbox::Context.new(season: board, board_snapshot: nil, now:, ops_available: true, api_url: 'http://localhost:8081', data_dir:)
+
+    expect(described_class.new.items(context).map(&:kind)).not_to include(:idle_session)
+  end
+
   it 'resumes at the step of the stored verdicts, with the review filter and the stage (phase 10)' do
     write_file('results.new', 'old-lt4.json', '{}')
     write_with_mtime('old-lt4-phase3.json', 4.days.ago)
