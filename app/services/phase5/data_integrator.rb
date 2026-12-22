@@ -78,7 +78,7 @@ module Phase5
     # - printed, computed, undivided, unresolved: relays per source of their category (Import::RelayCategory);
     # - inconsistent: printed bands not covering the members' age sum (kept: the printed category wins);
     # - gender_unresolved: relays without a gender (Import::RelayGender);
-    # - not_staged: relays left out of the staging (category or gender unresolved): Phase 5 must be blocked;
+    # - not_staged: relays left out of the staging (category or gender unresolved): Phase 5 must not be clean;
     # - inconsistent_relays, unresolved_relays: the first RELAY_LIST_LIMIT of each, as
     #   { program_key:, team:, relay_name:, timing:, printed:, age_sum:, computed: } (+ reason: 'category' | 'gender'
     #   for the unresolved ones; '?' in the program key for what is unknown).

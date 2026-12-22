@@ -13,7 +13,7 @@
 # - Moves the report queued -> running with a conditional update, so a duplicate perform commits once; refuses a
 #   report not queued or without a requesting operator.
 # - Re-runs the guards (DataFix::Guards, with the acknowledgement stored by the POST in the report preflight) and
-#   Import::CommitPreflight before committing.
+#   Import::CommitPreflight (with its confirmations, stored there too) before committing.
 # - limits_concurrency key 'local_db_writer' (shared with Maintenance::RunJob in apply mode: both write the local
 #   primary DB); the explicit group makes the key really shared (Solid Queue prefixes the key with the group, which
 #   defaults to the job class name); priority 0 (before any prepare job of phase 10 on the same worker).
@@ -73,7 +73,7 @@ class DataFixCommitJob < ApplicationJob
     return report.refuse!(I18n.t('data_fix.commit.job_refused_guard', reason: guards.message)) unless guards.allowed?
 
     pipeline = DataFix::Pipeline.for(report.source_path, progress: Import::Progress::Null.new, actor: :auto)
-    check = Import::CommitPreflight.new(pipeline:, create_anyway: preflight['create_anyway'] == true).call
+    check = Import::CommitPreflight.new(pipeline:, **Import::CommitPreflight.confirmations(preflight)).call
     unless check.ok?
       return report.refuse!(I18n.t('data_fix.commit.job_refused_preflight', errors: check.errors.map { |row| row[:message] || row[:code] }.join(' • ')))
     end

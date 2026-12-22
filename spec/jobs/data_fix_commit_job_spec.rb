@@ -82,6 +82,15 @@ RSpec.describe DataFixCommitJob do
     expect(DataFix::Guards).to have_received(:check).with(:commit, acknowledged: true)
   end
 
+  it 'passes the confirmations stored by the POST to the preflight (none by default)', :aggregate_failures do
+    described_class.perform_now(commit_report_id: report.id)
+    expect(Import::CommitPreflight).to have_received(:new).with(hash_including(create_anyway: false, relays_ack: false))
+
+    confirmed = FactoryBot.create(:ops_commit_report, source_path: report.source_path, preflight: { 'relays_ack' => true })
+    described_class.perform_now(commit_report_id: confirmed.id)
+    expect(Import::CommitPreflight).to have_received(:new).with(hash_including(create_anyway: false, relays_ack: true))
+  end
+
   it 'never commits when the preflight finds an error' do
     allow(Import::CommitPreflight).to receive(:new)
       .and_return(instance_double(Import::CommitPreflight, call: Import::CommitPreflight::Result.new(errors: [{ code: 'x', message: 'dup team' }], warnings: [])))

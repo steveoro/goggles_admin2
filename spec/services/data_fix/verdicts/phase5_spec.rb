@@ -70,12 +70,13 @@ RSpec.describe DataFix::Verdicts::Phase5 do
 
     def issue(verdict, code) = verdict.issues.find { |row| row['code'] == code }
 
-    it 'blocks the relays left out of the staging, saying why and listing them; reviews the inconsistent printed bands', :aggregate_failures do
+    # (0.20.56: review, no more blocked: the commit summary asks to confirm the commit without them)
+    it 'reviews the relays left out of the staging, saying why and listing them, and the inconsistent printed bands', :aggregate_failures do
       verdict = relay_verdict(report)
 
-      expect(verdict).to be_blocked
+      expect(verdict).to be_review
       unresolved = issue(verdict, 'relay_category_unresolved')
-      expect(unresolved).to include('level' => 'blocked', 'count' => 2)
+      expect(unresolved).to include('level' => 'review', 'count' => 2)
       expect(unresolved['message']).to start_with('2 relay(s) not staged (category unknown: 1, gender unknown: 1)')
       expect(unresolved['details']).to eq(["1-S4X50SL-?-M NUOTO BETA BETA B 1'59.00 (category unknown)",
                                            "1-S4X50SL-160-199-? NUOTO GAMMA 2'10.00 (gender unknown): printed 160-199, age sum 170, computed 160-199"])
@@ -99,7 +100,7 @@ RSpec.describe DataFix::Verdicts::Phase5 do
 
       verdict = relay_verdict(report.merge('inconsistent' => 0))
 
-      expect(verdict.issues.pluck('code', 'level')).to eq([%w[relay_category_unresolved blocked]])
+      expect(verdict.issues.pluck('code', 'level')).to eq([%w[relay_category_unresolved review]])
     end
   end
 

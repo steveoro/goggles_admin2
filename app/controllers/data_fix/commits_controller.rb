@@ -73,8 +73,7 @@ module DataFix
       end
       return render_summary(:unprocessable_content) if @guards.needs_acknowledgement?
 
-      create_anyway = params[:create_anyway].to_s == '1'
-      preflight = Import::CommitPreflight.new(pipeline:, create_anyway:).call
+      preflight = Import::CommitPreflight.new(pipeline:, **confirmations).call
       unless preflight.ok?
         flash.now[:error] = I18n.t('data_fix.commit.refused_preflight')
         return render_summary(:unprocessable_content, preflight:)
@@ -83,7 +82,7 @@ module DataFix
       # (Ops.safely retries once on a busy SQLite DB)
       # (the failed check keys are kept for the commit report line)
       gate_record = gate.to_h.slice('status', 'computed_at').merge('acknowledged' => gate_ack, 'failed_checks' => gate.failed_checks.pluck('key'))
-      report = Ops.safely { create_report!(source_path:, file_path:, preflight:, acknowledged:, create_anyway:, gate: gate_record) }
+      report = Ops.safely { create_report!(source_path:, file_path:, preflight:, acknowledged:, gate: gate_record) }
       unless report
         flash[:error] = I18n.t('data_fix.commit.not_queued', error: 'ops DB busy')
         redirect_to(data_fix_commit_summary_path(file_path: source_path)) && return
@@ -123,16 +122,23 @@ module DataFix
       return redirect_to_summary(error: I18n.t('data_fix.commit.refused_guard', reason: guards.message)) unless guards.allowed?
 
       rehearsal = DataFix::CommitRehearsal.request!(source_path: @source_path, file_path: @file_path, user_id: current_user.id, drift_ack:,
-                                                    create_anyway: params[:create_anyway].to_s == '1')
+                                                    **confirmations)
       return redirect_to_summary(warning: I18n.t('data_fix_gate.rehearsal.busy')) unless rehearsal
 
       enqueue_rehearsal!(rehearsal)
       redirect_to_summary(notice: I18n.t('data_fix_gate.rehearsal.queued'))
     end
 
-    # GET data_fix/commit_rehearsal?file_path= (polled frame of the summary): the last rehearsal of the source.
+    # GET data_fix/commit_rehearsal?file_path= (frame of the summary, loading itself once and polled while a rehearsal is
+    # pending): the last rehearsal of the source, with the acknowledgements a new one needs (checked only when the
+    # button is enabled).
     def rehearsal
-      render(partial: 'data_fix/commit_summary/rehearsal', locals: { rehearsal: DataFix::CommitRehearsal.for(@source_path), file_path: @file_path })
+      last = DataFix::CommitRehearsal.for(@source_path)
+      unless last.pending?
+        guards = DataFix::Guards.check(:commit)
+        preflight = Import::CommitPreflight.new(pipeline:).call
+      end
+      render(partial: 'data_fix/commit_summary/rehearsal', locals: { rehearsal: last, file_path: @file_path, guards:, preflight: })
     end
 
     # GET data_fix/commit_rehearsal_sql?file_path=: the SQL text of the last rehearsal (a download, for reading only).
@@ -171,9 +177,12 @@ module DataFix
       Array(block.dig('snapshot', 'candidates')).count { |candidate| candidate['action'] == 'delete' }
     end
 
+    # The preflight errors the operator confirmed on the summary ({ create_anyway:, relays_ack: }).
+    def confirmations = Import::CommitPreflight.confirmations(params)
+
     def load_summary(preflight: nil)
       @summary = pipeline.summary
-      @preflight = preflight || Import::CommitPreflight.new(pipeline:, create_anyway: params[:create_anyway].to_s == '1').call
+      @preflight = preflight || Import::CommitPreflight.new(pipeline:, **confirmations).call
       @guards ||= DataFix::Guards.check(:commit, acknowledged: params[:drift_ack].to_s == '1')
       @commit_summary = DataFix::CommitSummary.new(pipeline:, summary: @summary)
       @ops_available = Ops.available?
@@ -193,12 +202,12 @@ module DataFix
       end
     end
 
-    def create_report!(source_path:, file_path:, preflight:, acknowledged:, create_anyway:, gate: nil)
+    def create_report!(source_path:, file_path:, preflight:, acknowledged:, gate: nil)
       Ops::CommitReport.create!(
         pipeline_source: pipeline.source_row, season_id: Ops::PipelineSource.season_id_for(source_path).nonzero?,
         source_base: pipeline.base, source_path:, status: 'queued', requested_by_user_id: current_user.id,
         requested_at: Time.current,
-        preflight: preflight.to_h.merge('drift_ack' => acknowledged, 'create_anyway' => create_anyway, 'file_path' => file_path,
+        preflight: preflight.to_h.merge('drift_ack' => acknowledged, **confirmations.stringify_keys, 'file_path' => file_path,
                                         'guards' => @guards.to_h, 'correction_gate' => gate),
         summary: DataFix::CommitSummary.new(pipeline:, summary: pipeline.summary).to_h
       )

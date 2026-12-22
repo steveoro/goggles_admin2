@@ -1,11 +1,11 @@
 -#
   Commit summary: the fresh Import::CommitPreflight (errors block the commit; an exact-name hit can be refreshed or
   overridden with "Create anyway"; a source extracted by an older version of the PDF extraction gets the button that
-  extracts its PDF again, DataFix::PdfReextractComponent). Locals: preflight, needs_create_anyway, file_path, source_path.
+  extracts its PDF again, DataFix::PdfReextractComponent; the relays left out of Step 5 are named). Locals: preflight, file_path, source_path.
 .card.mt-3#commit-summary-preflight
   .card-header.d-flex.align-items-center
     %strong= t('data_fix.commit_summary.preflight')
-    - if needs_create_anyway
+    - if preflight.exact_names?
       = button_to(t('data_fix.commit_summary.refresh_matches'), data_fix_refresh_matches_path,
                   method: :post, params: { file_path: }, class: 'btn btn-sm btn-outline-primary', form_class: 'ms-auto')
   .card-body
@@ -27,3 +27,8 @@
             - if row[:message].present?
               %span.text-body-secondary — #{row[:message]}
             = render(DataFix::PdfReextractComponent.new(source_path:, id: 'commit-summary-pdf-reextract')) if row[:code].to_s == 'pdf_extraction_outdated'
+            - if row[:code].to_s == 'relays_not_staged' && row[:details].present?
+              %details
+                %summary= t('data_fix.commit_summary.relays_left_out')
+                - names_locals = { names: row[:details], count: row[:count].to_i, id: 'commit-summary-relays-left-out' }
+                = render(partial: 'data_fix/commit_summary/relay_names', locals: names_locals)

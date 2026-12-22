@@ -1,0 +1,11 @@
+-#
+  The relays left out of Step 5, one per line ("<program> <team> <time> (category unknown)"), as the preflight names
+  them (the first ones only: +count+ is their total). Locals: names, count, id (optional).
+:ruby
+  names = Array(names)
+  more = count - names.size
+%ul.mb-1{ id: local_assigns[:id] }
+  - names.each do |name|
+    %li= name
+- if more.positive? && names.any?
+  %p.mb-1.text-body-secondary= t('data_fix.commit_summary.more', count: more)

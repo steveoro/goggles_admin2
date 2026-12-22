@@ -13,7 +13,8 @@ module Import
   # - category and gender of every program resolvable; a relay program by Import::Committers::RelayPrograms, as Main
   #   reads it (nothing computes a relay category at commit any more: an unresolvable one is an error);
   # - no relay left out of the staging because its category or gender is unknown ('_meta.populate.relay_categories',
-  #   Phase5::DataIntegrator#relay_categories_report: the commit would silently miss it);
+  #   Phase5::DataIntegrator#relay_categories_report: the commit would silently miss it), downgraded to a warning by
+  #   +relays_ack+ (0.20.56: the operator confirmed the commit without those relays);
   # - the overwrite snapshot of the current version (DataFix::OverwriteMetadata.outdated_snapshot_error) and still valid
   #   (DataFix::IndividualResultOverwriteReconciler.commit_plan_for), its deletions and merge sources not referenced
   #   by a season score or a record (Import::Committers::ResultReferences): Main refuses all three before writing;
@@ -38,8 +39,21 @@ module Import
   # Runs in the Phase 5 verdict, on the commit summary page and again at commit job start.
   #
   class CommitPreflight # rubocop:disable Metrics/ClassLength
+    # The codes of the exact-name check, confirmed by +create_anyway+.
+    EXACT_NAME_CODES = %w[existing_team_name existing_swimmer_name].freeze
+    # The code of the relays left out of the staging, confirmed by +relays_ack+.
+    RELAYS_NOT_STAGED = 'relays_not_staged'
+
     Result = Data.define(:errors, :warnings) do
       def ok? = errors.empty?
+
+      # What the operator may confirm, already confirmed (a warning) or not (an error): the exact-name hits (true /
+      # false) and the row of the relays left out (nil when none).
+      def exact_names? = (errors + warnings).any? { |row| EXACT_NAME_CODES.include?(row[:code]) }
+      def relays_left_out = (errors + warnings).find { |row| row[:code] == RELAYS_NOT_STAGED }
+
+      # The errors no confirmation covers: the commit stays refused until they are fixed.
+      def blocking_errors = errors.reject { |row| [*EXACT_NAME_CODES, RELAYS_NOT_STAGED].include?(row[:code]) }
 
       def to_h
         { 'errors' => errors.map { |row| row.transform_keys(&:to_s) }, 'warnings' => warnings.map { |row| row.transform_keys(&:to_s) } }
@@ -47,15 +61,25 @@ module Import
     end
 
     GENDER_CODES = %w[M F X].freeze
+    # The errors an operator may confirm on the commit summary: the keywords of #initialize, the names of the request
+    # params and the keys stored on the commit report and on the rehearsal request.
+    CONFIRMATIONS = %i[create_anyway relays_ack].freeze
 
-    attr_reader :pipeline, :create_anyway
+    attr_reader :pipeline, :create_anyway, :relays_ack
+
+    # { create_anyway:, relays_ack: } (true / false) read from the request params ('1') or from a stored Hash (true).
+    def self.confirmations(values)
+      CONFIRMATIONS.index_with { |key| %w[1 true].include?(values[key.to_s].to_s) }
+    end
 
     # == Params
     # - pipeline: the DataFix::Pipeline of the source;
-    # - create_anyway: true when the operator confirmed the creation of entities whose exact names already exist.
-    def initialize(pipeline:, create_anyway: false)
+    # - create_anyway: true when the operator confirmed the creation of entities whose exact names already exist;
+    # - relays_ack: true when the operator confirmed the commit without the relays Phase 5 left out.
+    def initialize(pipeline:, create_anyway: false, relays_ack: false)
       @pipeline = pipeline
       @create_anyway = create_anyway
+      @relays_ack = relays_ack
       @errors = []
       @warnings = []
     end
@@ -233,7 +257,8 @@ module Import
     end
 
     # The relays Phase 5 left out of the staging because their category or gender is unknown (Import::RelayCategory,
-    # Import::RelayGender): the commit would miss them without a word.
+    # Import::RelayGender): the commit would miss them without a word, so it asks for the operator's confirmation
+    # (+relays_ack+). A FICR crawl may give relays with a team and a time only: nothing in the source can fix those.
     def check_relays_not_staged
       report = pipeline.phase_meta(5).dig('populate', 'relay_categories')
       count = report.is_a?(Hash) ? report['not_staged'].to_i : 0
@@ -242,8 +267,11 @@ module Import
       details = Array(report['unresolved_relays']).filter_map do |relay|
         "#{relay['program_key']} #{relay['team']} #{relay['timing']} (#{relay['reason']} unknown)".squish if relay.is_a?(Hash)
       end
-      error!(:relays_not_staged, "#{count} relay(s) left out of Step 5 (category or gender unknown): use the result PDF, or set the " \
-                                 "category / the members' gender in the source or in Step 3, then rebuild Step 5", count:, phase: 5, details:)
+      left_out = "#{count} relay(s) left out of Step 5 (category or gender unknown)"
+      return warning!(:relays_not_staged, "#{left_out}: not saved, as confirmed", count:, phase: 5, details:) if relays_ack
+
+      error!(:relays_not_staged, "#{left_out}: confirm the commit without them, or fix them (the result PDF, or the category / the " \
+                                 "members' gender in the source or in Step 3) and rebuild Step 5", count:, phase: 5, details:)
     end
 
     # The individual-result overwrite block, checked as Import::Committers::Main checks it before writing (only with

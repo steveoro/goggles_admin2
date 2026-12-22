@@ -113,7 +113,7 @@ en:
           reason_gender: gender unknown
           facts: '(printed %{printed}, age sum %{age_sum}, computed %{computed})'
           unresolved_title: '%{count} relay(s) left out of the staging'
-          unresolved_help: Not staged, so not committed. Use the result PDF, or set the category or the members' gender in the source or in Step 3, then rebuild Step 5.
+          unresolved_help: Not staged, so not committed. Use the result PDF, or set the category or the members' gender in the source or in Step 3, then rebuild Step 5; or confirm on the commit summary to commit without them.
           inconsistent_title: '%{count} relay(s) whose printed category does not fit the members'' ages'
           inconsistent_help: They are staged with the printed category. Check the members' years of birth in Step 3 and the category printed in the source.
           ambiguous_title: '%{count} group(s) of relays matching several stored relays'

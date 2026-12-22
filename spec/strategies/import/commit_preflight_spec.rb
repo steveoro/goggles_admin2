@@ -84,6 +84,24 @@ RSpec.describe Import::CommitPreflight do
       expect(error[:message]).to include('2 relay(s) left out of Step 5', 'rebuild Step 5')
     end
 
+    it 'is a warning, naming the same relays, once the operator confirmed the commit without them (relays_ack, 0.20.56)', :aggregate_failures do
+      write_relay_report!('not_staged' => 1, 'unresolved_relays' => [{ 'program_key' => '1-M4X50MI-?-X', 'team' => 'NUOTO BETA', 'timing' => "1'59.00",
+                                                                       'reason' => 'category' }])
+      result = described_class.new(pipeline:, relays_ack: true).call
+
+      expect(result).to be_ok
+      expect(result.warnings.sole).to include(code: 'relays_not_staged', count: 1, phase: 5,
+                                              details: ["1-M4X50MI-?-X NUOTO BETA 1'59.00 (category unknown)"])
+    end
+
+    it 'does not relax any other error' do
+      write_relay_report!('not_staged' => 1)
+      payload = JSON.parse(File.read(pipeline.phase_path(5)))
+      payload['programs'] << program(category: 'WHAT', relay: true)
+      File.write(pipeline.phase_path(5), JSON.generate(payload))
+      expect(codes(described_class.new(pipeline: pipeline.reload!, relays_ack: true).call.errors)).to eq(['relay_category_unresolved'])
+    end
+
     it 'says nothing when every relay was staged' do
       write_relay_report!('not_staged' => 0, 'inconsistent' => 3)
       expect(described_class.new(pipeline:).call).to be_ok

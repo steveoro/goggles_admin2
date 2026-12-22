@@ -211,7 +211,8 @@ pipeline.refresh_new_entities!           # re-resolves only the nil-id teams / s
   verify, individual overwrite, relay overwrite, ranks. Applied by `Committers::RelayOverwrite` (plan re-checked against a
   fresh discovery; stale entries refused; `RelayResultReferences::TABLES` is empty today). Preflight errors
   `relay_overwrite_snapshot_outdated`, `relay_overwrite_snapshot_invalid`, `relay_overwrite_deletions_referenced`, plus
-  `relay_category_unresolved` and `relays_not_staged` (a relay left out of the staging); warnings
+  `relay_category_unresolved` and `relays_not_staged` (a relay left out of the staging; a warning with `relays_ack`,
+  `Import::CommitPreflight::CONFIRMATIONS`, 0.20.56); warnings
   `relay_overwrite_purge_inactive`, `relay_overwrite_review_required`. Verdict issues `relay_overwrite_selected`,
   `relay_overwrite_correction_inactive`, `relay_overwrite_undecided`, `relay_overwrite_duplicate_risk` (review),
   `relay_overwrite_deletions_inactive` (info). `VERDICT_VERSION` is 4. Phase 5 counters: `_meta.populate` keys

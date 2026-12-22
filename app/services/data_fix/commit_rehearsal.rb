@@ -22,7 +22,7 @@ module DataFix
   # whose inputs (phase files, staging rows, DB generation) changed since its request.
   #
   # == Usage
-  #   rehearsal = DataFix::CommitRehearsal.request!(source_path:, file_path:, user_id:, drift_ack:, create_anyway:)
+  #   rehearsal = DataFix::CommitRehearsal.request!(source_path:, file_path:, user_id:, drift_ack:, create_anyway:, relays_ack:)
   #   DataFix::CommitRehearsal.for(source_path).perform(job_id:) { |rehearsal, progress| ... } # (DataFixCommitJob)
   #
   class CommitRehearsal
@@ -44,13 +44,13 @@ module DataFix
 
     # Stores a queued request (replacing the last rehearsal and its SQL). Returns the CommitRehearsal, or nil without
     # the ops DB or while another rehearsal of the source is pending.
-    def self.request!(source_path:, file_path:, user_id:, drift_ack: false, create_anyway: false)
+    def self.request!(source_path:, file_path:, user_id:, drift_ack: false, create_anyway: false, relays_ack: false)
       current = self.for(source_path)
       return nil if current.pending? || !Ops.available?
 
       payload = { 'status' => 'queued', 'source_path' => source_path.to_s, 'file_path' => file_path.to_s, 'requested_by_user_id' => user_id,
                   'requested_at' => Time.current.utc.iso8601, 'drift_ack' => drift_ack == true, 'create_anyway' => create_anyway == true,
-                  'inputs_digest' => inputs_digest(source_path) }
+                  'relays_ack' => relays_ack == true, 'inputs_digest' => inputs_digest(source_path) }
       Ops.safely do
         Ops::Snapshot.where(key: sql_key(source_path)).delete_all
         new(source_path, payload).tap(&:save!)
@@ -82,7 +82,7 @@ module DataFix
     def file_path = payload['file_path'].presence || source_path
     def requested_by_user_id = payload['requested_by_user_id']
     def drift_ack? = payload['drift_ack'] == true
-    def create_anyway? = payload['create_anyway'] == true
+    def relays_ack? = payload['relays_ack'] == true
     def error = payload['error']
     def checks = Array(payload['checks'])
     # The in-transaction checks of a finished rehearsal that found something (count above 0).
@@ -178,7 +178,7 @@ module DataFix
       return I18n.t('data_fix.commit.job_refused_guard', reason: guards.message) unless guards.allowed?
 
       pipeline = DataFix::Pipeline.for(source_path, progress: Import::Progress::Null.new, actor: :auto)
-      check = Import::CommitPreflight.new(pipeline:, create_anyway: create_anyway?).call
+      check = Import::CommitPreflight.new(pipeline:, **Import::CommitPreflight.confirmations(payload)).call
       I18n.t('data_fix.commit.job_refused_preflight', errors: check.errors.map { |row| row[:message] || row[:code] }.join(' • ')) unless check.ok?
     end
 

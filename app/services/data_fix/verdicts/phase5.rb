@@ -9,12 +9,13 @@ module DataFix
     # differing from the source rows (parity); one swimmer staged twice in a program ('swimmer_twice_in_program',
     # DataFix::SharedSwimmerIds.twice_in_a_program); staged rows matching several existing results of the same swimmer in a
     # program (Import::Phase5Populator#bind_remaining_rows_by_swimmer!: 'ambiguous_mir_bindings', never bound);
-    # programs flagged by DataFix::IssueDetector (today's Step 5 gate); relays left out of the staging because their
-    # category or gender is unknown ('relay_category_unresolved', from '_meta.populate.relay_categories': such a
-    # relay is never counted by the parity check, and the preflight error saying the same is not listed again);
-    # nothing staged for a result-bearing source; Import::CommitPreflight errors (among them an outdated overwrite
-    # snapshot, deletions of referenced results and out-of-date ranks: 'preflight_ranks_stale').
-    # Review: relays printed under a category their members' age sum does not fit ('relay_category_inconsistent', any
+    # programs flagged by DataFix::IssueDetector (today's Step 5 gate); nothing staged for a result-bearing source;
+    # Import::CommitPreflight errors (among them an outdated overwrite snapshot, deletions of referenced results and
+    # out-of-date ranks: 'preflight_ranks_stale').
+    # Review: relays left out of the staging because their category or gender is unknown ('relay_category_unresolved',
+    # from '_meta.populate.relay_categories': such a relay is never counted by the parity check, and the preflight error
+    # saying the same is not listed again; the commit summary asks to confirm the commit without them, 0.20.56);
+    # relays printed under a category their members' age sum does not fit ('relay_category_inconsistent', any
     # source: the printed category is kept); overwrite actions that act with the current modes (corrections with
     # correction on, deletions with purge on) and corrections marked while correction is off; partial duplicate
     # matches found by the auto-verify; programs
@@ -75,12 +76,12 @@ module DataFix
         blocked!(:parity, count: mismatched.size, details: mismatched) if mismatched.any?
       end
 
-      # '_meta.populate.relay_categories' (Phase5::DataIntegrator#relay_categories_report): the relays left out of the
-      # staging block (their category or gender is unknown); the printed categories that the members' age sum does not
-      # fit are listed for review.
+      # '_meta.populate.relay_categories' (Phase5::DataIntegrator#relay_categories_report), both for review: the relays
+      # left out of the staging (their category or gender is unknown: fixed, or left out of the commit by the operator's
+      # confirmation) and the printed categories that the members' age sum does not fit.
       def check_relay_categories(populate)
         report = RelayCategoryReport.new(populate['relay_categories'])
-        blocked!(:relay_category_unresolved, count: report.not_staged, message: report.not_staged_message, details: report.unresolved_details)
+        review!(:relay_category_unresolved, count: report.not_staged, message: report.not_staged_message, details: report.unresolved_details)
         review!(:relay_category_inconsistent, count: report.inconsistent, details: report.inconsistent_details)
       end
 

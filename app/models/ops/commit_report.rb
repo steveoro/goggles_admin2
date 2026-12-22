@@ -13,7 +13,7 @@ module Ops
   # - status (STATUSES): queued -> running -> committed | committed_archive_failed | failed; refused when the
   #   job refused to start (not queued any more, no requesting user, guards or preflight);
   # - requested_by_user_id, requested_at, started_at, finished_at, job_id;
-  # - preflight (the POST-time preflight, incl. 'drift_ack' / 'create_anyway'), summary (counts shown on the
+  # - preflight (the POST-time preflight, incl. 'drift_ack' / 'create_anyway' / 'relays_ack'), summary (counts shown on the
   #   commit summary), stats (Import::Committers::Main#stats), error_message, archive_error, first_error_phase;
   # - log_rel_path, sql_rel_path (relative to the crawler data root), sql_script_id (Ops::SqlScript), done_dir,
   #   meeting_id; health_run_ids ({ group => Ops::HealthRun id }), post_commit_checks (legacy JSON report);

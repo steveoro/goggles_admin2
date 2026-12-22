@@ -80,7 +80,7 @@ it:
         relay_overwrite_undecided: 'Staffette esistenti che la riconciliazione non ha potuto abbinare a una staffetta della sorgente della stessa squadra (mantenute): controllarle'
         relay_overwrite_duplicate_risk: 'Staffette esistenti mantenute mentre il commit crea una staffetta della stessa squadra e con lo stesso tempo in un altro programma: correggerle, eliminarle o controllarle'
         partial_duplicates: Possibili duplicati (tempo diverso)
-        relay_category_unresolved: "Staffette escluse dallo Step 5, categoria o sesso sconosciuti: usare il PDF dei risultati, oppure indicare la categoria / il sesso dei frazionisti nella sorgente o nello Step 3, poi ricostruire lo Step 5"
+        relay_category_unresolved: "Staffette escluse dallo Step 5, categoria o sesso sconosciuti: usare il PDF dei risultati, oppure indicare la categoria / il sesso dei frazionisti nella sorgente o nello Step 3, poi ricostruire lo Step 5; oppure confermare nel riepilogo commit di procedere senza"
         relay_category_inconsistent: "Staffette stampate in una categoria non compatibile con l'età dei frazionisti (resta quella stampata): controllarle"
         ranks_recomputed: Posizioni ricalcolate dai tempi (le posizioni stampate non corrispondevano)
         ranks_unverified: 'Posizioni non verificate: il programma nel DB ha risultati validi assenti dalla sorgente (mantenute quelle stampate)'
@@ -92,7 +92,7 @@ it:
         preflight_program_event_missing: Programmi senza evento
         preflight_category_unresolved: Categorie sconosciute
         preflight_relay_category_unresolved: 'Programmi staffetta senza una categoria staffetta della stagione: il commit li rifiuta (ricostruire lo Step 5)'
-        preflight_relays_not_staged: "Staffette escluse dallo Step 5, categoria o sesso sconosciuti: usare il PDF dei risultati, oppure indicare la categoria / il sesso dei frazionisti nella sorgente o nello Step 3, poi ricostruire lo Step 5"
+        preflight_relays_not_staged: 'Staffette escluse dallo Step 5, categoria o sesso sconosciuti: il commit non le salva'
         preflight_gender_unresolved: Sesso sconosciuto
         preflight_overwrite_snapshot_invalid: Selezione di sovrascrittura non aggiornata
         preflight_overwrite_snapshot_outdated: 'Azioni di riconciliazione salvate da una versione precedente: aprire lo Step 5 o il riepilogo commit per ricostruirle'
@@ -256,6 +256,11 @@ it:
       preflight_warnings: Avvisi
       refresh_matches: Aggiorna abbinamenti
       create_anyway: Crea comunque (ho controllato questi nomi)
+      relays_ack:
+        one: 'Esegui il commit senza la staffetta esclusa dallo Step 5: non verrà salvata'
+        other: 'Esegui il commit senza le %{count} staffette escluse dallo Step 5: non verranno salvate'
+      relays_ack_help: Quando esce il PDF dei risultati, reimportare il meeting da quello per aggiungerle.
+      relays_left_out: Staffette escluse
       not_ready: 'Non pronto per il commit: %{stage}.'
       ready: Pronto per il commit.
       commit: Commit
@@ -299,6 +304,9 @@ it:
       queued_text: In attesa del worker della pipeline…
       running_text: Commit in corso…
       committed_text: "Il DB locale è aggiornato e lo script SQL è nell'Outbox."
+      relays_left_out:
+        one: '1 staffetta esclusa da questo commit, come confermato (categoria o sesso sconosciuti)'
+        other: '%{count} staffette escluse da questo commit, come confermato (categoria o sesso sconosciuti)'
       failed_text: 'Il commit è fallito: non è stato salvato nulla.'
       refused_text: Il commit non è partito.
       requested: Richiesto

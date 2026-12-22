@@ -2,13 +2,14 @@
   Commit rehearsal card of the commit summary (plan phase E, DataFix::CommitRehearsal): the button (operator click,
   POST data_fix/rehearse_commit), then the last rehearsal: state, statement counts by table, stats, in-transaction
   checks, error, SQL download. The summary renders it with its +src+ (polling: true) inside its own live-frames
-  container (reloaded while a rehearsal is pending); DataFix::CommitsController#rehearsal answers without +src+.
-  Locals: rehearsal, file_path, polling (optional), guards and needs_create_anyway (optional: the button's
-  acknowledgements, as on the Commit form).
+  container (it loads itself once, then again while a rehearsal is pending); DataFix::CommitsController#rehearsal
+  answers without +src+. Locals: rehearsal, file_path, polling (optional), guards and preflight (the button's
+  acknowledgements, as on the Commit form; nil while a rehearsal is pending: the button is disabled).
 :ruby
   status_css = { 'queued' => 'text-bg-info', 'running' => 'text-bg-primary', 'rehearsed' => 'text-bg-success', 'failed' => 'text-bg-danger',
                  'refused' => 'text-bg-secondary' }
   guards = local_assigns[:guards]
+  preflight = local_assigns[:preflight]
   stats = rehearsal.stats
   statements = rehearsal.statements
   totals = %w[insert update delete].index_with { |verb| statements.values.sum { |row| row[verb].to_i } }
@@ -43,10 +44,14 @@
           .form-check
             = check_box_tag(:drift_ack, '1', false, class: 'form-check-input', id: 'rehearsal-drift-ack')
             = label_tag('rehearsal-drift-ack', t('data_fix.commit_summary.drift_ack'), class: 'form-check-label')
-        - if local_assigns[:needs_create_anyway]
+        - if preflight&.exact_names?
           .form-check
             = check_box_tag(:create_anyway, '1', false, class: 'form-check-input', id: 'rehearsal-create-anyway')
             = label_tag('rehearsal-create-anyway', t('data_fix.commit_summary.create_anyway'), class: 'form-check-label')
+        - if (relays_left_out = preflight&.relays_left_out)
+          .form-check
+            = check_box_tag(:relays_ack, '1', false, class: 'form-check-input', id: 'rehearsal-relays-ack', required: true)
+            = label_tag('rehearsal-relays-ack', t('data_fix.commit_summary.relays_ack', count: relays_left_out[:count]), class: 'form-check-label')
         = form.button(type: :submit, class: 'btn btn-outline-primary', id: 'btn-commit-rehearse', disabled: rehearsal.pending?) do
           %i.fa-solid.fa-flask{ 'aria-hidden': 'true' }
           = t('data_fix_gate.rehearsal.button')

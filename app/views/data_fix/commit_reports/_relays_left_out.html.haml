@@ -1,0 +1,10 @@
+-#
+  The relays Step 5 left out of the staging and the operator confirmed at the Commit click (Ops::CommitReport#preflight:
+  the 'relays_not_staged' warning, 0.20.56): the commit saved nothing of them. Nothing for any other report. Locals: report.
+:ruby
+  row = Array(report.preflight.to_h['warnings']).find { |warning| warning.is_a?(Hash) && warning['code'] == 'relays_not_staged' }
+- if row
+  %details.small.mb-2#commit-report-relays-left-out
+    %summary.text-warning-emphasis
+      %strong= t('data_fix.commit_report.relays_left_out', count: row['count'].to_i)
+    = render(partial: 'data_fix/commit_summary/relay_names', locals: { names: row['details'], count: row['count'].to_i })

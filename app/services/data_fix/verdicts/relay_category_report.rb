@@ -24,7 +24,7 @@ module DataFix
       def not_staged_message
         "#{not_staged} relay(s) not staged (category unknown: #{@report['unresolved'].to_i}, gender unknown: " \
           "#{@report['gender_unresolved'].to_i}): use the result PDF, or set the category / the members' gender in the source " \
-          'or in Step 3, then rebuild Step 5'
+          'or in Step 3, then rebuild Step 5; or confirm on the commit summary to commit without them'
       end
 
       def unresolved_details = details_of('unresolved_relays')

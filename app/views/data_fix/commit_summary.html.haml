@@ -2,10 +2,8 @@
   Commit summary (native Bootstrap 5, phase 09): what the commit will do, a fresh preflight and one Commit button
   (same POST data_fix/commit_phase6 as the Step 5 button).
 :ruby
-  exact_name_codes = %w[existing_team_name existing_swimmer_name]
-  needs_create_anyway = params[:create_anyway].to_s == '1' || @preflight.errors.any? { |row| exact_name_codes.include?(row[:code]) }
-  other_errors = @preflight.errors.reject { |row| exact_name_codes.include?(row[:code]) }
-  commit_disabled = !@ops_available || @guard_blocked || other_errors.any?
+  relays_left_out = @preflight.relays_left_out
+  commit_disabled = !@ops_available || @guard_blocked || @preflight.blocking_errors.any?
   stage_label = t("data_fix.commit_summary.stages.#{@summary.stage}", default: @summary.stage.humanize)
   stage_text = @summary.ready? ? t('data_fix.commit_summary.ready') : t('data_fix.commit_summary.not_ready', stage: stage_label)
 .container-fluid#data-fix-commit-summary
@@ -27,7 +25,7 @@
       = link_to(t('data_fix.commit.refused_guard_link'), db_sync_path, class: 'btn btn-sm btn-outline-danger') if respond_to?(:db_sync_path)
 
   = render(partial: 'data_fix/commit_summary/overview', locals: { commit_summary: @commit_summary })
-  - preflight_locals = { preflight: @preflight, needs_create_anyway:, file_path: @file_path, source_path: @source_path }
+  - preflight_locals = { preflight: @preflight, file_path: @file_path, source_path: @source_path }
   = render(partial: 'data_fix/commit_summary/preflight', locals: preflight_locals)
 
   -# (plan phase E) correction gate: computed lazily (GET data_fix/commit_gate, cached by its inputs)
@@ -47,10 +45,15 @@
           = check_box_tag(:drift_ack, '1', params[:drift_ack].to_s == '1', class: 'form-check-input', id: 'commit-drift-ack')
           = label_tag('commit-drift-ack', t('data_fix.commit_summary.drift_ack'), class: 'form-check-label')
           .small.text-body-secondary= @guards.message
-      - if needs_create_anyway
+      - if @preflight.exact_names?
         .form-check
           = check_box_tag(:create_anyway, '1', params[:create_anyway].to_s == '1', class: 'form-check-input', id: 'commit-create-anyway')
           = label_tag('commit-create-anyway', t('data_fix.commit_summary.create_anyway'), class: 'form-check-label')
+      - if relays_left_out
+        .form-check
+          = check_box_tag(:relays_ack, '1', params[:relays_ack].to_s == '1', class: 'form-check-input', id: 'commit-relays-ack', required: true)
+          = label_tag('commit-relays-ack', t('data_fix.commit_summary.relays_ack', count: relays_left_out[:count]), class: 'form-check-label fw-semibold')
+          .small.text-body-secondary= t('data_fix.commit_summary.relays_ack_help')
       = form.button(type: :submit, class: 'btn btn-success ms-auto', disabled: commit_disabled, id: 'btn-commit-summary') do
         %i.fa-solid.fa-database{ 'aria-hidden': 'true' }
         = t('data_fix.commit_summary.commit')
@@ -59,4 +62,4 @@
   - if @rehearsal
     %div{ data: { controller: 'live-frames', live_frames_interval_value: 2000 } }
       = render(partial: 'data_fix/commit_summary/rehearsal',
-               locals: { rehearsal: @rehearsal, file_path: @file_path, polling: true, guards: @guards, needs_create_anyway: })
+               locals: { rehearsal: @rehearsal, file_path: @file_path, polling: true, guards: @guards, preflight: @preflight })

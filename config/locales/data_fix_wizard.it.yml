@@ -113,7 +113,7 @@ it:
           reason_gender: sesso sconosciuto
           facts: '(stampata %{printed}, somma età %{age_sum}, calcolata %{computed})'
           unresolved_title: '%{count} staffetta/e escluse dallo staging'
-          unresolved_help: Non sono in staging, quindi non vengono salvate. Usa il PDF dei risultati, oppure imposta la categoria o il sesso dei componenti nella sorgente o nel Passo 3, poi ricostruisci il Passo 5.
+          unresolved_help: Non sono in staging, quindi non vengono salvate. Usa il PDF dei risultati, oppure imposta la categoria o il sesso dei componenti nella sorgente o nel Passo 3, poi ricostruisci il Passo 5; oppure conferma nel riepilogo commit di procedere senza.
           inconsistent_title: '%{count} staffetta/e con categoria stampata non coerente con le età dei componenti'
           inconsistent_help: Sono in staging con la categoria stampata. Controlla gli anni di nascita dei componenti nel Passo 3 e la categoria stampata nella sorgente.
           ambiguous_title: '%{count} gruppo/i di staffette che corrispondono a più staffette registrate'

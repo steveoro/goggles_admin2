@@ -18,7 +18,8 @@ module Import
   #    an "absolute" token (UNDIVIDED_TOKENS: Go&Swim writes 'A' for the relays ranked "assoluti");
   # 3. nothing printed (or nothing valid) and a year of birth for every member: the band of the age sum (source
   #    'computed'), a real code of the season (never a non-DB code like "X171");
-  # 4. anything else is 'unresolved' (code nil): Phase 5 does not stage the relay and its verdict is blocked.
+  # 4. anything else is 'unresolved' (code nil): Phase 5 does not stage the relay and its verdict asks for a review (the
+  #    commit leaves it out only when the operator confirms it).
   #
   # The members' ages are taken at .age_reference_year (AGE_REFERENCE).
   #

@@ -238,6 +238,12 @@ RSpec.describe DataFix::CommitRunner do
       expect(described_class).not_to have_received(:new)
     end
 
+    it 'passes the confirmation of the relays left out to the preflight (0.20.56)' do
+      DataFix::CommitRehearsal.request!(source_path: src_path, file_path: src_path, user_id: user.id, relays_ack: true)
+      DataFixCommitJob.perform_now(rehearsal_source: src_path)
+      expect(Import::CommitPreflight).to have_received(:new).with(hash_including(create_anyway: false, relays_ack: true))
+    end
+
     it 'runs a request once (a second perform finds it no longer queued)' do
       DataFix::CommitRehearsal.request!(source_path: src_path, file_path: src_path, user_id: user.id)
       allow(described_class).to receive(:new).and_call_original

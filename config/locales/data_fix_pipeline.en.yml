@@ -80,7 +80,7 @@ en:
         relay_overwrite_undecided: 'Existing relays the reconciliation could not pair with a source relay of their team (kept): check them'
         relay_overwrite_duplicate_risk: 'Existing relays kept while the commit creates a relay of the same team and time in another program: correct, delete or check them'
         partial_duplicates: Possible duplicates (different timing)
-        relay_category_unresolved: "Relays left out of Step 5, category or gender unknown: use the result PDF, or set the category / the members' gender in the source or in Step 3, then rebuild Step 5"
+        relay_category_unresolved: "Relays left out of Step 5, category or gender unknown: use the result PDF, or set the category / the members' gender in the source or in Step 3, then rebuild Step 5; or confirm on the commit summary to commit without them"
         relay_category_inconsistent: "Relays printed under a category their members' ages do not fit (the printed category is kept): check them"
         ranks_recomputed: Ranks recomputed from the times (the printed ranks did not match)
         ranks_unverified: 'Ranks not checked: the DB program holds valid results the source lacks (printed ranks kept)'
@@ -92,7 +92,7 @@ en:
         preflight_program_event_missing: Programs without an event
         preflight_category_unresolved: Unknown categories
         preflight_relay_category_unresolved: 'Relay programs without a relay category of the season: the commit refuses them (rebuild Step 5)'
-        preflight_relays_not_staged: "Relays left out of Step 5, category or gender unknown: use the result PDF, or set the category / the members' gender in the source or in Step 3, then rebuild Step 5"
+        preflight_relays_not_staged: 'Relays left out of Step 5, category or gender unknown: the commit does not save them'
         preflight_gender_unresolved: Unknown genders
         preflight_overwrite_snapshot_invalid: Overwrite selection out of date
         preflight_overwrite_snapshot_outdated: 'Reconciliation actions saved by an older version: open Step 5 or the commit summary to rebuild them'
@@ -256,6 +256,11 @@ en:
       preflight_warnings: Warnings
       refresh_matches: Refresh matches
       create_anyway: Create anyway (I checked these names)
+      relays_ack:
+        one: 'Commit without the relay left out of Step 5: it will not be saved'
+        other: 'Commit without the %{count} relays left out of Step 5: they will not be saved'
+      relays_ack_help: When the result PDF is published, re-import the meeting from it to add them.
+      relays_left_out: Relays left out
       not_ready: 'Not ready to commit: %{stage}.'
       ready: Ready to commit.
       commit: Commit
@@ -299,6 +304,9 @@ en:
       queued_text: Waiting for the pipeline worker…
       running_text: Committing…
       committed_text: The local DB is committed and the SQL script is in the Outbox.
+      relays_left_out:
+        one: '1 relay left out of this commit, as confirmed (category or gender unknown)'
+        other: '%{count} relays left out of this commit, as confirmed (category or gender unknown)'
       failed_text: 'The commit failed: nothing was committed.'
       refused_text: The commit was not started.
       requested: Requested
