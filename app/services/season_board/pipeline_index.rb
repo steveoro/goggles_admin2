@@ -48,9 +48,12 @@ module SeasonBoard
       :source_id, :base, :source_path, :stage, :stage_reason, :review_phase, :review_count, :new_teams, :new_swimmers, :held,
       :preparing, :verdict_count, :fresh, :edited_recorded, :stale_phases, :db_behind, :collision_bases, :last_run,
       :failed, :source_changed, :failed_phase, :failed_message, :highest_phase, :leased, :newest_file_at, :prepare_queued,
-      :verdict_version_behind
+      :verdict_version_behind, :changed_since_run
     ) do
-      def initialize(leased: false, newest_file_at: nil, prepare_queued: false, verdict_version_behind: false, **) = super
+      def initialize(leased: false, newest_file_at: nil, prepare_queued: false, verdict_version_behind: false, # rubocop:disable Metrics/ParameterLists
+                     changed_since_run: false, **)
+        super
+      end
 
       def held? = held
       def preparing? = preparing
@@ -67,6 +70,23 @@ module SeasonBoard
 
       # The source failed, but its file changed since (the planner may prepare it again).
       def failed_but_changed? = failed && source_changed
+
+      # == The catch-up of a year pair (0.20.53, SeasonBoard::CatchUp)
+
+      # Ready up to step 4: in review at step 5, whose Phase 5 (the staging rows) is not built yet.
+      def awaiting_turn? = needs_review? && review_step == 5 && highest_phase.to_i < 5
+
+      # Phase 5 is blocked by import_key collisions with other sources (it waits for their commit).
+      def collision_wait? = Array(collision_bases).any?
+
+      # The last prepare stopped after Phase 1: the meeting already holds results (DataFixPrepareJob +stop_if_imported+).
+      def imported_stop? = last_run&.status == 'refused' && last_run.error.to_s.start_with?('already_imported')
+
+      # ... and no file of the source changed since: a re-import, done by hand.
+      def already_imported? = imported_stop? && !changed_since_run
+
+      # ... but a file of the source changed since (prepared again).
+      def imported_but_changed? = imported_stop? && changed_since_run
 
       # Every verdict clean and fresh.
       def ready_to_commit? = !preparing && stage == 'ready_to_commit' && fresh
@@ -185,7 +205,7 @@ module SeasonBoard
         failed:, source_changed: failed && source_changed?(row, run, source), failed_phase: failed_phase(run, verdicts),
         failed_message: failed_message(run, verdicts), highest_phase: source.phase, leased: row.leased_by_job?,
         newest_file_at: covered_mtime(row, source, source.phase_paths.keys.max), prepare_queued: prepare_queued?(row, run),
-        verdict_version_behind: verdicts.any? { |verdict| version_behind?(verdict) }
+        verdict_version_behind: verdicts.any? { |verdict| version_behind?(verdict) }, changed_since_run: newer_than?(source, run&.finished_at)
       )
     end
 

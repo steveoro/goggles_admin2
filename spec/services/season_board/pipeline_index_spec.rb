@@ -178,6 +178,55 @@ RSpec.describe SeasonBoard::PipelineIndex do
     expect(facts).to have_attributes(preparing?: true, leased?: true)
   end
 
+  describe 'the catch-up of a year pair (0.20.53)' do
+    def fresh_facts = described_class.new(season_id: 262).for_entry(SeasonBoard::DiskIndex.new(season_id: 262, data_dir:).for(fin_id))
+
+    def phase_files!(phases)
+      phases.each { |phase| PhaseFileManager.new(path_for('results.new', "m-lt4-phase#{phase}.json")).write!(data: { 'teams' => [] }, meta: {}) }
+    end
+
+    def imported_stop!(source, error: 'already_imported')
+      FactoryBot.create(:ops_pipeline_run, pipeline_source: source, kind: 'prepare', origin: 'operator', status: 'refused', phase: 2, error:,
+                                           subject_key: 'm', finished_at: 1.minute.from_now)
+    end
+
+    it 'reads a source ready up to step 4 (needs review at step 5, Phase 5 not built) as awaiting its turn' do
+      phase_files!(1..4)
+      source = source!(stage: 'needs_review', review_phase: 5)
+      verdicts!(source, p5: 'review')
+      expect(fresh_facts).to have_attributes(awaiting_turn?: true, highest_phase: 4)
+
+      source.update!(review_phase: 3)
+      expect(fresh_facts).not_to be_awaiting_turn
+      source.update!(review_phase: 5)
+      phase_files!([5])
+      expect(fresh_facts).to have_attributes(awaiting_turn?: false, highest_phase: 5)
+    end
+
+    it 'reads a Phase 5 blocked by collisions with other sources as waiting for their commit' do
+      source = source!(stage: 'blocked', review_phase: 5)
+      verdicts!(source, p5: 'blocked')
+      expect(fresh_facts).not_to be_collision_wait
+      source.phase_verdicts.find_by(phase: 5).update!(issues: [{ 'code' => 'collisions', 'level' => 'blocked', 'details' => ['other-lt4.json'] }])
+      expect(fresh_facts).to have_attributes(collision_wait?: true, collision_bases: ['other'])
+    end
+
+    it 'reads a prepare stopped as already imported as such until a file of the source changes' do
+      phase_files!([1])
+      source = source!(stage: 'needs_review', review_phase: 2)
+      imported_stop!(source)
+      expect(fresh_facts).to have_attributes(already_imported?: true, imported_but_changed?: false, changed_since_run: false)
+
+      FileUtils.touch(path_for('results.new', 'm-lt4.json'), mtime: 2.minutes.from_now.to_time)
+      expect(fresh_facts).to have_attributes(already_imported?: false, imported_but_changed?: true, changed_since_run: true)
+    end
+
+    it 'never reads another refused prepare as already imported' do
+      imported_stop!(source!(stage: 'needs_review', review_phase: 2), error: 'lease_busy: job:1')
+      expect(fresh_facts).to have_attributes(already_imported?: false, imported_but_changed?: false)
+    end
+  end
+
   it 'answers nil without the ops DB' do
     allow(Ops).to receive(:available?).and_return(false)
     expect(facts).to be_nil
