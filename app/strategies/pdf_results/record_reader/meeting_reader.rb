@@ -8,7 +8,8 @@ module PdfResults
     # The meeting header of the first page: the first +meeting.name_lines+ lines above the first header (ignored lines,
     # section headings and event titles left out: a page read on its own from the middle of a document, as a fixture,
     # has no meeting name) give the name, with the pool length (+meeting.pool+, named group +pool+, else Titles.pool_length) cut
-    # out of it; the place and the date come from the first +meeting.place_date+ line of the document (named groups
+    # out of it, and so the page number printed on the same line (+detect.footer_text+: NIAGARA "28° Trofeo delle
+    # Dolomiti  Foglio n. 1"); the place and the date come from the first +meeting.place_date+ line of the document (named groups
     # +place+ and +date+; the date only when Titles.meeting_date reads it with the year printed). Fields the PDF does
     # not print stay nil.
     #
@@ -58,8 +59,13 @@ module PdfResults
       end
 
       def name_of(texts)
-        parts = texts.map { |text| strip_pool(text).gsub(SEPARATORS, '') }.reject(&:empty?)
+        parts = texts.map { |text| strip_footer(strip_pool(text)).gsub(SEPARATORS, '') }.reject(&:empty?)
         parts.join(' ').presence
+      end
+
+      def strip_footer(text)
+        found = @profile.footer_text.lazy.filter_map { |pattern| Profile.match(pattern, text) }.first
+        found ? text.sub(found[0], '') : text
       end
 
       def strip_pool(text)

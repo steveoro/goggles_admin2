@@ -46,7 +46,8 @@ module PdfResults
                               'the heat-position column may print "NP" / "SQ")',
         'record.drop' => 'anchored regexps of the words no field takes that are read as nothing (a ",0" printed before the points)',
         'record.peel' => 'fields a trailing word of a name may be moved into although the header has no column for them ' \
-                         '(["nation_or_category"]: a nation code printed after the name)',
+                         '(["nation_or_category"]: a nation code printed after the name, before the team or alone under ' \
+                         'another column)',
         'record.continuation' => 'what the lines under a record row hold',
         'record.continuation.laps' => '"delta_row" (lap times on the row, deltas on the next line in the same columns) or ' \
                                       '{"token": regexp with the named groups len, timing (and delta) of one packed lap word}',

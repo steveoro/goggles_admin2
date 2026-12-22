@@ -114,9 +114,9 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
   describe 'Verona 2026 p26 (1500 m: six lines per swim, three pairs of cumulative and delta rows)' do
     subject(:document) { tsv_document('verona26_p26') }
 
-    it 'reads every swim of the page with the niagara profile version 2, every word assigned' do
+    it 'reads every swim of the page with the niagara profile version 3, every word assigned' do
       page = document.pages.first.to_h
-      expect([document.profile_version, *page.values_at(:profile_id, :anchors, :records)]).to eq([2, 'niagara', 9, 9])
+      expect([document.profile_version, *page.values_at(:profile_id, :anchors, :records)]).to eq([3, 'niagara', 9, 9])
       expect(page[:assigned_words]).to eq(page[:words])
       expect(tsv_results(document).size).to eq(9)
       expect(tsv_results(document).flat_map(&:flags)).to be_empty

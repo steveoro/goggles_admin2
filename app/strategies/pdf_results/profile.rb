@@ -84,8 +84,12 @@ module PdfResults
     def dropped_words(words) = words.select { |word| dropped_word?(word.text) }
 
     # Fields a trailing typed word of a text cell may be moved into although the header prints no column for them
-    # (+record.peel+: GoAndSwim prints the nation after the name, with no label): RecordReader::FieldSheet#peel.
+    # (+record.peel+: GoAndSwim prints the nation after the name, NIAGARA before the team or under the year, with no
+    # label): RecordReader::FieldSheet#peel, RecordReader::LineCells::LooseNation.
     def peel_fields = symbols(@data.dig('record', 'peel'))
+
+    # True when a nation code is read although the header has no column for it (RecordReader::LineCells::LooseNation).
+    def loose_nation? = peel_fields.include?(:nation_or_category)
 
     # Fields whose band may hold a status token instead of a value (default: timing).
     def status_fields = symbols(@data.dig('record', 'status_in')).presence || [:timing]

@@ -35,6 +35,11 @@ module PdfResults
     #   with the entry times, printed among the result pages): the whole page is read as nothing, a 'skipped' warning
     #   naming the line (RecordReader#read_page). Unlike 'sections.skip', its own event titles do not end it.
     #
+    # Extension of 0.20.55 (the second NIAGARA layout: no label over the nation):
+    # - 'record.peel: [nation_or_category]' reads a nation code the header has no column for wherever it is printed on
+    #   the line: before the team, alone under another column (the year), or after the text
+    #   (RecordReader::LineCells::LooseNation); a line printing one is a team line, never a DSQ note.
+    #
     # Engine rules of P8, for every profile (no key: each documented where it lives):
     # - the title of the current event or the heading of the current category printed again does not end an open record
     #   when the next line read goes on with it (packed laps): PageWalker;

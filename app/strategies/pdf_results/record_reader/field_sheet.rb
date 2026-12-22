@@ -22,6 +22,8 @@ module PdfResults
     #   "ROSSI Mario  FC USA 1961") is a marker, not a part of the name; a team or a relay name keeps it (the label the
     #   cell fills decides, not its column: the team is stacked under the name in most layouts).
     #
+    # - the nation code of a line whose header has no column for it (LineCells#nation) goes to +nation_or_category+.
+    #
     # Besides the values: #unused (words no field takes) and #markers (out-of-race marker words, LineCells#markers, and
     # the one closing a swimmer name).
     #
@@ -70,6 +72,7 @@ module PdfResults
       # instead of filling the next free one.
       def add_line(line_cells, sums: false, wrap: false)
         @stacks ||= line_cells.stacks
+        add_nation(line_cells.nation)
         line_cells.cells.each do |cell|
           next if wrap && append_wrapped(cell, line_cells)
 
@@ -120,6 +123,10 @@ module PdfResults
       end
 
       private
+
+      def add_nation(word)
+        unused << word if word && !set(:nation_or_category, [word])
+      end
 
       def add_text(cell, line_cells, sums)
         words = peel(cell, line_cells, sums:)

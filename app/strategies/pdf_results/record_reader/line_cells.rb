@@ -25,12 +25,16 @@ module PdfResults
     #   of a record with a status, else calls #spill_notes! (spilled as above). A run with no letter never goes to a text
     #   column (it stays unused).
     #
+    # - with +loose_nation+, the nation code of a line whose header has no column for it is taken out first (#nation, see
+    #   LooseNation).
+    #
     # Results: #cells (Cell: column = the top Band of its column, words, spilled), #laps (LapWord: word, band or nil),
     # #timing (words), #used (words), #unused (words no column takes), #leading (words no column takes, left of the first
     # text column: a lane printed where the header has no column for it), #spills (texts moved), #markers (out-of-race
-    # marker words, also in #used), #notes (runs of words, not in #used).
+    # marker words, also in #used), #notes (runs of words, not in #used), #nation (a word or nil, also in #used).
     #
     class LineCells
+      include LooseNation
       include Spilling
 
       RUN_GAP = 0.6
@@ -41,13 +45,14 @@ module PdfResults
       end
       LapWord = Data.define(:word, :band)
 
-      attr_reader :line, :bands, :cells, :laps, :timing, :used, :unused, :spills, :leading, :markers, :notes
+      attr_reader :line, :bands, :cells, :laps, :timing, :used, :unused, :spills, :leading, :markers, :notes, :nation
 
       # The fields of every column of +bands+ ({ Band => [field, ...] }, stack order; [:lap] for a lap column).
       def self.fields_of(bands) = bands.bands.index_with { |band| band.lap? ? [:lap] : bands.stack(band).map(&:field) }
 
-      # +bands+: the Geometry::ColumnBands of the line; +fields_of+: their LineCells.fields_of (cached by the caller).
-      def initialize(line, bands:, fields_of: self.class.fields_of(bands))
+      # +bands+: the Geometry::ColumnBands of the line; +fields_of+: their LineCells.fields_of (cached by the caller);
+      # +loose_nation+: read a nation code the header has no column for (LooseNation).
+      def initialize(line, bands:, fields_of: self.class.fields_of(bands), loose_nation: false)
         @line = line
         @bands = bands
         @fields_of = fields_of
@@ -60,13 +65,18 @@ module PdfResults
         @leading = []
         @markers = []
         @notes = []
-        sort_words
+        @nation = nil
+        sort_words(loose_nation)
       end
 
       def text_cells = cells.select { |cell| text_column?(cell.column) }
       def typed_cells = cells.reject { |cell| text_column?(cell.column) }
       def cell_for(column) = cells.find { |cell| cell.column == column }
       def empty? = (cells + laps + timing).empty?
+
+      # True when the line holds a held note, a lap, a timing, a typed value in its own column or a nation code with no
+      # column (a team line, "BOLZANO NUOTO   ITA" under a no-show): it is no DSQ note (RecordBuilder#note_line?).
+      def valued? = (notes + laps + timing).any? || !nation.nil? || typed_cells.any? { |cell| !cell.spilled }
 
       # The fields of +column+ (stack order).
       def fields(column) = @fields_of.fetch(column, [])
@@ -92,11 +102,13 @@ module PdfResults
 
       private
 
-      def sort_words
+      def sort_words(loose_nation)
         rejected = []
         @soft = []
-        Straddle.call(@bands.assign(line), self).each { |band, words| rejected.concat(sort_band(band, words)) unless words.empty? }
-        @bands.unassigned(line).each { |word| Tokens.timing?(word.text) ? add_lap(word, nil) : rejected << word }
+        assigned = Straddle.call(@bands.assign(line), self)
+        assigned = take_nation(assigned) if loose_nation
+        assigned.each { |band, words| rejected.concat(sort_band(band, words)) unless words.empty? }
+        (@bands.unassigned(line) - [nation]).each { |word| Tokens.timing?(word.text) ? add_lap(word, nil) : rejected << word }
         spill_runs(rejected, @soft)
       end
 

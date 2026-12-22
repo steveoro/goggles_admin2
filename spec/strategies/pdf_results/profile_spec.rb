@@ -96,6 +96,7 @@ RSpec.describe PdfResults::Profile, type: :strategy do
     it 'reads the fields, none by default, and refuses an unknown field' do
       expect(described_class.from_hash(minimal.merge(record: { peel: ['nation_or_category'] })).peel_fields).to eq([:nation_or_category])
       expect(described_class.from_hash(minimal).peel_fields).to eq([])
+      expect([['nation_or_category'], ['year']].map { |peel| described_class.from_hash(minimal.merge(record: { peel: })).loose_nation? }).to eq([true, false])
       expect(invalid_message(minimal.merge(record: { peel: ['shoe_size'] }))).to start_with("'record.peel.0' must be one of the fields")
     end
   end

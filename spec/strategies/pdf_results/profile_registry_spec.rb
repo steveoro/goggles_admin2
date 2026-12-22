@@ -52,7 +52,8 @@ RSpec.describe PdfResults::ProfileRegistry, type: :strategy do
     end
 
     { 'firenze_p1' => 'dbmeeting', 'firenze_p13' => 'dbmeeting', 'firenze_p52' => 'dbmeeting',
-      'belluno_p1' => 'niagara', 'belluno_p9' => 'niagara', 'belluno_p15' => 'niagara', 'belluno_p32' => 'niagara' }.each do |name, id|
+      'belluno_p1' => 'niagara', 'belluno_p9' => 'niagara', 'belluno_p15' => 'niagara', 'belluno_p32' => 'niagara',
+      'niagara_dolomiti26_p1' => 'niagara', 'niagara_dolomiti26_p32' => 'niagara' }.each do |name, id|
       it "detects the #{id} profile on #{name}" do
         expect(described_class.detect(lines_of(name))&.id).to eq(id)
       end

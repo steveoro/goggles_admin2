@@ -4,15 +4,18 @@
 # swimmer (name, year, cumulative time, leg time). No category column: the writer computes it from the year.
 # Version 2: no new key; the reader (0.20.24) reads the lines of lap labels under the header of the 800 and 1500 m as
 # lap rows (the 1500 m pages are read, the 800 m swims get their 400 m lap), so the Niagara extractions are made again.
+# Version 3 (0.20.55): the second layout ("RISULTATI COMPLETI", the natatoria.com footer: Dolomiti, Cordenons, Swim&Fun),
+# the meeting name and "Foglio n. N" on one line, the time after " - ", no label over the nation (`record.peel`): it is
+# printed before the team, or under the year on the lap pages.
 id: niagara
 name: "NIAGARA results (Siteland)"
-version: 2
+version: 3
 detect:
-  page_text: ['^Risultati completi$']
-  footer_text: ['^Foglio n\. \d+$']
+  page_text: ['^(?:Risultati completi|RISULTATI COMPLETI)$']
+  footer_text: ['\bFoglio n\. \d+$']
 meeting:
   name_lines: 1
-  place_date: '^(?<place>[^,]+), (?<date>\S+ \d{1,2}/\d{1,2}/\d{4}) ore \d'
+  place_date: '^(?<place>[^,]+), (?<date>\S+ \d{1,2}/\d{1,2}/\d{4}) (?:ore|-) \d'
 header:
   labels:
     Pos:              {field: rank}
@@ -28,13 +31,16 @@ header:
 sections:
   event: {match: event_title}
 ignore:
-  - '^Risultati completi$'
+  - '^(?:Risultati completi|RISULTATI COMPLETI)$'
   - '^Foglio n\. \d+$'
+  # (the line of page 1 gives the meeting name)
+  - '\S Foglio n\. (?!1$)\d+$'
   - '^\d{2}/\d{2}/\d{4}$'
   - '^Cron: '
-  - '^Risultati disponibili online'
+  - '^Risultati disponibili on-?line'
 record:
   anchor: [rank]
+  peel: [nation_or_category]
   status_in: [timing, rank]
   continuation: {laps: delta_row, text: append, note: dsq_reason}
 relay:

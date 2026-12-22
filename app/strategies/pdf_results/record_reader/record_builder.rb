@@ -65,7 +65,7 @@ module PdfResults
           next unless line
 
           bands = lap_row_bands(line, bands)
-          read_line(LineCells.new(line, bands:, fields_of: @fields_of[bands] ||= LineCells.fields_of(bands)), index)
+          read_line(LineCells.new(line, bands:, fields_of: @fields_of[bands] ||= LineCells.fields_of(bands), loose_nation: @profile.loose_nation?), index)
         end
         @sheet.set(:timing, [@laps.full_distance_word]) if @laps.full_distance_word && !Assembler.marked_no_show?(@sheet, @profile)
         @sheet.restack! # (continuation.stacked: a name wrapped above the team)
@@ -161,7 +161,7 @@ module PdfResults
       # text of a column (#wrapped?), nor a line holding its note within or after the timing column (LineCells#notes:
       # #trailing_note takes it).
       def note_line?(cells, index)
-        return false if index.zero? || valued?(cells) || @swimmers.marked_line?(cells)
+        return false if index.zero? || cells.valued? || @swimmers.marked_line?(cells)
         return near?(cells.line.left, @note_left, NOTE_WRAP) if @note_at == index - 1
 
         note_open? && status? && !wrapped?(cells) && !@swimmers.row?(cells)
@@ -169,9 +169,6 @@ module PdfResults
 
       # True when the profile reads DSQ notes and the record has none yet.
       def note_open? = @profile.continuation(:note) == :dsq_reason && @sheet[:dsq_reason].nil?
-
-      # True when the line holds a held note, a lap, a timing or a typed value in its own column.
-      def valued?(cells) = cells.notes.any? || cells.laps.any? || cells.timing.any? || cells.typed_cells.any? { |cell| !cell.spilled }
 
       # True when every text cell of the line starts where the last text of its column read for the record starts
       # (within BandLayout::EDGE_TOLERANCE): the wrap of a left-aligned text.
