@@ -39,14 +39,16 @@ class PdfExtractJob < ApplicationJob
 
   # - pdf_path: the PDF (a real path in 'pdfs/<season>'); force: replace the LT4 of a previous extraction (backed up);
   # - origin: 'operator' (default) or 'auto'; fin_event_id / season_id: the board row of an automatic run;
-  # - rebuild: after a successful forced extraction, rebuild the Data-Fix steps it changed (DataFix::PdfRebuild).
-  def perform(pdf_path:, force: false, origin: nil, fin_event_id: nil, season_id: nil, rebuild: false) # rubocop:disable Metrics/ParameterLists
+  # - rebuild: after a successful forced extraction, rebuild the Data-Fix steps it changed (DataFix::PdfRebuild);
+  # - prepare_up_to: after a successful extraction, queue the prepare of the LT4 up to that step (0.20.53, the catch-up of
+  #   a year pair, SeasonBoard::CatchUp: origin operator, stopping for a meeting with results, CATCH_UP_PRIORITY).
+  def perform(pdf_path:, force: false, origin: nil, fin_event_id: nil, season_id: nil, rebuild: false, prepare_up_to: nil) # rubocop:disable Metrics/ParameterLists
     setup(origin, fin_event_id, season_id, pdf_path)
     return refuse(pdf_path, 'automation_paused') if auto? && !DataFix::Automation.enabled?(:auto_pdf_extract)
 
     activity(:start)
     result = extract(pdf_path, force)
-    rebuild_data_fix(pdf_path, result) if rebuild && result.ok?
+    follow_up(pdf_path, result, rebuild, prepare_up_to) if result.ok?
     activity(:finish, status: %i[ok exists].include?(result.status) ? :done : :failed, message: "#{File.basename(pdf_path.to_s)}: #{result.message}")
   rescue StandardError => e
     fail_run(pdf_path, e)
@@ -78,8 +80,7 @@ class PdfExtractJob < ApplicationJob
 
   # The Data-Fix steps the new extraction changed are dropped and rebuilt (never raises: the extraction stays done).
   def rebuild_data_fix(pdf_path, result)
-    season_id = @season_id || PdfResults::ExtractionPaths.season_folder(Pathname.new(pdf_path.to_s), PdfResults::Extraction::PDF_FOLDER)&.to_i
-    args = { lt4_path: result.lt4_path, old_lt4_path: result.backup_path, origin: @origin, season_id:, fin_event_id: @fin_event_id }
+    args = { lt4_path: result.lt4_path, old_lt4_path: result.backup_path, origin: @origin, season_id: season_of(pdf_path), fin_event_id: @fin_event_id }
     outcome = DataFix::PdfRebuild.call(**args)
     # (another owner holds the build lease: tried again later)
     DataFixPdfRebuildJob.set(wait: DataFixPdfRebuildJob::RETRY_WAIT).perform_later(**args, attempt: 1) if outcome&.refused == :leased
@@ -87,6 +88,21 @@ class PdfExtractJob < ApplicationJob
     Rails.logger.error("[PdfExtractJob] Data-Fix rebuild of #{File.basename(pdf_path.to_s)} failed: #{e.class}: #{e.message}")
     write_event(pdf_path, 'datafix.pdf_rebuild_failed', 'error', error: "#{e.class}: #{e.message}".truncate(300))
   end
+
+  # After a successful extraction: the Data-Fix rebuild (+rebuild+), then the prepare of the LT4 just written
+  # (+prepare_up_to+). Never raises: the extraction stays done.
+  def follow_up(pdf_path, result, rebuild, prepare_up_to)
+    rebuild_data_fix(pdf_path, result) if rebuild
+    return unless prepare_up_to && result.lt4_path.present?
+
+    SeasonBoard::Scheduler.prepare!(season_id: season_of(pdf_path), source_path: result.lt4_path.to_s, origin: :operator, up_to: prepare_up_to.to_i,
+                                    stop_if_imported: true, priority: SeasonBoard::Scheduler::CATCH_UP_PRIORITY)
+  rescue StandardError => e
+    Rails.logger.error("[PdfExtractJob] prepare of #{File.basename(result.lt4_path.to_s)} not queued: #{e.class}: #{e.message}")
+  end
+
+  # The season of the run, else the one of the PDF's folder ('pdfs/<season>').
+  def season_of(pdf_path) = @season_id || PdfResults::ExtractionPaths.season_folder(Pathname.new(pdf_path.to_s), PdfResults::Extraction::PDF_FOLDER)&.to_i
 
   def setup(origin, fin_event_id, season_id, pdf_path)
     @origin = ORIGINS.include?(origin.to_s) ? origin.to_s : 'operator'

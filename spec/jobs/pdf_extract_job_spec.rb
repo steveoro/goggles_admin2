@@ -101,6 +101,38 @@ RSpec.describe PdfExtractJob do
   end
 
   # P11b: the automatic run queued by SeasonBoard::Scheduler.pdf_extract!.
+  describe 'followed by its prepare (prepare_up_to: the catch-up of a year pair, 0.20.53)' do
+    before(:each) { allow(SeasonBoard::Scheduler).to receive(:prepare!).and_return(true) }
+
+    it 'queues the prepare of the LT4 it wrote when prepare_up_to is given' do
+      allow(PdfResults::Extraction).to receive(:call).and_return(result(:ok, profile_id: 'fin', report:))
+      perform(prepare_up_to: 4)
+      expect(SeasonBoard::Scheduler).to have_received(:prepare!)
+        .with(season_id: 242, source_path: lt4_path.to_s, origin: :operator, up_to: 4, stop_if_imported: true, priority: 30)
+    end
+
+    it 'queues no prepare when the extraction fails' do
+      allow(PdfResults::Extraction).to receive(:call).and_return(result(:failed, lt4_path: nil))
+      perform(prepare_up_to: 4)
+      allow(PdfResults::Extraction).to receive(:call).and_return(result(:no_profile, lt4_path: nil))
+      perform(prepare_up_to: 4)
+      expect(SeasonBoard::Scheduler).not_to have_received(:prepare!)
+    end
+
+    it 'queues no prepare without prepare_up_to' do
+      allow(PdfResults::Extraction).to receive(:call).and_return(result(:ok, profile_id: 'fin', report:))
+      perform
+      expect(SeasonBoard::Scheduler).not_to have_received(:prepare!)
+    end
+
+    it 'keeps the extraction done when the prepare cannot be queued' do
+      allow(PdfResults::Extraction).to receive(:call).and_return(result(:ok, profile_id: 'fin', report:))
+      allow(SeasonBoard::Scheduler).to receive(:prepare!).and_raise(RuntimeError, 'ops DB gone')
+      expect { perform(prepare_up_to: 4) }.not_to raise_error
+      expect(PdfResults::ScanState.read(pdf_path.to_s)).to have_attributes(status: 'done')
+    end
+  end
+
   describe 'a re-extraction with rebuild' do
     let(:backup) { lt4_path.sub_ext('').to_s.sub('-lt4', '-lt4.orig.json') }
 
