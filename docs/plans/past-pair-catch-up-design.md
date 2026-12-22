@@ -68,13 +68,17 @@ One press, for every season of the selected pair:
      its Phase 5, after the planner's rules for it (new entities behind a commit → `refresh_new_entities`; stale or
      outdated verdicts → `rebuild_stale`; a Phase 5 collision whose other source is committed → `rebuild_stale` with
      phase 5). At most one source of the pair holds staging rows at a time; the others are refreshed at their turn (or
-     when the operator opens their steps 2-3, as today).
+     when the operator opens their steps 2-3, as today). **The staging waits while the board's FIN season has sources
+     in progress** (a board row *results ready*, *in review*, *needs review* or *ready to commit*; a *prepare failed*
+     one does not hold it): the current season's sources stage and commit first, so a past source never holds a row
+     one of them needs (operator's rule, 2026-12-22). Steps 1-2 are not gated: they hold no staging rows.
 - Skipped always, as the planner skips them: a source holding an edited phase (the row's own **Prepare** is the opt-in),
   a held source (`pipeline_sources.auto_prepare` false), a busy source (queued, running, leased, commit pending).
 - Queued in meeting date order, behind the board season's work and behind any commit (lower priority than the
   planner's prepares). After the staged source's commit, the next press stages the next one.
 - **Enabled** when the selected pair has something the pass would queue; otherwise disabled with its reason (nothing
-  to do; a pass already queued; ops DB not available). On the current pair the FIN part keeps today's rule (enabled
+  to do; a pass already queued; ops DB not available; only a staging left, waiting for the current season's N sources
+  in progress). On the current pair the FIN part keeps today's rule (enabled
   while `auto_prepare` is on, no counts: the planner has no dry run); the counts are the catch-up's. It never commits and never pushes (`automation_boundary_spec`).
 
 ## The rows
@@ -109,7 +113,8 @@ source. Computed from the disk and the ops DB only (no query on the goggles DB a
 - Operator (2026-12-22): the button on the season board, its state given by the seasons of the selected pair; the
   dashboard as the overview; the pass of approach 1; **crawls first** (the board's source rule; `compare_db` can check
   any meeting against its PDF afterwards); every season of the pair, the current one included (on the board's FIN
-  season the button is today's planner pass); nothing runs by itself after a commit on a past pair.
+  season the button is today's planner pass); nothing runs by itself after a commit on a past pair; (later the same
+  day) no past source is staged while the current season has sources in progress.
 - My calls: today's **Prepare all** becomes the button (one button, its counts in the label); the catch-up jobs run
   behind the planner's; a PDF read by the pass is prepared without another press; a source of a meeting with results
   stops after Phase 1; edited, held and busy sources are skipped; the dashboard item reads disk and ops facts only.
