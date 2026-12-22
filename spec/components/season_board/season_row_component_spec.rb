@@ -31,6 +31,21 @@ RSpec.describe SeasonBoard::SeasonRowComponent, type: :component do
     expect(page).to have_no_text(I18n.t('season_board.season_rows.source'))
   end
 
+  # (0.20.53) the catch-up of a year pair: commit oldest first, from the row
+  it 'links a source ready to commit to its commit summary', :aggregate_failures do
+    path = '/data/results.new/252/Trofeo.json'
+    render_row(season_row(detail: :ready_to_commit, source_path: path, review_phase: 5))
+    expect(page).to have_link(I18n.t('season_board.actions.commit'), href: Rails.application.routes.url_helpers.data_fix_commit_summary_path(file_path: path))
+    expect(page).to have_no_css('form')
+  end
+
+  it 'offers no Prepare on a source already in the DB', :aggregate_failures do
+    render_row(season_row(detail: :already_imported, source_path: '/data/results.new/252/Trofeo.json', review_phase: 2))
+    expect(page).to have_no_css('form')
+    expect(page).to have_no_link(I18n.t('season_board.actions.commit'))
+    expect(page).to have_text(I18n.t('season_board.season_rows.details.already_imported'))
+  end
+
   it 'opens the step in review without Prepare for a source already prepared', :aggregate_failures do
     path = '/data/results.new/252/Trofeo.json'
     render_row(season_row(detail: :needs_review, source_path: path, review_phase: 3))

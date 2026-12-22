@@ -119,6 +119,9 @@ en:
       second_source: 'second file waiting in results.new for the row "%{name}" (that row shows the first one)'
       open: 'Open in Data-Fix'
       details:
+        already_imported: 'already in the DB (a re-import: by hand)'
+        collision_wait: 'waits for an earlier commit'
+        awaiting_turn: 'ready up to step 4, staged at its turn'
         waiting: 'not prepared yet'
         preparing: 'preparing'
         prepare_failed: 'prepare failed'

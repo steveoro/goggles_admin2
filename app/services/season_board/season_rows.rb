@@ -15,6 +15,10 @@ module SeasonBoard
   #
   class SeasonRows
     # PipelineIndex state => row detail.
+    # (0.20.53) the stages of the catch-up of a year pair, in this order (PipelineIndex::Facts predicates): stopped after
+    # Phase 1 as already in the DB, Phase 5 waiting for the commit of another source, ready up to step 4.
+    CATCH_UP_DETAILS = %i[already_imported collision_wait awaiting_turn].freeze
+    BUSY_STATES = %i[preparing prepare_queued].freeze
     PIPELINE_DETAILS = { preparing: :preparing, prepare_queued: :preparing, prepare_failed: :prepare_failed,
                          needs_review: :needs_review, ready_to_commit: :ready_to_commit }.freeze
 
@@ -144,8 +148,14 @@ module SeasonBoard
       draft[:date] && draft[:date] > @today ? :upcoming : :missing
     end
 
+    # (0.20.53) a job at work first, then the stages of the catch-up of a year pair (SeasonBoard::CatchUp), then the
+    # pipeline state.
     def detail_for(entry, source, facts)
       state = facts&.state_and_detail&.first
+      return PIPELINE_DETAILS[state] if BUSY_STATES.include?(state)
+
+      catch_up = facts && CATCH_UP_DETAILS.find { |detail| facts.public_send(:"#{detail}?") }
+      return catch_up if catch_up
       return PIPELINE_DETAILS[state] if PIPELINE_DETAILS.key?(state)
       return :sql_pending if source.nil? && entry.sql_pending?
       return :in_review if source&.in_review?

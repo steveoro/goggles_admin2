@@ -7,7 +7,8 @@ module SeasonBoard
   # (0.20.48) A row (SeasonRow) of a season of a year pair other than the board's FIN season, in the board table's seven
   # columns: date, federation badge + name, place, local meeting, status (+ the pipeline detail of a waiting source),
   # activity (none: nothing automatic acts on these rows) and the operator's actions on a waiting source: "Prepare" (the
-  # Sources prepare, which returns to the board) when it was never prepared or its prepare failed, "Open in Data-Fix".
+  # Sources prepare, which returns to the board) when it was never prepared or its prepare failed, "Commit" (0.20.53)
+  # when it is ready to commit, "Open in Data-Fix".
   #
   class SeasonRowComponent < ViewComponent::Base
     STATUS_CSS = {
@@ -43,5 +44,8 @@ module SeasonBoard
     def prepare_path = Rails.application.routes.url_helpers.sources_prepare_path
 
     def open_path = ActionPaths.review_step_path(row.source_path, row.review_phase || 1)
+
+    # (0.20.53) the commit summary of a source ready to commit (commit oldest first: the catch-up stages one at a time).
+    def commit_path = Rails.application.routes.url_helpers.data_fix_commit_summary_path(file_path: row.source_path)
   end
 end

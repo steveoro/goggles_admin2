@@ -119,6 +119,9 @@ it:
       second_source: 'secondo file in attesa in results.new per la riga "%{name}" (quella riga mostra il primo)'
       open: 'Apri in Data-Fix'
       details:
+        already_imported: 'già nel DB (un reimport: a mano)'
+        collision_wait: 'attende un commit precedente'
+        awaiting_turn: 'pronta fino al passo 4, in staging al suo turno'
         waiting: 'non ancora preparato'
         preparing: 'in preparazione'
         prepare_failed: 'preparazione fallita'

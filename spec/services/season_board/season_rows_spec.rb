@@ -142,6 +142,32 @@ RSpec.describe SeasonBoard::SeasonRows, type: :service do
     end
   end
 
+  # (0.20.53) the stages of the catch-up of a year pair (SeasonBoard::CatchUp)
+  it 'shows each catch-up stage of a waiting source' do
+    season = season_of('MASFIN', '2031-10-01', '2032-09-30')
+    %w[Ready Blocked Imported].each { |name| write_source(season, "#{name}-Trophy-lt4.json", lt4_hash(results: true)) }
+    stop = Ops::PipelineRun.new(status: 'refused', error: 'already_imported', finished_at: 1.hour.ago)
+    facts = {
+      'Ready-Trophy' => pipeline_facts('Ready-Trophy', review_phase: 5, highest_phase: 4),
+      'Blocked-Trophy' => pipeline_facts('Blocked-Trophy', stage: 'blocked', review_phase: 5, highest_phase: 5, collision_bases: ['other']),
+      'Imported-Trophy' => pipeline_facts('Imported-Trophy', review_phase: 2, highest_phase: 1, last_run: stop)
+    }
+    index = instance_double(SeasonBoard::PipelineIndex)
+    allow(index).to receive(:for_entry) { |entry| facts[SeasonBoard::PipelineIndex.active_source(entry)&.base] }
+    rows = described_class.new(season:, today:, data_dir:, pipeline_index: index).call.select { |row| row.kind == :source }
+    expect(rows.to_h { |row| [row.name, row.detail] })
+      .to eq('Blocked-Trophy' => :collision_wait, 'Imported-Trophy' => :already_imported, 'Ready-Trophy' => :awaiting_turn)
+  end
+
+  # Pipeline facts of a source in review at step 2 (five clean verdicts) unless overridden.
+  def pipeline_facts(base, **overrides)
+    SeasonBoard::PipelineIndex::Facts.new(
+      source_id: nil, base:, source_path: nil, stage: 'needs_review', stage_reason: nil, review_phase: 2, review_count: 1, new_teams: 0,
+      new_swimmers: 0, held: false, preparing: false, verdict_count: 5, fresh: true, edited_recorded: false, stale_phases: [], db_behind: false,
+      collision_bases: [], last_run: nil, failed: false, source_changed: false, failed_phase: nil, failed_message: nil, highest_phase: nil, **overrides
+    )
+  end
+
   it 'leaves out a manifest PDF waiting alone: manifests are extracted for the board season only' do
     season = season_of('MASCSI', '2033-10-01', '2034-09-30')
     path = File.join(data_dir, 'manifests', season.id.to_s, 'manifest-2033-11-09-Trofeo.pdf')

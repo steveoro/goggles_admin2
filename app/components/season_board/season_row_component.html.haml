@@ -41,4 +41,6 @@
           = hidden_field_tag(:return_to, 'season_board', id: nil)
           = hidden_field_tag(:authenticity_token, csrf_token, id: nil) if csrf_token
           %button.btn.btn-sm.btn-primary{ type: 'submit' }= t('season_board.actions.prepare')
+      - if row.detail == :ready_to_commit
+        = link_to(t('season_board.actions.commit'), commit_path, class: 'btn btn-sm btn-success', data: { turbo_frame: '_top' })
       = link_to(t('season_board.season_rows.open'), open_path, class: 'btn btn-sm btn-outline-primary', data: { turbo_frame: '_top' })
