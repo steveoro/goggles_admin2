@@ -148,15 +148,22 @@ module SeasonBoard
       draft[:date] && draft[:date] > @today ? :upcoming : :missing
     end
 
-    # (0.20.53) a job at work first, then the stages of the catch-up of a year pair (SeasonBoard::CatchUp), then the
-    # pipeline state.
     def detail_for(entry, source, facts)
-      state = facts&.state_and_detail&.first
+      pipeline_detail(facts) || file_detail(entry, source)
+    end
+
+    # (0.20.53) a job at work first, then the stages of the catch-up of a year pair (SeasonBoard::CatchUp), then the
+    # pipeline state (nil without one).
+    def pipeline_detail(facts)
+      return nil unless facts
+
+      state = facts.state_and_detail&.first
       return PIPELINE_DETAILS[state] if BUSY_STATES.include?(state)
 
-      catch_up = facts && CATCH_UP_DETAILS.find { |detail| facts.public_send(:"#{detail}?") }
-      return catch_up if catch_up
-      return PIPELINE_DETAILS[state] if PIPELINE_DETAILS.key?(state)
+      CATCH_UP_DETAILS.find { |detail| facts.public_send(:"#{detail}?") } || PIPELINE_DETAILS[state]
+    end
+
+    def file_detail(entry, source)
       return :sql_pending if source.nil? && entry.sql_pending?
       return :in_review if source&.in_review?
 

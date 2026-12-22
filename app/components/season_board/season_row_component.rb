@@ -46,6 +46,8 @@ module SeasonBoard
     def open_path = ActionPaths.review_step_path(row.source_path, row.review_phase || 1)
 
     # (0.20.53) the commit summary of a source ready to commit (commit oldest first: the catch-up stages one at a time).
+    def commit? = row.detail == :ready_to_commit
+
     def commit_path = Rails.application.routes.url_helpers.data_fix_commit_summary_path(file_path: row.source_path)
   end
 end
