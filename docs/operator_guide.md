@@ -45,6 +45,14 @@ The usual path of a row: **Not crawled** → (crawl) → **Manifest to extract**
 
 **Years.** The board shows the seasons of one championship year ("2026/2027": FIN 262 and LEN 253): **Years ...** in the header picks another pair, remembered. The current pair is the FIN board with the LEN / FINA rows of its year slotted in by date; a past pair lists the meetings of its seasons with a federation badge and a status (*pending*, *missing*, *upcoming*, *in*, *cancelled*), read-only except **Prepare** and **Open in Data-Fix** on a file waiting in `results.new`. Nothing automatic acts on a past pair. Details: *Year pairs* in [season_board.md](season_board.md).
 
+**Catching up a past pair** (0.20.53; e.g. 2023/2024, whose FIN crawls and result PDFs were never imported). Dashboard: the item "2023/2024: sources waiting" opens the pair on the board.
+
+1. Press **Prepare all**: the result PDFs of the meetings without results are read, every waiting source holding results is prepared up to step 4, and the oldest one is staged (Phase 5), all in the background behind every other job. The staging waits while the current season has sources in progress: commit those first.
+2. Review and commit **the oldest meeting first**: its row says **ready to commit** (**Commit**) or **needs review** (**Open in Data-Fix**); then **Push** from the Outbox.
+3. Press **Prepare all** again: the next one is staged (and the sources whose matches the commit changed are refreshed). Repeat until the pair has nothing waiting.
+
+A source whose meeting already has results stops after step 1 (*already in the DB*): it is a re-import, one at a time by hand (see [Re-importing a meeting](#re-importing-a-meeting-from-its-result-pdf-to-correct-stored-data)). A row *waits for an earlier commit* clears when that commit is done and **Prepare all** is pressed again.
+
 Details, every state and button: [season_board.md](season_board.md).
 
 ## 4. Crawls and automatic preparation
