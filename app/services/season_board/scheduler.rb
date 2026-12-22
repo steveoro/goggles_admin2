@@ -29,6 +29,9 @@ module SeasonBoard
     # operator asks for never waits behind the automatic queue, only behind the job running now.
     AUTO_CALENDAR_PRIORITY = 15
     AUTO_PRIORITY = 20
+    # (0.20.53) The catch-up of a year pair (SeasonBoard::CatchUp): behind the commits (0), the planner's prepares and the
+    # operator's extractions (10) and the automatic PDF reads (20).
+    CATCH_UP_PRIORITY = 30
 
     # Enqueues a MeetingCrawlJob for the FIN results URL.
     # - origin: :manual (board button, priority 0) or :auto (watcher / results re-check, AUTO_PRIORITY)
@@ -157,10 +160,13 @@ module SeasonBoard
     # running, while a commit of the source is pending, and while the FIN id has a busy :prepare log entry.
     # - source_path: the source to prepare (LT2, LT4 or phase file: the job resolves the canonical working copy);
     # - origin: :auto (planner) or :operator (board button);
-    # - mode: 'prepare' | 'rebuild_stale' | 'refresh_new_entities'; phases: optional subset (e.g. [5]).
+    # - mode: 'prepare' | 'rebuild_stale' | 'refresh_new_entities'; phases: optional subset (e.g. [5]);
+    # - stop_if_imported: the job stops before phase 2 for a meeting with results (0.20.53, the catch-up);
+    # - priority: the job's priority (default: the job's own, 10; the catch-up passes CATCH_UP_PRIORITY).
     # Returns the Ops::PipelineRun (status 'queued') or false.
-    # rubocop:disable-next Metrics/ParameterLists, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
-    def self.prepare!(season_id:, source_path:, origin:, fin_event_id: nil, up_to: 5, mode: 'prepare', phases: nil)
+    # rubocop:disable-next Metrics/ParameterLists, Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
+    def self.prepare!(season_id:, source_path:, origin:, fin_event_id: nil, up_to: 5, mode: 'prepare', phases: nil, stop_if_imported: false,
+                      priority: nil)
       raise ArgumentError, "unknown prepare mode #{mode.inspect}" unless PREPARE_MODES.include?(mode.to_s)
 
       origin = origin.to_s == 'auto' ? 'auto' : 'operator'
@@ -173,14 +179,15 @@ module SeasonBoard
 
       job_args = { source_path: source_path.to_s, season_id:, origin:, up_to: up_to.to_i, mode: mode.to_s, phases: phases&.map(&:to_i),
                    fin_event_id: fin_event_id.presence&.to_s }
+      job_args[:stop_if_imported] = true if stop_if_imported
       record_and_enqueue(log, fin_event_id.presence, season_id:, kind: :prepare, origin: origin == 'auto' ? :auto : :manual, run:) do
-        enqueue_prepare(run, job_args)
+        enqueue_prepare(run, job_args, priority)
       end
       run
     end
 
-    def self.enqueue_prepare(run, job_args)
-      job = DataFixPrepareJob.perform_later(**job_args, run_id: run.id)
+    def self.enqueue_prepare(run, job_args, priority = nil)
+      job = (priority ? DataFixPrepareJob.set(priority:) : DataFixPrepareJob).perform_later(**job_args, run_id: run.id)
       Ops.safely { run.update_columns(job_id: job.job_id) if job.respond_to?(:job_id) } # rubocop:disable Rails/SkipsModelValidations
     end
     private_class_method :enqueue_prepare

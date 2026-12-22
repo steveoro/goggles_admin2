@@ -110,6 +110,16 @@ RSpec.describe SeasonBoard::Scheduler do
         .to have_enqueued_job(DataFixPrepareJob).with(hash_including(fin_event_id: nil))
     end
 
+    it 'passes stop_if_imported and the priority to the prepare job (the catch-up)' do
+      expect { prepare!(up_to: 4, stop_if_imported: true, priority: described_class::CATCH_UP_PRIORITY) }
+        .to have_enqueued_job(DataFixPrepareJob).with(hash_including(up_to: 4, stop_if_imported: true)).at_priority(30)
+    end
+
+    it 'enqueues the same job arguments as before without them' do
+      expect { prepare! }.to have_enqueued_job(DataFixPrepareJob)
+        .with(source_path:, season_id: 262, origin: 'auto', up_to: 5, mode: 'prepare', phases: nil, fin_event_id: fin_id, run_id: Integer)
+    end
+
     it 'refuses a second request while the first run is queued' do
       prepare!
       expect { expect(prepare!).to be false }.not_to have_enqueued_job(DataFixPrepareJob)

@@ -114,6 +114,30 @@ RSpec.describe DataFixPrepareJob do
       expect { perform }.to have_enqueued_job(PipelinePlannerJob).with(trigger: 'DataFixPrepareJob')
     end
 
+    describe 'stop_if_imported (the catch-up of a year pair: a meeting with results is a re-import, done by hand)' do
+      before(:each) { allow(DataFix::MeetingResults).to receive(:any?).and_return(false) }
+
+      it 'stops after Phase 1 as already imported when the meeting of Phase 1 has results' do
+        meeting_id = SeasonBoard::PhaseOneMeeting.id_in(pipeline.phase_path(1))
+        allow(DataFix::MeetingResults).to receive(:any?).with(meeting_id).and_return(true)
+        run = perform(origin: 'operator', stop_if_imported: true)
+        expect(run).to have_attributes(status: 'refused', error: 'already_imported')
+        expect(File).not_to exist(pipeline.phase_path(5))
+        expect(DataFix::Pipeline::Recipes).not_to have_received(:build)
+      end
+
+      it 'builds on when the meeting of Phase 1 has no results' do
+        expect(perform(origin: 'operator', stop_if_imported: true)).to have_attributes(status: 'done')
+        expect(File).to exist(pipeline.phase_path(5))
+      end
+
+      it 'ignores the meeting results without stop_if_imported' do
+        allow(DataFix::MeetingResults).to receive(:any?).and_return(true)
+        expect(perform(origin: 'operator')).to have_attributes(status: 'done')
+        expect(DataFix::MeetingResults).not_to have_received(:any?)
+      end
+    end
+
     it 'records the queued -> running -> done prepare in the activity log of the FIN id' do
       perform(fin_event_id: '150091')
       expect(SeasonBoard::ActivityLog.new.entry('150091', :prepare)).to have_attributes(status: :done, origin: :auto)

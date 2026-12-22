@@ -40,6 +40,9 @@ require 'digest'
 # - Progress: Import::Progress::Ops on the run row (about 1 write per second), SeasonBoard::Notifier pings at the
 #   phase boundaries; never ImportStatusChannel.
 # - A run ending 'done' enqueues PipelinePlannerJob (the next source); a refused, failed or yielded run does not.
+# - (0.20.53) +stop_if_imported+ (the catch-up of a year pair, SeasonBoard::CatchUp): before phase 2, a source whose
+#   Phase 1 meeting already holds results (DataFix::MeetingResults) ends 'refused' with reason 'already_imported': a
+#   re-import, done one at a time by hand.
 # - Activity log (SeasonBoard::ActivityLog, kind :prepare, under the FIN id passed by the Scheduler, else the one stored
 #   on the run's source row): every way out of #perform closes the entry (refusals before the run starts and a missing
 #   ops DB included), and so does a run skipped by a DB restore (#skipped_by_db_restore: the run is closed 'refused',
@@ -89,8 +92,11 @@ class DataFixPrepareJob < ApplicationJob # rubocop:disable Metrics/ClassLength
   # - season_id: board season (snapshot invalidation); origin: 'auto' | 'operator';
   # - up_to: last phase to build (5; 1 for result-free sources); mode: 'prepare' | 'rebuild_stale' |
   #   'refresh_new_entities'; phases: optional subset (e.g. [5] after a collision cleared);
-  # - run_id: the queued Ops::PipelineRun (created here when missing); fin_event_id: the board row (ActivityLog).
-  def perform(source_path:, season_id:, origin:, up_to: 5, mode: 'prepare', phases: nil, run_id: nil, fin_event_id: nil) # rubocop:disable Metrics/ParameterLists
+  # - run_id: the queued Ops::PipelineRun (created here when missing); fin_event_id: the board row (ActivityLog);
+  # - stop_if_imported: stop before phase 2 when the meeting of Phase 1 already holds results (0.20.53).
+  def perform(source_path:, season_id:, origin:, up_to: 5, mode: 'prepare', phases: nil, run_id: nil, fin_event_id: nil, # rubocop:disable Metrics/ParameterLists
+              stop_if_imported: false)
+    @stop_if_imported = stop_if_imported
     setup(source_path:, season_id:, origin:, mode:, run_id:, fin_event_id:)
     return unless start_run!
 
@@ -312,6 +318,7 @@ class DataFixPrepareJob < ApplicationJob # rubocop:disable Metrics/ClassLength
     end
     stop = @pipeline.last_prepare_stop
     raise Stop.new('yielded', 'commit_queued') if stop == :yielded
+    raise Stop.new('refused', 'already_imported') if stop == :already_imported
     raise DeadlineExceeded if stop == :deadline
   end
 
@@ -327,10 +334,17 @@ class DataFixPrepareJob < ApplicationJob # rubocop:disable Metrics/ClassLength
     end
   end
 
-  # Phase boundary (prepare! stop_if callback): records the phase, pings the board, yields to a queued commit.
+  # Phase boundary (prepare! stop_if callback): records the phase, pings the board, yields to a queued commit; before
+  # phase 2, stops a +stop_if_imported+ run whose Phase 1 meeting already holds results.
   def boundary(phase)
     boundary!(phase)
+    return :already_imported if phase == 2 && already_imported?
+
     :yielded if Ops.safely(true) { Ops::CommitReport.exists?(status: 'queued') } # (unreadable: yield, fail closed)
+  end
+
+  def already_imported?
+    @stop_if_imported && DataFix::MeetingResults.any?(SeasonBoard::PhaseOneMeeting.id_in(@pipeline.phase_path(1)))
   end
 
   def boundary!(phase)
