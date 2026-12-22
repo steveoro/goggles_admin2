@@ -50,11 +50,11 @@ module SeasonBoard
     MAX_EXTRACTIONS_PER_PASS = 3
     MAX_EXTRACT_ATTEMPTS = 3
     MIN_EXTRACT_INTERVAL = 20.hours
-    REQUEUE_AFTER = 10.minutes
+    REQUEUE_AFTER = PrepareRules::REQUEUE_AFTER
     # Error prefix of an automatic extract run refused because a switch was off or unreadable (ManifestExtractJob):
     # it never reached the engine, so it is not an attempt.
     SWITCH_REFUSAL = 'automation_paused'
-    REFUSED_REQUEUE_AFTER = 1.hour
+    REFUSED_REQUEUE_AFTER = PrepareRules::REFUSED_REQUEUE_AFTER
 
     # What one pass queued (FIN event ids) and why rows were skipped (FIN id => reason Symbol); +pdf_extractions+: the
     # FIN ids of the rows whose result PDF was queued (P11b, optional, default []); +handovers+: the FIN ids of the rows
@@ -66,8 +66,8 @@ module SeasonBoard
       def queued? = prepares.any? || extractions.any? || pdf_extractions.any?
     end
 
-    # A prepare request for a row.
-    Request = Data.define(:mode, :up_to, :phases)
+    # A prepare request for a row (SeasonBoard::PrepareRules::Request).
+    Request = PrepareRules::Request
 
     # == Params
     # - season: the board season (default: SeasonBoard::Builder.latest_season);
@@ -234,85 +234,12 @@ module SeasonBoard
       end
     end
 
-    def review_request(pipeline)
-      return nil unless pipeline
-      return Request.new(mode: 'refresh_new_entities', up_to: 5, phases: nil) if pipeline.db_behind?
-      return Request.new(mode: 'rebuild_stale', up_to: 5, phases: nil) if pipeline.stale_phases.any? || !pipeline.fresh?
-      return Request.new(mode: 'rebuild_stale', up_to: 5, phases: [5]) if collision_cleared?(pipeline)
+    def review_request(pipeline) = PrepareRules.review_request(pipeline)
+    def no_op_rebuild?(request, pipeline) = PrepareRules.no_op_rebuild?(request, pipeline)
+    def recently_run?(pipeline) = PrepareRules.recently_run?(pipeline)
 
-      nil
-    end
-
-    # A plain rebuild_stale (all phases, no stale verdict: only outdated ones) of a source whose last prepare run ended
-    # 'done' after its newest file: nothing changed since that run, so the same prepare would build nothing again.
-    # Never for verdicts of an older checker version (PipelineIndex::Facts#verdict_version_behind?, 0.10.111): the
-    # prepare recomputes them (and rebuilds the phases they now find stale) with the current version, once.
-    def no_op_rebuild?(request, pipeline)
-      return false unless plain_rebuild?(request, pipeline) && !pipeline.verdict_version_behind?
-
-      run = pipeline.last_run
-      return false unless run&.status == 'done' && run.finished_at.present?
-
-      pipeline.newest_file_at.nil? || run.finished_at >= pipeline.newest_file_at
-    end
-
-    # A rebuild_stale of all the phases asked only by outdated verdicts (no stale verdict stored).
-    def plain_rebuild?(request, pipeline)
-      request.mode == 'rebuild_stale' && request.phases.nil? && pipeline.stale_phases.empty?
-    end
-
-    # A prepare run of the source ended (or was queued) less than REQUEUE_AFTER ago (REFUSED_REQUEUE_AFTER when
-    # refused): the next pass decides (no loop on the same source).
-    def recently_run?(pipeline)
-      run = pipeline&.last_run
-      return false unless run
-
-      at = run.finished_at || run.updated_at || run.created_at
-      window = run.status == 'refused' ? REFUSED_REQUEUE_AFTER : REQUEUE_AFTER
-      at.present? && at > window.ago
-    end
-
-    # True when the phase files of the row's source hold operator edits (adopted pre-existing files included).
-    # Read from the files themselves (the ops mirror can lag); an unreadable source counts as edited. The pipeline is
-    # built on the working copy (PipelineIndex.working_copy: never the LT2 stored by a prepare that never started, whose
-    # '<base>-phaseN.json' names would miss the '<base>-lt4-phaseN.json' files and read as edited).
-    def edited?(row, pipeline)
-      return true if pipeline&.edited_recorded?
-
-      source = PipelineIndex.active_source(row.disk_entry)
-      return false if source.nil? || source.phase_paths.blank?
-
-      files_edited?(source, PipelineIndex.working_copy(pipeline&.source_path, source) || source.review_path)
-    rescue StandardError => e
-      Rails.logger.warn("[SeasonBoard::PipelinePlanner] edit check failed for FIN #{row.fin_event_id}: #{e.class}: #{e.message}")
-      true
-    end
-
-    # True when the phase files at +path+ hold edits, or are not the ones the board found (named differently).
-    def files_edited?(source, path)
-      data_fix = DataFix::Pipeline.for(path, progress: Import::Progress::Null.new, actor: :auto)
-      return true unless source.phase_paths.values.map(&:to_s).sort == present_phase_paths(data_fix)
-
-      data_fix.any_edited?
-    end
-
-    def present_phase_paths(data_fix)
-      DataFix::Pipeline::PHASES.map { |phase| data_fix.phase_path(phase).to_s }.select { |path| File.exist?(path) }.sort
-    end
-
-    # Phase 5 is blocked by import_key collisions whose other sources were committed after the verdict.
-    def collision_cleared?(pipeline)
-      bases = Array(pipeline.collision_bases)
-      return false if bases.empty?
-
-      Ops.safely(false) do
-        verdict = Ops::PhaseVerdict.find_by(pipeline_source_id: pipeline.source_id, phase: 5)
-        next false unless verdict&.checked_at
-
-        Ops::CommitReport.where(source_base: bases, status: Ops::CommitReport::COMMITTED_STATUSES)
-                         .exists?(['finished_at > ?', verdict.checked_at])
-      end
-    end
+    # True when the phase files of the row's source hold operator edits (SeasonBoard::PrepareRules.edited?).
+    def edited?(row, pipeline) = PrepareRules.edited?(row.disk_entry, pipeline)
 
     def enqueue_prepare(row, request)
       Scheduler.prepare!(season_id: @season.id, source_path: row.next_action.params[:file_path], origin: :auto, fin_event_id: row.fin_event_id,
