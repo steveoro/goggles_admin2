@@ -1,6 +1,7 @@
 # Catch-up of a year pair's waiting sources — design
 
-Approved by the operator on 2026-12-22 (approach 1 below, crawls first).
+Approved by the operator on 2026-12-22 (approach 1 below, crawls first); builder check done the same day, its four
+questions settled below as my calls.
 
 ## Intent
 
@@ -17,10 +18,12 @@ waiting sources of the selected pair up to review, and the dashboard to keep the
 
 ## What shapes it
 
-- **Sources of one season block each other in Phase 5.** The staging key is session, event, category, gender and
-  swimmer (`Phase5Populator#build_program_key`), without the meeting: when two meetings of the season have the same
-  swimmer in the same event, the first source staged holds the row and the second records a collision (its Phase 5
-  waits). After the first source's commit, the planner rebuilds the second's Phase 5 (`collision_cleared?`).
+- **Staged sources block each other in Phase 5, across seasons too.** The staging key is session, event, category,
+  gender and swimmer (`Phase5Populator#build_program_key`), without the meeting or the season, and every
+  `data_import_*` table has a unique index on it: when two sources (of any season) have the same swimmer in the same
+  event, the first source staged holds the row and the second records a collision (its Phase 5 waits). After the first
+  source's commit, the planner rebuilds the second's Phase 5 (`collision_cleared?`). 54 sources of 2023-24 staged for
+  weeks would hold up the board season's new meetings behind them.
 - **A commit makes the sources prepared before it stale.** A source whose phases 2-3 plan new teams or swimmers gets the
   stale reason `db_changed` after any commit (`Pipeline#db_stale?`): it leaves *ready to commit* until its matches are
   refreshed (`refresh_new_entities!`), which is what keeps a second commit from creating the same swimmer twice. The
@@ -55,24 +58,30 @@ One press, for every season of the selected pair:
      by the crawler's file naming (date and name, `<date>-<name>-res.pdf` next to `<date>-<name>.json`); a PDF the pass
      cannot place is left alone (Sources › PDFs reads it by hand). A PDF read by the pass is prepared when its
      extraction ends, without another press.
-  2. **Prepare** (phases 1-5, `DataFixPrepareJob`) each waiting source never prepared, or failed with its file changed
-     since. Right after Phase 1, a source whose meeting already has results stops there: it is a re-import, done one
-     at a time by hand (operator guide); its row says *already in the DB* and it leaves the counts.
-  3. **Keep the prepared ones moving**, as the planner does: stale or outdated verdicts → `rebuild_stale`; new entities
-     behind a commit → `refresh_new_entities`; a Phase 5 collision whose other source is committed → `rebuild_stale`
-     with phase 5.
+  2. **Prepare up to step 4** (phases 1-4, `DataFixPrepareJob` `up_to: 4`: review files only, no staging rows) each
+     waiting source holding results never prepared, or failed with its file changed since. Right after Phase 1, a
+     source whose meeting already has results stops there: it is a re-import, done one at a time by hand (operator
+     guide); its row says *already in the DB* and it leaves the counts. A waiting file without results is never
+     prepared: when the pass reads the PDF of its meeting, it is handed over as on the board (`ResultsHandover`),
+     otherwise left alone.
+  3. **Stage the next one.** Only the next source to commit of the pair (the oldest meeting ready up to step 4) gets
+     its Phase 5, after the planner's rules for it (new entities behind a commit → `refresh_new_entities`; stale or
+     outdated verdicts → `rebuild_stale`; a Phase 5 collision whose other source is committed → `rebuild_stale` with
+     phase 5). At most one source of the pair holds staging rows at a time; the others are refreshed at their turn (or
+     when the operator opens their steps 2-3, as today).
 - Skipped always, as the planner skips them: a source holding an edited phase (the row's own **Prepare** is the opt-in),
   a held source (`pipeline_sources.auto_prepare` false), a busy source (queued, running, leased, commit pending).
 - Queued in meeting date order, behind the board season's work and behind any commit (lower priority than the
-  planner's prepares). Pressing again later picks up what the commits since have unblocked.
+  planner's prepares). After the staged source's commit, the next press stages the next one.
 - **Enabled** when the selected pair has something the pass would queue; otherwise disabled with its reason (nothing
-  to do; a pass already queued; ops DB not available). It never commits and never pushes (`automation_boundary_spec`).
+  to do; a pass already queued; ops DB not available). On the current pair the FIN part keeps today's rule (enabled
+  while `auto_prepare` is on, no counts: the planner has no dry run); the counts are the catch-up's. It never commits and never pushes (`automation_boundary_spec`).
 
 ## The rows
 
-On a past pair, a waiting source shows its Data-Fix stage with the matching link: *being prepared*, *ready to commit*
-(Commit), *needs review at step N* (Review), *waits for an earlier commit* (Phase 5 collision), *prepare failed*
-(Retry), *already in the DB* (Open in Data-Fix). Once Phase 1 has run, the source joins its calendar row through
+On a past pair, a waiting source shows its Data-Fix stage with the matching link: *being prepared*, *ready up to step
+4, staged at its turn* (Review), *ready to commit* (Commit), *needs review at step N* (Review), *waits for an earlier
+commit* (Phase 5 collision), *prepare failed* (Retry), *already in the DB* (Open in Data-Fix). Once Phase 1 has run, the source joins its calendar row through
 Phase 1's meeting id (the 0.20.48 join rule), so the double listing (a *missing* calendar row plus a *pending* file for
 the same meeting) disappears as the pass goes.
 
@@ -83,7 +92,8 @@ the collisions clear in order; the header names the next one to commit.
 
 One "Needs you" item per pair with waiting sources outside the board's FIN season ("2023/2024: 54 waiting · 12 ready
 to commit · 3 need review"), linking to the board with that pair selected. No button on the dashboard, no item per
-source. Computed from the disk and the ops DB only (no query on the goggles DB at each dashboard render).
+source. Computed from the disk and the ops DB only (no query on the goggles DB at each dashboard render). The idle
+"Resume step N" items of `Inbox::Sources::DataFixSessions` are left out for the sources a pair item counts.
 
 ## Approaches
 
@@ -103,6 +113,15 @@ source. Computed from the disk and the ops DB only (no query on the goggles DB a
 - My calls: today's **Prepare all** becomes the button (one button, its counts in the label); the catch-up jobs run
   behind the planner's; a PDF read by the pass is prepared without another press; a source of a meeting with results
   stops after Phase 1; edited, held and busy sources are skipped; the dashboard item reads disk and ops facts only.
+- Builder check (2026-12-22), settled as my calls:
+  1. Staging across seasons: phases 1-4 for every waiting source, Phase 5 only for the next to commit of the pair
+     (one source holds staging rows at a time), so the board season never waits behind a past one and a commit makes
+     only the next source's refresh necessary. The other ways: accept the blocking (the board season held up for
+     weeks), never stage a past source that would collide (the same wait, hidden), or the meeting in the staging key
+     (a goggles_db change of the index and of every consumer: later, if ever).
+  2. The idle-session items are left out for the sources a pair item counts (one item per pair, not 54 after 3 days).
+  3. The current pair's FIN part keeps today's rule and shows no counts.
+  4. Waiting files without results: never prepared by the pass; handed over when the PDF of their meeting is read.
 
 ## Non-goals
 
