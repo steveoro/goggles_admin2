@@ -59,6 +59,11 @@ module Fix
     # True when +note+ says "did not start" (see .note_outcome).
     def self.no_show_note?(note) = note_outcome(note) == 'DNS'
 
+    # (0.20.54) A result stored as did not start, whatever its flag: no time (+minutes+, +seconds+ and +hundredths+
+    # all zero or NULL) and a no-show +note+. A relay that did not start has no swimmers by nature: the checks of the
+    # relays without swimmers leave it out (Health::ResultChecks::RelaysWithoutSwimmers, DataFix::CommitRehearsal::Checks).
+    def self.timeless_no_show?(minutes, seconds, hundredths, note) = [minutes, seconds, hundredths].all? { |value| value.to_i.zero? } && no_show_note?(note)
+
     # +table+ ('individual' | 'relay') => its model class.
     def self.klass_of(table) = TABLES.fetch(table).constantize
 

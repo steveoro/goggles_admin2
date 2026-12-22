@@ -17,7 +17,9 @@ module PdfResults
     #   Niagara 800 and 1500 m, whose later lap labels start under the year or the name).
     # - The timing band gives the final time (or a status) the first time it holds a value, then the final delta.
     # - A time printed under the lap label of the event's full distance is the final time when the timing column prints
-    #   none (FICR: a disqualified row keeps its time in the last lap column, the crawlers keep it as the result time).
+    #   none (FICR: a disqualified row keeps its time in the last lap column, the crawlers keep it as the result time),
+    #   never on a row that did not start (0.20.54: FICR prints on an "NP" row the lap times of another lane of its
+    #   heat: Assembler.marked_no_show?; Assembler#result drops its laps too).
     # - Relays (header label +relay.when.header_has+, or a relay event): the lines below the relay row are swimmer rows
     #   (up to +relay.swimmer_rows.count+, see SwimmerRows), their timings relay legs. With +relay.swimmer_rows.marker+
     #   the text of a line below the relay row carrying the first swimmer year continues the relay name (GoAndSwim
@@ -65,7 +67,7 @@ module PdfResults
           bands = lap_row_bands(line, bands)
           read_line(LineCells.new(line, bands:, fields_of: @fields_of[bands] ||= LineCells.fields_of(bands)), index)
         end
-        @sheet.set(:timing, [@laps.full_distance_word]) if @laps.full_distance_word
+        @sheet.set(:timing, [@laps.full_distance_word]) if @laps.full_distance_word && !Assembler.marked_no_show?(@sheet, @profile)
         @sheet.restack! # (continuation.stacked: a name wrapped above the team)
         Assembler.new(sheet: @sheet, context: @context, profile: @profile, relay: relay?).result(**parts)
       end

@@ -14,7 +14,7 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
   it 'reads a programme page as nothing and notes it' do
     document = tsv_document('ficr_programme_p90', profile: 'ficr')
 
-    expect(document.profile_version).to eq(7)
+    expect(document.profile_version).to eq(8)
     expect(tsv_results(document)).to be_empty
     page = document.pages.first.to_h
     expect(page).to include(page: 90, anchors: 0, records: 0)

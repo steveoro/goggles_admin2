@@ -44,7 +44,17 @@ module PdfResults
         @relay = relay == :yes
       end
 
+      # The solved laps of a record that did not start: none, nor their flags.
+      NoLaps = Data.define(:laps, :flags)
+
+      # (0.20.54) The record's own rank or heat-position cell (+sheet+, among the +profile+'s 'status_in' fields) says
+      # it did not start ("NP", "Ass."): RecordBuilder reads it before the lap columns can give the record a time.
+      def self.marked_no_show?(sheet, profile) = %i[rank heat_rank].any? { |field| profile.status_fields.include?(field) && Tokens.status(sheet[field]) == 'DNS' }
+
+      # (0.20.54) A record that did not start (status 'DNS') keeps no time and no laps: the lap times FICR prints on an
+      # "NP" row belong to another lane of its heat.
       def result(page:, laps:, swimmers:, words:, spills:)
+        laps = NoLaps.new(laps: [], flags: []) if status == 'DNS'
         Records::Result.new(
           page:, rank:, status:, status_text:, dsq_reason: @sheet[:dsq_reason], name: (@sheet[:name] unless @relay), relay_name:,
           year: @sheet[:year], gender:, nation:, category:, team: @sheet[:team], timing:, score: @sheet[:score],
@@ -88,9 +98,10 @@ module PdfResults
         text if text && Tokens.rank(text)
       end
 
+      # The final time (nil for a status token, or for a record that did not start: 0.20.54).
       def timing
         text = @sheet[:timing]
-        text unless text.nil? || Tokens.status(text)
+        text unless text.nil? || Tokens.status(text) || status == 'DNS'
       end
 
       def naz = @sheet[:nation_or_category]

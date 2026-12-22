@@ -11,7 +11,8 @@ module DataFix
     #
     # - 'duplicate_results': individual results of one swimmer twice in one program (ids: the programs);
     # - 'swimmer_in_two_programs': a swimmer in two programs of one event (ids: the events);
-    # - 'relays_without_swimmers': relay results without any relay swimmer (ids: the relay results);
+    # - 'relays_without_swimmers': relay results without any relay swimmer (ids: the relay results), a relay that did
+    #   not start left out (Fix::StoredNoShows.timeless_no_show?: no time and an "NP" / "Assente" note);
     # - 'empty_programs': programs of the meeting without any result or entry (ids: the programs);
     # - 'ranked_out_of_race': disqualified, out-of-race or timeless results with a rank above 0 (ids: the individual
     #   results).
@@ -58,8 +59,9 @@ module DataFix
       end
 
       def relays_without_swimmers(meeting_id)
-        ids = GogglesDb::MeetingRelayResult.unscoped.joins(:meeting_program).joins(PROGRAMS).where(meeting_sessions: { meeting_id: })
-                                           .pluck('meeting_relay_results.id')
+        rows = GogglesDb::MeetingRelayResult.unscoped.joins(:meeting_program).joins(PROGRAMS).where(meeting_sessions: { meeting_id: })
+                                            .pluck(*%w[id minutes seconds hundredths disqualification_notes].map { |name| "meeting_relay_results.#{name}" })
+        ids = rows.reject { |_id, *timing_and_note| Fix::StoredNoShows.timeless_no_show?(*timing_and_note) }.map(&:first)
         ids - GogglesDb::MeetingRelaySwimmer.unscoped.where(meeting_relay_result_id: ids).distinct.pluck(:meeting_relay_result_id)
       end
 

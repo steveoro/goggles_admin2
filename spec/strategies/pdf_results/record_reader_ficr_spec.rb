@@ -218,4 +218,38 @@ RSpec.describe PdfResults::RecordReader, type: :strategy do
       expect(tsv_result(document, 'COLELLA SARA').team).to eq('H2O TERAMO')
     end
   end
+
+  # (0.20.54) 4° Trofeo Christmas Swim 2026 (season 262; swimmer names replaced with FFaker NameIT names, team names kept):
+  # FICR prints, on a row that did not start ("NP" under "Non Classificati"), the lap times of another lane of the same
+  # heat (the NP relay of lane 4 prints the four splits of the relay of lane 5, the NP swimmers of page 39 those of other
+  # swimmers): before, the time under the full-distance lap label became its time (an out-of-race swim with someone
+  # else's time) and the other ones its laps.
+  describe 'Christmas Swim 2026 p58 + p39 (NP rows printing the lap times of another lane)' do
+    subject(:document) { tsv_document('xmas_p58', 'xmas_p39') }
+
+    let(:no_shows) { tsv_results(document).select { |result| result.status == 'DNS' } }
+
+    it 'reads an NP row with no time and no laps, whatever lap times it prints', :aggregate_failures do
+      expect(no_shows.size).to eq(4)
+      expect(no_shows.map(&:status_text).uniq).to eq(['NP'])
+      expect(no_shows.map(&:timing)).to all(be_nil)
+      expect(no_shows.map { |result| tsv_laps(result) }).to all(be_empty)
+    end
+
+    it 'keeps the time and the laps of the ranked relay whose lap times the NP relay printed again', :aggregate_failures do
+      relays = tsv_results(document).select { |result| result.swimmers.any? || result.status == 'DNS' }.first(3)
+      lane_five = relays.find { |result| result.lane == '5' && result.rank == '1' }
+      expect(lane_five.timing).to eq('3:18.60')
+      expect(tsv_laps(lane_five).map(&:first)).to eq([50, 100, 150])
+      expect(lane_five.swimmers.size).to eq(4)
+      np_relay = no_shows.find { |result| result.lane == '4' && result.relay_name.present? }
+      expect(np_relay).to have_attributes(timing: nil, swimmers: [], laps: [])
+    end
+
+    it 'writes the NP rows as no-shows: no time, no laps, the printed marker as the note' do
+      rows = tsv_lt4(document)['events'].flat_map { |event| event['results'] }.select { |row| row['status'] == 'NP' }
+      expect(rows.size).to eq(4)
+      expect(rows.map { |row| [row['timing'], Array(row['laps']).size, row['disqualified']] }.uniq).to eq([[nil, 0, false]])
+    end
+  end
 end

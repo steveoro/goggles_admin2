@@ -2,8 +2,7 @@
 # ("M25 Master Femmine 25 - 29", "» segue ..." on a continuation page), two-line records (name, lane, nation, lap
 # times, final / team, year, deltas in brackets, FINA points) whose team may wrap onto a third line; "NP" / "SQ" in the
 # rank column under "Non Classificati"; relays: the relay row, then one row per swimmer with the year on its own line.
-# Version 2: the athletes' points table ("Punteggio Master") and the team ranking ("Classifica per Società") hold no
-# results and are skipped.
+# Version 2: the athletes' points ("Punteggio Master") and the team ranking ("Classifica per Società") are skipped.
 # Version 3: the heat headings of the heat sheets ("Serie 05", "» segue Serie 06"): a heat ends the "Non Classificati"
 # section of the heat before it, and gives its rows their heat; the heat sheets' page title "Risultati" is ignored (it
 # went into the team of the last row of the page before, as "Riepilogo" did before it was ignored).
@@ -23,9 +22,10 @@
 # time is its status.
 # Version 7: the start lists printed among the results ("Programma Manifestazione": Baldesio 2026) are skipped; before,
 # their rows were results (lane as rank, entry time as time, no heat nor gender), a second result for each swimmer.
+# Version 8 (reader change): an "NP" row keeps no time and no laps (FICR prints on it another lane's lap times).
 id: ficr
 name: "FICR results (Federazione Italiana Cronometristi)"
-version: 7
+version: 8
 detect:
   header_labels: [Nominativo, Crs, Arrivo]
   page_text: ['^Riepilogo$']
