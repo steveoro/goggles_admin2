@@ -59,6 +59,52 @@ en:
       code: 'Code'
       meeting_id: 'Meeting ID'
       fin_event_id: 'FIN id'
+    catch_up:
+      label: 'Prepare all'
+      counts:
+        to_prepare:
+          one: '1 to prepare'
+          other: '%{count} to prepare'
+        pdfs:
+          one: '1 PDF to read'
+          other: '%{count} PDFs to read'
+        staging: '1 to stage'
+      tooltip: 'Prepare the waiting sources of this pair: read the result PDFs of the meetings without results, prepare up to step 4, stage one meeting at a time (never commits)'
+      tooltip_current: 'Run the automation planner on the board season now, and prepare the waiting sources of the other seasons of the pair (never commits)'
+      disabled:
+        nothing_to_do: 'Nothing to prepare in this pair'
+        pass_queued: 'A pass of this pair is already queued'
+        ops_unavailable: 'The ops DB is not available'
+        staging_waits:
+          one: 'Only the staging is left: it waits for 1 source of the current season in progress'
+          other: 'Only the staging is left: it waits for %{count} sources of the current season in progress'
+      summary:
+        ready_to_commit:
+          one: '1 ready to commit'
+          other: '%{count} ready to commit'
+        needs_review:
+          one: '1 needs review'
+          other: '%{count} need review'
+        awaiting_turn:
+          one: '1 ready up to step 4'
+          other: '%{count} ready up to step 4'
+        collisions:
+          one: '1 waits for an earlier commit'
+          other: '%{count} wait for an earlier commit'
+        already_imported:
+          one: '1 already in the DB'
+          other: '%{count} already in the DB'
+        next_to_commit: 'next to commit: %{date}, %{name}'
+        staging_waits:
+          one: 'staging waits: 1 source of the current season in progress'
+          other: 'staging waits: %{count} sources of the current season in progress'
+      flash:
+        queued: 'Catch-up of the pair queued: its sources are prepared in the background, behind every other job.'
+        planner_queued: 'Automation planner queued: the rows that need it are prepared in the background.'
+        nothing_to_do: 'Nothing to prepare in this pair.'
+        pass_queued: 'A pass of this pair is already queued.'
+        ops_unavailable: 'The ops DB is not available: nothing was queued.'
+        failed: 'Could not queue the pass: %{error}'
     pairs:
       label: 'Years %{label}'
       tooltip: 'Choose the years: the seasons of one championship year (a FIN season, its FINA and LEN championships, ...)'

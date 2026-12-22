@@ -18,8 +18,10 @@
               = SeasonBoard::YearPairs.label(year)
               - if year == current_year
                 %small (#{t('season_board.pairs.current')})
+    -# (0.20.53) on every pair: the catch-up of the pair shown (plus, on the current pair, the planner pass)
+    = render('season_board/prepare_all_button',
+             button: SeasonBoard::CatchUpButtonComponent.for_pair(year: @year, board_season: @season, plan: @catch_up_plan))
     - if @board
-      = render('season_board/prepare_all_button')
       = button_to(federnuoto_watch_check_path, method: :post, class: 'btn btn-sm btn-outline-secondary',
                   form_class: 'd-inline', id: 'btn-season-board-check') do
         %i.fa-solid.fa-rotate{ 'aria-hidden' => 'true' }
@@ -40,6 +42,7 @@
         %span.text-body-secondary #{pair_season.begin_date} – #{pair_season.end_date}
         = link_to(t('season_board.pairs.sources_link'), sources_results_path(season_id: pair_season.id), class: 'ms-2')
         = link_to(t('season_board.pairs.pdfs_link'), sources_pdfs_path(season_id: pair_season.id), class: 'ms-1')
+  = render('season_board/catch_up_summary', plan: @catch_up_plan) if @catch_up_plan
   - if @board
     %p.small.text-body-secondary.mb-2
       - if checked_at

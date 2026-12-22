@@ -16,8 +16,9 @@
 #
 # Pipeline automation (phase 10): +prepare+ queues a DataFixPrepareJob for the row's source (the "Prepare" and
 # "Retry" buttons; phases 1-5 only, never a commit), +hold+ toggles the row hold (no automatic prepare; the row's
-# "Auto-prepare" switch, answered with a turbo stream of the rows frame), and +prepare_all+ runs the pipeline planner
-# now (PipelinePlannerJob). Nothing here commits or pushes.
+# "Auto-prepare" switch, answered with a turbo stream of the rows frame). The header's "Prepare all" button posts to
+# SeasonBoard::CatchUpsController (0.20.53: the planner pass and the catch-up of the pair shown). Nothing here commits
+# or pushes.
 #
 # Filters (SeasonBoard::Filters): an explicit choice (a chip or toggle link, marker <tt>filters=1</tt>, or a deep link
 # with filter params) is stored in the cookie +season_board_filters+; a request without one (the sidebar link, the
@@ -135,21 +136,6 @@ class SeasonBoardController < ApplicationController # rubocop:disable Metrics/Cl
     flash_handover(row.fin_event_id, outcome)
     PipelinePlannerJob.enqueue_after(:results_handover) if outcome.done?
     redirect_to(season_board_path(anchor: SeasonBoard::ActionPaths.row_dom_id(row.fin_event_id)))
-  end
-
-  # [POST] "Prepare all": runs the pipeline planner now (same rules and switches as the 15-minute pass).
-  def prepare_all
-    if DataFix::Automation.enabled?(:auto_prepare)
-      PipelinePlannerJob.perform_later(trigger: 'board')
-      flash[:info] = I18n.t('pipeline_automation.flash.planner_queued')
-    else
-      flash[:warning] = I18n.t('pipeline_automation.flash.paused')
-    end
-  rescue StandardError => e
-    Rails.logger.error("[SeasonBoardController] planner not queued: #{e.class}: #{e.message}")
-    flash[:error] = I18n.t('pipeline_automation.flash.planner_failed', error: e.message)
-  ensure
-    redirect_to(season_board_path)
   end
 
   # [POST] "Check FICR / Go&Swim" (0.20.32): queues the operator check of the two sites' event lists (ExternalWatchJob;
@@ -364,15 +350,40 @@ class SeasonBoardController < ApplicationController # rubocop:disable Metrics/Cl
   end
 
   # The pair of +year+ (@pair): the board of the latest FIN season (@board, built live and stored as the board summary)
-  # when that season is one of the pair's, plus the rows of the pair's other seasons.
+  # when that season is one of the pair's, plus the rows of the pair's other seasons; (0.20.53, full page only) the
+  # catch-up plan of those seasons (@catch_up_plan), on the same per-season indexes.
   def build_pair(year)
     @year = year
     @pair_years = SeasonBoard::YearPairs.years
     @pair_seasons = SeasonBoard::YearPairs.seasons(year)
     @board = @pair_seasons.include?(@season) ? SeasonBoard::Snapshot.build!(@season) : nil
-    season_rows = (@pair_seasons - [@season]).flat_map { |season| SeasonBoard::SeasonRows.new(season:).call }
+    other_seasons = @pair_seasons - [@season]
+    indexes = other_seasons.to_h { |season| [season.id, season_indexes(season)] }
+    season_rows = other_seasons.flat_map do |season|
+      season_index = indexes[season.id]
+      SeasonBoard::SeasonRows.new(season:, disk_index: season_index[:disk], db_index: season_index[:db], pipeline_index: season_index[:pipeline]).call
+    end
     @pair = SeasonBoard::PairView.new(year:, board: @board, season_rows:)
+    @catch_up_plan = catch_up_plan(other_seasons, indexes) if params[:frame].blank?
     assign_counts
+  end
+
+  def season_indexes(season)
+    { disk: SeasonBoard::DiskIndex.new(season_id: season.id), db: SeasonBoard::DbIndex.new(season_id: season.id),
+      pipeline: SeasonBoard::PipelineIndex.new(season_id: season.id) }
+  end
+
+  # The catch-up plan of the pair's other seasons (nil without the ops DB, or when it cannot be read: the button then
+  # shows nothing to do). The board season's rows in progress come from the board just built, else its stored summary
+  # (none: no wait shown; a past pair never builds the board, the pass reads it fresh).
+  def catch_up_plan(seasons, indexes)
+    return nil unless Ops.available?
+
+    board_counts = (@board || SeasonBoard::Snapshot.read(@season))&.state_counts || {}
+    SeasonBoard::CatchUp.new(seasons:, board_season: @season, indexes:, board_counts:).plan
+  rescue StandardError => e
+    Rails.logger.error("[SeasonBoardController] catch-up plan of #{@year} unreadable: #{e.class}: #{e.message}")
+    nil
   end
 
   def assign_counts

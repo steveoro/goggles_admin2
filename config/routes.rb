@@ -64,7 +64,7 @@ Rails.application.routes.draw do
   post 'season_board/prepare', to: 'season_board#prepare', as: 'season_board_prepare'
   post 'season_board/hold', to: 'season_board#hold', as: 'season_board_hold'
   post 'season_board/handover', to: 'season_board#handover', as: 'season_board_handover'
-  post 'season_board/prepare_all', to: 'season_board#prepare_all', as: 'season_board_prepare_all'
+  post 'season_board/catch_up', to: 'season_board/catch_ups#create', as: 'season_board_catch_up'
   post 'season_board/external_check', to: 'season_board#external_check', as: 'season_board_external_check'
   post 'season_board/external_listings/:id/confirm', to: 'external_listings#confirm', as: 'season_board_external_confirm'
   post 'season_board/external_listings/:id/dismiss', to: 'external_listings#dismiss', as: 'season_board_external_dismiss'

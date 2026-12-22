@@ -1,0 +1,13 @@
+:ruby
+  # (0.20.53) Where the sources of the pair's other seasons stand (SeasonBoard::CatchUp::Plan): one line under the
+  # season list, the oldest staged source as the next to commit, and the staging wait for the board season.
+  counts = plan.counts
+  parts = %i[ready_to_commit needs_review awaiting_turn collisions already_imported].filter_map do |key|
+    t("season_board.catch_up.summary.#{key}", count: counts[key]) if counts[key].to_i.positive?
+  end
+  holder = plan.holder
+  parts << t('season_board.catch_up.summary.next_to_commit', date: holder.date || '–', name: holder.name) if holder
+  waiting = plan.queued? || counts[:awaiting_turn].to_i.positive?
+  parts << t('season_board.catch_up.summary.staging_waits', count: plan.staging_wait) if plan.staging_wait.positive? && waiting
+- if parts.any?
+  %p.small.text-body-secondary.mb-2#season-board-catch-up-summary= parts.join(' · ')

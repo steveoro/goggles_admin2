@@ -92,8 +92,6 @@ it:
       puma: 'I job girano dentro Puma (predefinito).'
       separate: 'I job girano in un processo bin/jobs separato (SOLID_QUEUE_IN_PUMA=false).'
     board:
-      prepare_all: 'Prepara tutto'
-      prepare_all_tooltip: "Esegue subito il pianificatore dell'automazione: prepara ogni riga che ne ha bisogno (stesse regole e interruttori del passaggio ogni 15 minuti)"
       'on': 'Automazione accesa'
       paused: 'Automazione in pausa'
       switches: 'interruttori'
@@ -113,9 +111,6 @@ it:
       held: "Automazione sospesa per l'evento FIN %{fin_event_id}: non verrà mai preparato automaticamente."
       released: "Sospensione dell'automazione rimossa per l'evento FIN %{fin_event_id}."
       hold_failed: "Impossibile cambiare la sospensione dell'evento FIN %{fin_event_id}."
-      planner_queued: "Pianificatore dell'automazione accodato: le righe che ne hanno bisogno vengono preparate in background."
-      planner_failed: "Impossibile accodare il pianificatore dell'automazione: %{error}"
-      paused: "L'automazione è in pausa (o la preparazione automatica è spenta): accendila prima."
       unknown_switch: 'Interruttore di automazione sconosciuto: %{switch}'
       ops_unavailable: "Gli interruttori dell'automazione richiedono il DB locale ops (esegui bin/rails ops:prepare)."
       switch_on: '%{switch}: acceso.'

@@ -49,9 +49,11 @@ module SeasonBoard
 
     # - seasons: the pair's seasons (GogglesDb::Season; the board season is left out here);
     # - board_season: the board's FIN season (its rows in progress hold the staging);
-    # - indexes: { season_id => { disk:, db:, pipeline: } } (each built when missing).
-    def initialize(seasons:, board_season: Builder.latest_season, data_dir: DiskIndex.default_data_dir, indexes: {})
+    # - indexes: { season_id => { disk:, db:, pipeline: } } (each built when missing);
+    # - board_counts: the board season's state counts (Snapshot::Summary#state_counts), read from Snapshot.fetch when nil.
+    def initialize(seasons:, board_season: Builder.latest_season, data_dir: DiskIndex.default_data_dir, indexes: {}, board_counts: nil)
       @board_season = board_season
+      @board_counts = board_counts
       @seasons = Array(seasons).compact.uniq(&:id).reject { |season| board_season && season.id == board_season.id }
       @data_dir = Pathname.new(data_dir)
       @indexes = indexes
@@ -135,11 +137,11 @@ module SeasonBoard
       free?(holder) ? Next.new(item: holder.item, request:) : nil
     end
 
-    # Board rows of the board's FIN season in progress (their count; 0 without a board season).
+    # Board rows of the board's FIN season in progress (their count; 0 without a board season or another season).
     def staging_wait
-      return 0 unless @board_season
+      return 0 if @board_season.nil? || @seasons.empty?
 
-      state_counts = Snapshot.fetch(@board_season)&.state_counts || {}
+      state_counts = @board_counts || Snapshot.fetch(@board_season)&.state_counts || {}
       BOARD_PENDING_STATES.sum { |state| state_counts[state].to_i }
     end
 

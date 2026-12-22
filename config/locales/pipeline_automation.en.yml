@@ -92,8 +92,6 @@ en:
       puma: 'Jobs run inside Puma (default).'
       separate: 'Jobs run in a separate bin/jobs process (SOLID_QUEUE_IN_PUMA=false).'
     board:
-      prepare_all: 'Prepare all'
-      prepare_all_tooltip: 'Run the automation planner now: it prepares every row that needs it (same rules and switches as the 15-minute pass)'
       'on': 'Automation on'
       paused: 'Automation paused'
       switches: 'switches'
@@ -113,9 +111,6 @@ en:
       held: 'Automation held for FIN event %{fin_event_id}: it is never prepared automatically.'
       released: 'Automation hold released for FIN event %{fin_event_id}.'
       hold_failed: 'Could not change the hold of FIN event %{fin_event_id}.'
-      planner_queued: 'Automation planner queued: the rows that need it are prepared in the background.'
-      planner_failed: 'Could not queue the automation planner: %{error}'
-      paused: 'Automation is paused (or auto-prepare is off): turn it on first.'
       unknown_switch: 'Unknown automation switch: %{switch}'
       ops_unavailable: 'The automation switches need the local ops DB (run bin/rails ops:prepare).'
       switch_on: '%{switch}: on.'

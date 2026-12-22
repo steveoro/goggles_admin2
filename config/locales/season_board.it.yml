@@ -59,6 +59,52 @@ it:
       code: 'Codice'
       meeting_id: 'ID meeting'
       fin_event_id: 'ID FIN'
+    catch_up:
+      label: 'Prepara tutto'
+      counts:
+        to_prepare:
+          one: '1 da preparare'
+          other: '%{count} da preparare'
+        pdfs:
+          one: '1 PDF da leggere'
+          other: '%{count} PDF da leggere'
+        staging: '1 da caricare in staging'
+      tooltip: 'Prepara le sorgenti in attesa di questa coppia: legge i PDF dei risultati dei meeting senza risultati, prepara fino al passo 4, carica in staging un meeting alla volta (non fa mai commit)'
+      tooltip_current: "Esegue subito il pianificatore dell'automazione sulla stagione del board e prepara le sorgenti in attesa delle altre stagioni della coppia (non fa mai commit)"
+      disabled:
+        nothing_to_do: 'Niente da preparare in questa coppia'
+        pass_queued: 'Un passaggio di questa coppia è già in coda'
+        ops_unavailable: 'Il DB ops non è disponibile'
+        staging_waits:
+          one: 'Resta solo lo staging: attende 1 sorgente della stagione corrente in lavorazione'
+          other: 'Resta solo lo staging: attende %{count} sorgenti della stagione corrente in lavorazione'
+      summary:
+        ready_to_commit:
+          one: '1 pronta per il commit'
+          other: '%{count} pronte per il commit'
+        needs_review:
+          one: '1 da rivedere'
+          other: '%{count} da rivedere'
+        awaiting_turn:
+          one: '1 pronta fino al passo 4'
+          other: '%{count} pronte fino al passo 4'
+        collisions:
+          one: '1 attende un commit precedente'
+          other: '%{count} attendono un commit precedente'
+        already_imported:
+          one: '1 già nel DB'
+          other: '%{count} già nel DB'
+        next_to_commit: 'prossima da committare: %{date}, %{name}'
+        staging_waits:
+          one: 'lo staging attende: 1 sorgente della stagione corrente in lavorazione'
+          other: 'lo staging attende: %{count} sorgenti della stagione corrente in lavorazione'
+      flash:
+        queued: 'Recupero della coppia accodato: le sue sorgenti vengono preparate in background, dopo ogni altro job.'
+        planner_queued: "Pianificatore dell'automazione accodato: le righe che ne hanno bisogno vengono preparate in background."
+        nothing_to_do: 'Niente da preparare in questa coppia.'
+        pass_queued: 'Un passaggio di questa coppia è già in coda.'
+        ops_unavailable: 'Il DB ops non è disponibile: non è stato accodato nulla.'
+        failed: 'Impossibile accodare il passaggio: %{error}'
     pairs:
       label: 'Anni %{label}'
       tooltip: "Scegli gli anni: le stagioni di un anno di campionato (una stagione FIN, i suoi campionati FINA e LEN, ...)"

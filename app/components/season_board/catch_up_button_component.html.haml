@@ -1,0 +1,7 @@
+%span.d-inline#season-board-prepare-all
+  = button_to(action_path, params: { year: }, method: :post, class: 'btn btn-sm btn-outline-primary', form_class: 'd-inline',
+              id: 'btn-season-board-prepare-all', disabled: !enabled?, title:) do
+    %i.fa-solid.fa-wand-magic-sparkles{ 'aria-hidden' => 'true' }
+    = t('season_board.catch_up.label')
+    - if counts_text.present?
+      %span.small.opacity-75= counts_text

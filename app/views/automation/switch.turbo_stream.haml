@@ -6,7 +6,9 @@
     = render('automation/switches', return_to: panel)
 = turbo_stream.replace('season-board-automation-badge') do
   = render('season_board/automation_badge')
-= turbo_stream.replace('season-board-prepare-all') do
-  = render('season_board/prepare_all_button')
+-# (the board's button: only for a switch flipped on the board, which shows the current pair while it has switches)
+- if params[:return_to].to_s == 'season_board'
+  = turbo_stream.replace('season-board-prepare-all') do
+    = render('season_board/prepare_all_button')
 = turbo_stream.update('flash-messages-container') do
   = render(partial: 'goggles/flash_messages')

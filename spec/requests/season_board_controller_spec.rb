@@ -635,7 +635,7 @@ RSpec.describe SeasonBoardController do
 
         it 'shows the automation switches and the Prepare all button in the header' do
           expect(page.at_css('#season-board-automation #automation-switches-season_board [data-automation-switch="auto_prepare"]')).to be_present
-          expect(page.at_css('form[action="/season_board/prepare_all"] button')).to be_present
+          expect(page.at_css('#season-board-prepare-all form[action="/season_board/catch_up"] button')).to be_present
         end
       end
 
@@ -772,19 +772,6 @@ RSpec.describe SeasonBoardController do
             expect(stream('flash-messages-container').text).to include(I18n.t('pipeline_automation.flash.hold_failed', fin_event_id: '13'))
             expect(template('season-board-rows').at_css('#season-board-hold-13')['checked']).to be_present
           end
-        end
-      end
-
-      describe 'POST /season_board/prepare_all' do
-        it 'queues a planner pass' do
-          expect { post(season_board_prepare_all_path) }.to have_enqueued_job(PipelinePlannerJob).with(trigger: 'board')
-          expect(response).to redirect_to(season_board_path)
-        end
-
-        it 'refuses while the automation is paused' do
-          DataFix::Automation.store!(:auto_prepare, false)
-          expect { post(season_board_prepare_all_path) }.not_to have_enqueued_job(PipelinePlannerJob)
-          expect(flash[:warning]).to eq(I18n.t('pipeline_automation.flash.paused'))
         end
       end
     end

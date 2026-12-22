@@ -111,9 +111,14 @@ RSpec.describe 'Automation boundary' do # rubocop:disable RSpec/DescribeClass
       end
     end
 
-    it 'enqueues PdfExtractJob only from the Sources PDF controller (operator) and SeasonBoard::Scheduler.pdf_extract! (automatic)' do
+    # (0.20.53) plus the catch-up of a year pair (SeasonBoard::CatchUp::Queue), an operator press: origin 'operator'.
+    it 'enqueues PdfExtractJob only from the Sources PDF controller and the catch-up (operator), and SeasonBoard::Scheduler.pdf_extract! (automatic)' do
       enqueues = code_lines(/\bPdfExtractJob\b.*\.(?:perform_(?:later|now)|set)\b/)
-      expect(enqueues.map(&:first).uniq.sort).to eq(%w[app/controllers/sources/pdfs_controller.rb app/services/season_board/scheduler.rb])
+      expect(enqueues.map(&:first).uniq.sort)
+        .to eq(%w[app/controllers/sources/pdfs_controller.rb app/services/season_board/catch_up/queue.rb app/services/season_board/scheduler.rb])
+      catch_up = Rails.root.join('app/services/season_board/catch_up/queue.rb').read[/      def read\(item\).*?\n      end\n/m]
+      expect(catch_up).to include("origin: 'operator'")
+      expect(catch_up).not_to include("'auto'")
       expect(enqueues.select { |path, _code| path.end_with?('scheduler.rb') }.map(&:last))
         .to eq(["PdfExtractJob.set(priority: AUTO_PRIORITY).perform_later(pdf_path: pdf_path.to_s, origin: 'auto', fin_event_id: fin_event_id.to_s, " \
                 'season_id:, **again)'])
