@@ -60,6 +60,30 @@ RSpec.describe Inbox::Sources::PairCatchUp do
     expect(described_class.covers?(File.join(data_dir, 'results.new', past.id.to_s, 'Review-Trophy-lt4.json'), past.id, context)).to be true
   end
 
+  # (0.20.53 final review I3) a re-import (already in the DB) leaves the pair item, a source waiting for its turn is no review
+  it 'leaves out the sources already in the DB and counts as reviews only the decisions of the operator', :aggregate_failures do
+    imported = write_source(past, 'Imported-Trophy-lt4.json', lt4_hash(results: true))
+    %w[Turn Waiting].each { |name| write_source(past, "#{name}-Trophy-lt4.json", lt4_hash(results: true)) }
+    stop = Ops::PipelineRun.new(status: 'refused', error: 'already_imported', finished_at: 1.hour.ago)
+    by_base = { 'Imported-Trophy' => facts('Imported-Trophy', 'needs_review').with(highest_phase: 1, last_run: stop),
+                'Turn-Trophy' => facts('Turn-Trophy', 'needs_review').with(review_phase: 5, highest_phase: 4) }
+    index = instance_double(SeasonBoard::PipelineIndex)
+    allow(index).to receive(:for_entry) { |entry| by_base[SeasonBoard::PipelineIndex.active_source(entry)&.base] }
+    allow(SeasonBoard::PipelineIndex).to receive(:new).with(season_id: past.id).and_return(index)
+
+    expect(items.first).to have_attributes(count: 2, detail: I18n.t('inbox.pair_catch_up.waiting', count: 2))
+    expect(described_class.covers?(imported, past.id, context)).to be false
+  end
+
+  # (0.20.53 final review M4) one "Needs you" render scans each season once, for the items and for DataFixSessions
+  it 'scans each past season once per render' do
+    path = write_source(past, 'Waiting-Trophy-lt4.json', lt4_hash(results: true))
+    allow(SeasonBoard::CatchUp::SeasonScan).to receive(:new).and_call_original
+    described_class.new.items(context)
+    2.times { described_class.covers?(path, past.id, context) }
+    expect(SeasonBoard::CatchUp::SeasonScan).to have_received(:new).once
+  end
+
   it 'lists nothing for the sources of the board season' do
     write_source(board, 'Current-Trophy-lt4.json', lt4_hash(results: true))
     expect(items).to be_empty

@@ -19,7 +19,7 @@ RSpec.describe 'Season board catch-up' do
 
   def plan(prepares: 0)
     item = SeasonBoard::CatchUp::Item.new(season_id: past.id, path: '/d/x.json', base: 'x', date: nil, name: 'x')
-    SeasonBoard::CatchUp::Plan.new(pdfs: [], prepares: Array.new(prepares, item), next_up: nil, holder: nil, staging_wait: 0,
+    SeasonBoard::CatchUp::Plan.new(pdfs: [], prepares: Array.new(prepares, item), next_up: nil, holder: nil, holder_staged: false, staging_wait: 0,
                                    counts: { to_prepare: prepares, pdfs: 0 }, skipped: {})
   end
 
@@ -39,8 +39,17 @@ RSpec.describe 'Season board catch-up' do
       .to have_enqueued_job(SeasonBoardCatchUpJob).with(year: 2032).and(not_have_enqueued_job(PipelinePlannerJob))
     expect(response).to redirect_to(season_board_path(year: 2032))
     expect(flash[:info]).to eq(I18n.t('season_board.catch_up.flash.queued'))
-    expect(SeasonBoard::CatchUp).to have_received(:new).with(seasons: [past], board_season:)
+    expect(SeasonBoard::CatchUp).to have_received(:new).with(seasons: [past], board_season:, board_counts: {})
     expect(SeasonBoard::CatchUp::State.queued?(2032)).to be(true)
+  end
+
+  # (0.20.53 final review M2) the click returns at once: the board season's rows in progress come from its stored summary
+  it 'reads the board season counts from its stored summary, never building the board' do
+    allow(SeasonBoard::Snapshot).to receive(:read).and_call_original
+    allow(SeasonBoard::Snapshot).to receive(:fetch)
+    post(season_board_catch_up_path, params: { year: 2032 })
+    expect(SeasonBoard::CatchUp).to have_received(:new).with(hash_including(board_counts: {}))
+    expect(SeasonBoard::Snapshot).not_to have_received(:fetch)
   end
 
   it 'queues nothing twice while the pass of the pair is queued' do
@@ -52,7 +61,7 @@ RSpec.describe 'Season board catch-up' do
   it 'on the current pair queues the planner pass too while auto_prepare is on' do
     expect { post(season_board_catch_up_path, params: { year: 2034 }) }
       .to have_enqueued_job(PipelinePlannerJob).with(trigger: 'board').and(have_enqueued_job(SeasonBoardCatchUpJob).with(year: 2034))
-    expect(SeasonBoard::CatchUp).to have_received(:new).with(seasons: [len], board_season:)
+    expect(SeasonBoard::CatchUp).to have_received(:new).with(seasons: [len], board_season:, board_counts: {})
     expect(response).to redirect_to(season_board_path(year: 2034))
   end
 

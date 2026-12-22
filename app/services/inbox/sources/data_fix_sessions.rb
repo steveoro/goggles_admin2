@@ -30,11 +30,10 @@ module Inbox
         index = DataFix::SessionIndex.new(data_dir: context.data_dir)
         rows = index.rows
         sources = pipeline_sources(rows, context)
-        covered = {}
         rows.filter_map do |row|
           if row.orphan?
             purge_item(row, context)
-          elsif idle?(row, context) && !PairCatchUp.covers?(row.source_path, row.season_id, context, cache: covered)
+          elsif idle?(row, context) && !PairCatchUp.covers?(row.source_path, row.season_id, context)
             idle_item(row, context, sources[[row.season_id.to_i, Ops::PipelineSource.base_for(row.source_path)]])
           end
         end

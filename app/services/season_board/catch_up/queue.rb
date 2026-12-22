@@ -6,7 +6,8 @@ module SeasonBoard
     # = SeasonBoard::CatchUp::Queue
     #
     # (0.20.53) Queues a CatchUp::Plan, at Scheduler::CATCH_UP_PRIORITY and with origin operator (the press is the
-    # operator's click): the staging first (Scheduler.prepare! with its request), then the PDF reads (the Sources PDF
+    # operator's click): the staging first (Scheduler.prepare! with its request, +stop_if_imported+: a meeting committed
+    # meanwhile from another file is a re-import, done by hand), then the PDF reads (the Sources PDF
     # page's path: PdfResults::ScanState.queue! + PdfExtractJob, with +prepare_up_to+) and the prepares up to step 4
     # (Scheduler.prepare!, +stop_if_imported+), in date order. A busy source or PDF met meanwhile is refused, never
     # queued twice. Returns the Plan of what was queued.
@@ -28,7 +29,7 @@ module SeasonBoard
 
       def stage(next_up)
         request = next_up.request
-        schedule(next_up.item, up_to: request.up_to, mode: request.mode, phases: request.phases)
+        schedule(next_up.item, up_to: request.up_to, mode: request.mode, phases: request.phases, stop_if_imported: true)
       end
 
       def prepare(item) = schedule(item, up_to: PREPARE_UP_TO, stop_if_imported: true)

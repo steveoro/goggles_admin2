@@ -72,6 +72,7 @@ en:
       tooltip: 'Prepare the waiting sources of this pair: read the result PDFs of the meetings without results, prepare up to step 4, stage one meeting at a time (never commits)'
       tooltip_current: 'Run the automation planner on the board season now, and prepare the waiting sources of the other seasons of the pair (never commits)'
       disabled:
+        turn_waits: 'The staging waits for the next to commit (%{date}, %{name}): commit it, or open it in Data-Fix'
         nothing_to_do: 'Nothing to prepare in this pair'
         pass_queued: 'A pass of this pair is already queued'
         ops_unavailable: 'The ops DB is not available'
@@ -94,6 +95,9 @@ en:
         already_imported:
           one: '1 already in the DB'
           other: '%{count} already in the DB'
+        needs_switch:
+          one: '1 review to switch to its results (Data-Fix)'
+          other: '%{count} reviews to switch to their results (Data-Fix)'
         next_to_commit: 'next to commit: %{date}, %{name}'
         staging_waits:
           one: 'staging waits: 1 source of the current season in progress'

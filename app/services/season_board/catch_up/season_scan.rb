@@ -32,6 +32,18 @@ module SeasonBoard
         end
       end
 
+      # (0.20.53 final review M5) The entries whose source in review holds no results (a structure-only review) while a
+      # source with results of the same meeting waits (Candidate, the review's): never prepared by the pass, the review
+      # is switched to the results by hand in Data-Fix.
+      def switches
+        @switches ||= entries.filter_map do |entry|
+          source = PipelineIndex.active_source(entry)
+          next unless source && !source.results? && entry.results_source.present?
+
+          Candidate.new(item: item(source.review_path, source.base), source:, entry:, facts: @pipeline.for_entry(entry))
+        end
+      end
+
       # The PDFs to read (Item); the skip reason of each other one goes into +skipped+ (base => Symbol): a file rule of
       # PdfExtractPlanner::PdfFolder (:lt4_exists, :legacy_output, :duplicate, :pending, :settled), :crawl_results (a
       # waiting source of the same name or meeting holds results), :unplaced, :cancelled, :results_in_db.

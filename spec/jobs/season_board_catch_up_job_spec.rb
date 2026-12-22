@@ -7,7 +7,7 @@ RSpec.describe SeasonBoardCatchUpJob do
   let(:item) { SeasonBoard::CatchUp::Item.new(season_id: 232, path: '/d/x.json', base: 'x', date: nil, name: 'x') }
   let(:plan) do
     SeasonBoard::CatchUp::Plan.new(pdfs: [item], prepares: [item, item], next_up: SeasonBoard::CatchUp::Next.new(item:, request: nil), holder: nil,
-                                   staging_wait: 0, counts: { to_prepare: 2, pdfs: 1 }, skipped: { 'y' => :busy })
+                                   holder_staged: false, staging_wait: 0, counts: { to_prepare: 2, pdfs: 1 }, skipped: { 'y' => :busy })
   end
 
   before(:each) do

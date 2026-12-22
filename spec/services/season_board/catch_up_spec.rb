@@ -150,7 +150,7 @@ RSpec.describe SeasonBoard::CatchUp do
       expect(plan.next_up).to eq(described_class::Next.new(item: plan.next_up.item, request: SeasonBoard::PrepareRules::Request.new(mode: 'prepare', up_to: 5,
                                                                                                                                     phases: nil)))
       expect(plan.next_up.item.base).to eq(lombardia)
-      expect(plan).to have_attributes(holder: nil, staging_wait: 0, prepares: [])
+      expect(plan).to have_attributes(holder: plan.next_up.item, holder_staged: false, staging_wait: 0, prepares: [])
       expect(plan.counts).to include(awaiting_turn: 2, needs_review: 0)
     end
 
@@ -180,6 +180,56 @@ RSpec.describe SeasonBoard::CatchUp do
       expect(plan.next_up.request).to have_attributes(mode: 'refresh_new_entities', phases: nil)
     end
 
+    # (0.20.53 final review C1) a second press while the staging of the oldest is queued or running
+    it 'stages nothing while the oldest source of its turn is busy, and names it as the holder', :aggregate_failures do
+      ready_up_to_four!(lombardia, fin_id: '150001')
+      ready_up_to_four!(veneto, fin_id: '150002')
+      [{ prepare_queued: true }, { preparing: true }, { leased: true }].each do |busy|
+        facts!(lombardia, review_phase: 5, highest_phase: 4, **busy)
+        plan = catch_up.plan
+        expect(plan.next_up).to be_nil
+        expect(plan).to have_attributes(holder: have_attributes(base: lombardia), holder_staged: false)
+      end
+    end
+
+    # (0.20.53 final review I1) after a commit the oldest needs its matches refreshed or its phases rebuilt: it keeps its turn
+    it 'keeps the turn of the oldest source needing a refresh or a rebuild, never staging the next one', :aggregate_failures do
+      ready_up_to_four!(lombardia, fin_id: '150001')
+      ready_up_to_four!(veneto, fin_id: '150002')
+      facts!(lombardia, review_phase: 3, highest_phase: 4, stale_phases: [3], fresh: false)
+      expect(catch_up.plan.next_up).to have_attributes(item: have_attributes(base: lombardia), request: have_attributes(mode: 'rebuild_stale', up_to: 5))
+
+      facts!(lombardia, review_phase: 2, highest_phase: 4, db_behind: true, fresh: false,
+                        last_run: Ops::PipelineRun.new(status: 'done', finished_at: 2.minutes.ago))
+      plan = catch_up.plan
+      expect(plan.next_up).to be_nil
+      expect(plan.holder.base).to eq(lombardia)
+    end
+
+    it 'stages the oldest source ready up to step 4 right after its step-4 run (no 10-minute wait)' do
+      ready_up_to_four!(lombardia, fin_id: '150001')
+      ready_up_to_four!(veneto, fin_id: '150002')
+      facts!(lombardia, review_phase: 5, highest_phase: 4, last_run: Ops::PipelineRun.new(status: 'done', finished_at: 2.minutes.ago))
+      expect(catch_up.plan.next_up).to have_attributes(item: have_attributes(base: lombardia), request: have_attributes(mode: 'prepare', up_to: 5))
+    end
+
+    it 'leaves the turn to the next source when the oldest needs a decision of the operator' do
+      ready_up_to_four!(lombardia, fin_id: '150001')
+      ready_up_to_four!(veneto, fin_id: '150002')
+      facts!(lombardia, review_phase: 2, highest_phase: 4)
+      expect(catch_up.plan.next_up.item.base).to eq(veneto)
+    end
+
+    # (0.20.53 final review M1) while the board season has rows in progress, only a refresh (phases 2-3, no staging rows)
+    it 'lets the holder only refresh its matches while the board season has rows in progress', :aggregate_failures do
+      board_counts[:needs_review] = 1
+      holder!(veneto, fin_id: '150002', stale_phases: [5], fresh: false)
+      expect(catch_up.plan).to have_attributes(next_up: nil, holder: have_attributes(base: veneto), holder_staged: true)
+
+      facts!(veneto, stage: 'ready_to_commit', review_phase: nil, highest_phase: 5, db_behind: true, fresh: false)
+      expect(catch_up.plan.next_up.request).to have_attributes(mode: 'refresh_new_entities')
+    end
+
     it 'counts a Phase 5 blocked by collisions apart from the reviews' do
       holder!(veneto, fin_id: '150002', stage: 'blocked', review_phase: 5, collision_bases: ['other'])
       expect(catch_up.plan.counts).to include(collisions: 1, needs_review: 0, ready_to_commit: 0)
@@ -206,6 +256,16 @@ RSpec.describe SeasonBoard::CatchUp do
     expect(plan.skipped).to eq(lombardia => :held, veneto => :busy, edited => :edited, imported => :already_imported)
     expect(plan.counts).to include(already_imported: 1, needs_review: 0, to_prepare: 0)
     expect(plan.next_up).to be_nil
+  end
+
+  # (0.20.53 final review M5) a structure-only review whose results arrived as another file: switched by hand
+  it 'counts a structure-only review whose results wait on disk as a review to switch, never a candidate', :aggregate_failures do
+    crawl!(lombardia, fin_id: '150001', results: false)
+    phase_files!(lombardia, 1..2)
+    crawl!("#{lombardia}-bis", fin_id: '150001')
+    plan = catch_up.plan
+    expect(plan.counts).to include(needs_switch: 1, to_prepare: 0)
+    expect(plan.prepares).to be_empty
   end
 
   it 'prepares a source stopped as already imported again once its file changed' do
@@ -244,7 +304,7 @@ RSpec.describe SeasonBoard::CatchUp do
       calls = prepare_calls
       catch_up.call
       expect(calls.first).to eq(season_id: 232, source_path: path_for('results.new', "#{lombardia}.json"), origin: :operator, up_to: 5, mode: 'prepare',
-                                phases: nil, priority: 30)
+                                phases: nil, stop_if_imported: true, priority: 30)
       expect(calls.second).to include(source_path: path_for('results.new', "#{veneto}.json"), up_to: 4, stop_if_imported: true)
     end
 

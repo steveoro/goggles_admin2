@@ -40,7 +40,9 @@ module SeasonBoard
     # The catch-up pass of the pair's other seasons, when their plan holds work and none is queued: the job, or nil.
     def queue_catch_up(year, seasons)
       return nil if CatchUp::State.queued?(year)
-      return nil unless CatchUp.new(seasons: seasons - [board_season], board_season:).plan.queued?
+
+      board_counts = CatchUp.stored_board_counts(board_season)
+      return nil unless CatchUp.new(seasons: seasons - [board_season], board_season:, board_counts:).plan.queued?
 
       CatchUp::State.queue!(year)
       SeasonBoardCatchUpJob.perform_later(year:)

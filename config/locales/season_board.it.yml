@@ -72,6 +72,7 @@ it:
       tooltip: 'Prepara le sorgenti in attesa di questa coppia: legge i PDF dei risultati dei meeting senza risultati, prepara fino al passo 4, carica in staging un meeting alla volta (non fa mai commit)'
       tooltip_current: "Esegue subito il pianificatore dell'automazione sulla stagione del board e prepara le sorgenti in attesa delle altre stagioni della coppia (non fa mai commit)"
       disabled:
+        turn_waits: 'Lo staging attende la prossima da committare (%{date}, %{name}): fai il commit, o aprila in Data-Fix'
         nothing_to_do: 'Niente da preparare in questa coppia'
         pass_queued: 'Un passaggio di questa coppia è già in coda'
         ops_unavailable: 'Il DB ops non è disponibile'
@@ -94,6 +95,9 @@ it:
         already_imported:
           one: '1 già nel DB'
           other: '%{count} già nel DB'
+        needs_switch:
+          one: '1 revisione da passare ai risultati (Data-Fix)'
+          other: '%{count} revisioni da passare ai risultati (Data-Fix)'
         next_to_commit: 'prossima da committare: %{date}, %{name}'
         staging_waits:
           one: 'lo staging attende: 1 sorgente della stagione corrente in lavorazione'

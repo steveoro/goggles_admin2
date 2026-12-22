@@ -11,10 +11,13 @@ module SeasonBoard
   #    prepare of its LT4 up to step 4; CatchUp::PdfPlacement places it on its meeting, by date then by a name word);
   # 2. prepare up to step 4 the sources holding results never prepared (or failed, or stopped as already imported,
   #    and changed since), stopping after Phase 1 for a meeting with results (a re-import, done by hand);
-  # 3. stage (Phase 5) one source at a time: the oldest one ready up to step 4, only while no source of the pair holds
-  #    Phase 5 (the holder: only its own review request) and the board's FIN season has no row in progress
-  #    (BOARD_PENDING_STATES: the staging tables' import keys carry no season, so a past source would block a current
-  #    one).
+  # 3. stage (Phase 5) one source at a time, the one whose turn it is (the holder): the source holding Phase 5, else the
+  #    oldest one at step 4 or beyond that waits for its staging (ready up to step 4), needs its matches refreshed or its
+  #    phases rebuilt after a commit (PrepareRules.review_request), or is busy (its staging queued or running). The
+  #    holder gets only its own request; when it is not free, nothing else is staged (the commit order stays oldest
+  #    first). A source needing a decision of the operator does not hold the turn. While the board's FIN season has a
+  #    row in progress (BOARD_PENDING_STATES: the staging tables' import keys carry no season, so a past source would
+  #    block a current one) only a refresh of the matches runs (phases 2-3, no staging rows).
   # Never a commit nor a push; never a result-free file; held, busy, edited and recently run sources are skipped. Every
   # job runs at Scheduler::CATCH_UP_PRIORITY, behind everything else. #plan reads only; #call queues.
   #
@@ -28,8 +31,9 @@ module SeasonBoard
     # The staging of the pass: the source and its PrepareRules::Request.
     Next = Data.define(:item, :request)
     # What one press plans (or, from #call, queued): PDF reads and prepares (Items, date order), the staging (Next or
-    # nil), the Phase 5 holder (Item or nil), the board rows in progress (0: no wait), the counts, the skip reasons.
-    Plan = Data.define(:pdfs, :prepares, :next_up, :holder, :staging_wait, :counts, :skipped) do
+    # nil), the source whose turn it is (Item or nil) and whether it holds Phase 5, the board rows in progress (0: no
+    # wait), the counts, the skip reasons.
+    Plan = Data.define(:pdfs, :prepares, :next_up, :holder, :holder_staged, :staging_wait, :counts, :skipped) do
       def queued? = pdfs.any? || prepares.any? || next_up.present?
     end
 
@@ -46,6 +50,10 @@ module SeasonBoard
 
     # Date order (undated last), then name.
     def self.sort_key(item) = [item.date || Date.new(9999, 12, 31), item.base]
+
+    # The board season's state counts from its stored summary (Snapshot.read, any age; {} without one): a click or a
+    # page never builds the board for a plan (the pass reads fresh counts: Snapshot.fetch).
+    def self.stored_board_counts(board_season) = (board_season && Snapshot.read(board_season)&.state_counts) || {}
 
     # - seasons: the pair's seasons (GogglesDb::Season; the board season is left out here);
     # - board_season: the board's FIN season (its rows in progress hold the staging);
@@ -81,10 +89,10 @@ module SeasonBoard
       candidates = sorted_candidates
       prepares = candidates.select { |candidate| prepare?(candidate) }.map(&:item)
       pdfs = scans.flat_map { |scan| scan.pdf_items(@skipped) }.sort_by { |item| self.class.sort_key(item) }
-      holder = candidates.find { |candidate| candidate.source.phase.to_i >= 5 }
+      holder = turn_holder(candidates)
       wait = staging_wait
-      Plan.new(pdfs:, prepares:, next_up: next_up(candidates, holder, wait), holder: holder&.item, staging_wait: wait,
-               counts: counts(candidates, prepares, pdfs), skipped: @skipped)
+      Plan.new(pdfs:, prepares:, next_up: holder && next_up(holder, wait), holder: holder&.item, holder_staged: holder.present? && staged?(holder),
+               staging_wait: wait, counts: counts(candidates, prepares, pdfs), skipped: @skipped)
     end
 
     # The waiting sources of the pair in date order (the already imported ones noted as skipped).
@@ -109,32 +117,53 @@ module SeasonBoard
       reason.nil?
     end
 
-    def skip_reason(candidate)
+    # +recent_ok+: the staging of a source ready up to step 4 follows its step-4 run at once (not a loop).
+    def skip_reason(candidate, recent_ok: false)
       facts = candidate.facts
       return :held if facts&.held?
       return :busy if busy?(facts)
       return :prepare_failed if facts&.prepare_failed?
-      return :recent_run if PrepareRules.recently_run?(facts)
+      return :recent_run if !recent_ok && PrepareRules.recently_run?(facts)
 
       :edited if PrepareRules.edited?(candidate.entry, facts)
     end
 
     def busy?(facts) = facts.present? && (facts.preparing? || facts.prepare_queued? || facts.leased?)
 
-    # Rule 3: the holder's own request, else (no board row in progress) the oldest source ready up to step 4.
-    def next_up(candidates, holder, wait)
-      return holder_request(holder) if holder
-      return nil if wait.positive?
+    def staged?(candidate) = candidate.source.phase.to_i >= 5
 
-      ready = candidates.find { |candidate| candidate.facts&.awaiting_turn? && free?(candidate) }
-      ready && Next.new(item: ready.item, request: PrepareRules.review_request(ready.facts) || PrepareRules::Request.new(mode: 'prepare', up_to: 5, phases: nil))
+    # Rule 3: the source whose turn it is: the one holding Phase 5, else the oldest one at step 4 or beyond (nil: none).
+    def turn_holder(candidates) = candidates.find { |candidate| staged?(candidate) } || candidates.find { |candidate| in_turn?(candidate) }
+
+    # At step 4 or beyond, not a re-import, and waiting for its staging, for a refresh or a rebuild, or busy.
+    def in_turn?(candidate)
+      facts = candidate.facts
+      return false if facts.nil? || facts.highest_phase.to_i < PREPARE_UP_TO || facts.already_imported?
+
+      facts.awaiting_turn? || busy?(facts) || PrepareRules.review_request(facts).present?
+    end
+
+    # The request of the holder (nil: nothing now): its own review request, else (ready up to step 4) its staging;
+    # while the board season has rows in progress, a refresh of its matches only.
+    def next_up(holder, wait)
+      request = holder_request(holder)
+      return nil if request.nil? || (wait.positive? && request.mode != 'refresh_new_entities')
+
+      free_turn?(holder, request) ? Next.new(item: holder.item, request:) : nil
     end
 
     def holder_request(holder)
       request = PrepareRules.review_request(holder.facts)
-      return nil if request.nil? || PrepareRules.no_op_rebuild?(request, holder.facts)
+      return (request unless PrepareRules.no_op_rebuild?(request, holder.facts)) if request
+      return nil if staged?(holder) || !holder.facts.awaiting_turn?
 
-      free?(holder) ? Next.new(item: holder.item, request:) : nil
+      PrepareRules::Request.new(mode: 'prepare', up_to: 5, phases: nil)
+    end
+
+    def free_turn?(holder, request)
+      reason = skip_reason(holder, recent_ok: request.mode == 'prepare')
+      @skipped[holder.item.base] = reason if reason
+      reason.nil?
     end
 
     # Board rows of the board's FIN season in progress (their count; 0 without a board season or another season).
@@ -149,12 +178,10 @@ module SeasonBoard
       facts = candidates.filter_map(&:facts)
       {
         to_prepare: prepares.size, pdfs: pdfs.size, ready_to_commit: facts.count(&:ready_to_commit?),
-        needs_review: facts.count { |row| plain_review?(row) },
-        awaiting_turn: facts.count(&:awaiting_turn?), collisions: facts.count(&:collision_wait?), already_imported: facts.count(&:already_imported?)
+        needs_review: facts.count(&:plain_review?),
+        awaiting_turn: facts.count(&:awaiting_turn?), collisions: facts.count(&:collision_wait?), already_imported: facts.count(&:already_imported?),
+        needs_switch: scans.sum { |scan| scan.switches.size }
       }
     end
-
-    # In review for a decision of the operator (not waiting for its turn, a commit elsewhere, nor a re-import).
-    def plain_review?(facts) = facts.needs_review? && !(facts.awaiting_turn? || facts.collision_wait? || facts.already_imported?)
   end
 end

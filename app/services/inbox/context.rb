@@ -40,6 +40,10 @@ module Inbox
     end
     # rubocop:enable Metrics/ParameterLists
 
+    # (0.20.53) A value computed once per context (one "Needs you" render) and shared by the sources (+key+: any Hash
+    # key; Inbox::Sources::PairCatchUp: the waiting sources of a season, also read by DataFixSessions).
+    def memo(key) = (@memo ||= {}).fetch(key) { @memo[key] = yield }
+
     def api_offline? = api_offline
     def ops_available? = ops_available
 

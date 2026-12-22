@@ -88,6 +88,9 @@ module SeasonBoard
       # ... but a file of the source changed since (prepared again).
       def imported_but_changed? = imported_stop? && changed_since_run
 
+      # In review for a decision of the operator: not waiting for its turn, for a commit elsewhere, nor a re-import.
+      def plain_review? = needs_review? && !(awaiting_turn? || collision_wait? || already_imported?)
+
       # Every verdict clean and fresh.
       def ready_to_commit? = !preparing && stage == 'ready_to_commit' && fresh
 
