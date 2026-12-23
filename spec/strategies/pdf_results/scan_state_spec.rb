@@ -52,6 +52,24 @@ RSpec.describe PdfResults::ScanState do
     expect(read).to have_attributes(status: 'failed', error: 'why')
   end
 
+  describe 'the layout profile chosen by the operator (0.20.57)' do
+    it 'is kept by every later run, a legacy scan included, until another choice or the automatic one', :aggregate_failures do
+      described_class.queue!(pdf, {}, engine: 'profile', forced_profile: 'niagara')
+      expect(read.forced_profile).to eq('niagara')
+      described_class.start!(pdf, {}, engine: 'profile')
+      described_class.finish_extraction!(pdf, extraction)
+      expect(read).to have_attributes(outcome: 'ok', profile: 'fin', forced_profile: 'niagara')
+      described_class.queue!(pdf, {}, engine: 'profile', origin: 'auto')
+      expect(read.forced_profile).to eq('niagara')
+      described_class.queue!(pdf)
+      expect(read).to have_attributes(engine: 'legacy', forced_profile: 'niagara')
+      described_class.queue!(pdf, {}, engine: 'profile', forced_profile: 'ficr')
+      expect(read.forced_profile).to eq('ficr')
+      described_class.queue!(pdf, {}, engine: 'profile', forced_profile: nil)
+      expect(read.forced_profile).to be_nil
+    end
+  end
+
   it 'drops an extraction when a legacy scan is queued' do
     described_class.finish_extraction!(pdf, extraction)
     described_class.queue!(pdf)

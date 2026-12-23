@@ -31,13 +31,14 @@ module PdfResults
     #   NP row; a FIN note is indented), and so is the text-only line right below such a note line (a note printed
     #   over two lines: GoAndSwim "- Cambio anticipato del terzo" / "frazionista"); so is the text printed within or
     #   after the timing column of a line with a status (LineCells#notes: DBMEETING prints the reason over its points
-    #   and region columns, FICR on the line of a wrapped team): the rest of such a line is read as usual.
+    #   and region columns, FICR on the line of a wrapped team): the rest of such a line is read as usual. A line holding
+    #   nothing but such text right below the line that gave the note goes on with it (0.20.57: FICR "Arrivo Irregolare" /
+    #   "Frazione Rana").
     # - Packed lap tokens (+continuation.laps: { token: }+, see Profile#lap_token) are taken out of any line of the
     #   record before its cells are read: each one is a lap (Laps#packed).
     #
     class RecordBuilder
-      # (pt) How far the second line of a note may start from the note's first line (#note_line?).
-      NOTE_WRAP = 3.0
+      include Notes
 
       def self.call(...) = new(...).call
 
@@ -80,7 +81,7 @@ module PdfResults
         return @words.concat(@swimmers.read_inline(cells)) if index.positive? && @swimmers.inline?(cells)
         return read_note(cells, index) if note_line?(cells, index)
 
-        trailing_note(cells)
+        trailing_note(cells, index)
         collect(cells)
         index.zero? ? read_anchor(cells) : read_continuation(cells)
       end
@@ -153,51 +154,6 @@ module PdfResults
         @sheet.unused.concat(@laps.leg(cells, @swimmers.size))
       end
 
-      # True when +cells+ (line +index+) is a note line: a line with no timing and no typed value but in a spill (a DSQ
-      # note reaching under NAZ), after a record with a status (or in an unranked section), when the record has no note
-      # yet; or the line right below a note line starting where the note starts, within NOTE_WRAP (a note printed over
-      # two lines: GoAndSwim "- Cambio anticipato del terzo" / "frazionista", its hanging "-" 2.2 pt left of the second
-      # line; FIN indents a note 30 pt right of the line above it). A relay swimmer row is never a note, nor the wrapped
-      # text of a column (#wrapped?), nor a line holding its note within or after the timing column (LineCells#notes:
-      # #trailing_note takes it).
-      def note_line?(cells, index)
-        return false if index.zero? || cells.valued? || @swimmers.marked_line?(cells)
-        return near?(cells.line.left, @note_left, NOTE_WRAP) if @note_at == index - 1
-
-        note_open? && status? && !wrapped?(cells) && !@swimmers.row?(cells)
-      end
-
-      # True when the profile reads DSQ notes and the record has none yet.
-      def note_open? = @profile.continuation(:note) == :dsq_reason && @sheet[:dsq_reason].nil?
-
-      # True when every text cell of the line starts where the last text of its column read for the record starts
-      # (within BandLayout::EDGE_TOLERANCE): the wrap of a left-aligned text.
-      def wrapped?(cells)
-        texts = cells.text_cells
-        texts.any? && texts.all? { |cell| !cell.spilled && near?(cell.left, @text_lefts[cell.column], Geometry::BandLayout::EDGE_TOLERANCE) }
-      end
-
-      # True when +left+ is within +tolerance+ of +reference+ (none: false).
-      def near?(left, reference, tolerance) = !reference.nil? && (left - reference).abs <= tolerance
-
-      def status? = %i[timing rank].any? { |field| Tokens.status(@sheet[field]) } || @context.unranked
-
-      # True when the cells of the line print a status in the timing or in the rank column.
-      def line_status?(cells)
-        cells.timing.any? { |word| Tokens.status(word.text) } ||
-          cells.cells.any? { |cell| cells.fields(cell.column).first == :rank && Tokens.status(cell.text) }
-      end
-
-      # The text held by +cells+ as a note (LineCells#notes): the DSQ note of a record with a status, else spilled.
-      def trailing_note(cells)
-        return if cells.notes.empty?
-        return cells.spill_notes! unless note_open? && (status? || line_status?(cells))
-
-        words = cells.notes.flatten
-        @sheet.set(:dsq_reason, words)
-        @words.concat(words)
-      end
-
       # Takes the packed lap tokens out of +line+ (Laps#packed); returns the line of the other words, nil when none is left.
       def take_packed_laps(line)
         matches = line.words.index_with { |word| @profile.lap_token_match(word.text) }.compact
@@ -207,13 +163,6 @@ module PdfResults
         @words.concat(matches.keys)
         rest = line.words - matches.keys
         Geometry::Line.new(page: line.page, words: rest) if rest.any?
-      end
-
-      def read_note(cells, index)
-        @note_left = cells.line.left unless @note_at == index - 1
-        @sheet.values[:dsq_reason] = Array(@sheet.values[:dsq_reason]) + cells.line.words
-        @words.concat(cells.line.words)
-        @note_at = index
       end
     end
   end

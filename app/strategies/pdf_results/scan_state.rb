@@ -24,6 +24,10 @@ module PdfResults
   # the job started, .file_signature), so a settled outcome can be told from a newer copy of the PDF; 'refused' (the
   # code of an automatic run that never started: switch off, DB restore, failed enqueue), which is no outcome.
   #
+  # 0.20.57: 'forced_profile', the layout profile the operator chose for the PDF (absent: recognised from its pages). Every
+  # later run keeps it (Extract again, the rebuild of an outdated source, an automatic run, also over a legacy scan)
+  # until another choice: queue! and start! take +forced_profile+ (a profile id, nil for the automatic choice, KEEP).
+  #
   class ScanState # rubocop:disable Metrics/ClassLength
     KEY_PREFIX = 'pdf_scan:'
     STATUSES = %w[queued running done failed].freeze
@@ -31,6 +35,8 @@ module PdfResults
     OUTCOMES = %w[ok exists no_profile failed].freeze
     # A queued or running scan older than this is considered dead (a killed worker): it no longer blocks a new one.
     STALE_AFTER = 3.hours
+    # The +forced_profile+ of a run that chooses none: the stored one stays.
+    KEEP = :keep
 
     attr_reader :payload, :taken_at
 
@@ -43,21 +49,26 @@ module PdfResults
     end
 
     # Records a queued scan or extraction (with its options); +engine+: 'legacy' or 'profile'; +origin+: 'auto' for an
-    # automatic extraction (nil: the operator's, no key written).
-    def self.queue!(pdf_path, options = {}, engine: 'legacy', origin: nil)
+    # automatic extraction (nil: the operator's, no key written); +forced_profile+: see the class notes.
+    def self.queue!(pdf_path, options = {}, engine: 'legacy', origin: nil, forced_profile: KEEP)
       write!(pdf_path, { 'status' => 'queued', 'engine' => engine.to_s, 'queued_at' => Time.current.iso8601, 'options' => options.stringify_keys,
-                         'origin' => origin.presence&.to_s }.compact)
+                         'origin' => origin.presence&.to_s, 'forced_profile' => forced_profile_for(pdf_path, forced_profile) }.compact)
     end
 
     # The job starts (the engine and origin of the queued state are kept; +engine+ / +origin+ name them when nothing was
     # queued). Records the PDF signature ('file').
-    def self.start!(pdf_path, options = {}, engine: nil, origin: nil)
+    def self.start!(pdf_path, options = {}, engine: nil, origin: nil, forced_profile: KEEP)
       previous = read(pdf_path)&.payload || {}
       write!(pdf_path, previous.slice('queued_at').merge('status' => 'running', 'started_at' => Time.current.iso8601,
                                                          'engine' => (engine || previous['engine'] || 'legacy').to_s,
                                                          'options' => options.stringify_keys, 'origin' => (origin.presence || previous['origin'])&.to_s,
-                                                         'file' => file_signature(pdf_path)).compact)
+                                                         'file' => file_signature(pdf_path),
+                                                         'forced_profile' => forced_profile_for(pdf_path, forced_profile)).compact)
     end
+
+    # The profile id to store for a +choice+ (KEEP: the stored one), or nil.
+    def self.forced_profile_for(pdf_path, choice) = choice == KEEP ? read(pdf_path)&.forced_profile : choice.presence&.to_s
+    private_class_method :forced_profile_for
 
     # An automatic extraction that never ran (+reason+: a code such as 'automation_paused'): failed, with its message as
     # error and the 'refused' code, so the planner does not take it for an outcome.
@@ -133,6 +144,7 @@ module PdfResults
     # Extraction readers (nil / empty on a legacy state).
     def outcome = payload['outcome'].presence
     def profile = payload['profile'].presence
+    def forced_profile = payload['forced_profile'].presence
     def lt4_path = payload['lt4_path'].presence
     def message = payload['message'].presence
     def report = payload['report'].is_a?(Hash) ? payload['report'] : nil

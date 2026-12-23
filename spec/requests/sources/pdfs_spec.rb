@@ -116,6 +116,44 @@ RSpec.describe 'Sources PDFs' do
       expect(response).to redirect_to(sources_pdf_path(path: relative))
     end
 
+    describe 'the layout profile menu (0.20.57)' do
+      def menu = html.at_css('#frm-sources-pdf-extract select[name="profile"]')
+
+      it 'offers the automatic choice first, then every shipped profile', :aggregate_failures do
+        get(sources_pdf_path(path: relative))
+        expect(menu.css('option').pluck('value')).to eq(['', *PdfResults::ProfileRegistry.all.map(&:id)])
+        expect(menu.at_css('option').text).to eq(I18n.t('sources.pdfs.extract.profile_auto'))
+        expect(menu.at_css('option[selected]')).to be_nil
+        expect(html.at_css('#sources-pdf-extract-forced')).to be_nil
+      end
+
+      it 'extracts with the chosen profile, remembered on the page and by the next runs that name none', :aggregate_failures do
+        expect { post(sources_pdf_extract_path, params: { path: relative, profile: 'niagara' }) }
+          .to have_enqueued_job(PdfExtractJob).with(pdf_path: pdf.to_s, force: false, profile: 'niagara')
+        result = PdfResults::Extraction::Result.new(status: :ok, message: 'ok', lt4_path: lt4.to_s, profile_id: 'niagara', report:)
+        PdfResults::ScanState.finish_extraction!(pdf, result)
+        get(sources_pdf_path(path: relative))
+        expect(menu.at_css('option[selected]')['value']).to eq('niagara')
+        expect(html.at_css('#sources-pdf-extract-forced').text).to include(I18n.t('sources.pdfs.extract.profile_forced'))
+        expect { post(sources_pdf_extract_path, params: { path: relative, rebuild: '1' }) }
+          .to have_enqueued_job(PdfExtractJob).with(pdf_path: pdf.to_s, force: true, rebuild: true, profile: 'niagara')
+      end
+
+      it 'goes back to the automatic choice' do
+        PdfResults::ScanState.queue!(pdf, {}, engine: 'profile', forced_profile: 'niagara')
+        PdfResults::ScanState.fail!(pdf, 'x')
+        expect { post(sources_pdf_extract_path, params: { path: relative, profile: '' }) }
+          .to have_enqueued_job(PdfExtractJob).with(pdf_path: pdf.to_s, force: false)
+        expect(PdfResults::ScanState.read(pdf).forced_profile).to be_nil
+      end
+
+      it 'refuses an unknown profile, queuing nothing' do
+        expect { post(sources_pdf_extract_path, params: { path: relative, profile: '../../x' }) }.not_to have_enqueued_job(PdfExtractJob)
+        expect(flash[:warning]).to eq(I18n.t('sources.pdfs.extract.unknown_profile', profile: '../../x'))
+        expect(PdfResults::ScanState.read(pdf)).to be_nil
+      end
+    end
+
     it 'refuses a PDF outside pdfs/<season> and a missing path' do
       expect { post(sources_pdf_extract_path, params: { path: write_data('results.new/242/x.pdf', '%PDF').to_s }) }.not_to have_enqueued_job(PdfExtractJob)
       expect(flash[:warning]).to eq(I18n.t('sources.files.refused.outside'))
@@ -154,13 +192,21 @@ RSpec.describe 'Sources PDFs' do
       expect(notice.at_css('input[name="rebuild"]')['value']).to eq('1')
     end
 
-    it 'keeps the plain Extract button for a current source, a crawled one and an unreadable one' do
-      [{ 'source' => 'pdf_profile', 'writer_version' => PdfResults::Lt4Writer::WRITER_VERSION }, { 'source' => 'crawler' }].each do |meta|
-        lt4.write(JSON.generate('_meta' => meta))
-        get(sources_pdf_path(path: relative))
-        expect(html.at_css('#sources-pdf-extract-outdated')).to be_nil
-        expect(html.at_css('#frm-sources-pdf-extract input[name="force"]')).to be_nil
-      end
+    it 'extracts again, forced and confirmed, over a source the extraction wrote (0.20.57: a profile chosen in the menu applies at once)', :aggregate_failures do
+      lt4.write(JSON.generate('_meta' => { 'source' => 'pdf_profile', 'writer_version' => PdfResults::Lt4Writer::WRITER_VERSION }))
+      get(sources_pdf_path(path: relative))
+      form = html.at_css('#frm-sources-pdf-extract')
+      expect(html.at_css('#sources-pdf-extract-outdated')).to be_nil
+      expect(form.at_css('input[name="force"]')['value']).to eq('1')
+      expect(form['data-turbo-confirm']).to eq(I18n.t('sources.pdfs.extract.again_confirm'))
+      expect(form.at_css('#btn-sources-pdf-extract').text).to include(I18n.t('sources.pdfs.extract.again'))
+    end
+
+    it 'keeps the plain Extract button for a crawled source and an unreadable one' do
+      lt4.write(JSON.generate('_meta' => { 'source' => 'crawler' }))
+      get(sources_pdf_path(path: relative))
+      expect(html.at_css('#sources-pdf-extract-outdated')).to be_nil
+      expect(html.at_css('#frm-sources-pdf-extract input[name="force"]')).to be_nil
       lt4.write('{ not json')
       get(sources_pdf_path(path: relative))
       expect(response).to have_http_status(:success)

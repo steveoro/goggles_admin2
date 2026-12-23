@@ -9,30 +9,30 @@
 # Version 4 (same profile, reader change): the riepilogo after the heat sheets is their summary (its rank is the
 # category rank, the heat sheet's position becomes the heat position: they were swapped).
 # Version 5: the second FICR layout, a riepilogo with no laps ("Pos. Nominativo Naz Anno Società Ser. Cor Pos Tempo
-# Pti. SC Master", "FINA" for "Master" on some pages; Christmas Swim 2026, Gonzaga 2026, Coppa FIN Calabria 2ª tappa):
-# before, its header was no header (5 known labels of 12 words) and the bands of the page before read its rows (a third
-# name word moved to the team, the time unread). "Pos" is the heat position ("Pos." printed as "Pos" over "." stays the
-# rank), "Pti. SC" the team points; its category headings may lack "Master" ("M20 Femmine") or come in the meeting's
-# own form ("20F master Femmine", "20M Master Maschi"). Also the heat sheets with a one-line header ("Pos. Crs.
-# Nominativo Naz Anno Società Tempo Pit Cat Pit SC FINA": 3° Trofeo Christmas Swim 2025, whose pages also hold a hidden
-# copy of the first layout's header): before, the lane went into the name and the time was unread.
+# Pti. SC Master", "FINA" for "Master" on some pages; Christmas Swim 2026, Gonzaga 2026, Coppa FIN Calabria 2ª tappa).
+# "Pos" is the heat position ("Pos." printed as "Pos" over "." stays the rank), "Pti. SC" the team points; its category
+# headings may lack "Master" ("M20 Femmine") or come in the meeting's own form ("20F master Femmine"). Also the heat
+# sheets with a one-line header ("Pos. Crs. Nominativo Naz Anno Società Tempo Pit Cat Pit SC FINA": 3° Trofeo Christmas
+# Swim 2025, whose pages also hold a hidden copy of the first layout's header).
 # Version 6: a heat heading may carry the gender ("Serie 04 Femmine", "Serie 08 Maschi": 12° Trofeo Nuoto Master
-# Canottieri Baldesio 2026): before, its rows got no heat and the heading was an unknown line. Also reader changes: two
-# rows of one listing are one swim only with equal names, and an "NP" / "SQ" in the heat-position cell of a row with no
-# time is its status.
+# Canottieri Baldesio 2026). Also reader changes: two rows of one listing are one swim only with equal names, and an
+# "NP" / "SQ" in the heat-position cell of a row with no time is its status.
 # Version 7: the start lists printed among the results ("Programma Manifestazione": Baldesio 2026) are skipped; before,
 # their rows were results (lane as rank, entry time as time, no heat nor gender), a second result for each swimmer.
 # Version 8 (reader change): an "NP" row keeps no time and no laps (FICR prints on it another lane's lap times).
+# Version 9: the place and date line of a meeting of several days ("Milano - Bocconi, dal 19/12/2026 al 20/12/2026").
+# Also reader changes: a disqualification reason over two lines ("Arrivo Irregolare" / "Frazione Rana") is read whole,
+# and the relay rows of a "Classifica per Società" with the athletes' swims no longer end its skipping.
 id: ficr
 name: "FICR results (Federazione Italiana Cronometristi)"
-version: 8
+version: 9
 detect:
   header_labels: [Nominativo, Crs, Arrivo]
   page_text: ['^Riepilogo$']
   footer_text: ['^Elaborazione dati a cura della Federazione Italiana Cronometristi']
 meeting:
   name_lines: 1
-  place_date: '^(?<place>[^,]+), (?<date>\d{1,2}/\d{1,2}/\d{4})$'
+  place_date: '^(?<place>[^,]+), (?:dal )?(?<date>\d{1,2}/\d{1,2}/\d{4})(?: al \d{1,2}/\d{1,2}/\d{4})?$'
 header:
   labels:
     "Pos.":       {field: rank}

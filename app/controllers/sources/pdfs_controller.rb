@@ -17,12 +17,14 @@ module Sources
     end
 
     # GET /sources/pdfs/show?path=<pdf>
-    # @outdated_lt4: the Data-Fix source of the PDF when an older version of the extraction wrote it (the Extract card
-    # then says so and extracts again, forced).
+    # @extracted_lt4: the Data-Fix source of the PDF when the extraction wrote it (the Extract card then extracts again,
+    # forced and confirmed); @outdated_lt4: it when an older version of the extraction did (the card says so).
+    # @profiles: the layout profiles of the menu.
     def show
       @pdf_path = pdf_path!
       read_states
-      @outdated_lt4 = outdated_lt4
+      read_extracted_lt4
+      @profiles = layout_profiles
       @page1 = first_txt_page(@pdf_path.sub_ext('.txt'))
       @format_families = PdfResults::ScanRunner.format_families
     end
@@ -41,16 +43,18 @@ module Sources
       render(layout: false)
     end
 
-    # POST /sources/pdfs/extract (path, force): PdfExtractJob, the profile engine (default path of a result PDF)
+    # POST /sources/pdfs/extract (path, force, rebuild, profile): PdfExtractJob, the profile engine (default path of a
+    # result PDF). +profile+: the layout profile of the menu (blank: automatic; no param, as the other Extract again
+    # buttons: the last choice made for the PDF).
     def extract
       pdf_path = pdf_path!
-      force, rebuild = extract_flags
-      if PdfResults::ScanState.read(pdf_path)&.pending?
+      state = PdfResults::ScanState.read(pdf_path)
+      if state&.pending?
         flash[:warning] = I18n.t('sources.pdfs.extract.already_queued')
+      elsif unknown_profile?
+        flash[:warning] = I18n.t('sources.pdfs.extract.unknown_profile', profile: params[:profile])
       else
-        PdfResults::ScanState.queue!(pdf_path, { force: }.compact_blank, engine: 'profile')
-        PdfExtractJob.perform_later(pdf_path: pdf_path.to_s, force:, **{ rebuild: (true if rebuild) }.compact)
-        flash[:notice] = I18n.t('sources.pdfs.extract.queued', name: pdf_path.basename)
+        queue_extraction(pdf_path, params.key?(:profile) ? params[:profile].presence : state&.forced_profile)
       end
       redirect_to(sources_pdf_path(path: file_guard.relative(pdf_path)), status: :see_other)
     end
@@ -70,6 +74,23 @@ module Sources
     end
 
     private
+
+    def queue_extraction(pdf_path, profile)
+      force, rebuild = extract_flags
+      PdfResults::ScanState.queue!(pdf_path, { force: }.compact_blank, engine: 'profile', forced_profile: profile)
+      PdfExtractJob.perform_later(pdf_path: pdf_path.to_s, force:, **{ rebuild: (true if rebuild), profile: }.compact)
+      flash[:notice] = I18n.t('sources.pdfs.extract.queued', name: pdf_path.basename)
+    end
+
+    def unknown_profile? = params[:profile].present? && layout_profiles.none? { |profile| profile.id == params[:profile] }
+
+    # The shipped layout profiles ([] when a profile file is invalid: the page still opens, on the automatic choice).
+    def layout_profiles
+      PdfResults::ProfileRegistry.current.all
+    rescue PdfResults::Profile::Invalid => e
+      Rails.logger.error("[Sources::PdfsController] layout profiles unreadable: #{e.message}")
+      []
+    end
 
     # [force, rebuild] of an extraction (rebuild: extract again, then rebuild the Data-Fix steps the new extraction
     # changed, DataFix::PdfRebuild; always forced).
@@ -94,13 +115,16 @@ module Sources
       path
     end
 
-    # The existing output of the PDF (Pathname) when PdfResults::Lt4Writer.outdated? says so; nil otherwise.
-    def outdated_lt4
+    # @extracted_lt4 (Pathname): the existing output of the PDF when the extraction wrote it (not a crawled file);
+    # @outdated_lt4: it when PdfResults::Lt4Writer.outdated? says so. Both nil otherwise.
+    def read_extracted_lt4
       lt4 = PdfResults::ExtractionPaths.lt4_path_for(@pdf_path)
       return unless lt4&.file?
 
       data = JSON.parse(File.read(lt4))
-      lt4 if data.is_a?(Hash) && PdfResults::Lt4Writer.outdated?(data['_meta'])
+      meta = data.is_a?(Hash) && data['_meta'].is_a?(Hash) ? data['_meta'] : {}
+      @extracted_lt4 = lt4 if meta['source'] == PdfResults::Lt4Writer::SOURCE
+      @outdated_lt4 = lt4 if PdfResults::Lt4Writer.outdated?(meta)
     rescue JSON::ParserError, SystemCallError
       nil
     end

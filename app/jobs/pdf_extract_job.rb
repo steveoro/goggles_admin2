@@ -41,13 +41,15 @@ class PdfExtractJob < ApplicationJob
   # - origin: 'operator' (default) or 'auto'; fin_event_id / season_id: the board row of an automatic run;
   # - rebuild: after a successful forced extraction, rebuild the Data-Fix steps it changed (DataFix::PdfRebuild);
   # - prepare_up_to: after a successful extraction, queue the prepare of the LT4 up to that step (0.20.53, the catch-up of
-  #   a year pair, SeasonBoard::CatchUp: origin operator, stopping for a meeting with results, CATCH_UP_PRIORITY).
-  def perform(pdf_path:, force: false, origin: nil, fin_event_id: nil, season_id: nil, rebuild: false, prepare_up_to: nil) # rubocop:disable Metrics/ParameterLists
+  #   a year pair, SeasonBoard::CatchUp: origin operator, stopping for a meeting with results, CATCH_UP_PRIORITY);
+  # - profile: the layout profile chosen by the operator, read on every page (0.20.57; nil: the one stored on the state of
+  #   the PDF, PdfResults::ScanState#forced_profile, else the one recognised from its pages).
+  def perform(pdf_path:, force: false, origin: nil, fin_event_id: nil, season_id: nil, rebuild: false, prepare_up_to: nil, profile: nil) # rubocop:disable Metrics/ParameterLists
     setup(origin, fin_event_id, season_id, pdf_path)
     return refuse(pdf_path, 'automation_paused') if auto? && !DataFix::Automation.enabled?(:auto_pdf_extract)
 
     activity(:start)
-    result = extract(pdf_path, force)
+    result = extract(pdf_path, force, profile)
     follow_up(pdf_path, result, rebuild, prepare_up_to) if result.ok?
     activity(:finish, status: %i[ok exists].include?(result.status) ? :done : :failed, message: "#{File.basename(pdf_path.to_s)}: #{result.message}")
   rescue StandardError => e
@@ -68,11 +70,13 @@ class PdfExtractJob < ApplicationJob
   end
 
   # Runs the extraction, stores its outcome and records its event; returns the PdfResults::Extraction::Result.
-  def extract(pdf_path, force)
+  # (+profile+: the forced layout profile; nil: the one stored for the PDF, if any)
+  def extract(pdf_path, force, profile)
+    profile = profile.presence || PdfResults::ScanState.read(pdf_path)&.forced_profile
     # (a profile saved from the review page lands in another process: the worker reloads the registry)
     PdfResults::ProfileRegistry.reload!
-    PdfResults::ScanState.start!(pdf_path, { force: }.compact_blank, engine: 'profile', origin: (@origin if auto?))
-    result = PdfResults::Extraction.call(pdf_path: pdf_path.to_s, data_root: root, force: force ? true : false)
+    PdfResults::ScanState.start!(pdf_path, { force: }.compact_blank, engine: 'profile', origin: (@origin if auto?), forced_profile: profile)
+    result = PdfResults::Extraction.call(pdf_path: pdf_path.to_s, data_root: root, force: force ? true : false, **{ profile: }.compact)
     PdfResults::ScanState.finish_extraction!(pdf_path, result)
     record_event(pdf_path, result)
     result
@@ -113,9 +117,7 @@ class PdfExtractJob < ApplicationJob
 
   def auto? = @origin == 'auto'
 
-  def root
-    Pathname.new(data_dir || Sources.data_root).realpath
-  end
+  def root = Pathname.new(data_dir || Sources.data_root).realpath
 
   # An automatic run that must not start (+reason+: a 'pipeline_automation.reasons' code): its state is refused (no
   # outcome: a later pass may queue it again), its activity entry failed with the reason.

@@ -27,7 +27,7 @@ module PdfResults
     # - 'sections.skip: { match: regexp }': the heading of a table that holds no results (an athletes' points ranking,
     #   a team ranking not read): its lines are taken whole and read as nothing, up to the next header block of the
     #   profile with a timing column (0.20.19: FIN prints a header of its own over each ranking table), the next event
-    #   title printed without a time, or a 'ranking' heading (RecordReader::SkipRule and PageWalker). Without it, the
+    #   title printed without a time nor points, or a 'ranking' heading (RecordReader::SkipRule and PageWalker). Without it, the
     #   bands of the page before stay in force over such a table and its rows are read as results.
     #
     # Extension of 0.20.45 (FICR "Programma Manifestazione"):

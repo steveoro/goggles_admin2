@@ -128,6 +128,8 @@ RSpec.describe 'Sources PDF profiles' do
       follow_redirect!
       expect(html.at_css('#sources-pdf-profile-saved')).to be_present
       expect(html.at_css('#frm-sources-pdf-profile-extract')['action']).to eq(sources_pdf_extract_path)
+      # (0.20.57: back to the automatic choice, whatever profile was forced on the PDF before)
+      expect(html.at_css('#frm-sources-pdf-profile-extract input[name="profile"]')['value']).to eq('')
       expect(html.at_css('#txt-sources-pdf-profile-yaml').text).to start_with('# ')
     end
 

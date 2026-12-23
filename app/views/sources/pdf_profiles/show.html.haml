@@ -24,6 +24,8 @@
       = t('sources.pdf_profiles.save.saved_note', id: @saved)
     = form_with(url: sources_pdf_extract_path, method: :post, id: 'frm-sources-pdf-profile-extract', class: 'ms-auto') do
       = hidden_field_tag(:path, relative, id: nil)
+      -# (the automatic choice: a profile forced on this PDF before would hide the one just saved)
+      = hidden_field_tag(:profile, '', id: nil)
       = button_tag(type: 'submit', class: 'btn btn-sm btn-primary', id: 'btn-sources-pdf-profile-extract') do
         %i.fa-solid.fa-wand-magic-sparkles{ 'aria-hidden' => 'true' }
         = t('sources.pdf_profiles.save.extract')

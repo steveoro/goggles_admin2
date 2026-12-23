@@ -59,6 +59,23 @@ RSpec.describe PdfExtractJob do
     expect(state.options).to eq('force' => true)
   end
 
+  describe 'the layout profile chosen by the operator (0.20.57)' do
+    before(:each) { allow(PdfResults::Extraction).to receive(:call).and_return(result(:ok, profile_id: 'niagara', report:)) }
+
+    it 'is passed to the extraction and stays on the state' do
+      PdfResults::ScanState.queue!(pdf_path, {}, engine: 'profile', forced_profile: 'niagara')
+      perform(profile: 'niagara')
+      expect(PdfResults::Extraction).to have_received(:call).with(pdf_path: pdf_path.to_s, data_root:, force: false, profile: 'niagara')
+      expect(state.forced_profile).to eq('niagara')
+    end
+
+    it 'is the one of the state when the run names none (Extract again and rebuild, an automatic run)' do
+      PdfResults::ScanState.queue!(pdf_path, {}, engine: 'profile', forced_profile: 'niagara')
+      perform(force: true)
+      expect(PdfResults::Extraction).to have_received(:call).with(hash_including(force: true, profile: 'niagara'))
+    end
+  end
+
   it 'stores no_profile as a done state (a warning event, no LT4)' do
     allow(PdfResults::Extraction).to receive(:call).and_return(result(:no_profile, lt4_path: nil))
     perform

@@ -27,14 +27,21 @@
           = render(DataFix::PdfProfileOutdatedComponent.new(source_path: PdfResults::ExtractionPaths.lt4_path_for(@pdf_path),
                                                             id: 'sources-pdf-profile-outdated'))
           %p.small.text-body-secondary= t('sources.pdfs.extract.intro')
-          -# (an outdated source: the one button extracts again, forced, with the confirmation of "Extract again")
+          -# (a source the extraction wrote: the one button extracts again, forced, with the confirmation of "Extract again")
+          - again = @extracted_lt4 || @outdated_lt4
           = form_with(url: sources_pdf_extract_path, method: :post, id: 'frm-sources-pdf-extract',
-                      data: (@outdated_lt4 ? { turbo_confirm: t('sources.pdfs.extract.again_confirm') } : {})) do
+                      data: (again ? { turbo_confirm: t('sources.pdfs.extract.again_confirm') } : {})) do
             = hidden_field_tag(:path, relative)
-            = hidden_field_tag(:force, '1') if @outdated_lt4
+            = hidden_field_tag(:force, '1') if again
+            .mb-3
+              = label_tag('sources-pdf-extract-profile', t('sources.pdfs.extract.profile_label'), class: 'form-label small')
+              = select_tag(:profile, options_for_select(@profiles.map { |profile| ["#{profile.id}: #{profile.name}", profile.id] }, @state&.forced_profile),
+                           include_blank: t('sources.pdfs.extract.profile_auto'), id: 'sources-pdf-extract-profile', class: 'form-select form-select-sm',
+                           'aria-describedby': 'sources-pdf-extract-profile-hint')
+              .form-text#sources-pdf-extract-profile-hint= t('sources.pdfs.extract.profile_hint')
             = button_tag(type: 'submit', class: @outdated_lt4 ? 'btn btn-warning' : 'btn btn-primary', id: 'btn-sources-pdf-extract', disabled: busy) do
-              %i.fa-solid{ class: @outdated_lt4 ? 'fa-rotate' : 'fa-wand-magic-sparkles', 'aria-hidden' => 'true' }
-              = t(@outdated_lt4 ? 'sources.pdfs.extract.again' : 'sources.pdfs.extract.submit')
+              %i.fa-solid{ class: again ? 'fa-rotate' : 'fa-wand-magic-sparkles', 'aria-hidden' => 'true' }
+              = t(again ? 'sources.pdfs.extract.again' : 'sources.pdfs.extract.submit')
           %p.small.text-body-secondary.mt-2.mb-0= t('sources.pdfs.extract.queue_note')
     .col-lg-7
       = turbo_frame_tag('sources-pdf-extract', src: extract_src, target: '_top', data: { live_frames_target: 'frame' }) do
