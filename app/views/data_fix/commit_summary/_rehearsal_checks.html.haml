@@ -1,0 +1,23 @@
+-#
+  In-transaction checks of a finished rehearsal (DataFix::CommitRehearsal#checks): a failed one in red, a notice
+  (Checks::NOTICES, never a failed check) for information and only when it counts something. Locals: rehearsal.
+:ruby
+  failed_checks = rehearsal.failed_checks
+  notices = DataFix::CommitRehearsal::Checks::NOTICES
+  kind_of = lambda do |check|
+    next :failed if failed_checks.include?(check)
+
+    notices.include?(check['key']) ? :notice : :passed
+  end
+  css = { failed: ['text-danger-emphasis fw-semibold', 'badge text-bg-danger'], notice: [nil, 'badge text-bg-info'],
+          passed: ['text-success-emphasis', nil] }
+  shown_checks = rehearsal.checks.reject { |check| notices.include?(check['key']) && check['count'].to_i.zero? }
+%h6.mt-3= t('data_fix_gate.rehearsal.checks.title')
+%ul.small.mb-2#commit-rehearsal-checks
+  - shown_checks.each do |check|
+    - line_class, count_class = css[kind_of.call(check)]
+    %li{ class: line_class, data: { rehearsal_check: check['key'] } }
+      = t("data_fix_gate.rehearsal.checks.#{check['key']}", default: check['key'].to_s)
+      %strong{ class: count_class }= check['count']
+      - if Array(check['ids']).any?
+        %span.font-monospace (#{Array(check['ids']).join(', ')})

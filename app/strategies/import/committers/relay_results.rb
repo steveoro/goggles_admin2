@@ -33,6 +33,12 @@ module Import
     # @author Steve A.
     #
     module RelayResults # rubocop:disable Metrics/ModuleLength
+      # The ids of the relays committed from a staged relay without members: the source gives a team and a time only
+      # (DataFix::CommitRehearsal::Checks tells them from the relays that lost their swimmers).
+      def bare_relay_ids
+        @bare_relay_ids ||= []
+      end
+
       private
 
       # Commit relay results (MRR + MRS + RelayLaps) for a given program
@@ -53,6 +59,7 @@ module Import
           mrr_id = mrr_committer.commit(data_import_mrr, program_id: program_id, season_id: @season_id)
           relay_overwrite.record_reassigned!(mrr_id, reassignment) if reassignment
           relay_mrr_id_by_import_key[data_import_mrr.import_key] = mrr_id
+          bare_relay_ids << mrr_id if data_import_mrr.data_import_meeting_relay_swimmers.empty?
           commit_relay_swimmers(data_import_mrr, mrr_id, counters)
         end
         counters.flush!

@@ -210,6 +210,19 @@ RSpec.describe DataFix::CommitsController, :data_fix_commit do
         expect(page.at_css('#commit-rehearsal-alert').text).to include(I18n.t('data_fix_gate.rehearsal.alert.issues_title'))
       end
 
+      # (0.20.58) The relays the source prints without members are saved as they are: nothing to fix, nothing to shout.
+      it 'only informs about the relays the source gives without swimmers', :aggregate_failures do
+        show_rehearsal_with([{ 'key' => 'relays_without_swimmers', 'count' => 0, 'ids' => [] },
+                             { 'key' => 'relays_bare_in_source', 'count' => 63, 'ids' => [48_210] }])
+
+        expect(page.at_css('#commit-rehearsal-issues')).to be_nil
+        expect(page.at_css('#commit-rehearsal-alert')).to be_nil
+        expect(page.at_css('#commit-rehearsal-status')['class'].split).to include('text-bg-success')
+        line = page.at_css('[data-rehearsal-check="relays_bare_in_source"]')
+        expect(line.text).to include(I18n.t('data_fix_gate.rehearsal.checks.relays_bare_in_source'), '63')
+        expect(line.at_css('.text-bg-danger')).to be_nil
+      end
+
       it 'stays quiet (green status, no badge, no alert) when every check passes', :aggregate_failures do
         show_rehearsal_with([{ 'key' => 'duplicate_results', 'count' => 0, 'ids' => [] }])
 

@@ -86,16 +86,7 @@
                 %td.text-end= totals['insert']
                 %td.text-end= totals['update']
                 %td.text-end= totals['delete']
-      - if rehearsal.finished? && rehearsal.checks.present?
-        %h6.mt-3= t('data_fix_gate.rehearsal.checks.title')
-        %ul.small.mb-2#commit-rehearsal-checks
-          - rehearsal.checks.each do |check|
-            - failing = check['count'].to_i.positive?
-            %li{ class: failing ? 'text-danger-emphasis fw-semibold' : 'text-success-emphasis', data: { rehearsal_check: check['key'] } }
-              = t("data_fix_gate.rehearsal.checks.#{check['key']}", default: check['key'].to_s)
-              %strong{ class: ('badge text-bg-danger' if failing) }= check['count']
-              - if Array(check['ids']).any?
-                %span.font-monospace (#{Array(check['ids']).join(', ')})
+      = render(partial: 'data_fix/commit_summary/rehearsal_checks', locals: { rehearsal: }) if rehearsal.finished? && rehearsal.checks.present?
       - if rehearsal.finished? && rehearsal.status != 'refused'
         = link_to(data_fix_commit_rehearsal_sql_path(file_path:), class: 'btn btn-sm btn-outline-secondary', id: 'btn-commit-rehearsal-sql',
                                                                   data: { turbo: false }) do

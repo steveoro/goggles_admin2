@@ -85,8 +85,8 @@ module DataFix
     def relays_ack? = payload['relays_ack'] == true
     def error = payload['error']
     def checks = Array(payload['checks'])
-    # The in-transaction checks of a finished rehearsal that found something (count above 0).
-    def failed_checks = finished? ? checks.select { |check| check['count'].to_i.positive? } : []
+    # The in-transaction checks of a finished rehearsal that found a problem (count above 0; never a notice).
+    def failed_checks = finished? ? checks.select { |check| check['count'].to_i.positive? && Checks::NOTICES.exclude?(check['key']) } : []
     # True when a failed check counts a swimmer twice (Checks::DUPLICATE_CHECKS).
     def duplicates_detected? = failed_checks.any? { |check| Checks::DUPLICATE_CHECKS.include?(check['key']) }
     def statements = payload['statements'].to_h

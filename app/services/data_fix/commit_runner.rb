@@ -207,7 +207,8 @@ module DataFix
     def rehearse_with(committer)
       captured = nil
       committer.commit_all(before_commit: lambda { |sql|
-        captured = { sql:, stats: committer.stats.deep_dup, checks: DataFix::CommitRehearsal::Checks.call(committer.meeting_id) }
+        checks = DataFix::CommitRehearsal::Checks.call(committer.meeting_id, bare_relay_ids: committer.bare_relay_ids)
+        captured = { sql:, stats: committer.stats.deep_dup, checks: }
         raise RehearsalRollback, 'rehearsal: rolled back'
       })
       # (unreachable while Main calls the hook last: the outer transaction rolls back anyway)

@@ -174,5 +174,6 @@ en:
         duplicate_results: Programs with a swimmer twice
         swimmer_in_two_programs: Events with a swimmer in two programs
         relays_without_swimmers: Relays without swimmers
+        relays_bare_in_source: "Relays saved with their team and time only, because the source gives no swimmers (nothing to fix)"
         empty_programs: Programs without results
         ranked_out_of_race: Disqualified or out-of-race results with a rank

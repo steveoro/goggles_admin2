@@ -174,5 +174,6 @@ it:
         duplicate_results: Programmi con un atleta due volte
         swimmer_in_two_programs: Gare con un atleta in due programmi
         relays_without_swimmers: Staffette senza frazionisti
+        relays_bare_in_source: "Staffette salvate solo con squadra e tempo, perché la sorgente non riporta i frazionisti (niente da correggere)"
         empty_programs: Programmi senza risultati
         ranked_out_of_race: Risultati squalificati o fuori gara con posizione
