@@ -5,7 +5,8 @@ This directory contains the Node.js crawler service used by `goggles_admin2` to 
 The results crawlers currently support:
 
 - **FIN results** — legacy FIN result pages and calendar-file processing, layouts 1–3.
-- **Microplus Timing** — AJAX-driven MicroplusTiming pages, layout 4.
+- **Microplus Timing** — AJAX-driven MicroplusTiming pages (`*.microplustiming.com`), layout 4.
+- **Microplus results app** — the new Microplus sites (`*.microplustimingservices.com`), static JSON files, LT4 JSON output (same Sources crawl kind, `microplus`).
 - **FICR results** — FICR JSON services with LT4 JSON output (Sources crawl kind `ficr`).
 - **Go&Swim results** — Go&Swim public JSON API with LT4 JSON output (Sources crawl kind `goandswim`).
 
@@ -27,7 +28,7 @@ Available API endpoints:
 | --- | --- | --- |
 | `/pull_calendar` | Calendar crawler | Crawl a FIN season calendar. |
 | `/pull_results` | FIN results crawler | Process a calendar CSV or a direct FIN layout-2 URL. |
-| `/pull_results_microplus` | Microplus crawler | Crawl a MicroplusTiming meeting URL. |
+| `/pull_results_microplus` | Microplus crawlers | Crawl a Microplus meeting URL; the crawler is chosen by the host (`server/microplus-crawler-for.js`). |
 | `/pull_results_ficr` | FICR crawler | Crawl a complete FICR meeting URL. |
 | `/pull_results_goandswim` | Go&Swim crawler | Crawl a complete Go&Swim meeting URL. |
 | `/status` | Server | Read the current crawler status. |
@@ -127,6 +128,29 @@ For example:
 ```bash
 MICROPLUS_DEBUG=1 npm test
 ```
+
+## Microplus results app crawler
+
+The newer Microplus sites (`https://results.microplustimingservices.com/<Meeting>/#/...`, first used for the European Masters 2026) are an Angular page over static JSON files, so no browser is needed. The crawler is `server/microplus-services-crawler.js`, with pure helpers in `server/microplus-services-utils.js` and the client in `server/microplus-services-api-client.js`. Site files, fields and rules: [`docs/crawler/microplus_services.md`](../docs/crawler/microplus_services.md).
+
+It answers the same endpoint as the old pages, `GET /pull_results_microplus`, with two more parameters:
+
+| Parameter | Type | Required | Description | Example |
+| --- | --- | --- | --- | --- |
+| `season_id` | String | Yes | Internal Goggles season ID used for the output directory. | `253` |
+| `meeting_url` | String | Yes | Any swimming page of the meeting site. | `https://results.microplustimingservices.com/MasterSamorin2026/#/schedule-bydate-json/1/*` |
+| `pool_length` | String | No | `25` or `50`, written to the LT4 as it is: the site doesn't state it. The Rails form requires it. | `50` |
+| `nations` | String | No | Comma-separated nation codes: only their rows are kept. Blank = every row. Rails sends `ITA,SMR` for a FINA or LEN season. | `ITA,SMR` |
+| `target_event` | String | No | Only the events whose Italian or English title contains this text. | `50m Stile Libero` |
+
+Encode the URL in a `curl` call (its `#` would cut the request):
+
+```bash
+curl -G "http://localhost:7000/pull_results_microplus" -d season_id=253 -d pool_length=50 -d nations=ITA,SMR \
+     --data-urlencode "meeting_url=https://results.microplustimingservices.com/MasterSamorin2026/#/schedule-bydate-json/1/*"
+```
+
+The output is one file, `crawler/data/results.new/<season_id>/<first day>-<meeting name>-lt4.json`. Its `_meta.crawl` has the nations asked and the rows read and kept; `crawlerWarnings` lists what to check (names the site may have cut, unknown markers, unknown genders).
 
 ## FICR results crawler
 
@@ -229,4 +253,4 @@ cd crawler   # from the goggles_admin2 root
 npm test
 ```
 
-The crawler tests cover FIN direct-input behavior, Microplus HTML/relay/continuation parsing, FICR API normalization using captured payloads under `crawler/data/samples/ficr/`, and Go&Swim API client and crawler normalization using the captured fixture `crawler/data/samples/goandswim/goandswim-sample.json` (tests: `crawler/test/goandswim-api-client.test.js`, `crawler/test/goandswim-crawler.test.js`). Tests do not call the live FIN, Microplus, FICR, or Go&Swim services.
+The crawler tests cover FIN direct-input behavior, Microplus HTML/relay/continuation parsing, FICR API normalization using captured payloads under `crawler/data/samples/ficr/`, the Microplus results app using `crawler/data/samples/microplus_services/samorin-sample.json` (real structure, invented swimmers; test: `crawler/test/microplus-services-crawler.test.js`), and Go&Swim API client and crawler normalization using the captured fixture `crawler/data/samples/goandswim/goandswim-sample.json` (tests: `crawler/test/goandswim-api-client.test.js`, `crawler/test/goandswim-crawler.test.js`). Tests do not call the live FIN, Microplus, FICR, or Go&Swim services.

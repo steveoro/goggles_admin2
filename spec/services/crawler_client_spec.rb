@@ -108,6 +108,17 @@ RSpec.describe CrawlerClient do
       expect(filtered).to have_been_requested.once
     end
 
+    it '#pull_microplus passes the pool length and the nations, when given' do
+      url = 'https://results.microplustimingservices.com/MasterSamorin2026/#/schedule-bydate-json/1/*'
+      query = { 'season_id' => '253', 'layout' => '4', 'meeting_url' => url, 'pool_length' => '50' }
+      international = stub_request(:get, "#{base_url}pull_results_microplus").with(query: query.merge('nations' => 'ITA,SMR')).to_return(status: 200, body: ok_body)
+      everyone = stub_request(:get, "#{base_url}pull_results_microplus").with(query:).to_return(status: 200, body: ok_body)
+      client.pull_microplus(season_id: 253, url:, pool_length: '50', nations: %w[ITA SMR])
+      client.pull_microplus(season_id: 253, url:, pool_length: '50', nations: [])
+      expect(international).to have_been_requested.once
+      expect(everyone).to have_been_requested.once
+    end
+
     it '#pull_ficr and #pull_goandswim call their dedicated endpoints' do
       ficr = stub_request(:get, "#{base_url}pull_results_ficr")
              .with(query: hash_including('season_id' => '242', 'meeting_url' => 'https://nuoto.ficr.it/#/NUO/x'))

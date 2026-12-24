@@ -14,9 +14,12 @@ module Recompute
   # == Usage
   #   Recompute::International.federation_code(season)   # => 'FINA' | 'LEN' | nil
   #   Recompute::International.season?(244)               # => true
+  #   Recompute::International::NATIONS                   # the nations whose swimmers are imported
   #
   module International
     FEDERATION_CODES = %w[FINA LEN].freeze
+    # The nations (as the results print them) whose swimmers are imported: Italy, and San Marino, whose clubs belong to FIN.
+    NATIONS = %w[ITA SMR].freeze
 
     module_function
 

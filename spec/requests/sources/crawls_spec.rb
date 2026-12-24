@@ -64,6 +64,13 @@ RSpec.describe 'Sources crawls' do
     expect(flash[:warning]).to eq(I18n.t('sources.crawl.errors.unknown_kind'))
   end
 
+  it 'queues a crawl of the new Microplus app with its pool length, and refuses one without it' do
+    url = 'https://results.microplustimingservices.com/MasterSamorin2026/#/schedule-bydate-json/1/*'
+    expect { crawl(kind: 'microplus', url:, pool_length: '') }.not_to have_enqueued_job(SourceCrawlJob)
+    expect(flash[:warning]).to eq(I18n.t('sources.crawl.errors.missing_pool_length'))
+    expect { crawl(kind: 'microplus', url:, pool_length: '50') }.to have_enqueued_job(SourceCrawlJob).with(hash_including(url:, pool_length: '50'))
+  end
+
   it 'refuses a second request for the same crawl while it is queued, and tells how many crawls are ahead' do
     crawl(kind: 'ficr', url: ficr_url)
     expect { crawl(kind: 'ficr', url: ficr_url) }.not_to have_enqueued_job(SourceCrawlJob)

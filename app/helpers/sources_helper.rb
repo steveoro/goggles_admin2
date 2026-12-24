@@ -73,6 +73,9 @@ module SourcesHelper
 
   def sources_crawl_example(kind) = Sources::CrawlKinds::EXAMPLES[kind]
 
+  # [label, value] options of the pool length of a Microplus crawl.
+  def sources_pool_lengths = Sources::CrawlKinds::POOL_LENGTHS.map { |length| ["#{length} m", length] }
+
   # (0.20.30) True for a crawl kind whose LT4 can carry the board row it belongs to (FICR, Go&Swim).
   def sources_crawl_linkable?(kind) = Sources::CrawlLink::PROVIDERS.include?(kind)
 

@@ -107,6 +107,13 @@ RSpec.describe SourceCrawlJob do
     expect(described_class.concurrency_limit).to eq(1)
   end
 
+  it 'passes the pool length of a crawl of the new Microplus app to the crawler' do
+    crawler.on_pull = -> { write_result('2026-08-18-Samorin-lt4.json') }
+    url = 'https://results.microplustimingservices.com/MasterSamorin2026/#/schedule-bydate-json/1/*'
+    perform(request(url:, pool_length: '50'))
+    expect(crawler.calls).to eq([[:pull_microplus, { season_id:, url:, target_event: nil, pool_length: '50', nations: [] }]])
+  end
+
   context 'with a Microplus meeting' do
     before(:each) { crawler.on_pull = -> { write_result('2025-06-24-Riccione-lt4.json') } }
 

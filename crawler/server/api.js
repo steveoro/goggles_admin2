@@ -14,7 +14,7 @@ const apiRouter = express.Router();
 const CrawlUtil = require('./utility') // Crawler utility functions
 const CalendarCrawler = require('./calendar-crawler');
 const ResultsCrawler = require('./results-crawler.js');
-const MicroplusCrawler = require('./microplus-crawler.js');
+const microplusCrawlerFor = require('./microplus-crawler-for.js');
 const FicrCrawler = require('./ficr-crawler.js');
 const GoAndSwimCrawler = require('./goandswim-crawler.js');
 //-----------------------------------------------------------------------------
@@ -84,13 +84,16 @@ apiRouter.get("/pull_results_microplus", (req, res) => {
   if (targetEventTitle) {
     console.log(`- target_event: ${targetEventTitle}`);
   }
+  console.log(`- nations: ${req.query.nations}`);
+  console.log(`- pool_length: ${req.query.pool_length}`);
 
   if ( !seasonId || !meetingUrl ) {
     return res.status(400).json({ error: 'Missing season_id or meeting_url' });
   }
 
-  const crawler = new MicroplusCrawler(seasonId, meetingUrl, targetEventTitle);
-  crawler.run();
+  // Fire-and-forget: run() already records the failure in the status file (an uncaught rejection would stop the server).
+  const crawler = microplusCrawlerFor(req.query);
+  crawler.run().catch((error) => console.error(`[microplus-crawler] ${error.message}`));
   res.json(CrawlUtil.readStatus());
 });
 

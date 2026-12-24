@@ -11,7 +11,8 @@ module Sources
   # - calendar_results: every meeting of a calendar CSV in calendar.new/<season> (or a '-sel-' subset of it), with
   #                     the legacy result layouts 1 (seasons before 182) and 2;
   # - fin_meeting:      one FIN results page (layout 2, LT2 output);
-  # - microplus, ficr, goandswim: one meeting of those timing sites (LT4 output).
+  # - microplus, ficr, goandswim: one meeting of those timing sites (LT4 output). Microplus has two sites: the old
+  #   pages (*.microplustiming.com) and the new results app (*.microplustimingservices.com, microplus_services?).
   #
   # The URL kinds are checked against the host (and path shape) of their site: a placeholder or a URL of another
   # site is refused before anything is queued.
@@ -33,6 +34,9 @@ module Sources
     PROVIDER_KINDS = %w[ficr goandswim].freeze
     # Kinds crawling the (slow, throttled) FIN server: the job pauses after them.
     FIN_KINDS = %w[calendar calendar_results fin_meeting].freeze
+
+    # The pool lengths (metres) of a crawl that must be told (Sources::CrawlRequest#pool_length).
+    POOL_LENGTHS = %w[25 50].freeze
 
     # Hard timeout of one meeting crawl (the FIN server is slow and throttles: large championships take that long)
     # and of a whole run (a calendar CSV crawl: one timeout per meeting, capped).
@@ -69,9 +73,12 @@ module Sources
       end
     end
 
+    # The new results app of Microplus: every nation's rows, no pool length (see Sources::CrawlRequest).
+    MICROPLUS_SERVICES_HOST = /\A[\w-]+\.microplustimingservices\.com\z/i
+
     # Hosts of the provider sites (provider_of).
     PROVIDER_HOSTS = {
-      'microplus' => /\A[\w-]+\.microplustiming\.com\z/i, 'ficr' => /\Anuoto\.ficr\.it\z/i, 'goandswim' => /\Arisultati\.goandswim\.it\z/i
+      'microplus' => /\A[\w-]+\.microplustiming(?:services)?\.com\z/i, 'ficr' => /\Anuoto\.ficr\.it\z/i, 'goandswim' => /\Arisultati\.goandswim\.it\z/i
     }.freeze
 
     # The URL kind whose site +url+ belongs to ('fin_meeting', 'microplus', 'ficr', 'goandswim'), nil for any other
@@ -83,6 +90,11 @@ module Sources
 
       host = text[%r{\Ahttps?://([^/?#:\s]+)}i, 1]
       host && PROVIDER_HOSTS.find { |_kind, pattern| host.match?(pattern) }&.first
+    end
+
+    # True for a page of the new results app of Microplus (never raises).
+    def microplus_services?(url)
+      site_url?(url.to_s.strip, MICROPLUS_SERVICES_HOST) { true }
     end
 
     # Result-page layout of a season for the calendar CSV crawls (layouts 2 and 3 are the same for result pages,

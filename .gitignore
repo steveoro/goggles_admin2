@@ -48,6 +48,8 @@ crawler-status.json
 !/crawler/data/samples/
 !/crawler/data/samples/ficr/
 !/crawler/data/samples/ficr/ficr-brescia.json
+!/crawler/data/samples/microplus_services/
+!/crawler/data/samples/microplus_services/samorin-sample.json
 
 
 # Ignore uploaded files in development.

@@ -1,0 +1,3007 @@
+{
+ "baseUrl": "https://results.microplustimingservices.com/MasterSamorin2026",
+ "windows1252": [
+  "assets/export/samorin/NU/NUMAS018RIEP07 001.JSON"
+ ],
+ "files": {
+  "assets/api_config.json": {
+   "GENERAL": {
+    "COMPETITIONCODE": "",
+    "UPDATETIME": 15,
+    "UPDATETIMEJSON": 180,
+    "UPDATETIMEFREETEXTBANNER": 30,
+    "CONSTLOGINRWR": true,
+    "SHOWGENERALMEDALS": true,
+    "TFSHOWRESULT": true,
+    "TFSHOWPLATFORM": true,
+    "SHOWNATIONS": true
+   },
+   "EXPORT": {
+    "ROOTEXPORTLIVE": "https://results.microplustimingservices.com/MasterSamorin2026/assets/export/samorin/",
+    "DOCUMENTSPATH": "https://results.microplustimingservices.com/MasterSamorin2026/assets/export/samorin/pdf/"
+   }
+  },
+  "assets/sports_config.json": {
+   "Venues": [
+    {
+     "id": 1,
+     "sport": "SWIMMING",
+     "descr": "x-bionic® sphere",
+     "descr2": "Šamorín",
+     "link": ""
+    },
+    {
+     "id": 5,
+     "sport": "WATERPOLO",
+     "descr": "x-bionic® sphere",
+     "descr2": "Šamorín",
+     "link": ""
+    },
+    {
+     "id": 2,
+     "sport": "DIVING",
+     "descr": "Auster Sport- und Wellnessbad",
+     "descr2": "Graz",
+     "link": ""
+    },
+    {
+     "id": 3,
+     "sport": "ARTISTIC SWIMMING",
+     "descr": "Pasienky Aquatics Complex",
+     "descr2": "Bratislava",
+     "link": ""
+    },
+    {
+     "id": 4,
+     "sport": "OPENWATER",
+     "descr": "x-bionic® sphere canal",
+     "descr2": "Šamorín",
+     "link": ""
+    }
+   ]
+  },
+  "assets/export/samorin/NU/contatori.JSON": {
+   "contatori": [
+    {
+     "cod": "SCH_D",
+     "c0": "",
+     "c1": "",
+     "c2": "",
+     "c3": "001",
+     "od": "0",
+     "nomefile": "ScheduleByDate_3.JSON",
+     "counter": "3"
+    },
+    {
+     "cod": "SCH_D",
+     "c0": "",
+     "c1": "",
+     "c2": "",
+     "c3": "001",
+     "od": "0",
+     "nomefile": "ScheduleByDate_4.JSON",
+     "counter": "4"
+    },
+    {
+     "cod": "SCH_D",
+     "c0": "",
+     "c1": "",
+     "c2": "",
+     "c3": "001",
+     "od": "0",
+     "nomefile": "ScheduleByDate_5.JSON",
+     "counter": "5"
+    },
+    {
+     "cod": "SCH_E",
+     "c0": "",
+     "c1": "",
+     "c2": "",
+     "c3": "001",
+     "od": "0",
+     "nomefile": "ScheduleByEvent_MAS.JSON",
+     "counter": "8"
+    },
+    {
+     "cod": "CAT",
+     "c0": "",
+     "c1": "",
+     "c2": "",
+     "c3": "001",
+     "od": "0",
+     "nomefile": "categorie.JSON",
+     "counter": "11"
+    }
+   ]
+  },
+  "assets/export/samorin/NU/ScheduleByDate_3.JSON": {
+   "jsonfilename": "ScheduleByDate_3.JSON",
+   "counter": "3",
+   "tipologia": "SCH_D",
+   "ord": "3",
+   "gi": "20/08/2026",
+   "p": "1",
+   "codS": "MA",
+   "t_en": "Swimming",
+   "t_fr": "Natation",
+   "t_it": "Nuoto",
+   "e": [
+    {
+     "gi": "20/08/2026",
+     "ng": "3",
+     "h": "15:41",
+     "vict": "0",
+     "c0": "MAS",
+     "c1": "116",
+     "c2": "007",
+     "c3": "001",
+     "st": "2",
+     "ordb": "0",
+     "tb": "7",
+     "tbAll": "13",
+     "i": "0",
+     "g": "0",
+     "int": "7",
+     "d_en": "400m Individual Medley Men",
+     "d_fr": "400m Quatre Nages",
+     "d_it": "400m Misti M",
+     "d1_en": "",
+     "d1_fr": "",
+     "d1_it": "Heats",
+     "d2_en": "Heat 1 - ,Heat 2 - ,Heat 3 - ,Heat 4 - ,Heat 5 - ,Heat 6 - ,Heat 7 - ,Heat 8 - ,Heat 9 - ,Heat 10 - ,Heat 11 - ,Heat 12 - ,Heat 13 - ",
+     "d2_fr": ",,,,,,,,,,,,",
+     "d2_it": "Serie 1,Serie 2,Serie 3,Serie 4,Serie 5,Serie 6,Serie 7,Serie 8,Serie 9,Serie 10,Serie 11,Serie 12,Serie 13",
+     "d3_en": "",
+     "d3_fr": "",
+     "d3_it": "Master",
+     "comunicato": "12",
+     "dbrange_en": "[1-7]",
+     "dbrange_fr": "[1-7]",
+     "dbrange_it": "[1-7]",
+     "tg": "V",
+     "tab": [
+      {
+       "c": "STL1",
+       "nf": "STAR",
+       "p_en": "Startlist",
+       "p_fr": "Startlist",
+       "p_it": "Elenco partenti"
+      },
+      {
+       "c": "CGR1",
+       "nf": "CLAS",
+       "p_en": "Result",
+       "p_fr": "Classement",
+       "p_it": "Classifica"
+      },
+      {
+       "c": "SUM",
+       "nf": "RIEP",
+       "p_en": "Summary",
+       "p_fr": "R&#233;capitulatif",
+       "p_it": "Riepilogo"
+      }
+     ]
+    }
+   ]
+  },
+  "assets/export/samorin/NU/ScheduleByDate_4.JSON": {
+   "jsonfilename": "ScheduleByDate_4.JSON",
+   "counter": "4",
+   "tipologia": "SCH_D",
+   "ord": "4",
+   "gi": "21/08/2026",
+   "p": "1",
+   "codS": "MA",
+   "t_en": "Swimming",
+   "t_fr": "Natation",
+   "t_it": "Nuoto",
+   "e": [
+    {
+     "gi": "21/08/2026",
+     "ng": "4",
+     "h": "8:45",
+     "vict": "0",
+     "c0": "MAS",
+     "c1": "116",
+     "c2": "007",
+     "c3": "001",
+     "st": "2",
+     "ordb": "0",
+     "tb": "6",
+     "tbAll": "13",
+     "i": "0",
+     "g": "0",
+     "int": "7",
+     "d_en": "400m Individual Medley Men",
+     "d_fr": "400m Quatre Nages",
+     "d_it": "400m Misti M",
+     "d1_en": "",
+     "d1_fr": "",
+     "d1_it": "Heats",
+     "d2_en": "Heat 1 - ,Heat 2 - ,Heat 3 - ,Heat 4 - ,Heat 5 - ,Heat 6 - ,Heat 7 - ,Heat 8 - ,Heat 9 - ,Heat 10 - ,Heat 11 - ,Heat 12 - ,Heat 13 - ",
+     "d2_fr": ",,,,,,,,,,,,",
+     "d2_it": "Serie 1,Serie 2,Serie 3,Serie 4,Serie 5,Serie 6,Serie 7,Serie 8,Serie 9,Serie 10,Serie 11,Serie 12,Serie 13",
+     "d3_en": "",
+     "d3_fr": "",
+     "d3_it": "Master",
+     "comunicato": "12",
+     "dbrange_en": "[8-13]",
+     "dbrange_fr": "[8-13]",
+     "dbrange_it": "[8-13]",
+     "tg": "V",
+     "tab": [
+      {
+       "c": "STL1",
+       "nf": "STAR",
+       "p_en": "Startlist",
+       "p_fr": "Startlist",
+       "p_it": "Elenco partenti"
+      },
+      {
+       "c": "CGR1",
+       "nf": "CLAS",
+       "p_en": "Result",
+       "p_fr": "Classement",
+       "p_it": "Classifica"
+      },
+      {
+       "c": "SUM",
+       "nf": "RIEP",
+       "p_en": "Summary",
+       "p_fr": "R&#233;capitulatif",
+       "p_it": "Riepilogo"
+      }
+     ]
+    },
+    {
+     "gi": "21/08/2026",
+     "ng": "4",
+     "h": "17:46",
+     "vict": "0",
+     "c0": "MAS",
+     "c1": "001",
+     "c2": "007",
+     "c3": "001",
+     "st": "2",
+     "ordb": "0",
+     "tb": "40",
+     "tbAll": "40",
+     "i": "0",
+     "g": "0",
+     "int": "0",
+     "d_en": "50m Freestyle Women",
+     "d_fr": "50m Nage Libre",
+     "d_it": "50m Stile Libero F",
+     "d1_en": "",
+     "d1_fr": "",
+     "d1_it": "Heats",
+     "d2_en": "Heat 1 - ,Heat 2 - ,Heat 3 - ,Heat 4 - ,Heat 5 - ,Heat 6 - ,Heat 7 - ,Heat 8 - ,Heat 9 - ,Heat 10 - ,Heat 11 - ,Heat 12 - ,Heat 13 - ,Heat 14 - ,Heat 15 - ,Heat 16 - ,Heat 17 - ,Heat 18 - ,Heat 19 - ,Heat 20 - ,Heat 21 - ,Heat 22 - ,Heat 23 - ,Heat 24 - ,Heat 25 - ,Heat 26 - ,Heat 27 - ,Heat 28 - ,Heat 29 - ,Heat 30 - ,Heat 31 - ,Heat 32 - ,Heat 33 - ,Heat 34 - ,Heat 35 - ,Heat 36 - ,Heat 37 - ,Heat 38 - ,Heat 39 - ,Heat 40 - ",
+     "d2_fr": ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+     "d2_it": "Serie 1,Serie 2,Serie 3,Serie 4,Serie 5,Serie 6,Serie 7,Serie 8,Serie 9,Serie 10,Serie 11,Serie 12,Serie 13,Serie 14,Serie 15,Serie 16,Serie 17,Serie 18,Serie 19,Serie 20,Serie 21,Serie 22,Serie 23,Serie 24,Serie 25,Serie 26,Serie 27,Serie 28,Serie 29,Serie 30,Serie 31,Serie 32,Serie 33,Serie 34,Serie 35,Serie 36,Serie 37,Serie 38,Serie 39,Serie 40",
+     "d3_en": "",
+     "d3_fr": "",
+     "d3_it": "Master",
+     "comunicato": "20",
+     "dbrange_en": "[1-40]",
+     "dbrange_fr": "[1-40]",
+     "dbrange_it": "[1-40]",
+     "tg": "V",
+     "tab": [
+      {
+       "c": "STL1",
+       "nf": "STAR",
+       "p_en": "Startlist",
+       "p_fr": "Startlist",
+       "p_it": "Elenco partenti"
+      },
+      {
+       "c": "CGR1",
+       "nf": "CLAS",
+       "p_en": "Result",
+       "p_fr": "Classement",
+       "p_it": "Classifica"
+      },
+      {
+       "c": "SUM",
+       "nf": "RIEP",
+       "p_en": "Summary",
+       "p_fr": "R&#233;capitulatif",
+       "p_it": "Riepilogo"
+      }
+     ]
+    }
+   ]
+  },
+  "assets/export/samorin/NU/ScheduleByDate_5.JSON": {
+   "jsonfilename": "ScheduleByDate_5.JSON",
+   "counter": "5",
+   "tipologia": "SCH_D",
+   "ord": "5",
+   "gi": "22/08/2026",
+   "p": "1",
+   "codS": "MA",
+   "t_en": "Swimming",
+   "t_fr": "Natation",
+   "t_it": "Nuoto",
+   "e": [
+    {
+     "gi": "22/08/2026",
+     "ng": "5",
+     "h": "13:19",
+     "vict": "0",
+     "c0": "MAS",
+     "c1": "018",
+     "c2": "007",
+     "c3": "001",
+     "st": "2",
+     "ordb": "0",
+     "tb": "7",
+     "tbAll": "7",
+     "i": "4",
+     "g": "0",
+     "int": "3",
+     "d_en": "4x50m Medley Women",
+     "d_fr": "4x50m Quatre Nage",
+     "d_it": "4x50m Misti F",
+     "d1_en": "",
+     "d1_fr": "",
+     "d1_it": "Heats",
+     "d2_en": "Heat 1 - ,Heat 2 - ,Heat 3 - ,Heat 4 - ,Heat 5 - ,Heat 6 - ,Heat 7 - ",
+     "d2_fr": ",,,,,,",
+     "d2_it": "Serie 1,Serie 2,Serie 3,Serie 4,Serie 5,Serie 6,Serie 7",
+     "d3_en": "",
+     "d3_fr": "",
+     "d3_it": "Master",
+     "comunicato": "25",
+     "dbrange_en": "[1-7]",
+     "dbrange_fr": "[1-7]",
+     "dbrange_it": "[1-7]",
+     "tg": "S",
+     "tab": [
+      {
+       "c": "STL1",
+       "nf": "STAR",
+       "p_en": "Startlist",
+       "p_fr": "Startlist",
+       "p_it": "Elenco partenti"
+      },
+      {
+       "c": "CGR1",
+       "nf": "CLAS",
+       "p_en": "Result",
+       "p_fr": "Classement",
+       "p_it": "Classifica"
+      },
+      {
+       "c": "SUM",
+       "nf": "RIEP",
+       "p_en": "Summary",
+       "p_fr": "R&#233;capitulatif",
+       "p_it": "Riepilogo"
+      }
+     ]
+    },
+    {
+     "gi": "22/08/2026",
+     "ng": "5",
+     "h": "11:43",
+     "vict": "0",
+     "c0": "MAS",
+     "c1": "217",
+     "c2": "007",
+     "c3": "001",
+     "st": "2",
+     "ordb": "0",
+     "tb": "9",
+     "tbAll": "9",
+     "i": "4",
+     "g": "0",
+     "int": "3",
+     "d_en": "4x50m Freestyle Mixed",
+     "d_fr": "4x50m Nage Libre",
+     "d_it": "4x50m Stile Libero X",
+     "d1_en": "",
+     "d1_fr": "",
+     "d1_it": "Heats",
+     "d2_en": "Heat 1 - ,Heat 2 - ,Heat 3 - ,Heat 4 - ,Heat 5 - ,Heat 6 - ,Heat 7 - ,Heat 8 - ,Heat 9 - ",
+     "d2_fr": ",,,,,,,,",
+     "d2_it": "Serie 1,Serie 2,Serie 3,Serie 4,Serie 5,Serie 6,Serie 7,Serie 8,Serie 9",
+     "d3_en": "",
+     "d3_fr": "",
+     "d3_it": "Master",
+     "comunicato": "24",
+     "dbrange_en": "[1-9]",
+     "dbrange_fr": "[1-9]",
+     "dbrange_it": "[1-9]",
+     "tg": "S",
+     "tab": [
+      {
+       "c": "STL1",
+       "nf": "STAR",
+       "p_en": "Startlist",
+       "p_fr": "Startlist",
+       "p_it": "Elenco partenti"
+      },
+      {
+       "c": "CGR1",
+       "nf": "CLAS",
+       "p_en": "Result",
+       "p_fr": "Classement",
+       "p_it": "Classifica"
+      },
+      {
+       "c": "SUM",
+       "nf": "RIEP",
+       "p_en": "Summary",
+       "p_fr": "R&#233;capitulatif",
+       "p_it": "Riepilogo"
+      }
+     ]
+    },
+    {
+     "gi": "22/08/2026",
+     "ng": "5",
+     "h": "13:50",
+     "vict": "0",
+     "c0": "MAS",
+     "c1": "118",
+     "c2": "007",
+     "c3": "001",
+     "st": "2",
+     "ordb": "0",
+     "tb": "8",
+     "tbAll": "8",
+     "i": "4",
+     "g": "0",
+     "int": "3",
+     "d_en": "4x50m Medley Men",
+     "d_fr": "4x50m Quatre Nages",
+     "d_it": "4x50m Misti M",
+     "d1_en": "",
+     "d1_fr": "",
+     "d1_it": "Heats",
+     "d2_en": "Heat 1 - ,Heat 2 - ,Heat 3 - ,Heat 4 - ,Heat 5 - ,Heat 6 - ,Heat 7 - ,Heat 8 - ",
+     "d2_fr": ",,,,,,,",
+     "d2_it": "Serie 1,Serie 2,Serie 3,Serie 4,Serie 5,Serie 6,Serie 7,Serie 8",
+     "d3_en": "",
+     "d3_fr": "",
+     "d3_it": "Master",
+     "comunicato": "26",
+     "dbrange_en": "[1-8]",
+     "dbrange_fr": "[1-8]",
+     "dbrange_it": "[1-8]",
+     "tg": "S",
+     "tab": [
+      {
+       "c": "STL1",
+       "nf": "STAR",
+       "p_en": "Startlist",
+       "p_fr": "Startlist",
+       "p_it": "Elenco partenti"
+      },
+      {
+       "c": "CGR1",
+       "nf": "CLAS",
+       "p_en": "Result",
+       "p_fr": "Classement",
+       "p_it": "Classifica"
+      },
+      {
+       "c": "SUM",
+       "nf": "RIEP",
+       "p_en": "Summary",
+       "p_fr": "R&#233;capitulatif",
+       "p_it": "Riepilogo"
+      }
+     ]
+    }
+   ]
+  },
+  "assets/export/samorin/NU/NUMAS001RIEP07 001.JSON": {
+   "jsonfilename": "NUMAS001RIEP07 001.JSON",
+   "counter": "12006",
+   "tipologia": "001",
+   "visSoc": "0",
+   "visNaz": "1",
+   "visCat": "1",
+   "visPunti": "0",
+   "Scorpora": "0",
+   "pdf": "CLS-MAS-W050FR-TIM-RIEP.pdf",
+   "Export": {
+    "ExportFormat": "EXPORT DATA FORMAT",
+    "ExpType": "IND",
+    "ExpName": "European Aquatics Masters Championships 2026",
+    "ExpDescr": "Swimming"
+   },
+   "Sport": {
+    "Cod": "MA",
+    "CodDisciplina": "001",
+    "Ita": "Nuoto",
+    "Eng": "Swimming",
+    "Fra": "Natation"
+   },
+   "Competition": {
+    "Cod": "001",
+    "Type": "V",
+    "Ita": "50m Stile Libero F",
+    "Eng": "50m Freestyle Women",
+    "Fra": "50m Nage Libre",
+    "Int": "0",
+    "NStaff": "0"
+   },
+   "Document": {
+    "Cod": "SUM",
+    "Ita": "Riepilogo",
+    "Eng": "Summary",
+    "Fra": "R&#233;capitulatif"
+   },
+   "Category": {
+    "Cod": "MAS",
+    "Ita": "Master",
+    "Eng": "",
+    "Fra": ""
+   },
+   "Round": {
+    "Cod": "007",
+    "Ita": "Heats",
+    "Eng": "",
+    "Fra": ""
+   },
+   "Heat": {
+    "Cod": "001",
+    "Ita": "Riepilogo",
+    "Eng": "Summary MASTER 90-94",
+    "Fra": "R&#233;capitulatif MASTER 90-94",
+    "UffDate": "21/08/2026",
+    "UffTime": "18:52"
+   },
+   "DataProcessing": {
+    "Cod": "Microplus Informatica Srl",
+    "Name": "Microplus Informatica Srl"
+   },
+   "Rilev": {
+    "Num": "99",
+    "NameIta": "FINISH",
+    "NameEng": "FINISH",
+    "NameFra": "FINISH"
+   },
+   "Event": {
+    "Date": "",
+    "Part": "",
+    "Comunicate": " ",
+    "Audience": "",
+    "Place": "Samorin / 18-24 August 2026",
+    "Time": "",
+    "Ord": ""
+   },
+   "ExtraDetails": {
+    "Ita": [
+     {
+      "Field": "T.R."
+     },
+     {
+      "Field": "FINISH"
+     }
+    ],
+    "Eng": [
+     {
+      "Field": "R.T."
+     },
+     {
+      "Field": "FINISH"
+     }
+    ],
+    "Fra": [
+     {
+      "Field": "R.T."
+     },
+     {
+      "Field": "FINISH"
+     }
+    ]
+   },
+   "data": [
+    {
+     "b": "0",
+     "c": "6",
+     "PlaCls": "3",
+     "PlaClsRil": "99",
+     "PlaLane": "3",
+     "PlaCod": "900001",
+     "PlaNat": "ITA",
+     "PlaTeamCod": "ITA041",
+     "TeamDescrIta": "SWIM&amp;CARE ASD",
+     "Team2DescrIta": "",
+     "PlaSurname": "CAS&#39;",
+     "PlaName": "Agata",
+     "PlaNameL": "CAS',Agata",
+     "PlaBirth": "1956",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "70-74",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "33.84",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "3.",
+     "MemRBatt": "4",
+     "MemRComment": "",
+     "Gap": "2.29",
+     "Last50": "",
+     "Last100": "",
+     "Last200": "",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": "0.81"
+      },
+      {
+       "V": "33.84",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      }
+     ]
+    },
+    {
+     "b": "0",
+     "c": "2",
+     "PlaCls": "1",
+     "PlaClsRil": "99",
+     "PlaLane": "2",
+     "PlaCod": "900002",
+     "PlaNat": "GER",
+     "PlaTeamCod": "GER060",
+     "TeamDescrIta": "SC WIKING HERNE 1921",
+     "Team2DescrIta": "",
+     "PlaSurname": "FUMANTI",
+     "PlaName": "Corinna",
+     "PlaNameL": "FUMANTI,Corinna",
+     "PlaBirth": "1936",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "90-94",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "55.22",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "5.",
+     "MemRBatt": "1",
+     "MemRComment": "",
+     "Gap": "",
+     "Last50": "",
+     "Last100": "",
+     "Last200": "",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": "0.70"
+      },
+      {
+       "V": "55.22",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      }
+     ]
+    },
+    {
+     "b": "0",
+     "c": "9",
+     "PlaCls": "34",
+     "PlaClsRil": "99",
+     "PlaLane": "3",
+     "PlaCod": "900003",
+     "PlaNat": "ITA",
+     "PlaTeamCod": "ITA019",
+     "TeamDescrIta": "ASD DLF NUOTO LIVORNO",
+     "Team2DescrIta": "",
+     "PlaSurname": "BATTAGLIA",
+     "PlaName": "Maria Cristina",
+     "PlaNameL": "BATTAGLIA,Maria Cristina",
+     "PlaBirth": "1969",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "55-59",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "38.79",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "4.",
+     "MemRBatt": "11",
+     "MemRComment": "",
+     "Gap": "10.29",
+     "Last50": "",
+     "Last100": "",
+     "Last200": "",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": "0.81"
+      },
+      {
+       "V": "38.79",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      }
+     ]
+    },
+    {
+     "b": "0",
+     "c": "7",
+     "PlaCls": "NT",
+     "PlaClsRil": "99",
+     "PlaLane": "4",
+     "PlaCod": "900004",
+     "PlaNat": "ITA",
+     "PlaTeamCod": "ITA133",
+     "TeamDescrIta": "TERGESTE NUOTO ALTURA ASD",
+     "Team2DescrIta": "",
+     "PlaSurname": "SABATINO",
+     "PlaName": "Marina",
+     "PlaNameL": "SABATINO,Marina",
+     "PlaBirth": "1957",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "65-69",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "NT",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "",
+     "MemRBatt": "5",
+     "MemRComment": "No Mark",
+     "Gap": "",
+     "Last50": "",
+     "Last100": "",
+     "Last200": "",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": ""
+      },
+      {
+       "V": "50.21",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      }
+     ]
+    },
+    {
+     "b": "0",
+     "c": "16",
+     "PlaCls": "DNS",
+     "PlaClsRil": "99",
+     "PlaLane": "8",
+     "PlaCod": "900005",
+     "PlaNat": "ITA",
+     "PlaTeamCod": "ITA093",
+     "TeamDescrIta": "PAVIA NUOTO ASD",
+     "Team2DescrIta": "",
+     "PlaSurname": "MESSINEO",
+     "PlaName": "Martina",
+     "PlaNameL": "MESSINEO,Martina",
+     "PlaBirth": "2003",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "20-24",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "DNS",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "",
+     "MemRBatt": "40",
+     "MemRComment": "Non partito",
+     "Gap": "",
+     "Last50": "",
+     "Last100": "",
+     "Last200": "",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      }
+     ]
+    },
+    {
+     "b": "0",
+     "c": "10",
+     "PlaCls": "29",
+     "PlaClsRil": "99",
+     "PlaLane": "3",
+     "PlaCod": "900006",
+     "PlaNat": "SMR",
+     "PlaTeamCod": "SMR001",
+     "TeamDescrIta": "SAN MARINO MASTER",
+     "Team2DescrIta": "",
+     "PlaSurname": "CONCHIGLIA",
+     "PlaName": "Sabina",
+     "PlaNameL": "CONCHIGLIA,Sabina",
+     "PlaBirth": "1973",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "50-54",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "38.26",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "1.",
+     "MemRBatt": "15",
+     "MemRComment": "",
+     "Gap": "10.52",
+     "Last50": "",
+     "Last100": "",
+     "Last200": "",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": "0.91"
+      },
+      {
+       "V": "38.26",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      }
+     ]
+    },
+    {
+     "b": "0",
+     "c": "9",
+     "PlaCls": "17",
+     "PlaClsRil": "99",
+     "PlaLane": "5",
+     "PlaCod": "900007",
+     "PlaNat": "",
+     "PlaTeamCod": "NAB003",
+     "TeamDescrIta": "NAB003",
+     "Team2DescrIta": "",
+     "PlaSurname": "MELEGATTI",
+     "PlaName": "Natale",
+     "PlaNameL": "MELEGATTI,Natale",
+     "PlaBirth": "1969",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "55-59",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "32.97",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "7.",
+     "MemRBatt": "13",
+     "MemRComment": "",
+     "Gap": "4.47",
+     "Last50": "",
+     "Last100": "",
+     "Last200": "",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": "0.87"
+      },
+      {
+       "V": "32.97",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      }
+     ]
+    },
+    {
+     "b": "0",
+     "c": "11",
+     "PlaCls": "30",
+     "PlaClsRil": "99",
+     "PlaLane": "8",
+     "PlaCod": "900008",
+     "PlaNat": "",
+     "PlaTeamCod": "ITA004",
+     "TeamDescrIta": "ACQUARE&#39; FRANCIACORTA ASD",
+     "Team2DescrIta": "",
+     "PlaSurname": "CASÀ",
+     "PlaName": "Aurora",
+     "PlaNameL": "CASÀ,Aurora",
+     "PlaBirth": "1979",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "45-49",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "33.10",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "8.",
+     "MemRBatt": "21",
+     "MemRComment": "",
+     "Gap": "5.73",
+     "Last50": "",
+     "Last100": "",
+     "Last200": "",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": "0.78"
+      },
+      {
+       "V": "33.10",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      }
+     ]
+    }
+   ],
+   "StatoBatt": "1"
+  },
+  "assets/export/samorin/NU/NUMAS116RIEP07 001.JSON": {
+   "jsonfilename": "NUMAS116RIEP07 001.JSON",
+   "counter": "7758",
+   "tipologia": "116",
+   "visSoc": "0",
+   "visNaz": "1",
+   "visCat": "1",
+   "visPunti": "0",
+   "Scorpora": "0",
+   "pdf": "CLS-MAS-M400MD-TIM-RIEP.pdf",
+   "Export": {
+    "ExportFormat": "EXPORT DATA FORMAT",
+    "ExpType": "IND",
+    "ExpName": "European Aquatics Masters Championships 2026",
+    "ExpDescr": "Swimming"
+   },
+   "Sport": {
+    "Cod": "MA",
+    "CodDisciplina": "001",
+    "Ita": "Nuoto",
+    "Eng": "Swimming",
+    "Fra": "Natation"
+   },
+   "Competition": {
+    "Cod": "116",
+    "Type": "V",
+    "Ita": "400m Misti M",
+    "Eng": "400m I.M. Men",
+    "Fra": "400m Quatre Nages",
+    "Int": "7",
+    "NStaff": "0"
+   },
+   "Document": {
+    "Cod": "SUM",
+    "Ita": "Riepilogo",
+    "Eng": "Summary",
+    "Fra": "R&#233;capitulatif"
+   },
+   "Category": {
+    "Cod": "MAS",
+    "Ita": "Master",
+    "Eng": "",
+    "Fra": ""
+   },
+   "Round": {
+    "Cod": "007",
+    "Ita": "Heats",
+    "Eng": "",
+    "Fra": ""
+   },
+   "Heat": {
+    "Cod": "001",
+    "Ita": "Riepilogo",
+    "Eng": "Summary MASTER 85-89",
+    "Fra": "R&#233;capitulatif MASTER 85-89",
+    "UffDate": "21/08/2026",
+    "UffTime": "9:22"
+   },
+   "DataProcessing": {
+    "Cod": "Microplus Informatica Srl",
+    "Name": "Microplus Informatica Srl"
+   },
+   "Rilev": {
+    "Num": "99",
+    "NameIta": "FINISH",
+    "NameEng": "FINISH",
+    "NameFra": "FINISH"
+   },
+   "Event": {
+    "Date": "",
+    "Part": "",
+    "Comunicate": " ",
+    "Audience": "",
+    "Place": "Samorin / 18-24 August 2026",
+    "Time": "",
+    "Ord": ""
+   },
+   "ExtraDetails": {
+    "Ita": [
+     {
+      "Field": "T.R."
+     },
+     {
+      "Field": "50m"
+     },
+     {
+      "Field": "100m"
+     },
+     {
+      "Field": "150m"
+     },
+     {
+      "Field": "200m"
+     },
+     {
+      "Field": "250m"
+     },
+     {
+      "Field": "300m"
+     },
+     {
+      "Field": "350m"
+     },
+     {
+      "Field": "FINISH"
+     }
+    ],
+    "Eng": [
+     {
+      "Field": "R.T."
+     },
+     {
+      "Field": "50m"
+     },
+     {
+      "Field": "100m"
+     },
+     {
+      "Field": "150m"
+     },
+     {
+      "Field": "200m"
+     },
+     {
+      "Field": "250m"
+     },
+     {
+      "Field": "300m"
+     },
+     {
+      "Field": "350m"
+     },
+     {
+      "Field": "FINISH"
+     }
+    ],
+    "Fra": [
+     {
+      "Field": "R.T."
+     },
+     {
+      "Field": "50m"
+     },
+     {
+      "Field": "100m"
+     },
+     {
+      "Field": "150m"
+     },
+     {
+      "Field": "200m"
+     },
+     {
+      "Field": "250m"
+     },
+     {
+      "Field": "300m"
+     },
+     {
+      "Field": "350m"
+     },
+     {
+      "Field": "FINISH"
+     }
+    ]
+   },
+   "data": [
+    {
+     "b": "0",
+     "c": "29",
+     "PlaCls": "7",
+     "PlaClsRil": "99",
+     "PlaLane": "4",
+     "PlaCod": "900010",
+     "PlaNat": "HUN",
+     "PlaTeamCod": "HUN042",
+     "TeamDescrIta": "NICS HODMEZOVASARHELYI SENIOR",
+     "Team2DescrIta": "",
+     "PlaSurname": "CANTALAMESSA",
+     "PlaName": "Ivo",
+     "PlaNameL": "CANTALAMESSA,Ivo",
+     "PlaBirth": "1991",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "35-39",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "5:54.94",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "2.",
+     "MemRBatt": "5",
+     "MemRComment": "",
+     "Gap": "1:08.47",
+     "Last50": "38.73",
+     "Last100": "1:21.57",
+     "Last200": "3:02.65",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": ""
+      },
+      {
+       "V": "34.43",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "1:15.50",
+       "T": "41.07",
+       "P": ""
+      },
+      {
+       "V": "2:05.17",
+       "T": "49.67",
+       "P": ""
+      },
+      {
+       "V": "2:52.29",
+       "T": "47.12",
+       "P": ""
+      },
+      {
+       "V": "3:42.18",
+       "T": "49.89",
+       "P": ""
+      },
+      {
+       "V": "4:33.37",
+       "T": "51.19",
+       "P": ""
+      },
+      {
+       "V": "5:16.21",
+       "T": "42.84",
+       "P": ""
+      },
+      {
+       "V": "5:54.94",
+       "T": "38.73",
+       "P": ""
+      }
+     ]
+    },
+    {
+     "b": "0",
+     "c": "24",
+     "PlaCls": "1",
+     "PlaClsRil": "99",
+     "PlaLane": "5",
+     "PlaCod": "900011",
+     "PlaNat": "ITA",
+     "PlaTeamCod": "ITA057",
+     "TeamDescrIta": "FORUM SC",
+     "Team2DescrIta": "",
+     "PlaSurname": "PERPIGLIA",
+     "PlaName": "Benedetto",
+     "PlaNameL": "PERPIGLIA,Benedetto",
+     "PlaBirth": "1966",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "CR",
+     "PlaCat": "60-64",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "5:27.84",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "1.",
+     "MemRBatt": "8",
+     "MemRComment": "",
+     "Gap": "",
+     "Last50": "36.50",
+     "Last100": "1:13.56",
+     "Last200": "2:48.90",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": "0.86"
+      },
+      {
+       "V": "33.83",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "1:12.62",
+       "T": "38.79",
+       "P": ""
+      },
+      {
+       "V": "1:56.11",
+       "T": "43.49",
+       "P": ""
+      },
+      {
+       "V": "2:38.94",
+       "T": "42.83",
+       "P": ""
+      },
+      {
+       "V": "3:26.24",
+       "T": "47.30",
+       "P": ""
+      },
+      {
+       "V": "4:14.28",
+       "T": "48.04",
+       "P": ""
+      },
+      {
+       "V": "4:51.34",
+       "T": "37.06",
+       "P": ""
+      },
+      {
+       "V": "5:27.84",
+       "T": "36.50",
+       "P": ""
+      }
+     ]
+    },
+    {
+     "b": "0",
+     "c": "24",
+     "PlaCls": "2",
+     "PlaClsRil": "99",
+     "PlaLane": "7",
+     "PlaCod": "900012",
+     "PlaNat": "ITA",
+     "PlaTeamCod": "ITA041",
+     "TeamDescrIta": "CIRCOLO CANOTTIERI ANIENE",
+     "Team2DescrIta": "",
+     "PlaSurname": "SANGIACOMO",
+     "PlaName": "Sebastiano",
+     "PlaNameL": "SANGIACOMO,Sebastiano",
+     "PlaBirth": "1966",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "60-64",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "5:35.15",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "7.",
+     "MemRBatt": "9",
+     "MemRComment": "",
+     "Gap": "7.31",
+     "Last50": "36.84",
+     "Last100": "1:16.19",
+     "Last200": "2:53.96",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": "0.86"
+      },
+      {
+       "V": "34.17",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "1:12.84",
+       "T": "38.67",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "2:41.19",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "3:29.22",
+       "T": "48.03",
+       "P": ""
+      },
+      {
+       "V": "4:18.96",
+       "T": "49.74",
+       "P": ""
+      },
+      {
+       "V": "4:58.31",
+       "T": "39.35",
+       "P": ""
+      },
+      {
+       "V": "5:35.15",
+       "T": "36.84",
+       "P": ""
+      }
+     ]
+    },
+    {
+     "b": "0",
+     "c": "25",
+     "PlaCls": "DSQ",
+     "PlaClsRil": "99",
+     "PlaLane": "3",
+     "PlaCod": "900013",
+     "PlaNat": "ITA",
+     "PlaTeamCod": "ITA004",
+     "TeamDescrIta": "ACQUARE&#39; FRANCIACORTA ASD",
+     "Team2DescrIta": "",
+     "PlaSurname": "PIERVINCENTI",
+     "PlaName": "Daniele",
+     "PlaNameL": "PIERVINCENTI,Daniele",
+     "PlaBirth": "1968",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "55-59",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "DSQ",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "",
+     "MemRBatt": "9",
+     "MemRComment": "Leg movements not always simultaneous",
+     "Gap": "",
+     "Last50": "",
+     "Last100": "",
+     "Last200": "",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": "0.76"
+      },
+      {
+       "V": "32.73",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "1:11.20",
+       "T": "38.47",
+       "P": ""
+      },
+      {
+       "V": "1:55.10",
+       "T": "43.90",
+       "P": ""
+      },
+      {
+       "V": "2:38.75",
+       "T": "43.65",
+       "P": ""
+      },
+      {
+       "V": "3:24.04",
+       "T": "45.29",
+       "P": ""
+      },
+      {
+       "V": "4:09.89",
+       "T": "45.85",
+       "P": ""
+      },
+      {
+       "V": "4:48.70",
+       "T": "38.81",
+       "P": ""
+      },
+      {
+       "V": "5:25.49",
+       "T": "36.79",
+       "P": ""
+      }
+     ]
+    },
+    {
+     "b": "0",
+     "c": "25",
+     "PlaCls": "NT",
+     "PlaClsRil": "99",
+     "PlaLane": "0",
+     "PlaCod": "900014",
+     "PlaNat": "ITA",
+     "PlaTeamCod": "ITA105",
+     "TeamDescrIta": "RINASCITA NUOTO TEAM ROMAGNA",
+     "Team2DescrIta": "",
+     "PlaSurname": "FINOCCHIARO",
+     "PlaName": "Riccardo",
+     "PlaNameL": "FINOCCHIARO,Riccardo",
+     "PlaBirth": "1970",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "55-59",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "NT",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "",
+     "MemRBatt": "3",
+     "MemRComment": "No Mark",
+     "Gap": "",
+     "Last50": "",
+     "Last100": "",
+     "Last200": "",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": "0.89"
+      },
+      {
+       "V": "50.13",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "1:52.50",
+       "T": "1:02.37",
+       "P": ""
+      },
+      {
+       "V": "2:56.33",
+       "T": "1:03.83",
+       "P": ""
+      },
+      {
+       "V": "3:57.29",
+       "T": "1:00.96",
+       "P": ""
+      },
+      {
+       "V": "5:01.08",
+       "T": "1:03.79",
+       "P": ""
+      },
+      {
+       "V": "6:06.04",
+       "T": "1:04.96",
+       "P": ""
+      },
+      {
+       "V": "6:57.00",
+       "T": "50.96",
+       "P": ""
+      },
+      {
+       "V": "7:46.29",
+       "T": "49.29",
+       "P": ""
+      }
+     ]
+    }
+   ],
+   "StatoBatt": "1"
+  },
+  "assets/export/samorin/NU/NUMAS217RIEP07 001.JSON": {
+   "jsonfilename": "NUMAS217RIEP07 001.JSON",
+   "counter": "14267",
+   "tipologia": "217",
+   "visSoc": "0",
+   "visNaz": "1",
+   "visCat": "1",
+   "visPunti": "0",
+   "Scorpora": "0",
+   "pdf": "CLS-MAS-X4x50FR-TIM-RIEP.pdf",
+   "Export": {
+    "ExportFormat": "EXPORT DATA FORMAT",
+    "ExpType": "IND",
+    "ExpName": "European Aquatics Masters Championships 2026",
+    "ExpDescr": "Swimming"
+   },
+   "Sport": {
+    "Cod": "MA",
+    "CodDisciplina": "001",
+    "Ita": "Nuoto",
+    "Eng": "Swimming",
+    "Fra": "Natation"
+   },
+   "Competition": {
+    "Cod": "217",
+    "Type": "S",
+    "Ita": "4x50m Stile Libero X",
+    "Eng": "4x50m Freestyle Mixed",
+    "Fra": "4x50m Nage Libre",
+    "Int": "3",
+    "NStaff": "4"
+   },
+   "Document": {
+    "Cod": "SUM",
+    "Ita": "Riepilogo",
+    "Eng": "Summary",
+    "Fra": "R&#233;capitulatif"
+   },
+   "Category": {
+    "Cod": "MAS",
+    "Ita": "Master",
+    "Eng": "",
+    "Fra": ""
+   },
+   "Round": {
+    "Cod": "007",
+    "Ita": "Heats",
+    "Eng": "",
+    "Fra": ""
+   },
+   "Heat": {
+    "Cod": "001",
+    "Ita": "Riepilogo",
+    "Eng": "Summary MASTER 320-359",
+    "Fra": "R&#233;capitulatif MASTER 320-359",
+    "UffDate": "22/08/2026",
+    "UffTime": "12:10"
+   },
+   "DataProcessing": {
+    "Cod": "Microplus Informatica Srl",
+    "Name": "Microplus Informatica Srl"
+   },
+   "Rilev": {
+    "Num": "99",
+    "NameIta": "FINISH",
+    "NameEng": "FINISH",
+    "NameFra": "FINISH"
+   },
+   "Event": {
+    "Date": "",
+    "Part": "",
+    "Comunicate": " ",
+    "Audience": "",
+    "Place": "Samorin / 18-24 August 2026",
+    "Time": "",
+    "Ord": ""
+   },
+   "ExtraDetails": {
+    "Ita": [
+     {
+      "Field": "T.R."
+     },
+     {
+      "Field": "50m"
+     },
+     {
+      "Field": "100m"
+     },
+     {
+      "Field": "150m"
+     },
+     {
+      "Field": "FINISH"
+     }
+    ],
+    "Eng": [
+     {
+      "Field": "R.T."
+     },
+     {
+      "Field": "50m"
+     },
+     {
+      "Field": "100m"
+     },
+     {
+      "Field": "150m"
+     },
+     {
+      "Field": "FINISH"
+     }
+    ],
+    "Fra": [
+     {
+      "Field": "R.T."
+     },
+     {
+      "Field": "50m"
+     },
+     {
+      "Field": "100m"
+     },
+     {
+      "Field": "150m"
+     },
+     {
+      "Field": "FINISH"
+     }
+    ]
+   },
+   "data": [
+    {
+     "b": "0",
+     "c": "53",
+     "PlaCls": "17",
+     "PlaClsRil": "99",
+     "PlaLane": "7",
+     "PlaCod": "ITA109X160A",
+     "PlaNat": "ITA",
+     "PlaTeamCod": "ITA109",
+     "TeamDescrIta": "RONCADE NUOTO SSD ARL",
+     "Team2DescrIta": "",
+     "PlaSurname": "RONCADE NUOTO 160A",
+     "PlaName": "",
+     "PlaNameL": "RONCADE NUOTO 160-199A",
+     "PlaBirth": "",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "160-199",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "2:27.29",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "8.",
+     "MemRBatt": "5",
+     "MemRComment": "",
+     "Gap": "44.19",
+     "Last50": "33.71",
+     "Last100": "1:08.78",
+     "Last200": "",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": "0.83"
+      },
+      {
+       "V": "39.17",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "1:18.51",
+       "T": "39.34",
+       "P": ""
+      },
+      {
+       "V": "1:53.58",
+       "T": "35.07",
+       "P": ""
+      },
+      {
+       "V": "2:27.29",
+       "T": "33.71",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      }
+     ],
+     "Players": [
+      {
+       "PlaCod": "25945",
+       "PlaNat": "ITA",
+       "PlaSurname": "LONGO",
+       "PlaName": "Silvia",
+       "PlaBirth": "1981",
+       "PlaCat": "45-49",
+       "PlaQ1": "",
+       "PlaRT": "0.83",
+       "PlaPrest": "39.17",
+       "PlaInt": "39.17",
+       "PlaPos": "16",
+       "PlaInt1": "39.17",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      },
+      {
+       "PlaCod": "22302",
+       "PlaNat": "ITA",
+       "PlaSurname": "ADAMO",
+       "PlaName": "Elena",
+       "PlaBirth": "1978",
+       "PlaCat": "45-49",
+       "PlaQ1": "",
+       "PlaRT": "",
+       "PlaPrest": "39.34",
+       "PlaInt": "1:18.51",
+       "PlaPos": "17",
+       "PlaInt1": "39.34",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      },
+      {
+       "PlaCod": "26325",
+       "PlaNat": "ITA",
+       "PlaSurname": "SEGONI",
+       "PlaName": "Gilberto",
+       "PlaBirth": "1976",
+       "PlaCat": "50-54",
+       "PlaQ1": "",
+       "PlaRT": "0.42",
+       "PlaPrest": "35.07",
+       "PlaInt": "1:53.58",
+       "PlaPos": "17",
+       "PlaInt1": "35.07",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      },
+      {
+       "PlaCod": "25977",
+       "PlaNat": "ITA",
+       "PlaSurname": "MANZARI",
+       "PlaName": "Franco",
+       "PlaBirth": "1978",
+       "PlaCat": "45-49",
+       "PlaQ1": "",
+       "PlaRT": "",
+       "PlaPrest": "33.71",
+       "PlaInt": "2:27.29",
+       "PlaPos": "17",
+       "PlaInt1": "33.71",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      }
+     ]
+    },
+    {
+     "b": "0",
+     "c": "56",
+     "PlaCls": "3",
+     "PlaClsRil": "99",
+     "PlaLane": "5",
+     "PlaCod": "ITA093X080A",
+     "PlaNat": "ITA",
+     "PlaTeamCod": "ITA093",
+     "TeamDescrIta": "PAVIA NUOTO ASD",
+     "Team2DescrIta": "",
+     "PlaSurname": "PAVIA NUOTO 80+A",
+     "PlaName": "",
+     "PlaNameL": "PAVIA NUOTO 80+A",
+     "PlaBirth": "",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "80+",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "1:49.77",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "3.",
+     "MemRBatt": "9",
+     "MemRComment": "",
+     "Gap": "3.64",
+     "Last50": "28.19",
+     "Last100": "58.72",
+     "Last200": "",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": "0.60"
+      },
+      {
+       "V": "26.04",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "51.05",
+       "T": "25.01",
+       "P": ""
+      },
+      {
+       "V": "1:21.58",
+       "T": "30.53",
+       "P": ""
+      },
+      {
+       "V": "1:49.77",
+       "T": "28.19",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      }
+     ],
+     "Players": [
+      {
+       "PlaCod": "24584",
+       "PlaNat": "ITA",
+       "PlaSurname": "CORTI",
+       "PlaName": "Arturo",
+       "PlaBirth": "2000",
+       "PlaCat": "25-29",
+       "PlaQ1": "",
+       "PlaRT": "0.60",
+       "PlaPrest": "26.04",
+       "PlaInt": "26.04",
+       "PlaPos": "6",
+       "PlaInt1": "26.04",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      },
+      {
+       "PlaCod": "21492",
+       "PlaNat": "ITA",
+       "PlaSurname": "FERRERO",
+       "PlaName": "Emilio",
+       "PlaBirth": "2000",
+       "PlaCat": "25-29",
+       "PlaQ1": "",
+       "PlaRT": "0.30",
+       "PlaPrest": "25.01",
+       "PlaInt": "51.05",
+       "PlaPos": "3",
+       "PlaInt1": "25.01",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      },
+      {
+       "PlaCod": "21495",
+       "PlaNat": "ITA",
+       "PlaSurname": "RICCARDI",
+       "PlaName": "Alice",
+       "PlaBirth": "2003",
+       "PlaCat": "20-24",
+       "PlaQ1": "",
+       "PlaRT": "0.45",
+       "PlaPrest": "30.53",
+       "PlaInt": "1:21.58",
+       "PlaPos": "4",
+       "PlaInt1": "30.53",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      },
+      {
+       "PlaCod": "21393",
+       "PlaNat": "ITA",
+       "PlaSurname": "PICCOLO",
+       "PlaName": "Marta",
+       "PlaBirth": "1997",
+       "PlaCat": "25-29",
+       "PlaQ1": "",
+       "PlaRT": "",
+       "PlaPrest": "28.19",
+       "PlaInt": "1:49.77",
+       "PlaPos": "3",
+       "PlaInt1": "28.19",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      }
+     ]
+    }
+   ],
+   "StatoBatt": "1"
+  },
+  "assets/export/samorin/NU/NUMAS118RIEP07 001.JSON": {
+   "jsonfilename": "NUMAS118RIEP07 001.JSON",
+   "counter": "14275",
+   "tipologia": "118",
+   "visSoc": "0",
+   "visNaz": "1",
+   "visCat": "1",
+   "visPunti": "0",
+   "Scorpora": "0",
+   "pdf": "CLS-MAS-M4x50MD-TIM-RIEP.pdf",
+   "Export": {
+    "ExportFormat": "EXPORT DATA FORMAT",
+    "ExpType": "IND",
+    "ExpName": "European Aquatics Masters Championships 2026",
+    "ExpDescr": "Swimming"
+   },
+   "Sport": {
+    "Cod": "MA",
+    "CodDisciplina": "001",
+    "Ita": "Nuoto",
+    "Eng": "Swimming",
+    "Fra": "Natation"
+   },
+   "Competition": {
+    "Cod": "118",
+    "Type": "S",
+    "Ita": "4x50m Misti M",
+    "Eng": "4x50m Medley Men",
+    "Fra": "4x50m Quatre Nages",
+    "Int": "3",
+    "NStaff": "4"
+   },
+   "Document": {
+    "Cod": "SUM",
+    "Ita": "Riepilogo",
+    "Eng": "Summary",
+    "Fra": "R&#233;capitulatif"
+   },
+   "Category": {
+    "Cod": "MAS",
+    "Ita": "Master",
+    "Eng": "",
+    "Fra": ""
+   },
+   "Round": {
+    "Cod": "007",
+    "Ita": "Heats",
+    "Eng": "",
+    "Fra": ""
+   },
+   "Heat": {
+    "Cod": "001",
+    "Ita": "Riepilogo",
+    "Eng": "Summary MASTER 320-359",
+    "Fra": "R&#233;capitulatif MASTER 320-359",
+    "UffDate": "22/08/2026",
+    "UffTime": "14:15"
+   },
+   "DataProcessing": {
+    "Cod": "Microplus Informatica Srl",
+    "Name": "Microplus Informatica Srl"
+   },
+   "Rilev": {
+    "Num": "99",
+    "NameIta": "FINISH",
+    "NameEng": "FINISH",
+    "NameFra": "FINISH"
+   },
+   "Event": {
+    "Date": "",
+    "Part": "",
+    "Comunicate": " ",
+    "Audience": "",
+    "Place": "Samorin / 18-24 August 2026",
+    "Time": "",
+    "Ord": ""
+   },
+   "ExtraDetails": {
+    "Ita": [
+     {
+      "Field": "T.R."
+     },
+     {
+      "Field": "50m"
+     },
+     {
+      "Field": "100m"
+     },
+     {
+      "Field": "150m"
+     },
+     {
+      "Field": "FINISH"
+     }
+    ],
+    "Eng": [
+     {
+      "Field": "R.T."
+     },
+     {
+      "Field": "50m"
+     },
+     {
+      "Field": "100m"
+     },
+     {
+      "Field": "150m"
+     },
+     {
+      "Field": "FINISH"
+     }
+    ],
+    "Fra": [
+     {
+      "Field": "R.T."
+     },
+     {
+      "Field": "50m"
+     },
+     {
+      "Field": "100m"
+     },
+     {
+      "Field": "150m"
+     },
+     {
+      "Field": "FINISH"
+     }
+    ]
+   },
+   "data": [
+    {
+     "b": "0",
+     "c": "44",
+     "PlaCls": "13",
+     "PlaClsRil": "99",
+     "PlaLane": "3",
+     "PlaCod": "ITA109M200A",
+     "PlaNat": "ITA",
+     "PlaTeamCod": "ITA109",
+     "TeamDescrIta": "RONCADE NUOTO SSD ARL",
+     "Team2DescrIta": "",
+     "PlaSurname": "RONCADE NUOTO 200A",
+     "PlaName": "",
+     "PlaNameL": "RONCADE NUOTO 200-239A",
+     "PlaBirth": "",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "200-239",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "2:42.47",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "5.",
+     "MemRBatt": "3",
+     "MemRComment": "",
+     "Gap": "49.63",
+     "Last50": "35.15",
+     "Last100": "1:09.20",
+     "Last200": "",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": "0.91"
+      },
+      {
+       "V": "50.74",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "1:33.27",
+       "T": "42.53",
+       "P": ""
+      },
+      {
+       "V": "2:07.32",
+       "T": "34.05",
+       "P": ""
+      },
+      {
+       "V": "2:42.47",
+       "T": "35.15",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      }
+     ],
+     "Players": [
+      {
+       "PlaCod": "26105",
+       "PlaNat": "ITA",
+       "PlaSurname": "PARENTE",
+       "PlaName": "Agostino",
+       "PlaBirth": "1947",
+       "PlaCat": "75-79",
+       "PlaQ1": "",
+       "PlaRT": "0.91",
+       "PlaPrest": "50.74",
+       "PlaInt": "50.74",
+       "PlaPos": "14",
+       "PlaInt1": "50.74",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      },
+      {
+       "PlaCod": "25977",
+       "PlaNat": "ITA",
+       "PlaSurname": "MANZARI",
+       "PlaName": "Franco",
+       "PlaBirth": "1978",
+       "PlaCat": "45-49",
+       "PlaQ1": "",
+       "PlaRT": "0.59",
+       "PlaPrest": "42.53",
+       "PlaInt": "1:33.27",
+       "PlaPos": "13",
+       "PlaInt1": "42.53",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      },
+      {
+       "PlaCod": "25972",
+       "PlaNat": "ITA",
+       "PlaSurname": "LICASTRO",
+       "PlaName": "Marco",
+       "PlaBirth": "2001",
+       "PlaCat": "25-29",
+       "PlaQ1": "",
+       "PlaRT": "0.59",
+       "PlaPrest": "34.05",
+       "PlaInt": "2:07.32",
+       "PlaPos": "13",
+       "PlaInt1": "34.05",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      },
+      {
+       "PlaCod": "26325",
+       "PlaNat": "ITA",
+       "PlaSurname": "SEGONI",
+       "PlaName": "Gilberto",
+       "PlaBirth": "1976",
+       "PlaCat": "50-54",
+       "PlaQ1": "",
+       "PlaRT": "0.33",
+       "PlaPrest": "35.15",
+       "PlaInt": "2:42.47",
+       "PlaPos": "13",
+       "PlaInt1": "35.15",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      }
+     ]
+    }
+   ],
+   "StatoBatt": "1"
+  },
+  "assets/export/samorin/NU/NUMAS018RIEP07 001.JSON": {
+   "jsonfilename": "NUMAS018RIEP07 001.JSON",
+   "counter": "14268",
+   "tipologia": "018",
+   "visSoc": "0",
+   "visNaz": "1",
+   "visCat": "1",
+   "visPunti": "0",
+   "Scorpora": "0",
+   "pdf": "CLS-MAS-W4x50MD-TIM-RIEP.pdf",
+   "Export": {
+    "ExportFormat": "EXPORT DATA FORMAT",
+    "ExpType": "IND",
+    "ExpName": "European Aquatics Masters Championships 2026",
+    "ExpDescr": "Swimming"
+   },
+   "Sport": {
+    "Cod": "MA",
+    "CodDisciplina": "001",
+    "Ita": "Nuoto",
+    "Eng": "Swimming",
+    "Fra": "Natation"
+   },
+   "Competition": {
+    "Cod": "018",
+    "Type": "S",
+    "Ita": "4x50m Misti F",
+    "Eng": "4x50m Medley Women",
+    "Fra": "4x50m Quatre Nage",
+    "Int": "3",
+    "NStaff": "4"
+   },
+   "Document": {
+    "Cod": "SUM",
+    "Ita": "Riepilogo",
+    "Eng": "Summary",
+    "Fra": "R&#233;capitulatif"
+   },
+   "Category": {
+    "Cod": "MAS",
+    "Ita": "Master",
+    "Eng": "",
+    "Fra": ""
+   },
+   "Round": {
+    "Cod": "007",
+    "Ita": "Heats",
+    "Eng": "",
+    "Fra": ""
+   },
+   "Heat": {
+    "Cod": "001",
+    "Ita": "Riepilogo",
+    "Eng": "Summary MASTER 280-319",
+    "Fra": "R&#233;capitulatif MASTER 280-319",
+    "UffDate": "22/08/2026",
+    "UffTime": "13:44"
+   },
+   "DataProcessing": {
+    "Cod": "Microplus Informatica Srl",
+    "Name": "Microplus Informatica Srl"
+   },
+   "Rilev": {
+    "Num": "99",
+    "NameIta": "FINISH",
+    "NameEng": "FINISH",
+    "NameFra": "FINISH"
+   },
+   "Event": {
+    "Date": "",
+    "Part": "",
+    "Comunicate": " ",
+    "Audience": "",
+    "Place": "Samorin / 18-24 August 2026",
+    "Time": "",
+    "Ord": ""
+   },
+   "ExtraDetails": {
+    "Ita": [
+     {
+      "Field": "T.R."
+     },
+     {
+      "Field": "50m"
+     },
+     {
+      "Field": "100m"
+     },
+     {
+      "Field": "150m"
+     },
+     {
+      "Field": "FINISH"
+     }
+    ],
+    "Eng": [
+     {
+      "Field": "R.T."
+     },
+     {
+      "Field": "50m"
+     },
+     {
+      "Field": "100m"
+     },
+     {
+      "Field": "150m"
+     },
+     {
+      "Field": "FINISH"
+     }
+    ],
+    "Fra": [
+     {
+      "Field": "R.T."
+     },
+     {
+      "Field": "50m"
+     },
+     {
+      "Field": "100m"
+     },
+     {
+      "Field": "150m"
+     },
+     {
+      "Field": "FINISH"
+     }
+    ]
+   },
+   "data": [
+    {
+     "b": "0",
+     "c": "35",
+     "PlaCls": "8",
+     "PlaClsRil": "99",
+     "PlaLane": "8",
+     "PlaCod": "ESP039F240A",
+     "PlaNat": "ESP",
+     "PlaTeamCod": "ESP039",
+     "TeamDescrIta": "CN CADIZ",
+     "Team2DescrIta": "",
+     "PlaSurname": "CN CADIZ 240A",
+     "PlaName": "",
+     "PlaNameL": "CN CADIZ 240-279A",
+     "PlaBirth": "",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "240-279",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "4:44.21",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "8.",
+     "MemRBatt": "2",
+     "MemRComment": "",
+     "Gap": "2:13.73",
+     "Last50": "59.77",
+     "Last100": "2:08.09",
+     "Last200": "",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": ""
+      },
+      {
+       "V": "1:20.36",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "2:36.12",
+       "T": "1:15.76",
+       "P": ""
+      },
+      {
+       "V": "3:44.44",
+       "T": "1:08.32",
+       "P": ""
+      },
+      {
+       "V": "4:44.21",
+       "T": "59.77",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      }
+     ],
+     "Players": [
+      {
+       "PlaCod": "23727",
+       "PlaNat": "ESP",
+       "PlaSurname": "MARTINEZ",
+       "PlaName": "Paolina",
+       "PlaBirth": "1956",
+       "PlaCat": "70-74",
+       "PlaQ1": "",
+       "PlaRT": "",
+       "PlaPrest": "1:20.36",
+       "PlaInt": "1:20.36",
+       "PlaPos": "8",
+       "PlaInt1": "1:20.36",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      },
+      {
+       "PlaCod": "23569",
+       "PlaNat": "ESP",
+       "PlaSurname": "MARTINEZ",
+       "PlaName": "Virginia",
+       "PlaBirth": "1971",
+       "PlaCat": "55-59",
+       "PlaQ1": "",
+       "PlaRT": "",
+       "PlaPrest": "1:15.76",
+       "PlaInt": "2:36.12",
+       "PlaPos": "8",
+       "PlaInt1": "1:15.76",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      },
+      {
+       "PlaCod": "24433",
+       "PlaNat": "ESP",
+       "PlaSurname": "ESPOSITO",
+       "PlaName": "M¦ Isabella",
+       "PlaBirth": "1968",
+       "PlaCat": "55-59",
+       "PlaQ1": "",
+       "PlaRT": "0.19",
+       "PlaPrest": "1:08.32",
+       "PlaInt": "3:44.44",
+       "PlaPos": "8",
+       "PlaInt1": "1:08.32",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      },
+      {
+       "PlaCod": "23574",
+       "PlaNat": "ESP",
+       "PlaSurname": "MOTTA",
+       "PlaName": "Filippa",
+       "PlaBirth": "1964",
+       "PlaCat": "60-64",
+       "PlaQ1": "",
+       "PlaRT": "0.07",
+       "PlaPrest": "59.77",
+       "PlaInt": "4:44.21",
+       "PlaPos": "8",
+       "PlaInt1": "59.77",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      }
+     ]
+    },
+    {
+     "b": "0",
+     "c": "40",
+     "PlaCls": "DNS",
+     "PlaClsRil": "99",
+     "PlaLane": "6",
+     "PlaCod": "ITA093F080A",
+     "PlaNat": "ITA",
+     "PlaTeamCod": "ITA093",
+     "TeamDescrIta": "PAVIA NUOTO ASD",
+     "Team2DescrIta": "",
+     "PlaSurname": "PAVIA NUOTO 80+A",
+     "PlaName": "",
+     "PlaNameL": "PAVIA NUOTO 80+A",
+     "PlaBirth": "",
+     "MemIscr": "*",
+     "MemFC": "",
+     "MemNote": "",
+     "PlaCat": "80+",
+     "PlaQ1": "",
+     "DiffIntRec1": "",
+     "DiffIntRec2": "",
+     "DiffIntRec3": "",
+     "DiffIntRec4": "",
+     "DiffIntRec5": "",
+     "MemPrest": "DNS",
+     "MemQual": "",
+     "MemPoint": "",
+     "MemRBattCls": "",
+     "MemRBatt": "7",
+     "MemRComment": "Non partito",
+     "Gap": "",
+     "Last50": "",
+     "Last100": "",
+     "Last200": "",
+     "Last400": "",
+     "MemFields": [
+      {
+       "V": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      },
+      {
+       "V": "",
+       "T": "",
+       "P": ""
+      }
+     ],
+     "Players": [
+      {
+       "PlaCod": "21495",
+       "PlaNat": "ITA",
+       "PlaSurname": "RICCARDI",
+       "PlaName": "Alice",
+       "PlaBirth": "2003",
+       "PlaCat": "20-24",
+       "PlaQ1": "",
+       "PlaRT": "",
+       "PlaPrest": "",
+       "PlaInt": "",
+       "PlaPos": "",
+       "PlaInt1": "",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      },
+      {
+       "PlaCod": "21583",
+       "PlaNat": "ITA",
+       "PlaSurname": "SPINOSA",
+       "PlaName": "Laura",
+       "PlaBirth": "1983",
+       "PlaCat": "40-44",
+       "PlaQ1": "",
+       "PlaRT": "",
+       "PlaPrest": "",
+       "PlaInt": "",
+       "PlaPos": "",
+       "PlaInt1": "",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      },
+      {
+       "PlaCod": "21393",
+       "PlaNat": "ITA",
+       "PlaSurname": "PICCOLO",
+       "PlaName": "Marta",
+       "PlaBirth": "1997",
+       "PlaCat": "25-29",
+       "PlaQ1": "",
+       "PlaRT": "",
+       "PlaPrest": "",
+       "PlaInt": "",
+       "PlaPos": "",
+       "PlaInt1": "",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      },
+      {
+       "PlaCod": "25328",
+       "PlaNat": "ITA",
+       "PlaSurname": "GATTARI",
+       "PlaName": "Monica",
+       "PlaBirth": "2000",
+       "PlaCat": "25-29",
+       "PlaQ1": "",
+       "PlaRT": "",
+       "PlaPrest": "",
+       "PlaInt": "",
+       "PlaPos": "",
+       "PlaInt1": "",
+       "PlaInt2": "",
+       "PlaInt3": "",
+       "PlaInt4": ""
+      }
+     ]
+    }
+   ],
+   "StatoBatt": "1"
+  }
+ }
+}

@@ -308,7 +308,7 @@ en:
         year_text: "Blank: the years of the chosen season."
         calendar_results: "Crawls the results of every meeting of a calendar CSV of season %{season} (the result layout follows the season)."
         fin_meeting: "One FIN results page (LT2 source in results.new)."
-        microplus: "One Microplus meeting page (LT4 source); optionally only the events matching a title."
+        microplus: "One Microplus meeting page, of the old site (finYYYY.microplustiming.com) or of the new one (results.microplustimingservices.com), as an LT4 source; optionally only the events matching a title. From the new site, a FINA or LEN season gets the Italian and San Marino swimmers only."
         ficr: "One FICR results page (LT4 source)."
         goandswim: "One Go&Swim event page (LT4 source)."
       fields:
@@ -318,6 +318,7 @@ en:
         calendar_file: "Calendar file"
         url: "Meeting URL"
         target_event: "Event title filter"
+        pool_length: "Pool length"
         board_row: "Board row"
       submit: "Crawl"
       submit_all: "Crawl all meetings"
@@ -325,6 +326,7 @@ en:
       no_calendar_files: "No calendar CSV in calendar.new/%{season}: crawl the FIN calendar first."
       site_link: "(site)"
       target_event_hint: "e.g. 200 Misti (optional)"
+      pool_length_hint: "Required for results.microplustimingservices.com, which doesn't state it; ignored for the old site."
       board_row_blank: "None (link it later)"
       links:
         title:
@@ -351,7 +353,8 @@ en:
         invalid_year_text: "the season text must look like 2025/2026"
         invalid_calendar_file: "the calendar file must be a .csv in calendar.new/<season>"
         invalid_url_fin_meeting: "the URL must be a FIN results page (https://www.federnuoto.it/home/master/circuito-supermaster/eventi-circuito-supermaster.html#/risultati/...)"
-        invalid_url_microplus: "the URL must be a Microplus meeting page (https://finYYYY.microplustiming.com/...)"
+        invalid_url_microplus: "the URL must be a Microplus meeting page (https://finYYYY.microplustiming.com/... or https://results.microplustimingservices.com/<Meeting>/...)"
+        missing_pool_length: "choose the pool length: this Microplus site doesn't state it"
         invalid_url_ficr: "the URL must be a FICR results page (https://nuoto.ficr.it/#/NUO/...)"
         invalid_url_goandswim: "the URL must be a Go&Swim event page (https://risultati.goandswim.it/evento/...)"
       already_queued: "%{label} is already queued or running."

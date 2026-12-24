@@ -10,24 +10,34 @@ module Sources
   # == Attributes
   # - kind: one of Sources::CrawlKinds::KINDS; season_id: Integer;
   # - url: meeting URL (URL kinds); target_event: optional Microplus event title;
+  # - pool_length: '25' or '50', required by a page of the new Microplus app only (CrawlKinds.microplus_services?): the
+  #   site doesn't state it and Data-Fix takes a blank one for a 25 m pool; nil for any other crawl;
   # - file_path: calendar CSV (calendar_results), inside 'calendar.new/<season>' (real path);
   # - sub_menu_type / year_text: FIN calendar menu item and season text (calendar);
   # - fin_event_id: the FIN event id of the board row a provider crawl (ficr, goandswim) belongs to, digits only; the
   #   crawler writes it into the LT4 as `_meta.fin_event_id` (0.20.30), so the board shows the crawl on that row.
   #
+  # A crawl of the new Microplus app also names the nations to keep (#nations): the site lists every nation, and a FINA or
+  # LEN season holds the Italian swimmers only.
+  #
   # #errors lists the i18n keys ('sources.crawl.errors.<key>') of the problems (empty when valid).
   #
-  CrawlRequest = Data.define(:kind, :season_id, :url, :file_path, :target_event, :sub_menu_type, :year_text, :fin_event_id) do
+  CrawlRequest = Data.define(:kind, :season_id, :url, :file_path, :target_event, :sub_menu_type, :year_text, :fin_event_id,
+                             :pool_length) do
     # Builds the request from params or job arguments (String or Symbol keys; blank values as nil).
     def self.from(values)
       hash = values.to_h.symbolize_keys
       kind = hash[:kind].to_s
-      new(kind:, season_id: hash[:season_id].to_i, url: stripped(hash[:url]), file_path: hash[:file_path].to_s.presence,
+      url = stripped(hash[:url])
+      new(kind:, season_id: hash[:season_id].to_i, url:, file_path: hash[:file_path].to_s.presence,
           target_event: stripped(hash[:target_event]), sub_menu_type: hash[:sub_menu_type].to_s.presence,
-          year_text: stripped(hash[:year_text]), fin_event_id: provider_fin_event_id(kind, hash[:fin_event_id]))
+          year_text: stripped(hash[:year_text]), fin_event_id: provider_fin_event_id(kind, hash[:fin_event_id]),
+          pool_length: (stripped(hash[:pool_length]) if microplus_services?(kind, url)))
     end
 
     def self.stripped(value) = value.to_s.strip.presence
+
+    def self.microplus_services?(kind, url) = kind == 'microplus' && CrawlKinds.microplus_services?(url)
 
     # The FIN event id given to a provider crawl (ficr, goandswim): digits only, leading zeros dropped; else nil.
     def self.provider_fin_event_id(kind, value)
@@ -40,7 +50,7 @@ module Sources
     # (SeasonBoard::Scheduler.calendar_crawl!) share the same ActivityLog key and never run twice.
     def self.eventi_calendar(season)
       new(kind: 'calendar', season_id: season.id.to_i, url: nil, file_path: nil, target_event: nil,
-          sub_menu_type: CrawlKinds::CALENDAR_SUB_MENUS.first, year_text: CrawlKinds.year_text_for(season), fin_event_id: nil)
+          sub_menu_type: CrawlKinds::CALENDAR_SUB_MENUS.first, year_text: CrawlKinds.year_text_for(season), fin_event_id: nil, pool_length: nil)
     end
 
     def valid?(guard: FileGuard.new) = errors(guard:).empty?
@@ -53,8 +63,13 @@ module Sources
       case kind
       when 'calendar' then calendar_errors
       when 'calendar_results' then calendar_file?(guard) ? [] : [:invalid_calendar_file]
-      else CrawlKinds.valid_url?(kind, url) ? [] : [:"invalid_url_#{kind}"]
+      else url_errors
       end
+    end
+
+    # The nations whose rows the crawler keeps (Array of codes, empty = every row): see the class comment.
+    def nations
+      microplus_services? && Recompute::International.season?(season_id) ? Recompute::International::NATIONS : []
     end
 
     # What is crawled (URL, calendar file or calendar selection), part of the ActivityLog key.
@@ -97,7 +112,7 @@ module Sources
 
     # SourceCrawlJob arguments (only the members of the kind).
     def to_job_args
-      { kind:, season_id:, url:, file_path:, target_event:, sub_menu_type:, year_text:, fin_event_id: }.compact
+      { kind:, season_id:, url:, file_path:, target_event:, sub_menu_type:, year_text:, fin_event_id:, pool_length: }.compact
     end
 
     # Starts the crawl through the CrawlerClient; returns its CrawlerClient::Result.
@@ -108,13 +123,25 @@ module Sources
       when 'calendar_results'
         client.pull_results_from_file(season_id:, file_path:, layout: CrawlKinds.result_layout_for(season_id))
       when 'fin_meeting' then client.pull_meeting(season_id:, url:)
-      when 'microplus' then client.pull_microplus(season_id:, url:, target_event:)
+      when 'microplus' then start_microplus!(client)
       when 'ficr' then client.pull_ficr(season_id:, url:, fin_event_id:)
       when 'goandswim' then client.pull_goandswim(season_id:, url:, fin_event_id:)
       end
     end
 
     private
+
+    def microplus_services? = self.class.microplus_services?(kind, url)
+
+    def start_microplus!(client)
+      client.pull_microplus(season_id:, url:, target_event:, **(microplus_services? ? { pool_length:, nations: } : {}))
+    end
+
+    def url_errors
+      return [:"invalid_url_#{kind}"] unless CrawlKinds.valid_url?(kind, url)
+
+      microplus_services? && CrawlKinds::POOL_LENGTHS.exclude?(pool_length) ? [:missing_pool_length] : []
+    end
 
     def calendar_errors
       problems = []

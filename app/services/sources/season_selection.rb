@@ -32,11 +32,19 @@ module Sources
     end
 
     # Selector options ([label, id] pairs, newest first): the seasons having a folder in the data root, plus the
-    # +current+ one and the default one.
+    # +current+ one, the default one and the FINA and LEN ones of the board's year pair.
     def options(data_root:, current:)
-      ids = folder_season_ids(data_root) | [current.to_i, SeasonDefaults.default_season_id.to_i]
+      ids = folder_season_ids(data_root) | [current.to_i, SeasonDefaults.default_season_id.to_i] | championship_season_ids
       GogglesDb::Season.where(id: ids.select(&:positive?)).order(begin_date: :desc, id: :desc)
                        .map { |season| ["#{season.id} – #{season.description}", season.id] }
+    end
+
+    # Ids of the FINA and LEN seasons of the current year pair (SeasonBoard::YearPairs): no folder before their first crawl.
+    def championship_season_ids
+      year = SeasonBoard::YearPairs.current_year
+      return [] unless year
+
+      SeasonBoard::YearPairs.seasons(year).select { |season| SeasonBoard::YearPairs.championship?(season) }.map(&:id)
     end
 
     # Numeric subfolder names of the SEASON_FOLDERS (Integers).

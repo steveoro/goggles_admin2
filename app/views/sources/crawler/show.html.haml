@@ -5,7 +5,6 @@
   live = { controller: 'live-frames', 'live-frames-interval-value': 10_000 }
   busy_count = @active.count { |entry| entry.kind == :crawl }
   confirm = busy_count.positive? ? t('sources.crawler.confirm_behind', count: busy_count) : t('sources.crawler.confirm')
-  kinds_with_event = %w[microplus]
 = render(partial: 'sources/header', locals: { tab: :crawler, path: sources_crawler_path })
 
 .row.g-3.mb-3
@@ -87,11 +86,7 @@
               = url_field_tag(:url, nil, id: "sources-crawl-#{kind.dasherize}-url", class: 'form-control form-control-sm', required: true,
                                          placeholder: sources_crawl_example(kind), autocomplete: 'off')
             = render(partial: 'sources/crawler/board_row_field', locals: { kind:, rows: @board_rows }) if sources_crawl_linkable?(kind)
-            - if kinds_with_event.include?(kind)
-              .mb-2
-                = label_tag("sources-crawl-#{kind.dasherize}-event", t('sources.crawler.fields.target_event'), class: 'form-label small')
-                = text_field_tag(:target_event, nil, id: "sources-crawl-#{kind.dasherize}-event", class: 'form-control form-control-sm',
-                                                     placeholder: t('sources.crawler.target_event_hint'))
+            = render(partial: 'sources/crawler/microplus_fields', locals: { kind: }) if kind == 'microplus'
             .small.text-body-secondary.mb-2= t('sources.crawler.season_note', season: season_id)
             = submit_tag(t('sources.crawler.submit'), class: 'btn btn-sm btn-primary', id: "btn-sources-crawl-#{kind.dasherize}", name: nil)
 

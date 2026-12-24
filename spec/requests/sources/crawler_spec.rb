@@ -28,6 +28,14 @@ RSpec.describe 'Sources crawler tab' do
       .to eq(3)
   end
 
+  it 'asks the pool length of a Microplus crawl only, blank by default', :aggregate_failures do
+    get(sources_crawler_path(season_id: 242))
+    options = html.css('form#frm-sources-crawl-microplus select[name="pool_length"] option')
+    expect(options.pluck('value')).to eq(['', '25', '50'])
+    expect(options.pluck('selected').compact).to be_empty
+    expect(html.css('select[name="pool_length"]').size).to eq(1)
+  end
+
   it 'presets the FIN calendar menu item (the watcher "Pull calendar" link)' do
     get(sources_crawler_path(sub_menu_type: 'Riepilogo Eventi'))
     expect(response.body).to include('<option selected="selected" value="Riepilogo Eventi">')

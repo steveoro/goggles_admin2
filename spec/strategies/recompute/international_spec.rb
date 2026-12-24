@@ -32,6 +32,10 @@ RSpec.describe Recompute::International do
     expect(described_class.season?(nil)).to be(false)
   end
 
+  it 'names the nations whose swimmers are imported' do
+    expect(described_class::NATIONS).to eq(%w[ITA SMR])
+  end
+
   it 'never gets a FINA or LEN season from the plain factory (spec/support/factory_season_types.rb)' do
     expect(Array.new(40) { FactoryBot.build(:season).season_type_id }).to all(be_between(1, 6))
   end

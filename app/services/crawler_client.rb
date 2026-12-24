@@ -118,10 +118,13 @@ class CrawlerClient
   end
 
   # Starts the Microplus results crawler (GET /pull_results_microplus; +target_event+: optional event title filter).
-  # Returns a Result.
-  def pull_microplus(season_id:, url:, target_event: nil)
+  # Only for a page of the new Microplus app: +pool_length+ ('25' / '50') and +nations+ (Array of the nation codes whose
+  # rows are kept, empty = every row). Returns a Result.
+  def pull_microplus(season_id:, url:, target_event: nil, pool_length: nil, nations: [])
     params = { 'season_id' => season_id.to_s, 'layout' => 4, 'meeting_url' => url.to_s }
     params['target_event'] = target_event.to_s if target_event.present?
+    params['pool_length'] = pool_length.to_s if pool_length.present?
+    params['nations'] = nations.join(',') if nations.any?
     get('pull_results_microplus', params:)
   end
 

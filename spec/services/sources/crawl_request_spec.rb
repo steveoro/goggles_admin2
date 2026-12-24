@@ -111,4 +111,45 @@ RSpec.describe Sources::CrawlRequest do
       expect(request('ficr', url: 'https://nuoto.ficr.it/#/NUO/x').to_job_args).not_to have_key(:fin_event_id)
     end
   end
+
+  describe 'a page of the new Microplus app (JSON files, every nation, no pool length)' do
+    let(:url) { 'https://results.microplustimingservices.com/MasterSamorin2026/#/schedule-bydate-json/1/*' }
+    let(:old_url) { 'https://fin2025.microplustiming.com/MA_2025_06_24-29_Riccione.php' }
+    let(:client) { instance_double(CrawlerClient, pull_microplus: nil) }
+
+    def season_of(code) = FactoryBot.create(:season, season_type: GogglesDb::SeasonType.find_by(code:)).id
+
+    it 'needs the pool length: Data-Fix would take a blank one for a 25 m pool', :aggregate_failures do
+      expect(request('microplus', url:, pool_length: '50').errors(guard:)).to be_empty
+      expect(request('microplus', url:, pool_length: 25).errors(guard:)).to be_empty
+      [nil, '', '33', '50 m'].each do |pool_length|
+        expect(request('microplus', url:, pool_length:).errors(guard:)).to eq([:missing_pool_length]), pool_length.inspect
+      end
+      expect(request('microplus', url: 'https://results.microplustimingservices.com/', pool_length: '50').errors(guard:)).to eq([:invalid_url_microplus])
+    end
+
+    it 'asks the crawler for the Italian and San Marino rows only in a FINA or LEN season', :aggregate_failures do
+      %w[MASFINA MASLEN].each do |code|
+        id = season_of(code)
+        described_class.from(kind: 'microplus', season_id: id, url:, pool_length: '50').start!(client)
+        expect(client).to have_received(:pull_microplus).with(season_id: id, url:, target_event: nil, pool_length: '50', nations: %w[ITA SMR])
+      end
+      request('microplus', url:, pool_length: '50').start!(client)
+      expect(client).to have_received(:pull_microplus).with(season_id:, url:, target_event: nil, pool_length: '50', nations: [])
+    end
+
+    it 'carries the pool length to the job', :aggregate_failures do
+      args = request('microplus', url:, pool_length: '50').to_job_args
+      expect(args).to eq(kind: 'microplus', season_id:, url:, pool_length: '50')
+      expect(described_class.from(args).errors(guard:)).to be_empty
+    end
+
+    it 'leaves an old page as it was: its crawler reads the pool length', :aggregate_failures do
+      old = request('microplus', url: old_url, pool_length: '50')
+      expect(old.errors(guard:)).to be_empty
+      expect(old.to_job_args).to eq(kind: 'microplus', season_id:, url: old_url)
+      old.start!(client)
+      expect(client).to have_received(:pull_microplus).with(season_id:, url: old_url, target_event: nil)
+    end
+  end
 end

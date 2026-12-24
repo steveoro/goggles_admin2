@@ -1,0 +1,14 @@
+-#
+  Fields of the Microplus crawl form only: the event title filter and the pool length (Sources::CrawlRequest#pool_length).
+  Locals: kind.
+:ruby
+  id = "sources-crawl-#{kind.dasherize}"
+.mb-2
+  = label_tag("#{id}-event", t('sources.crawler.fields.target_event'), class: 'form-label small')
+  = text_field_tag(:target_event, nil, id: "#{id}-event", class: 'form-control form-control-sm', placeholder: t('sources.crawler.target_event_hint'))
+.mb-2
+  = label_tag("#{id}-pool-length", t('sources.crawler.fields.pool_length'), class: 'form-label small')
+  = select_tag(:pool_length, options_for_select(sources_pool_lengths),
+               include_blank: true, id: "#{id}-pool-length", class: 'form-select form-select-sm',
+               aria: { describedby: "#{id}-pool-length-hint" })
+  .form-text{ id: "#{id}-pool-length-hint" }= t('sources.crawler.pool_length_hint')

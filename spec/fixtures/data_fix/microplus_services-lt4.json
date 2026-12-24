@@ -1,0 +1,786 @@
+{
+  "title": "European Aquatics Masters Championships 2026",
+  "dates": "2026-08-20,2026-08-21,2026-08-22",
+  "place": "Šamorín",
+  "cityName": "Šamorín",
+  "venueName": "x-bionic sphere",
+  "poolLength": "50",
+  "meetingName": "European Aquatics Masters Championships 2026",
+  "competitionType": "Master",
+  "layoutType": 4,
+  "seasonId": 253,
+  "meetingURL": "https://results.microplustimingservices.com/MasterSamorin2026/#/schedule-bydate-json/1/*",
+  "manifestSessions": [
+    {
+      "session_order": 1,
+      "date": "2026-08-20"
+    },
+    {
+      "session_order": 2,
+      "date": "2026-08-21"
+    },
+    {
+      "session_order": 3,
+      "date": "2026-08-22"
+    }
+  ],
+  "swimmers": {
+    "M|PERPIGLIA|Benedetto|1966|FORUM SC": {
+      "lastName": "PERPIGLIA",
+      "firstName": "Benedetto",
+      "complete_name": "PERPIGLIA Benedetto",
+      "gender": "M",
+      "year": 1966,
+      "team": "FORUM SC",
+      "source_athlete_id": "900011"
+    },
+    "M|SANGIACOMO|Sebastiano|1966|CIRCOLO CANOTTIERI ANIENE": {
+      "lastName": "SANGIACOMO",
+      "firstName": "Sebastiano",
+      "complete_name": "SANGIACOMO Sebastiano",
+      "gender": "M",
+      "year": 1966,
+      "team": "CIRCOLO CANOTTIERI ANIENE",
+      "source_athlete_id": "900012"
+    },
+    "M|PIERVINCENTI|Daniele|1968|ACQUARE' FRANCIACORTA ASD": {
+      "lastName": "PIERVINCENTI",
+      "firstName": "Daniele",
+      "complete_name": "PIERVINCENTI Daniele",
+      "gender": "M",
+      "year": 1968,
+      "team": "ACQUARE' FRANCIACORTA ASD",
+      "source_athlete_id": "900013"
+    },
+    "M|FINOCCHIARO|Riccardo|1970|RINASCITA NUOTO TEAM ROMAGNA": {
+      "lastName": "FINOCCHIARO",
+      "firstName": "Riccardo",
+      "complete_name": "FINOCCHIARO Riccardo",
+      "gender": "M",
+      "year": 1970,
+      "team": "RINASCITA NUOTO TEAM ROMAGNA",
+      "source_athlete_id": "900014"
+    },
+    "F|CAS'|Agata|1956|SWIM&CARE ASD": {
+      "lastName": "CAS'",
+      "firstName": "Agata",
+      "complete_name": "CAS' Agata",
+      "gender": "F",
+      "year": 1956,
+      "team": "SWIM&CARE ASD",
+      "source_athlete_id": "900001"
+    },
+    "F|BATTAGLIA|Maria Cristina|1969|ASD DLF NUOTO LIVORNO": {
+      "lastName": "BATTAGLIA",
+      "firstName": "Maria Cristina",
+      "complete_name": "BATTAGLIA Maria Cristina",
+      "gender": "F",
+      "year": 1969,
+      "team": "ASD DLF NUOTO LIVORNO",
+      "source_athlete_id": "900003"
+    },
+    "F|SABATINO|Marina|1957|TERGESTE NUOTO ALTURA ASD": {
+      "lastName": "SABATINO",
+      "firstName": "Marina",
+      "complete_name": "SABATINO Marina",
+      "gender": "F",
+      "year": 1957,
+      "team": "TERGESTE NUOTO ALTURA ASD",
+      "source_athlete_id": "900004"
+    },
+    "F|MESSINEO|Martina|2003|PAVIA NUOTO ASD": {
+      "lastName": "MESSINEO",
+      "firstName": "Martina",
+      "complete_name": "MESSINEO Martina",
+      "gender": "F",
+      "year": 2003,
+      "team": "PAVIA NUOTO ASD",
+      "source_athlete_id": "900005"
+    },
+    "F|CONCHIGLIA|Sabina|1973|SAN MARINO MASTER": {
+      "lastName": "CONCHIGLIA",
+      "firstName": "Sabina",
+      "complete_name": "CONCHIGLIA Sabina",
+      "gender": "F",
+      "year": 1973,
+      "team": "SAN MARINO MASTER",
+      "source_athlete_id": "900006"
+    },
+    "F|CASÀ|Aurora|1979|ACQUARE' FRANCIACORTA ASD": {
+      "lastName": "CASÀ",
+      "firstName": "Aurora",
+      "complete_name": "CASÀ Aurora",
+      "gender": "F",
+      "year": 1979,
+      "team": "ACQUARE' FRANCIACORTA ASD",
+      "source_athlete_id": "900008"
+    },
+    "F|RICCARDI|Alice|2003|PAVIA NUOTO ASD": {
+      "lastName": "RICCARDI",
+      "firstName": "Alice",
+      "complete_name": "RICCARDI Alice",
+      "gender": "F",
+      "year": 2003,
+      "team": "PAVIA NUOTO ASD",
+      "source_athlete_id": "21495"
+    },
+    "F|SPINOSA|Laura|1983|PAVIA NUOTO ASD": {
+      "lastName": "SPINOSA",
+      "firstName": "Laura",
+      "complete_name": "SPINOSA Laura",
+      "gender": "F",
+      "year": 1983,
+      "team": "PAVIA NUOTO ASD",
+      "source_athlete_id": "21583"
+    },
+    "F|PICCOLO|Marta|1997|PAVIA NUOTO ASD": {
+      "lastName": "PICCOLO",
+      "firstName": "Marta",
+      "complete_name": "PICCOLO Marta",
+      "gender": "F",
+      "year": 1997,
+      "team": "PAVIA NUOTO ASD",
+      "source_athlete_id": "21393"
+    },
+    "F|GATTARI|Monica|2000|PAVIA NUOTO ASD": {
+      "lastName": "GATTARI",
+      "firstName": "Monica",
+      "complete_name": "GATTARI Monica",
+      "gender": "F",
+      "year": 2000,
+      "team": "PAVIA NUOTO ASD",
+      "source_athlete_id": "25328"
+    },
+    "F|LONGO|Silvia|1981|RONCADE NUOTO SSD ARL": {
+      "lastName": "LONGO",
+      "firstName": "Silvia",
+      "complete_name": "LONGO Silvia",
+      "gender": "F",
+      "year": 1981,
+      "team": "RONCADE NUOTO SSD ARL",
+      "source_athlete_id": "25945"
+    },
+    "F|ADAMO|Elena|1978|RONCADE NUOTO SSD ARL": {
+      "lastName": "ADAMO",
+      "firstName": "Elena",
+      "complete_name": "ADAMO Elena",
+      "gender": "F",
+      "year": 1978,
+      "team": "RONCADE NUOTO SSD ARL",
+      "source_athlete_id": "22302"
+    },
+    "M|SEGONI|Gilberto|1976|RONCADE NUOTO SSD ARL": {
+      "lastName": "SEGONI",
+      "firstName": "Gilberto",
+      "complete_name": "SEGONI Gilberto",
+      "gender": "M",
+      "year": 1976,
+      "team": "RONCADE NUOTO SSD ARL",
+      "source_athlete_id": "26325"
+    },
+    "M|MANZARI|Franco|1978|RONCADE NUOTO SSD ARL": {
+      "lastName": "MANZARI",
+      "firstName": "Franco",
+      "complete_name": "MANZARI Franco",
+      "gender": "M",
+      "year": 1978,
+      "team": "RONCADE NUOTO SSD ARL",
+      "source_athlete_id": "25977"
+    },
+    "M|CORTI|Arturo|2000|PAVIA NUOTO ASD": {
+      "lastName": "CORTI",
+      "firstName": "Arturo",
+      "complete_name": "CORTI Arturo",
+      "gender": "M",
+      "year": 2000,
+      "team": "PAVIA NUOTO ASD",
+      "source_athlete_id": "24584"
+    },
+    "M|FERRERO|Emilio|2000|PAVIA NUOTO ASD": {
+      "lastName": "FERRERO",
+      "firstName": "Emilio",
+      "complete_name": "FERRERO Emilio",
+      "gender": "M",
+      "year": 2000,
+      "team": "PAVIA NUOTO ASD",
+      "source_athlete_id": "21492"
+    },
+    "M|PARENTE|Agostino|1947|RONCADE NUOTO SSD ARL": {
+      "lastName": "PARENTE",
+      "firstName": "Agostino",
+      "complete_name": "PARENTE Agostino",
+      "gender": "M",
+      "year": 1947,
+      "team": "RONCADE NUOTO SSD ARL",
+      "source_athlete_id": "26105"
+    },
+    "M|LICASTRO|Marco|2001|RONCADE NUOTO SSD ARL": {
+      "lastName": "LICASTRO",
+      "firstName": "Marco",
+      "complete_name": "LICASTRO Marco",
+      "gender": "M",
+      "year": 2001,
+      "team": "RONCADE NUOTO SSD ARL",
+      "source_athlete_id": "25972"
+    }
+  },
+  "teams": {
+    "FORUM SC": {
+      "name": "FORUM SC"
+    },
+    "CIRCOLO CANOTTIERI ANIENE": {
+      "name": "CIRCOLO CANOTTIERI ANIENE"
+    },
+    "ACQUARE' FRANCIACORTA ASD": {
+      "name": "ACQUARE' FRANCIACORTA ASD"
+    },
+    "RINASCITA NUOTO TEAM ROMAGNA": {
+      "name": "RINASCITA NUOTO TEAM ROMAGNA"
+    },
+    "SWIM&CARE ASD": {
+      "name": "SWIM&CARE ASD"
+    },
+    "ASD DLF NUOTO LIVORNO": {
+      "name": "ASD DLF NUOTO LIVORNO"
+    },
+    "TERGESTE NUOTO ALTURA ASD": {
+      "name": "TERGESTE NUOTO ALTURA ASD"
+    },
+    "PAVIA NUOTO ASD": {
+      "name": "PAVIA NUOTO ASD"
+    },
+    "SAN MARINO MASTER": {
+      "name": "SAN MARINO MASTER"
+    },
+    "RONCADE NUOTO SSD ARL": {
+      "name": "RONCADE NUOTO SSD ARL"
+    }
+  },
+  "events": [
+    {
+      "eventCode": "400MI",
+      "eventGender": "M",
+      "eventLength": "400",
+      "eventStroke": "MI",
+      "eventDescription": "400m Misti",
+      "relay": false,
+      "sessionOrder": 1,
+      "eventOrder": 1,
+      "results": [
+        {
+          "ranking": 1,
+          "team": "FORUM SC",
+          "timing": "5'27.84",
+          "heat": 8,
+          "heat_position": 1,
+          "lane": 5,
+          "nation": "ITA",
+          "disqualified": false,
+          "source_category": "60-64",
+          "source_athlete_id": "900011",
+          "swimmer": "M|PERPIGLIA|Benedetto|1966|FORUM SC",
+          "category": "M60",
+          "gender": "M",
+          "reaction_time": "0.86",
+          "laps": [
+            {
+              "distance": "50m",
+              "timing": "33.83",
+              "delta": "33.83",
+              "position": null
+            },
+            {
+              "distance": "100m",
+              "timing": "1'12.62",
+              "delta": "38.79",
+              "position": null
+            },
+            {
+              "distance": "150m",
+              "timing": "1'56.11",
+              "delta": "43.49",
+              "position": null
+            },
+            {
+              "distance": "200m",
+              "timing": "2'38.94",
+              "delta": "42.83",
+              "position": null
+            },
+            {
+              "distance": "250m",
+              "timing": "3'26.24",
+              "delta": "47.30",
+              "position": null
+            },
+            {
+              "distance": "300m",
+              "timing": "4'14.28",
+              "delta": "48.04",
+              "position": null
+            },
+            {
+              "distance": "350m",
+              "timing": "4'51.34",
+              "delta": "37.06",
+              "position": null
+            }
+          ]
+        },
+        {
+          "ranking": 2,
+          "team": "CIRCOLO CANOTTIERI ANIENE",
+          "timing": "5'35.15",
+          "heat": 9,
+          "heat_position": 7,
+          "lane": 7,
+          "nation": "ITA",
+          "disqualified": false,
+          "source_category": "60-64",
+          "source_athlete_id": "900012",
+          "swimmer": "M|SANGIACOMO|Sebastiano|1966|CIRCOLO CANOTTIERI ANIENE",
+          "category": "M60",
+          "gender": "M",
+          "reaction_time": "0.86",
+          "laps": [
+            {
+              "distance": "50m",
+              "timing": "34.17",
+              "delta": "34.17",
+              "position": null
+            },
+            {
+              "distance": "100m",
+              "timing": "1'12.84",
+              "delta": "38.67",
+              "position": null
+            },
+            {
+              "distance": "200m",
+              "timing": "2'41.19",
+              "delta": "1'28.35",
+              "position": null
+            },
+            {
+              "distance": "250m",
+              "timing": "3'29.22",
+              "delta": "48.03",
+              "position": null
+            },
+            {
+              "distance": "300m",
+              "timing": "4'18.96",
+              "delta": "49.74",
+              "position": null
+            },
+            {
+              "distance": "350m",
+              "timing": "4'58.31",
+              "delta": "39.35",
+              "position": null
+            }
+          ]
+        },
+        {
+          "ranking": null,
+          "team": "ACQUARE' FRANCIACORTA ASD",
+          "timing": null,
+          "heat": 9,
+          "heat_position": null,
+          "lane": 3,
+          "nation": "ITA",
+          "disqualified": true,
+          "disqualification_notes": "Leg movements not always simultaneous",
+          "source_category": "55-59",
+          "source_athlete_id": "900013",
+          "swimmer": "M|PIERVINCENTI|Daniele|1968|ACQUARE' FRANCIACORTA ASD",
+          "category": "M55",
+          "gender": "M",
+          "reaction_time": "0.76",
+          "laps": []
+        },
+        {
+          "ranking": null,
+          "team": "RINASCITA NUOTO TEAM ROMAGNA",
+          "timing": "7'46.29",
+          "heat": 3,
+          "heat_position": null,
+          "lane": 0,
+          "nation": "ITA",
+          "disqualified": false,
+          "status": "NT",
+          "out_of_race": true,
+          "source_category": "55-59",
+          "source_athlete_id": "900014",
+          "swimmer": "M|FINOCCHIARO|Riccardo|1970|RINASCITA NUOTO TEAM ROMAGNA",
+          "category": "M55",
+          "gender": "M",
+          "reaction_time": "0.89",
+          "laps": [
+            {
+              "distance": "50m",
+              "timing": "50.13",
+              "delta": "50.13",
+              "position": null
+            },
+            {
+              "distance": "100m",
+              "timing": "1'52.50",
+              "delta": "1'02.37",
+              "position": null
+            },
+            {
+              "distance": "150m",
+              "timing": "2'56.33",
+              "delta": "1'03.83",
+              "position": null
+            },
+            {
+              "distance": "200m",
+              "timing": "3'57.29",
+              "delta": "1'00.96",
+              "position": null
+            },
+            {
+              "distance": "250m",
+              "timing": "5'01.08",
+              "delta": "1'03.79",
+              "position": null
+            },
+            {
+              "distance": "300m",
+              "timing": "6'06.04",
+              "delta": "1'04.96",
+              "position": null
+            },
+            {
+              "distance": "350m",
+              "timing": "6'57.00",
+              "delta": "50.96",
+              "position": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "eventCode": "50SL",
+      "eventGender": "F",
+      "eventLength": "50",
+      "eventStroke": "SL",
+      "eventDescription": "50m Stile Libero",
+      "relay": false,
+      "sessionOrder": 2,
+      "eventOrder": 1,
+      "results": [
+        {
+          "ranking": 3,
+          "team": "SWIM&CARE ASD",
+          "timing": "33.84",
+          "heat": 4,
+          "heat_position": 3,
+          "lane": 3,
+          "nation": "ITA",
+          "disqualified": false,
+          "source_category": "70-74",
+          "source_athlete_id": "900001",
+          "swimmer": "F|CAS'|Agata|1956|SWIM&CARE ASD",
+          "category": "M70",
+          "gender": "F",
+          "reaction_time": "0.81",
+          "laps": []
+        },
+        {
+          "ranking": 34,
+          "team": "ASD DLF NUOTO LIVORNO",
+          "timing": "38.79",
+          "heat": 11,
+          "heat_position": 4,
+          "lane": 3,
+          "nation": "ITA",
+          "disqualified": false,
+          "source_category": "55-59",
+          "source_athlete_id": "900003",
+          "swimmer": "F|BATTAGLIA|Maria Cristina|1969|ASD DLF NUOTO LIVORNO",
+          "category": "M55",
+          "gender": "F",
+          "reaction_time": "0.81",
+          "laps": []
+        },
+        {
+          "ranking": null,
+          "team": "TERGESTE NUOTO ALTURA ASD",
+          "timing": "50.21",
+          "heat": 5,
+          "heat_position": null,
+          "lane": 4,
+          "nation": "ITA",
+          "disqualified": false,
+          "status": "NT",
+          "out_of_race": true,
+          "source_category": "65-69",
+          "source_athlete_id": "900004",
+          "swimmer": "F|SABATINO|Marina|1957|TERGESTE NUOTO ALTURA ASD",
+          "category": "M65",
+          "gender": "F",
+          "reaction_time": null,
+          "laps": []
+        },
+        {
+          "ranking": null,
+          "team": "PAVIA NUOTO ASD",
+          "timing": null,
+          "heat": 40,
+          "heat_position": null,
+          "lane": 8,
+          "nation": "ITA",
+          "disqualified": false,
+          "status": "DNS",
+          "source_category": "20-24",
+          "source_athlete_id": "900005",
+          "swimmer": "F|MESSINEO|Martina|2003|PAVIA NUOTO ASD",
+          "category": "M20",
+          "gender": "F",
+          "reaction_time": null,
+          "laps": []
+        },
+        {
+          "ranking": 29,
+          "team": "SAN MARINO MASTER",
+          "timing": "38.26",
+          "heat": 15,
+          "heat_position": 1,
+          "lane": 3,
+          "nation": "SMR",
+          "disqualified": false,
+          "source_category": "50-54",
+          "source_athlete_id": "900006",
+          "swimmer": "F|CONCHIGLIA|Sabina|1973|SAN MARINO MASTER",
+          "category": "M50",
+          "gender": "F",
+          "reaction_time": "0.91",
+          "laps": []
+        },
+        {
+          "ranking": 30,
+          "team": "ACQUARE' FRANCIACORTA ASD",
+          "timing": "33.10",
+          "heat": 21,
+          "heat_position": 8,
+          "lane": 8,
+          "nation": "ITA",
+          "disqualified": false,
+          "source_category": "45-49",
+          "source_athlete_id": "900008",
+          "swimmer": "F|CASÀ|Aurora|1979|ACQUARE' FRANCIACORTA ASD",
+          "category": "M45",
+          "gender": "F",
+          "reaction_time": "0.78",
+          "laps": []
+        }
+      ]
+    },
+    {
+      "eventCode": "4X50MI",
+      "eventGender": "F",
+      "eventLength": "4X50",
+      "eventStroke": "MI",
+      "eventDescription": "4X50m Misti",
+      "relay": true,
+      "sessionOrder": 3,
+      "eventOrder": 1,
+      "results": [
+        {
+          "relay": true,
+          "ranking": null,
+          "team": "PAVIA NUOTO ASD",
+          "timing": null,
+          "heat": 7,
+          "heat_position": null,
+          "lane": 6,
+          "nation": "ITA",
+          "disqualified": false,
+          "status": "DNS",
+          "source_category": "80+",
+          "source_athlete_id": "ITA093F080A",
+          "relay_name": "PAVIA NUOTO 80+A",
+          "category": "80-99",
+          "gender": "F",
+          "laps": [
+            {
+              "distance": "50m",
+              "delta": "",
+              "swimmer": "F|RICCARDI|Alice|2003|PAVIA NUOTO ASD"
+            },
+            {
+              "distance": "100m",
+              "delta": "",
+              "swimmer": "F|SPINOSA|Laura|1983|PAVIA NUOTO ASD"
+            },
+            {
+              "distance": "150m",
+              "delta": "",
+              "swimmer": "F|PICCOLO|Marta|1997|PAVIA NUOTO ASD"
+            },
+            {
+              "distance": "200m",
+              "delta": "",
+              "swimmer": "F|GATTARI|Monica|2000|PAVIA NUOTO ASD"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "eventCode": "4X50SL",
+      "eventGender": "X",
+      "eventLength": "4X50",
+      "eventStroke": "SL",
+      "eventDescription": "4X50m Stile Libero",
+      "relay": true,
+      "sessionOrder": 3,
+      "eventOrder": 2,
+      "results": [
+        {
+          "relay": true,
+          "ranking": 17,
+          "team": "RONCADE NUOTO SSD ARL",
+          "timing": "2'27.29",
+          "heat": 5,
+          "heat_position": 8,
+          "lane": 7,
+          "nation": "ITA",
+          "disqualified": false,
+          "source_category": "160-199",
+          "source_athlete_id": "ITA109X160A",
+          "relay_name": "RONCADE NUOTO 160-199A",
+          "category": "160-199",
+          "gender": "X",
+          "laps": [
+            {
+              "distance": "50m",
+              "delta": "39.17",
+              "swimmer": "F|LONGO|Silvia|1981|RONCADE NUOTO SSD ARL"
+            },
+            {
+              "distance": "100m",
+              "delta": "39.34",
+              "swimmer": "F|ADAMO|Elena|1978|RONCADE NUOTO SSD ARL"
+            },
+            {
+              "distance": "150m",
+              "delta": "35.07",
+              "swimmer": "M|SEGONI|Gilberto|1976|RONCADE NUOTO SSD ARL"
+            },
+            {
+              "distance": "200m",
+              "delta": "33.71",
+              "swimmer": "M|MANZARI|Franco|1978|RONCADE NUOTO SSD ARL"
+            }
+          ]
+        },
+        {
+          "relay": true,
+          "ranking": 3,
+          "team": "PAVIA NUOTO ASD",
+          "timing": "1'49.77",
+          "heat": 9,
+          "heat_position": 3,
+          "lane": 5,
+          "nation": "ITA",
+          "disqualified": false,
+          "source_category": "80+",
+          "source_athlete_id": "ITA093X080A",
+          "relay_name": "PAVIA NUOTO 80+A",
+          "category": "80-99",
+          "gender": "X",
+          "laps": [
+            {
+              "distance": "50m",
+              "delta": "26.04",
+              "swimmer": "M|CORTI|Arturo|2000|PAVIA NUOTO ASD"
+            },
+            {
+              "distance": "100m",
+              "delta": "25.01",
+              "swimmer": "M|FERRERO|Emilio|2000|PAVIA NUOTO ASD"
+            },
+            {
+              "distance": "150m",
+              "delta": "30.53",
+              "swimmer": "F|RICCARDI|Alice|2003|PAVIA NUOTO ASD"
+            },
+            {
+              "distance": "200m",
+              "delta": "28.19",
+              "swimmer": "F|PICCOLO|Marta|1997|PAVIA NUOTO ASD"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "eventCode": "4X50MI",
+      "eventGender": "M",
+      "eventLength": "4X50",
+      "eventStroke": "MI",
+      "eventDescription": "4X50m Misti",
+      "relay": true,
+      "sessionOrder": 3,
+      "eventOrder": 3,
+      "results": [
+        {
+          "relay": true,
+          "ranking": 13,
+          "team": "RONCADE NUOTO SSD ARL",
+          "timing": "2'42.47",
+          "heat": 3,
+          "heat_position": 5,
+          "lane": 3,
+          "nation": "ITA",
+          "disqualified": false,
+          "source_category": "200-239",
+          "source_athlete_id": "ITA109M200A",
+          "relay_name": "RONCADE NUOTO 200-239A",
+          "category": "200-239",
+          "gender": "M",
+          "laps": [
+            {
+              "distance": "50m",
+              "delta": "50.74",
+              "swimmer": "M|PARENTE|Agostino|1947|RONCADE NUOTO SSD ARL"
+            },
+            {
+              "distance": "100m",
+              "delta": "42.53",
+              "swimmer": "M|MANZARI|Franco|1978|RONCADE NUOTO SSD ARL"
+            },
+            {
+              "distance": "150m",
+              "delta": "34.05",
+              "swimmer": "M|LICASTRO|Marco|2001|RONCADE NUOTO SSD ARL"
+            },
+            {
+              "distance": "200m",
+              "delta": "35.15",
+              "swimmer": "M|SEGONI|Gilberto|1976|RONCADE NUOTO SSD ARL"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "_meta": {
+    "crawl": {
+      "nations": [
+        "ITA",
+        "SMR"
+      ],
+      "rows_read": 18,
+      "rows_kept": 14
+    }
+  },
+  "crawlerWarnings": [
+    "Name possibly cut by the site (24 characters): BATTAGLIA Maria Cristina, ASD DLF NUOTO LIVORNO"
+  ]
+}

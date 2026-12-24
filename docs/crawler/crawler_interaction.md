@@ -31,6 +31,7 @@ Every manual crawl starts from the **Crawler** tab of the Sources page (`/source
 4. **Microplus result crawling (kind `microplus`, LT4 output):**
     * The user enters a Microplus meeting page URL (`https://finYYYY.microplustiming.com/...`) and, optionally, an event title to crawl only the matching events.
     * `CrawlerClient#pull_microplus` calls `/pull_results_microplus`; the output is a single LT4 JSON file under `crawler/data/results.new/<season_id>/`.
+    * A page of the new Microplus app (`https://results.microplustimingservices.com/<Meeting>/...`) goes to the same endpoint and has its own crawler (no browser). The form then requires the pool length, which that site doesn't state, and in a FINA or LEN season only the rows of Italy and San Marino are kept: see [microplus_services.md](microplus_services.md).
 
 5. **Direct FICR result crawling (kind `ficr`, LT4 output):**
     * The user enters a full `https://nuoto.ficr.it/#/NUO/<page>/...` meeting URL. Any FICR meeting page works (`tempi`, `programma`, `iscritti`, `resultatleta`): they all share the same `<description>/<year>/<eqCode>/<meeting>` URL layout the crawler needs. Special characters in the meeting name (encoded UTF-8, `escape()`-style bytes, or FICR's double-encoded "mojibake" descriptions) are tolerated and repaired.

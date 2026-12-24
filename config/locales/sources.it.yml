@@ -308,7 +308,7 @@ it:
         year_text: "Vuoto: gli anni della stagione scelta."
         calendar_results: "Scansiona i risultati di tutti i meeting di un CSV di calendario della stagione %{season} (il layout dei risultati segue la stagione)."
         fin_meeting: "Una pagina risultati FIN (sorgente LT2 in results.new)."
-        microplus: "Una pagina meeting Microplus (sorgente LT4); facoltativamente solo le gare con un certo titolo."
+        microplus: "Una pagina meeting Microplus, del vecchio sito (finAAAA.microplustiming.com) o del nuovo (results.microplustimingservices.com), come sorgente LT4; facoltativamente solo le gare con un certo titolo. Dal nuovo sito, una stagione FINA o LEN riceve solo i nuotatori italiani e sammarinesi."
         ficr: "Una pagina risultati FICR (sorgente LT4)."
         goandswim: "Una pagina evento Go&Swim (sorgente LT4)."
       fields:
@@ -318,6 +318,7 @@ it:
         calendar_file: "File calendario"
         url: "URL del meeting"
         target_event: "Filtro sul titolo della gara"
+        pool_length: "Lunghezza vasca"
         board_row: "Riga della plancia"
       submit: "Scansiona"
       submit_all: "Scansiona tutti i meeting"
@@ -325,6 +326,7 @@ it:
       no_calendar_files: "Nessun CSV di calendario in calendar.new/%{season}: scansiona prima il calendario FIN."
       site_link: "(sito)"
       target_event_hint: "es. 200 Misti (facoltativo)"
+      pool_length_hint: "Obbligatoria per results.microplustimingservices.com, che non la indica; ignorata per il vecchio sito."
       board_row_blank: "Nessuna (da collegare dopo)"
       links:
         title:
@@ -351,7 +353,8 @@ it:
         invalid_year_text: "il testo della stagione deve essere come 2025/2026"
         invalid_calendar_file: "il file calendario deve essere un .csv in calendar.new/<stagione>"
         invalid_url_fin_meeting: "l'URL deve essere una pagina risultati FIN (https://www.federnuoto.it/home/master/circuito-supermaster/eventi-circuito-supermaster.html#/risultati/...)"
-        invalid_url_microplus: "l'URL deve essere la pagina di un meeting Microplus (https://finAAAA.microplustiming.com/...)"
+        invalid_url_microplus: "l'URL deve essere la pagina di un meeting Microplus (https://finAAAA.microplustiming.com/... oppure https://results.microplustimingservices.com/<Meeting>/...)"
+        missing_pool_length: "scegli la lunghezza della vasca: questo sito Microplus non la indica"
         invalid_url_ficr: "l'URL deve essere una pagina risultati FICR (https://nuoto.ficr.it/#/NUO/...)"
         invalid_url_goandswim: "l'URL deve essere la pagina di un evento Go&Swim (https://risultati.goandswim.it/evento/...)"
       already_queued: "%{label} è già in coda o in corso."
