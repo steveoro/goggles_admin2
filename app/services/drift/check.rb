@@ -58,11 +58,12 @@ module Drift
       Drift::Fingerprint.remote(base_url:, jwt:, tables:, light: light?)
     end
 
-    # Successful remote-only data writes (not the import queue actions of the Outbox) since the last green check
-    # or acknowledgement, whichever is later.
+    # Successful remote-only data writes (not the import queue actions of the Outbox, not the calls whose answer was
+    # copied to the local DB) since the last green check or acknowledgement, whichever is later. A copied call whose
+    # copy was lost in a restore counts from the time of the restore (Ops::RemoteWrite.remote_only_since).
     def remote_writes_count
       since = [Ops::DbFingerprint.last_green_at(base_url), acknowledged_at].compact.max
-      Ops::RemoteWrite.for_base_url(base_url).succeeded.since(since).where.not('endpoint LIKE ?', 'import_queue%').count
+      Ops::RemoteWrite.for_base_url(base_url).succeeded.remote_only_since(since).where.not('endpoint LIKE ?', 'import_queue%').count
     end
 
     def acknowledged_at

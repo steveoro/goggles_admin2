@@ -22,6 +22,9 @@
             %tr
               %td.small.text-nowrap= l(write.created_at.localtime, format: :short)
               %td.font-monospace.text-uppercase= write.http_method
-              %td.font-monospace.text-break= write.endpoint
+              %td.font-monospace.text-break
+                = write.endpoint
+                - if write.mirror_lost?
+                  %span.badge.text-bg-warning{ title: l(write.mirror_lost_at.localtime, format: :short) }= t('remote_writes.mirror_lost')
               %td.small= write.source
   = link_to(t('db_sync.actions.remote_writes'), remote_writes_path, class: 'btn btn-sm btn-outline-secondary', data: { turbo_frame: '_top' })

@@ -17,13 +17,15 @@ en:
     unpublish_tooltip: Makes this cup private again
     confirm_unpublish: Make this cup private again?
     unpublish_success: Cup unpublished.
-    remote_edit_notice: 'Please note: changes are applied directly on the connected remote database via the API. The local copy is resynced automatically after each save.'
+    remote_edit_notice: 'Please note: changes are applied directly on the connected remote database via the API. Each change is also copied to the local database right away: a change copied this way does not turn DB sync amber.'
     name_label: Name
     name_placeholder: same as description if blank
     compute_error: 'Remote compute failed: %{message}'
     api_error: 'API error: %{message}'
     api_unreachable: Unable to reach the API (the change may not have been applied remotely; resync to check). %{detail}
     local_sync_error: 'Remote change applied, but the local mirror could not be updated: %{message}. Use "Resync" to retry.'
+    local_copy_differs: 'Applied on the server and copied to the local database, but the local rows are not an exact copy of the answer: the call stays in Remote writes, and DB sync will count it.'
+    local_ids_changed: 'Applied on the server and copied locally, but local rows changed id to match the server (%{changes}). Rows of local commits not pushed yet may still use the old ids: check them before the next push. The call stays in Remote writes, and DB sync will count it.'
     badges_report: 'Badges created: %{created}; skipped: %{skipped}.'
     selection_header: Season / team / cup selection
     select_season: Championship year

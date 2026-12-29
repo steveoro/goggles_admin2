@@ -84,6 +84,26 @@ RSpec.describe Drift::Check do
     expect(described_class.call(mode: 'light')).to have_attributes(verdict: 'green', remote_writes_count: 0)
   end
 
+  it 'does not count a remote write whose answer was copied to the local DB (a GoggleCup call)' do
+    store_capabilities('db_fingerprint')
+    allow(APIProxy).to receive(:call).and_return(mirror_answer)
+    FactoryBot.create(:ops_db_fingerprint, api_base_url: api_url, taken_at: 2.hours.ago)
+    FactoryBot.create(:ops_remote_write, base_url: api_url, endpoint: 'goggle_cup_manage/107/compute', http_method: 'post',
+                                         created_at: 1.hour.ago, mirrored_at: 1.hour.ago)
+    expect(described_class.call(mode: 'light')).to have_attributes(verdict: 'green', remote_writes_count: 0)
+  end
+
+  it 'counts a copied write again once a restore took its local copy away, even with a green check after the call' do
+    store_capabilities('db_fingerprint')
+    allow(APIProxy).to receive(:call).and_return(mirror_answer)
+    FactoryBot.create(:ops_remote_write, base_url: api_url, endpoint: 'goggle_cup_manage/107/compute', http_method: 'post',
+                                         created_at: 2.hours.ago, mirrored_at: 2.hours.ago)
+    FactoryBot.create(:ops_db_fingerprint, api_base_url: api_url, taken_at: 1.hour.ago)
+    expect(Ops::DbFingerprint.last_green_at(api_url)).to be_within(1.second).of(1.hour.ago)
+    Ops::RemoteWrite.void_mirrors_after!(3.hours.ago)
+    expect(described_class.call(mode: 'light')).to have_attributes(verdict: 'amber', remote_writes_count: 1)
+  end
+
   it 'keeps only the last 200 checks' do
     store_capabilities
     stub_const('Ops::DbFingerprint::KEEP', 2)

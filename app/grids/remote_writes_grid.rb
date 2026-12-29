@@ -25,9 +25,19 @@ class RemoteWritesGrid < BaseGrid
   end
   column(:http_method) { |row| row.http_method.to_s.upcase }
   column(:endpoint)
+  # (0.41.0: a second badge on a call whose answer was copied to the local DB, or whose copy was lost in a restore: see
+  # Ops::RemoteWrite#mirrored! and .void_mirrors_after!)
   column(:status, order: false) do |row|
     format(row.status) do |value|
-      content_tag(:span, I18n.t("remote_writes.statuses.#{value}"), class: "badge #{STATUS_BADGES[value]}")
+      badges = [content_tag(:span, I18n.t("remote_writes.statuses.#{value}"), class: "badge #{STATUS_BADGES[value]}")]
+      if row.mirrored?
+        badges << content_tag(:span, I18n.t('remote_writes.mirrored'), class: 'badge text-bg-info',
+                                                                       title: I18n.l(row.mirrored_at.localtime, format: :short))
+      elsif row.mirror_lost?
+        badges << content_tag(:span, I18n.t('remote_writes.mirror_lost'), class: 'badge text-bg-warning',
+                                                                          title: I18n.l(row.mirror_lost_at.localtime, format: :short))
+      end
+      safe_join(badges, ' ')
     end
   end
   column(:status_code, align: :right)

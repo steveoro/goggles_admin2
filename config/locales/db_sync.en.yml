@@ -14,7 +14,7 @@ en:
       one: 'Local DB ahead by 1 script (still to be applied on the server): that is expected.'
       other: 'Local DB ahead by %{count} scripts (still to be applied on the server): that is expected.'
     tables_help: 'Max ids and counts are compared, never timestamps: the pushed scripts write NOW() on the server. A light check (the gates) compares the max ids only.'
-    remote_writes_help: 'Changes made from here directly on the API (not through SQL scripts) since the last green check or acknowledgement: count and max id cannot see the remote UPDATEs, so they are listed here.'
+    remote_writes_help: 'Changes made from here directly on the API (not through SQL scripts) since the last green check or acknowledgement: count and max id cannot see the remote UPDATEs, so they are listed here. A GoggleCup call whose answer was copied to the local DB is left out, until a restore of an older dump takes that copy away.'
     last_green: 'Last green check: %{time}'
     acknowledged: 'last acknowledgement: %{time}'
     verdicts:

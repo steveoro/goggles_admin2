@@ -17,13 +17,15 @@ it:
     unpublish_tooltip: Rende di nuovo privata questa coppa
     confirm_unpublish: Rendere di nuovo privata questa coppa?
     unpublish_success: Pubblicazione della coppa rimossa.
-    remote_edit_notice: 'Attenzione: le modifiche vengono applicate direttamente sul database remoto connesso tramite API. La copia locale viene risincronizzata automaticamente dopo ogni salvataggio.'
+    remote_edit_notice: 'Attenzione: le modifiche vengono applicate direttamente sul database remoto connesso tramite API. Ogni modifica viene anche copiata subito nel database locale: una modifica copiata così non rende giallo il sync DB.'
     name_label: Nome
     name_placeholder: come la descrizione, se vuoto
     compute_error: 'Calcolo remoto fallito: %{message}'
     api_error: 'Errore API: %{message}'
     api_unreachable: Impossibile raggiungere l'API (la modifica potrebbe non essere stata applicata in remoto; risincronizza per verificare). %{detail}
     local_sync_error: 'Modifica remota applicata, ma la copia locale non è stata aggiornata: %{message}. Usa "Risincronizza" per riprovare.'
+    local_copy_differs: 'Applicata sul server e copiata nel database locale, ma le righe locali non sono una copia esatta della risposta: la chiamata resta tra le scritture remote e il sync DB la conterà.'
+    local_ids_changed: 'Applicata sul server e copiata in locale, ma alcune righe locali hanno cambiato id per allinearsi al server (%{changes}). Le righe di commit locali non ancora inviati potrebbero usare ancora i vecchi id: controllale prima del prossimo invio. La chiamata resta tra le scritture remote e il sync DB la conterà.'
     badges_report: 'Badge creati: %{created}; saltati: %{skipped}.'
     selection_header: Selezione stagione / squadra / coppa
     select_season: Anno di campionato

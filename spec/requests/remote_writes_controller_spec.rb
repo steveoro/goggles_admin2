@@ -42,6 +42,26 @@ RSpec.describe RemoteWritesController do
       expect(page_body.at_css('.app-page-count').text).to include('2')
     end
 
+    it 'says which calls were copied to the local DB' do
+      FactoryBot.create(:ops_remote_write, endpoint: 'meeting/77', base_url: api_url, created_at: 1.hour.ago)
+      FactoryBot.create(:ops_remote_write, endpoint: 'goggle_cup_manage/107/compute', http_method: 'post', base_url: api_url,
+                                           mirrored_at: Time.current)
+      get(remote_writes_path)
+      cells = page_body.css('table.datagrid-table tbody tr td[data-column="status"]')
+      expect(cells.map { |cell| cell.css('.badge').map(&:text) })
+        .to eq([[I18n.t('remote_writes.statuses.success'), I18n.t('remote_writes.mirrored')], [I18n.t('remote_writes.statuses.success')]])
+    end
+
+    it 'says which copied calls lost their local copy in a restore' do
+      FactoryBot.create(:ops_remote_write, endpoint: 'goggle_cup_manage/107/compute', http_method: 'post', base_url: api_url,
+                                           created_at: 1.hour.ago, mirrored_at: 1.hour.ago)
+      Ops::RemoteWrite.void_mirrors_after!(2.hours.ago)
+      get(remote_writes_path)
+      cell = page_body.at_css('table.datagrid-table tbody tr td[data-column="status"]')
+      expect(cell.css('.badge').map(&:text)).to eq([I18n.t('remote_writes.statuses.success'), I18n.t('remote_writes.mirror_lost')])
+      expect(cell.at_css('.badge.text-bg-warning')).to be_present
+    end
+
     it 'filters by endpoint and outcome' do
       FactoryBot.create(:ops_remote_write, endpoint: 'meeting/77', base_url: api_url)
       FactoryBot.create(:ops_remote_write, endpoint: 'team/88', base_url: api_url, status_code: 503, unreachable: true)

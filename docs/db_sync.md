@@ -10,7 +10,7 @@ For the 21 whitelisted tables of the API endpoint `tools/db_fingerprint` (`Drift
 
 - **count** and **max id** on both sides (never timestamps for equality: the pushed scripts write `NOW()` on the server);
 - the remote **max updated_at** of the import-owned tables, only against the time of the last script seen applied on the server;
-- the schema versions (max of `schema_migrations`), the failed SQL batches on the server, and the local facts: Outbox scripts still to apply on the server, failed or deleted on the server, admin2's own remote-only writes (`Ops::RemoteWrite`, the `/remote_writes` log; the Outbox queue actions are not counted).
+- the schema versions (max of `schema_migrations`), the failed SQL batches on the server, and the local facts: Outbox scripts still to apply on the server, failed or deleted on the server, admin2's own remote-only writes (`Ops::RemoteWrite`, the `/remote_writes` log; the Outbox queue actions are not counted, and neither are the calls whose answer was copied to the local DB, see below).
 
 A **full** check (count + max id + max updated_at) runs every 30 minutes (`DriftCheckJob`, recurring `drift_check`, queue `default`), after each push run and on **Check now**. A **light** check (max ids only, a primary-key lookup) is taken by the gates when the last check is older than 10 minutes. The server caches each answer for 60 s. Only the last 200 checks are kept.
 
@@ -24,6 +24,18 @@ A **full** check (count + max id + max updated_at) runs every 30 minutes (`Drift
 | unknown | no comparison: API unreachable, no or expired background JWT (sign in again), an API without the `db_fingerprint` capability (older than goggles_api 0.10.82), ops DB not ready |
 
 The remote UPDATEs are invisible to counts and max ids: that is why admin2's own remote writes turn the verdict amber until you **Acknowledge** them (here or on `/remote_writes`), and why a red verdict is solved by restoring a fresh production dump (phase 14), not by a quick fix.
+
+**Writes copied to the local DB (0.41.0).** The GoggleCup calls (save, compute, recompute, clear ranking, publish, unpublish) answer with the cup row, its team affiliation and every badge of that affiliation, and admin2 writes those rows to the local DB (`SyncCupToLocal`; a publish also unpublishes the other cups of the same team and year, which the local copy repeats). When the copy is clean (`SyncCupToLocal#clean?`), the call is marked **copied locally** in the remote-write log (`Ops::RemoteWrite#mirrored!`, column `mirrored_at`) and is no remote-only write: the check does not count it (`Ops::RemoteWrite.remote_only_since`) and it does not turn the verdict amber. A clean copy means:
+
+- the local cup, affiliation and badges equal the answer on every column but the timestamps, the lock version and the generated columns;
+- no local row had to change id to match the server.
+
+The call stays counted, as any other remote write, in these cases:
+
+- **The copy failed.** The page shows the error. **Resync** on the cup page copies the row again, but does not mark the earlier call: **Acknowledge** it once the local row is right.
+- **A local row changed id.** The same swimmer and affiliation (or team and season) existed locally under another id, as after a local commit not pushed yet. The row takes the server's id and the page shows a red warning with the ids: local rows of unpushed commits may still use the old id.
+- **An id is used on both sides for different rows** (`SyncCupToLocal::IdCollision`): a local badge or affiliation holds the id of an answer row for another swimmer, team or season. Nothing is copied, so the local row is not overwritten. This also means a commit not pushed yet would fail on the server: fix the ids, or restore, before pushing.
+- **A restore loads a dump older than the call.** The restored DB does not hold the copy: the restore marks those calls **local copy lost** (`Ops::RemoteWrite.void_mirrors_after!`, column `mirror_lost_at`) and they count from the time of the restore, whatever green check came in between. A local DB replaced from the terminal without `bin/rails db_restore:rebuild` skips this step, like the other post-restore steps.
 
 ## Gates
 

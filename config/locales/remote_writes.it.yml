@@ -8,6 +8,8 @@ it:
       success: 'Eseguita'
       failed: 'Fallita'
       unreachable: 'Non raggiungibile'
+    mirrored: 'copiata in locale'
+    mirror_lost: 'copia locale persa'
     acknowledge:
       button: 'Presa visione'
       confirm: 'Segnare come riviste tutte le scritture remote registrate finora? La verifica di sync DB smette di segnalarle.'
@@ -15,7 +17,7 @@ it:
       failed: 'Impossibile registrare la presa visione: il DB ops locale non è disponibile (lancia bin/rails ops:prepare).'
     drift:
       title: 'Sync DB'
-      help: "Le scritture solo remote riuscite dall'ultimo controllo sync DB verde (o presa visione) rendono giallo il verdetto: conteggi e id massimi non vedono gli UPDATE remoti."
+      help: "Le scritture solo remote riuscite dall'ultimo controllo sync DB verde (o presa visione) rendono giallo il verdetto: conteggi e id massimi non vedono gli UPDATE remoti. Una chiamata della GoggleCup segnata «copiata in locale» non viene contata: la sua risposta è anche nel DB locale. «Copia locale persa» segna una chiamata che conta di nuovo, perché un ripristino ha caricato un dump più vecchio della chiamata."
       open: 'Apri Sync DB'
       acknowledged_at: 'Ultima presa visione: %{time}.'
       never_acknowledged: 'Nessuna presa visione.'

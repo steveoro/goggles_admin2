@@ -74,6 +74,24 @@ RSpec.describe DbRestore::PostSteps do
     expect(DbRestore::Lock.active?).to be(false)
   end
 
+  # (0.41.0) A GoggleCup call copied to the local DB is no remote-only write, as long as the local DB holds the copy.
+  it 'no longer trusts the local copy of the remote writes made after the dump: the restored DB does not hold them' do
+    before_dump = FactoryBot.create(:ops_remote_write, created_at: taken_at - 1.hour, mirrored_at: taken_at - 1.hour)
+    after_dump = FactoryBot.create(:ops_remote_write, created_at: taken_at + 5.minutes, mirrored_at: taken_at + 5.minutes)
+    post_steps
+    expect(before_dump.reload).to have_attributes(mirrored?: true, mirror_lost?: false)
+    expect(after_dump.reload).to have_attributes(mirrored?: false, mirror_lost?: true)
+    expect(run.reload.outcome).to include('remote_writes_copies_lost' => 1)
+  end
+
+  it 'keeps every local copy when the snapshot taken before the restore is loaded back' do
+    run.record_outcome!('loaded_from' => 'snapshot')
+    after_dump = FactoryBot.create(:ops_remote_write, created_at: taken_at + 5.minutes, mirrored_at: taken_at + 5.minutes)
+    post_steps
+    expect(after_dump.reload).to have_attributes(mirrored?: true, mirror_lost?: false)
+    expect(run.reload.outcome).to include('remote_writes_copies_lost' => 0)
+  end
+
   it 'never moves the remote-write acknowledgement back' do
     later = taken_at + 1.day
     Ops::RemoteWrite.acknowledge!(later)

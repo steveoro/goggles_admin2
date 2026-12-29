@@ -24,10 +24,10 @@ module Version
   MAJOR = '0'
 
   # Minor version.
-  MINOR = '20'
+  MINOR = '41'
 
   # Patch version.
-  PATCH = '61'
+  PATCH = '0'
 
   # Current build version.
   BUILD = '20261229'

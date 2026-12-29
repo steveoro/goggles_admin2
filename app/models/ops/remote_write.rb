@@ -15,7 +15,11 @@ module Ops
   # - http_method ('put', 'post', 'delete', ...), endpoint (e.g. 'user/12'), base_url (API base URL);
   # - status_code (503 for an unreachable server), unreachable, error_detail (failed calls only, 300 chars max);
   # - payload_keys (JSON Array of Strings), user_id (Current.user_id), source (Current.source:
-  #   'controller#action' or a job class name), created_at.
+  #   'controller#action' or a job class name), created_at;
+  # - mirrored_at (0.41.0): when the answer of the call was copied to the local DB and found equal to it (the
+  #   GoggleCup calls, see #mirrored!); such a write is not remote-only, so the DB sync check leaves it out;
+  # - mirror_lost_at (0.41.0): when that local copy was lost, because the local DB was replaced by a dump older than
+  #   the write (.void_mirrors_after!); the write then counts as remote-only again, from that time.
   #
   class RemoteWrite < ApplicationRecord
     self.table_name = 'remote_writes'
@@ -37,8 +41,18 @@ module Ops
     scope :unreachable_calls, -> { where(unreachable: true) }
     # Rows whose endpoint contains +text+ (case-insensitive in SQLite for ASCII).
     scope :endpoint_like, ->(text) { where('endpoint LIKE ?', "%#{sanitize_sql_like(text.to_s.strip)}%") }
-    # Successful writes to +base_url+ since the last acknowledgement: the remote-only edits seen by drift v0.
-    scope :unacknowledged, ->(base_url) { for_base_url(base_url).succeeded.since(acknowledged_at) }
+    # Writes the local DB has no copy of (see #mirrored!).
+    scope :remote_only, -> { where(mirrored_at: nil) }
+    # The remote-only writes that count after +time+ (all of them without a time): the ones made after it, and the
+    # ones whose local copy was lost after it. A green check or an acknowledgement older than the loss says nothing
+    # about a write that was not remote-only back then.
+    scope :remote_only_since, lambda { |time|
+      next remote_only unless time
+
+      remote_only.where(arel_table[:created_at].gt(time).or(arel_table[:mirror_lost_at].gt(time)))
+    }
+    # Successful remote-only writes to +base_url+ since the last acknowledgement: the edits seen by drift v0.
+    scope :unacknowledged, ->(base_url) { for_base_url(base_url).succeeded.remote_only_since(acknowledged_at) }
 
     class << self
       # Creates the row for an APIProxy call. Raises on failure: APIProxy wraps it in Ops.safely.
@@ -81,6 +95,15 @@ module Ops
         Ops::Setting.store!(ACKNOWLEDGED_AT_KEY, time.utc.iso8601(6))
         time
       end
+
+      # The local DB was replaced by a dump taken at +time+: the writes copied to it after that time are not in it
+      # any more (every copied write, when the time of the dump is unknown). They become remote-only again, as of
+      # +at+. Returns their number.
+      def void_mirrors_after!(time, at: Time.current)
+        lost = where.not(mirrored_at: nil)
+        lost = lost.where(arel_table[:created_at].gt(time)) if time
+        lost.update_all(mirrored_at: nil, mirror_lost_at: at) # rubocop:disable Rails/SkipsModelValidations
+      end
     end
 
     # 'success', 'failed' or 'unreachable'.
@@ -92,6 +115,20 @@ module Ops
 
     def success?
       status == 'success'
+    end
+
+    # The answer of this call is in the local DB too (written and compared by the caller): no remote-only write.
+    def mirrored!(time = Time.current)
+      update!(mirrored_at: time)
+    end
+
+    def mirrored?
+      mirrored_at.present?
+    end
+
+    # The local copy of this write was lost with the local DB (see .void_mirrors_after!).
+    def mirror_lost?
+      mirror_lost_at.present?
     end
   end
 end

@@ -17,7 +17,8 @@ module DbRestore
   #  7. stale: 'db_epoch' and 'data_fix.db_generation' bumped (Data-Fix verdicts and new-entity matches go stale; every
   #     process reconnects its MySQL pool, DbRestore::Reconnect);
   #  8. remote_writes: the remote-only writes logged before the dump time count as covered (the acknowledgement time
-  #     of Ops::RemoteWrite moves forward to the dump time, never back);
+  #     of Ops::RemoteWrite moves forward to the dump time, never back); the ones copied to the local DB after the
+  #     dump time are remote-only again (Ops::RemoteWrite.void_mirrors_after!);
   #  9. lock: DbRestore::Lock released (before the queues resume: a job claimed while the lock is held is skipped);
   # 10. queues: the queues paused by the restore resumed;
   # 11. drift: DriftCheckJob.perform_now(trigger: 'post_restore');
@@ -109,7 +110,10 @@ module DbRestore
       current = Ops::RemoteWrite.acknowledged_at
       covered = taken_at.present? && !snapshot_load? && (current.nil? || current < taken_at)
       Ops::RemoteWrite.acknowledge!(taken_at) if covered
-      run.record_outcome!('remote_writes_covered_until' => covered ? taken_at.utc.iso8601 : nil)
+      # (0.41.0) The remote writes copied to the local DB after the dump was taken (the GoggleCup calls) are not in
+      # the restored DB: they count as remote-only again. The snapshot taken before the restore holds them all.
+      lost = snapshot_load? ? 0 : Ops::RemoteWrite.void_mirrors_after!(taken_at)
+      run.record_outcome!('remote_writes_covered_until' => covered ? taken_at.utc.iso8601 : nil, 'remote_writes_copies_lost' => lost)
     end
 
     def resume_queues!

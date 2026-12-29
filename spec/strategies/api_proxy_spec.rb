@@ -302,12 +302,20 @@ RSpec.describe APIProxy, type: :strategy do
       expect(Ops::RemoteWrite.last.error_detail).to include('API unreachable')
     end
 
+    it 'hands the logged row to the caller with the Result (none for a call that is not logged)' do
+      result = APIProxy.call(method: :post, url: 'goggle_cup_manage/7/compute', jwt: 'x', payload:, base_url:)
+      expect(result.remote_write).to eq(Ops::RemoteWrite.last)
+      expect(result.remote_write).to have_attributes(endpoint: 'goggle_cup_manage/7/compute', mirrored?: false)
+      expect(APIProxy.call(method: :get, url: 'users', jwt: 'x', base_url:).remote_write).to be_nil
+    end
+
     it 'returns the same Result, unchanged, when the ops DB raises' do
       allow(Ops::RemoteWrite).to receive(:record!).and_raise(ActiveRecord::StatementInvalid, 'disk I/O error')
       result = APIProxy.call(method: :put, url: 'user/12', jwt: 'x', payload:, base_url:)
       expect(result).to be_a(APIProxy::Result)
       expect(result.code).to eq(200)
       expect(result.body).to eq('true')
+      expect(result.remote_write).to be_nil
     end
 
     it 'logs nothing and still returns the Result with the ops DB missing' do

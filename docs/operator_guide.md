@@ -138,6 +138,12 @@ A meeting first committed from its manifest (structure only) is crawled again wh
 
 A GoggleCup ranking is stored when it is computed: new results never change it by themselves. After each commit, when production applies a commit script, and once a day, admin2 compares the stored rankings of the current championship year with the local results (local DB only, no API call). A cup that changes shows up in the dashboard inbox (**GoggleCup ranking out of date**). On the cup page (Reports > GogglesCup Preview), a banner names the meetings with new results and offers **Recompute ranking**: it computes the ranking again on the server with the same swimmers and the same settings and stores it. The publication doesn't change, and the swimmer selection stays locked. The button is disabled until those meetings are on production (pushed from the Outbox), because the server computes from its own data. **Unlock selection** clears the stored ranking, on the server too, until **Compute** stores a new one. Use it only to change the swimmers.
 
+Every change made on the cup page goes to the server through the API, and the server's answer is written to the local DB at once. A change copied this way shows as **copied locally** in **Remote writes** and does not turn DB sync amber, so a compute, a publish or a save needs no dump and no restore (0.41.0). The call counts as a remote-only write, as before, when:
+
+- the local copy fails (the page says so): **Resync** copies the row again, then **Acknowledge** the call in **Remote writes**;
+- the page shows a red warning that local rows changed id, or refuses the copy because a local row holds the same id for another swimmer: both mean a local commit not pushed yet made rows the server also made. Push before saving a cup with new swimmers, so this cannot happen;
+- you restore a dump taken before the call: it then shows as **local copy lost**.
+
 ## Sources
 
 **Import > Sources** shows every file of one season (chosen at the top, remembered), in six tabs:

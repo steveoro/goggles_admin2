@@ -14,7 +14,7 @@ it:
       one: 'DB locale avanti di 1 script (ancora da applicare sul server): è normale.'
       other: 'DB locale avanti di %{count} script (ancora da applicare sul server): è normale.'
     tables_help: 'Si confrontano id massimi e conteggi, mai le date: gli script inviati scrivono NOW() sul server. Un controllo leggero (quello dei blocchi) confronta solo gli id massimi.'
-    remote_writes_help: "Modifiche fatte da qui direttamente sull'API (non tramite script SQL) dall'ultimo controllo verde o presa visione: conteggi e id massimi non vedono gli UPDATE remoti, quindi sono elencate qui."
+    remote_writes_help: "Modifiche fatte da qui direttamente sull'API (non tramite script SQL) dall'ultimo controllo verde o presa visione: conteggi e id massimi non vedono gli UPDATE remoti, quindi sono elencate qui. Una chiamata della GoggleCup la cui risposta è stata copiata nel DB locale è esclusa, finché un ripristino da un dump più vecchio non toglie quella copia."
     last_green: 'Ultimo controllo verde: %{time}'
     acknowledged: 'ultima presa visione: %{time}'
     verdicts:

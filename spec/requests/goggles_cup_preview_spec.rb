@@ -712,7 +712,9 @@ RSpec.describe 'GogglesCupPreview' do
       team = FactoryBot.create(:team)
       cup = FactoryBot.create(:goggle_cup, team: team, description: 'Test Cup', season_year: 2025, swimmers_ids: '1')
       stub_cup_api(json: { 'sync' => sync_block_for(cup, 'published' => true) })
-      allow(SyncCupToLocal).to receive(:call).and_raise(ActiveRecord::RecordInvalid)
+      failing = instance_double(SyncCupToLocal)
+      allow(failing).to receive(:call).and_raise(ActiveRecord::RecordInvalid)
+      allow(SyncCupToLocal).to receive(:new).and_return(failing)
 
       post publish_goggles_cup_preview_path, params: { team_id: team.id, goggle_cup_id: cup.id }
 
@@ -885,6 +887,113 @@ RSpec.describe 'GogglesCupPreview' do
         expect(APIProxy).not_to have_received(:call)
         expect(flash[:alert]).to eq(I18n.t('goggles_cup.errors.cup_required'))
       end
+    end
+  end
+
+  # (0.41.0) Real APIProxy calls (WebMock): the remote-write log written by APIProxy is what these examples read.
+  describe 'the cup calls in the remote-write log' do
+    include AdminSignInHelpers
+
+    let(:api_url) { APIProxy.configured_base_url.delete_suffix('/') }
+    let(:team) { FactoryBot.create(:team) }
+    let(:cup) { FactoryBot.create(:goggle_cup, team:, description: 'Test Cup', season_year: 2025, swimmers_ids: '1') }
+    let(:ranking_json) do
+      { 'swimmer_ids' => [1], 'no_duplicated_events' => false, 'data' => { 'base_timings' => {}, 'scores' => {} } }.to_json
+    end
+
+    before(:each) do
+      sign_in_admin(prepare_admin_user)
+      WebMock.stub_request(:post, %r{/api/v3/goggle_cup_manage/#{cup.id}/compute\z})
+             .to_return(status: 201, body: { 'sync' => sync_block_for(cup, 'ranking_data' => ranking_json) }.to_json)
+      WebMock.stub_request(:post, %r{/api/v3/goggle_cup_manage/#{cup.id}/publish\z})
+             .to_return(status: 201, body: { 'sync' => sync_block_for(cup, 'published' => true) }.to_json)
+    end
+
+    after(:each) do
+      Current.reset
+      Ops::Database.reset_state!
+    end
+
+    it 'marks a compute copied to the local DB, which the DB sync check then leaves out' do
+      options = instance_double(GogglesDb::GogglesCup::SwimmerOptionsQuery, call: [])
+      allow(GogglesDb::GogglesCup::SwimmerOptionsQuery).to receive(:new).and_return(options)
+
+      expect { post compute_goggles_cup_preview_path(format: :json), params: { team_id: team.id, goggle_cup_id: cup.id, swimmer_ids: ['1'] } }
+        .to change(Ops::RemoteWrite, :count).by(1)
+
+      expect(response).to have_http_status(:success)
+      expect(cup.reload.ranking_data).to eq(ranking_json)
+      expect(Ops::RemoteWrite.last).to have_attributes(endpoint: "goggle_cup_manage/#{cup.id}/compute", status: 'success',
+                                                       mirrored?: true, source: 'goggles_cup#compute')
+      expect(Ops::RemoteWrite.unacknowledged(api_url)).to be_empty
+    end
+
+    # A real copy whose instance answers the given messages.
+    def local_copy_answering(**messages)
+      allow(SyncCupToLocal).to receive(:new).and_wrap_original do |original, *args|
+        original.call(*args).tap { |copy| allow(copy).to receive_messages(**messages) }
+      end
+    end
+
+    it 'keeps counting a call whose answer could not be copied' do
+      failing = instance_double(SyncCupToLocal, clean?: true, id_changes: [])
+      allow(failing).to receive(:call).and_raise(ActiveRecord::RecordInvalid)
+      allow(SyncCupToLocal).to receive(:new).and_return(failing)
+
+      post publish_goggles_cup_preview_path, params: { team_id: team.id, goggle_cup_id: cup.id }
+
+      expect(flash[:alert]).to be_present
+      expect(Ops::RemoteWrite.last).to have_attributes(endpoint: "goggle_cup_manage/#{cup.id}/publish", status: 'success', mirrored?: false)
+      expect(Ops::RemoteWrite.unacknowledged(api_url).count).to eq(1)
+    end
+
+    it 'keeps counting a call when the local rows do not equal its answer, and says so on the page' do
+      local_copy_answering(clean?: false)
+
+      post publish_goggles_cup_preview_path, params: { team_id: team.id, goggle_cup_id: cup.id }
+
+      expect(cup.reload.published).to be(true)
+      expect(Ops::RemoteWrite.last).to have_attributes(status: 'success', mirrored?: false)
+      expect(flash[:warning]).to eq(I18n.t('goggles_cup.local_copy_differs'))
+    end
+
+    # (A local row took the id it has on the server: rows of local commits not pushed yet may still use the old id.)
+    it 'keeps counting a call whose copy changed the id of a local row, with a red warning naming the ids' do
+      local_copy_answering(clean?: false, id_changes: [{ table: 'badges', from: 20, to: 10 }])
+
+      post publish_goggles_cup_preview_path, params: { team_id: team.id, goggle_cup_id: cup.id }
+
+      expect(Ops::RemoteWrite.last).to have_attributes(status: 'success', mirrored?: false)
+      expect(flash[:error]).to eq(I18n.t('goggles_cup.local_ids_changed', changes: 'badges 20 → 10'))
+      expect(flash[:warning]).to be_nil
+    end
+
+    it 'refuses the copy, and keeps counting the call, when a local badge holds the id of the answer for another swimmer' do
+      badge = FactoryBot.create(:badge)
+      other = FactoryBot.create(:swimmer)
+      sync = sync_block_for(cup, 'published' => true)
+      sync['badges'] = [JSON.parse(badge.attributes.merge('swimmer_id' => other.id).to_json)]
+      WebMock.stub_request(:post, %r{/api/v3/goggle_cup_manage/#{cup.id}/publish\z}).to_return(status: 201, body: { 'sync' => sync }.to_json)
+
+      post publish_goggles_cup_preview_path, params: { team_id: team.id, goggle_cup_id: cup.id }
+
+      expect(flash[:alert]).to include("badges #{badge.id}")
+      expect(badge.reload.swimmer_id).not_to eq(other.id)
+      expect(cup.reload.published).to be(false)
+      expect(Ops::RemoteWrite.last).to have_attributes(status: 'success', mirrored?: false)
+    end
+
+    it 'completes the cup action even when the call cannot be marked' do
+      allow(Ops::RemoteWrite).to receive(:record!).and_wrap_original do |original, **args|
+        original.call(**args).tap { |write| allow(write).to receive(:mirrored!).and_raise(ActiveRecord::StatementInvalid, 'ops DB busy') }
+      end
+
+      post publish_goggles_cup_preview_path, params: { team_id: team.id, goggle_cup_id: cup.id }
+
+      expect(response).to have_http_status(:redirect)
+      expect(flash[:notice]).to be_present
+      expect(cup.reload.published).to be(true)
+      expect(Ops::RemoteWrite.last).to have_attributes(status: 'success', mirrored?: false)
     end
   end
 end

@@ -43,6 +43,30 @@ RSpec.describe DbSyncController do
       expect(page_body.css('#db-sync-history tbody tr').size).to eq(2)
     end
 
+    it 'leaves out of the remote-only writes a call whose answer was copied to the local DB' do
+      FactoryBot.create(:ops_db_fingerprint, api_base_url: api_url, taken_at: 1.hour.ago)
+      FactoryBot.create(:ops_remote_write, base_url: api_url, endpoint: 'meeting/77')
+      FactoryBot.create(:ops_remote_write, base_url: api_url, endpoint: 'goggle_cup_manage/107/compute', http_method: 'post',
+                                           mirrored_at: Time.current)
+      get(db_sync_path)
+      section = page_body.at_css('#db-sync-remote-writes')
+      expect(section.text).to include('meeting/77')
+      expect(section.text).not_to include('goggle_cup_manage')
+      expect(section.at_css('h2 .badge').text).to eq('1')
+    end
+
+    it 'lists a copied call again once a restore took its local copy away, with the reason' do
+      FactoryBot.create(:ops_db_fingerprint, api_base_url: api_url, taken_at: 1.hour.ago)
+      FactoryBot.create(:ops_remote_write, base_url: api_url, endpoint: 'goggle_cup_manage/107/compute', http_method: 'post',
+                                           created_at: 2.hours.ago, mirrored_at: 2.hours.ago)
+      Ops::RemoteWrite.void_mirrors_after!(3.hours.ago)
+      get(db_sync_path)
+      section = page_body.at_css('#db-sync-remote-writes')
+      expect(section.text).to include('goggle_cup_manage/107/compute')
+      expect(section.at_css('.badge.text-bg-warning').text).to include(I18n.t('remote_writes.mirror_lost'))
+      expect(section.at_css('h2 .badge').text).to eq('1')
+    end
+
     it 'is the Data quality > DB sync page, with "Check now"' do
       get(db_sync_path)
       expect(page_body.at_css('#btn-db-sync-check')).to be_present

@@ -331,10 +331,41 @@ class GogglesCupController < ApplicationController
   # admin gets an alert suggesting a resync instead of a 500.
   # Returns the local cup, or +nil+ on failure.
   def sync_to_local(result)
-    SyncCupToLocal.call(result.json['sync'] || result.json)
+    copy = SyncCupToLocal.new(result.json['sync'] || result.json)
+    cup = copy.call
+    report_copy(result, copy) if cup
+    cup
   rescue ActiveRecord::ActiveRecordError => e
-    flash[:alert] = t('goggles_cup.local_sync_error', message: e.message.truncate(200))
+    flash[:alert] = t('goggles_cup.local_sync_error', message: e.message.truncate(300))
     nil
+  end
+
+  # (0.41.0) A cup call whose answer is now in the local DB too is no remote-only write: its row of the remote-write
+  # log is marked, and the DB sync check leaves it out (Ops::RemoteWrite#mirrored!). Only for a clean copy
+  # (SyncCupToLocal#clean?: the local rows equal the answer, no local row changed id); otherwise the call stays
+  # counted and the page says why. Never raises.
+  def report_copy(result, copy)
+    return mark_mirrored(result) if clean_copy?(copy)
+
+    changes = copy.id_changes.map { |change| "#{change[:table]} #{change[:from]} → #{change[:to]}" }
+    return flash[:error] = t('goggles_cup.local_ids_changed', changes: changes.join(', ')) if changes.any?
+
+    # (The cup actions redirect: the message must outlive the request.)
+    flash[:warning] = t('goggles_cup.local_copy_differs') # rubocop:disable Rails/ActionControllerFlashBeforeRender
+  end
+
+  def clean_copy?(copy)
+    copy.clean?
+  rescue StandardError => e
+    Rails.logger.warn("[GogglesCupController] local copy check failed: #{e.class}: #{e.message}")
+    false
+  end
+
+  def mark_mirrored(result)
+    Ops.safely do
+      write = result.remote_write if result.respond_to?(:remote_write)
+      write&.mirrored!
+    end
   end
 
   # Remote save: PUT for an existing cup (falling back to POST when the remote

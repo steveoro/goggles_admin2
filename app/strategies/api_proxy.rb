@@ -25,6 +25,10 @@ class APIProxy
   # `result.body == 'true'` checks keep working.)
   #
   class Result < SimpleDelegator
+    # The Ops::RemoteWrite row logged for this call (nil for a call that is not logged, or without the ops DB):
+    # a caller that copies the answer to the local DB marks it (Ops::RemoteWrite#mirrored!).
+    attr_accessor :remote_write
+
     # The response body as a valid JSON string (see #json for the parsed value).
     def body
       json.to_json
@@ -133,7 +137,7 @@ class APIProxy
 
     result = execute(api_base_url, method: options[:method], url: "#{api_base_url}/api/v3/#{options[:url]}",
                                    payload:, headers: hdrs, **options.slice(:open_timeout, :timeout).compact)
-    record_remote_write(api_base_url, options, payload, result)
+    result.remote_write = record_remote_write(api_base_url, options, payload, result)
     result
   end
 
@@ -177,6 +181,7 @@ class APIProxy
   # Logs a call that may have changed the remote data as an Ops::RemoteWrite (method, endpoint, base URL,
   # outcome, payload KEYS only: never the values nor the headers). Skips GET/HEAD, the sign-in and the SQL
   # batch push. Never raises (Ops.safely) and does nothing when the ops DB is not available.
+  # Returns the logged row, or nil.
   def self.record_remote_write(api_base_url, options, payload, result)
     Ops.safely do
       http_method = options[:method].to_s.downcase

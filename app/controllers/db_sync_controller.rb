@@ -82,7 +82,7 @@ class DbSyncController < ApplicationController
     @last_green_at = Ops::DbFingerprint.last_green_at(@api_url)
     @acknowledged_at = Ops::RemoteWrite.acknowledged_at
     since = [@last_green_at, @acknowledged_at].compact.max
-    @remote_writes = Ops::RemoteWrite.for_base_url(@api_url).succeeded.since(since).recent.limit(REMOTE_WRITES_LIMIT).to_a
+    @remote_writes = Ops::RemoteWrite.for_base_url(@api_url).succeeded.remote_only_since(since).recent.limit(REMOTE_WRITES_LIMIT).to_a
     @capabilities = APICapabilities.new(base_url: @api_url)
     @check_pending = check_pending?
     @fetch = DbRestore::FetchState.current

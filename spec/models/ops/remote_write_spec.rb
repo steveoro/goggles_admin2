@@ -66,6 +66,43 @@ RSpec.describe Ops::RemoteWrite do
       later = travel(2.seconds) { FactoryBot.create(:ops_remote_write, base_url: api_url) }
       expect(described_class.unacknowledged(api_url)).to contain_exactly(later)
     end
+
+    it 'leaves out of the remote-only writes the ones whose answer was copied to the local DB' do
+      expect(done).to have_attributes(mirrored?: false, mirrored_at: nil)
+      expect(described_class.remote_only).to include(done)
+      time = Time.zone.parse('2026-12-29 18:00:00')
+      done.mirrored!(time)
+      expect(done.reload).to have_attributes(mirrored?: true, mirrored_at: time)
+      expect(described_class.remote_only).to contain_exactly(failed, unreachable, elsewhere)
+      expect(described_class.unacknowledged(api_url)).to be_empty
+    end
+
+    # (A restore of a dump older than the call takes the copied rows away from the local DB.)
+    it 'counts a copied write again once its local copy is lost, until the next acknowledgement' do
+      done.mirrored!
+      expect(described_class.void_mirrors_after!(done.created_at - 1.minute)).to eq(1)
+      expect(done.reload).to have_attributes(mirrored?: false, mirror_lost?: true)
+      expect(described_class.unacknowledged(api_url)).to contain_exactly(done)
+      travel(1.second) { described_class.acknowledge! }
+      expect(described_class.unacknowledged(api_url)).to be_empty
+    end
+
+    it 'keeps the copy of a write older than the given time (the restored dump holds it), and voids every copy without a time' do
+      done.mirrored!
+      expect(described_class.void_mirrors_after!(done.created_at + 1.minute)).to eq(0)
+      expect(done.reload).to have_attributes(mirrored?: true, mirror_lost?: false)
+      expect(described_class.void_mirrors_after!(nil)).to eq(1)
+      expect(done.reload).to have_attributes(mirrored?: false, mirror_lost?: true)
+    end
+
+    # (A green check between the call and the restore must not hide the write: it counts from the time of the loss.)
+    it 'counts a lost copy from the time of the loss, not from the time of the call' do
+      done.mirrored!
+      described_class.void_mirrors_after!(done.created_at - 1.minute, at: done.created_at + 10.minutes)
+      expect(described_class.remote_only_since(done.created_at + 5.minutes)).to include(done)
+      expect(described_class.remote_only_since(done.created_at + 15.minutes)).not_to include(done)
+      expect(described_class.remote_only_since(nil)).to include(done)
+    end
   end
 
   describe '.acknowledge! / .acknowledged_at' do

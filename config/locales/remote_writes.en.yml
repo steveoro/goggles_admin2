@@ -8,6 +8,8 @@ en:
       success: 'Done'
       failed: 'Failed'
       unreachable: 'Unreachable'
+    mirrored: 'copied locally'
+    mirror_lost: 'local copy lost'
     acknowledge:
       button: 'Acknowledge'
       confirm: 'Mark every remote write logged so far as reviewed? The DB sync check stops warning about them.'
@@ -15,7 +17,7 @@ en:
       failed: 'Cannot acknowledge: the local ops DB is not available (run bin/rails ops:prepare).'
     drift:
       title: 'DB sync'
-      help: 'Successful remote-only writes since the last green DB sync check (or acknowledgement) turn the verdict amber: counts and max ids cannot see remote UPDATEs.'
+      help: 'Successful remote-only writes since the last green DB sync check (or acknowledgement) turn the verdict amber: counts and max ids cannot see remote UPDATEs. A GoggleCup call marked "copied locally" is not counted: its answer is in the local DB too. "Local copy lost" marks one that counts again, because a restore loaded a dump older than the call.'
       open: 'Open DB sync'
       acknowledged_at: 'Last acknowledgement: %{time}.'
       never_acknowledged: 'Never acknowledged.'
