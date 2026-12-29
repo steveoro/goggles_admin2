@@ -141,8 +141,10 @@ A GoggleCup ranking is stored when it is computed: new results never change it b
 Every change made on the cup page goes to the server through the API, and the server's answer is written to the local DB at once. A change copied this way shows as **copied locally** in **Remote writes** and does not turn DB sync amber, so a compute, a publish or a save needs no dump and no restore (0.41.0). The call counts as a remote-only write, as before, when:
 
 - the local copy fails (the page says so): **Resync** copies the row again, then **Acknowledge** the call in **Remote writes**;
-- the page shows a red warning that local rows changed id, or refuses the copy because a local row holds the same id for another swimmer: both mean a local commit not pushed yet made rows the server also made. Push before saving a cup with new swimmers, so this cannot happen;
+- the page shows a red warning that local rows changed id, or refuses the copy because a local row holds the same id for another swimmer: both mean a local commit not pushed yet made rows the server also made. The save guard below is there so that this does not happen;
 - you restore a dump taken before the call: it then shows as **local copy lost**.
+
+**Save** is off while SQL scripts of the Outbox are not applied on the server yet (0.41.0): a save makes the server create the missing badges of the selected swimmers with its own ids, and those ids could belong to rows your unpushed scripts hold. The page lists the scripts with a link to the Outbox: push them, wait until they show as applied, then save. A script held as "not applied locally" does not count (it changed nothing); discard or apply it when you like. Computing, publishing and the exports work in the meantime.
 
 ## Sources
 

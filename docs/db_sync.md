@@ -37,6 +37,8 @@ The call stays counted, as any other remote write, in these cases:
 - **An id is used on both sides for different rows** (`SyncCupToLocal::IdCollision`): a local badge or affiliation holds the id of an answer row for another swimmer, team or season. Nothing is copied, so the local row is not overwritten. This also means a commit not pushed yet would fail on the server: fix the ids, or restore, before pushing.
 - **A restore loads a dump older than the call.** The restored DB does not hold the copy: the restore marks those calls **local copy lost** (`Ops::RemoteWrite.void_mirrors_after!`, column `mirror_lost_at`) and they count from the time of the restore, whatever green check came in between. A local DB replaced from the terminal without `bin/rails db_restore:rebuild` skips this step, like the other post-restore steps.
 
+The two id cases come from a cup save made while local commits were not pushed yet. Since 0.41.0 the save is refused in that state (`GoggleCups::SaveGuard`: any Outbox script that changed the local DB and is pending, held, pushing, in doubt, sent or failed; the cup page lists them and turns **Save** off), so they can only show up after a save made from elsewhere, or for scripts the Outbox does not know.
+
 ## Gates
 
 `Drift::Gate.check(scope:, acknowledged: false, force: false, tables: nil)` returns `level` (`:ok`, `:warn`, `:block`), `allowed?`, `verdict` (the `Ops::DbFingerprint` used) and `reasons` (`{ code:, table:, local:, remote: }`, texts `db_sync.reasons.<code>`):

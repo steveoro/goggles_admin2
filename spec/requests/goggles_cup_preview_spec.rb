@@ -451,6 +451,107 @@ RSpec.describe 'GogglesCupPreview' do
     end
   end
 
+  describe 'the save while Outbox scripts are not applied on the server' do
+    include AdminSignInHelpers
+
+    let(:team) { FactoryBot.create(:team) }
+    let(:save_params) { { team_id: team.id, description: 'New Cup', season_year: 2025, end_date: '2026-07-31', swimmer_ids: %w[1 2 3] } }
+    let(:blocked_title) { CGI.escapeHTML(I18n.t('goggles_cup.save_blocked.title')) }
+
+    before(:each) { sign_in_admin(prepare_admin_user) }
+
+    after(:each) { Ops::Database.reset_state! }
+
+    # A registered Outbox script in +state+ (no file on disk).
+    def outbox_script(state, **attributes)
+      Ops::SqlScript.create!({ seq: 980_001, rel_path: "results.new/262/980001-#{state}.sql", filename: "980001-#{state}.sql",
+                               folder: '262', kind: 'manual', sha256: 'c' * 64, state:, applied_locally: true }.merge(attributes))
+    end
+
+    # The answer of the server to the creation of a cup of +team+.
+    def stub_cup_creation
+      remote_id = GogglesDb::GoggleCup.maximum(:id).to_i + 100
+      attrs = FactoryBot.build(:goggle_cup, id: remote_id, team:, description: 'New Cup', season_year: 2025, swimmers_ids: '1,2,3').attributes
+      stub_cup_api(json: { 'cup' => attrs, 'badges_report' => { 'created' => [], 'skipped' => [] },
+                           'sync' => { 'goggle_cup' => attrs, 'team_affiliation' => nil, 'badges' => [] } })
+    end
+
+    def load_cup_page
+      query = instance_double(GogglesDb::GogglesCup::SwimmerOptionsQuery, call: [swimmer_option])
+      allow(GogglesDb::GogglesCup::SwimmerOptionsQuery).to receive(:new).and_return(query)
+      get goggles_cup_preview_path, params: { team_id: team.id }
+    end
+
+    it 'refuses the save without calling the API and names the scripts' do
+      outbox_script('pending')
+      stub_cup_creation
+
+      expect { post save_goggles_cup_preview_path, params: save_params }.not_to change(GogglesDb::GoggleCup, :count)
+
+      expect(APIProxy).not_to have_received(:call)
+      expect(response).to redirect_to(goggles_cup_preview_path(season_year: '2025', team_id: team.id.to_s))
+      expect(flash[:error]).to include("980001-pending.sql (#{I18n.t('outbox.states.pending')})")
+    end
+
+    it 'refuses the save of an existing cup too, which stays as it was' do
+      cup = FactoryBot.create(:goggle_cup, team:, description: 'Old', season_year: 2025, swimmers_ids: '1')
+      outbox_script('failed')
+      stub_cup_api(json: { 'sync' => sync_block_for(cup, 'description' => 'Updated', 'swimmers_ids' => '1,2') })
+
+      post save_goggles_cup_preview_path, params: save_params.merge(goggle_cup_id: cup.id, description: 'Updated')
+
+      expect(APIProxy).not_to have_received(:call)
+      expect(response).to redirect_to(goggles_cup_preview_path(goggle_cup_id: cup.id, season_year: '2025', team_id: team.id.to_s))
+      expect(cup.reload).to have_attributes(description: 'Old', swimmers_ids: '1')
+    end
+
+    it 'saves once the script is applied on the server' do
+      outbox_script('applied')
+      stub_cup_creation
+
+      expect { post save_goggles_cup_preview_path, params: save_params }.to change(GogglesDb::GoggleCup, :count).by(1)
+      expect(flash[:error]).to be_nil
+    end
+
+    it 'saves with a script that was never applied to the local DB' do
+      outbox_script('held', held_reason: 'not_applied_locally', applied_locally: false)
+      stub_cup_creation
+
+      expect { post save_goggles_cup_preview_path, params: save_params }.to change(GogglesDb::GoggleCup, :count).by(1)
+    end
+
+    it 'leaves the other cup calls alone: they create no badge' do
+      cup = FactoryBot.create(:goggle_cup, team:, description: 'Test Cup', season_year: 2025, swimmers_ids: '1')
+      outbox_script('pending')
+      stub_cup_api(json: { 'sync' => sync_block_for(cup, 'published' => true) })
+
+      post publish_goggles_cup_preview_path, params: { team_id: team.id, goggle_cup_id: cup.id, season_year: 2025 }
+
+      expect(APIProxy).to have_received(:call)
+      expect(cup.reload.published).to be true
+    end
+
+    it 'says so on the page, with the scripts and a link to the Outbox, and turns the save button off' do
+      outbox_script('sent')
+      load_cup_page
+
+      page = response.parsed_body
+      notice = page.at_css('#cup-save-blocked')
+      expect(notice.text).to include(I18n.t('goggles_cup.save_blocked.title'), "980001-sent.sql (#{I18n.t('outbox.states.sent')})")
+      expect(notice.at_css("a[href='#{outbox_path}']")).to be_present
+      expect(page.at_css("button[formaction='#{save_goggles_cup_preview_path}']")['disabled']).to be_present
+    end
+
+    it 'shows no notice and keeps the save button on with nothing to push' do
+      outbox_script('applied')
+      load_cup_page
+
+      page = response.parsed_body
+      expect(response.body).not_to include(blocked_title)
+      expect(page.at_css("button[formaction='#{save_goggles_cup_preview_path}']")['disabled']).to be_nil
+    end
+  end
+
   describe 'POST /best_results/goggles_cup_preview/compute with goggle_cup_id' do
     include AdminSignInHelpers
 

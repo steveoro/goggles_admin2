@@ -67,6 +67,19 @@
     .alert.alert-info.d-flex.align-items-center{ role: 'alert' }
       %i.fa.fa-cloud-upload.p-2.m-1
       = t('goggles_cup.remote_edit_notice')
+    - if @save_guard&.blocked?
+      .alert.alert-warning#cup-save-blocked{ role: 'alert' }
+        %p.mb-1
+          %i.fa.fa-lock.me-1
+          %strong= t('goggles_cup.save_blocked.title')
+          = t('goggles_cup.save_blocked.body', count: @save_guard.count)
+        %ul.mb-1
+          - @save_guard.items.each do |item|
+            %li
+              %code= item
+          - if @save_guard.more.positive?
+            %li= t('goggles_cup.save_blocked.more', count: @save_guard.more).strip
+        = link_to(t('goggles_cup.save_blocked.open_outbox'), outbox_path, class: 'alert-link', data: { turbo: false })
     - freshness_src = freshness_goggles_cup_preview_path(goggle_cup_id: @goggle_cup&.id, season_year: @season_year, team_id: @team_id)
     = render('freshness_frame', src: freshness_src) if @readonly && @goggle_cup&.persisted?
     = form_with(url: compute_goggles_cup_preview_path, method: :post, local: true,
@@ -133,7 +146,7 @@
             .row.mb-1
               .col-md-3.my-1.d-flex.flex-fill
                 = button_tag(type: 'submit', formaction: save_goggles_cup_preview_path, formmethod: :post,
-                            class: 'btn btn-outline-primary btn-lg w-100',
+                            class: 'btn btn-outline-primary btn-lg w-100', disabled: @save_guard&.blocked?,
                             data: { 'goggles-cup-target': 'saveButton', bs_toggle: 'tooltip', bs_placement: 'top', bs_title: t('goggles_cup.save_config_tooltip') }) do
                   %i.fa.fa-floppy-o.me-2
                   = t('goggles_cup.save_config')

@@ -27,6 +27,7 @@ class GogglesCupController < ApplicationController
   before_action :set_season_year, only: %i[index]
   before_action :set_team,
                 only: %i[index smart_selection compute save clear_ranking apply_local resync publish unpublish base_timings recompute]
+  before_action :refuse_save_with_unpushed_scripts, only: %i[save]
   before_action :set_secondary_team, only: %i[index compute]
   before_action :set_selected_swimmer_ids, only: %i[compute]
   before_action :set_no_duplicated_events, only: %i[compute]
@@ -245,6 +246,7 @@ class GogglesCupController < ApplicationController
     @selected_swimmer_ids = effective_swimmer_ids
     @no_duplicated_events = effective_no_duplicated_events
     @ranking_visible = false if @ranking_visible.nil?
+    @save_guard = GoggleCups::SaveGuard.call
   end
 
   # On #compute the ivar is always defined (empty => user unchecked everything);
@@ -324,6 +326,18 @@ class GogglesCupController < ApplicationController
 
   def api_success?(result)
     (200..299).cover?(result.code)
+  end
+
+  # A save creates the missing badges on the server with the server's ids: not while scripts of the Outbox are still
+  # to be applied there (GoggleCups::SaveGuard). Nothing is sent; the message names the scripts to push first.
+  def refuse_save_with_unpushed_scripts
+    guard = GoggleCups::SaveGuard.call
+    return unless guard.blocked?
+
+    scripts = guard.items.join(', ')
+    scripts += t('goggles_cup.save_blocked.more', count: guard.more) if guard.more.positive?
+    flash[:error] = t('goggles_cup.save_blocked.refused', count: guard.count, scripts:)
+    redirect_to(goggles_cup_preview_path(back_params))
   end
 
   # Mirrors the +sync+ block of a successful API response into the local DB.

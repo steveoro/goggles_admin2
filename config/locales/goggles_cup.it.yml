@@ -26,6 +26,18 @@ it:
     local_sync_error: 'Modifica remota applicata, ma la copia locale non è stata aggiornata: %{message}. Usa "Risincronizza" per riprovare.'
     local_copy_differs: 'Applicata sul server e copiata nel database locale, ma le righe locali non sono una copia esatta della risposta: la chiamata resta tra le scritture remote e il sync DB la conterà.'
     local_ids_changed: 'Applicata sul server e copiata in locale, ma alcune righe locali hanno cambiato id per allinearsi al server (%{changes}). Le righe di commit locali non ancora inviati potrebbero usare ancora i vecchi id: controllale prima del prossimo invio. La chiamata resta tra le scritture remote e il sync DB la conterà.'
+    save_blocked:
+      title: 'Salvataggio disattivato.'
+      body:
+        one: "Uno script SQL dell'Outbox non è ancora applicato sul server. Il salvataggio fa creare al server i badge mancanti con i propri id, che potrebbero essere gli id di righe contenute in quello script. Invialo e attendi che sia applicato; calcolo, pubblicazione ed esportazioni funzionano comunque."
+        other: "%{count} script SQL dell'Outbox non sono ancora applicati sul server. Il salvataggio fa creare al server i badge mancanti con i propri id, che potrebbero essere gli id di righe contenute in quegli script. Inviali e attendi che siano applicati; calcolo, pubblicazione ed esportazioni funzionano comunque."
+      more:
+        one: ' e un altro'
+        other: ' e altri %{count}'
+      open_outbox: "Apri l'Outbox"
+      refused:
+        one: "Coppa non salvata: uno script SQL dell'Outbox non è ancora applicato sul server (%{scripts}). Invialo prima."
+        other: "Coppa non salvata: %{count} script SQL dell'Outbox non sono ancora applicati sul server (%{scripts}). Inviali prima."
     badges_report: 'Badge creati: %{created}; saltati: %{skipped}.'
     selection_header: Selezione stagione / squadra / coppa
     select_season: Anno di campionato
