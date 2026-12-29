@@ -22,6 +22,8 @@ npm start
 
 The local server listens on port 7000 by default. The Rails crawl jobs start it when it is not running (`CrawlerLauncher`; also the "Start crawler" button of the Sources crawler tab).
 
+**After a change of the crawler code, restart the server.** A running server keeps the code it loaded at its start, for days if nothing stops it, and nothing tells it apart from a current one. Stop it (`pkill -f "node server/index.js"`): the next crawl, or the "Start crawler" button, starts it again with the current code. On 2026-12-24 the first crawl of a `microplustimingservices.com` page was answered by a server started before that crawler existed: the old browser crawler was sent to the new site, timed out and stopped the server ("crawler server stopped responding" in the admin app; the cause was in `log/crawler.log`).
+
 Available API endpoints:
 
 | Endpoint | Crawler | Use |
@@ -141,7 +143,7 @@ It answers the same endpoint as the old pages, `GET /pull_results_microplus`, wi
 | `meeting_url` | String | Yes | Any swimming page of the meeting site. | `https://results.microplustimingservices.com/MasterSamorin2026/#/schedule-bydate-json/1/*` |
 | `pool_length` | String | No | `25` or `50`, written to the LT4 as it is: the site doesn't state it. The Rails form requires it. | `50` |
 | `nations` | String | No | Comma-separated nation codes: only their rows are kept. Blank = every row. Rails sends `ITA,SMR` for a FINA or LEN season. | `ITA,SMR` |
-| `target_event` | String | No | Only the events whose Italian or English title contains this text. | `50m Stile Libero` |
+| `target_event` | String | No | Only the events whose Italian or English title contains this text, whatever its spaces and case (`50 m freestyle` matches "50m Freestyle Women", and the relay "4x50m Freestyle Mixed"). The file has the same name as a complete crawl: use the filter for a trial only. | `50m Stile Libero` |
 
 Encode the URL in a `curl` call (its `#` would cut the request):
 

@@ -308,6 +308,14 @@ describe('MicroplusServicesCrawler', () => {
     expect(await failure(fixtureCrawler({ targetEventTitle: '1500m' }).crawlFromApi())).to.match(/1500m/);
   });
 
+  // (The old Microplus pages print "50 m Stile Libero", this site "50m Stile Libero": a filter typed either way matches.)
+  it('matches the title filter whatever its spaces and case', async () => {
+    const spaced = await fixtureCrawler({ targetEventTitle: ' 50 m  freestyle ' }).crawlFromApi();
+    expect(spaced.events.map((event) => event.eventCode)).to.deep.equal(['50SL', '4X50SL']); // (a relay title holds it too)
+    const relays = await fixtureCrawler({ targetEventTitle: '4 x 50 m misti' }).crawlFromApi();
+    expect(relays.events.map((event) => `${event.eventCode} ${event.eventGender}`)).to.deep.equal(['4X50MI F', '4X50MI M']);
+  });
+
   describe('what it cannot read', () => {
     it('fails when the results of an event are missing, naming it', async () => {
       const files = { [`${EXPORT}NUMAS001RIEP07 001.JSON`]: null };

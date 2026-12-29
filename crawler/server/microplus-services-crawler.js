@@ -118,9 +118,11 @@ class MicroplusServicesCrawler {
     return wanted.filter((event) => event.published);
   }
 
+  // Spaces and case don't count: "50 m freestyle" matches "50m Freestyle Women" (the old Microplus pages print "50 m").
   matchesTarget({ titles }) {
-    const target = this.targetEventTitle.toUpperCase();
-    return !target || titles.some((title) => cleanText(title).toUpperCase().includes(target));
+    const compact = (text) => cleanText(text).replace(/\s+/g, '').toUpperCase();
+    const target = compact(this.targetEventTitle);
+    return !target || titles.some((title) => compact(title).includes(target));
   }
 
   // A missing file would silently drop the results of an event: a failure here stays fatal.
