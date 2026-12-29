@@ -27,7 +27,7 @@ module Version
   MINOR = '20'
 
   # Patch version.
-  PATCH = '60'
+  PATCH = '61'
 
   # Current build version.
   BUILD = '20261229'

@@ -194,6 +194,7 @@ class SourceCrawlJob < ApplicationJob # rubocop:disable Metrics/ClassLength
   def wait_for_crawler!
     watcher.ensure_crawler!
     watcher.wait_until_idle!(on_wait: -> { heartbeat })
+    watcher.ensure_current! # (0.20.61: a server left with older code is renewed, once no crawl runs)
   rescue Failure
     release_external_listings(@request.kind, @request.url) if automatic?
     raise

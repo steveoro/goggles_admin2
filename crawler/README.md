@@ -22,7 +22,15 @@ npm start
 
 The local server listens on port 7000 by default. The Rails crawl jobs start it when it is not running (`CrawlerLauncher`; also the "Start crawler" button of the Sources crawler tab).
 
-**After a change of the crawler code, restart the server.** A running server keeps the code it loaded at its start, for days if nothing stops it, and nothing tells it apart from a current one. Stop it (`pkill -f "node server/index.js"`): the next crawl, or the "Start crawler" button, starts it again with the current code. On 2026-12-24 the first crawl of a `microplustimingservices.com` page was answered by a server started before that crawler existed: the old browser crawler was sent to the new site, timed out and stopped the server ("crawler server stopped responding" in the admin app; the cause was in `log/crawler.log`).
+**A running server keeps the code it loaded at its start**, for days if nothing stops it. On 2026-12-24 the first crawl of a `microplustimingservices.com` page was answered by a server started before that crawler existed: the old browser crawler was sent to the new site, timed out and stopped the server ("crawler server stopped responding" in the admin app; the cause was in `log/crawler.log`).
+
+Since admin2 0.20.61 the crawl jobs check it before each crawl, once no other crawl runs (`CrawlerLauncher#ensure_current!`):
+
+- `GET /code_stamp` answers `{ loaded, current, stale, started_at }`: the stamp of the code taken at the start, the stamp of the files on disk now, and whether they differ (`server/code-stamp.js`: a SHA-1 of the names and contents of every `*.js` under `server/` and of `package.json` / `package-lock.json`; file dates don't count).
+- With `stale: true` the job sends `POST /quit`: the server answers and exits by itself (nothing kills a process). It refuses with a 409 while a crawl runs, that is while the status file has a running label written less than 30 minutes ago.
+- The job then starts the server again and goes on with its crawl.
+
+The crawl is refused with a message instead when the server cannot be renewed: it is busy with a crawl, or it is a server started before 0.20.61, which knows neither request. Stop that one by hand (`pkill -f "node server/index.js"`): the next crawl starts it again.
 
 Available API endpoints:
 
@@ -34,6 +42,8 @@ Available API endpoints:
 | `/pull_results_ficr` | FICR crawler | Crawl a complete FICR meeting URL. |
 | `/pull_results_goandswim` | Go&Swim crawler | Crawl a complete Go&Swim meeting URL. |
 | `/status` | Server | Read the current crawler status. |
+| `/code_stamp` | Server | Tell the code the server loaded against the files on disk (see above). |
+| `POST /quit` | Server | Stop an idle server, for the admin app to start it again with the code on disk. |
 
 ## FIN results crawler
 

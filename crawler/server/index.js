@@ -5,6 +5,9 @@
  * Install all modules enlisted below with 'npm install <package-name> --save', except node.js itself:
  *  > sudo apt-get install nodejs
  */
+// First of all: the stamp of the code this process is about to load (GET /code_stamp tells when the files have changed since).
+require('./code-stamp')
+
 const express = require('express')
 // const mysql = require('mysql2') // (fast client for MySQL) TODO
 const helmet = require("helmet")

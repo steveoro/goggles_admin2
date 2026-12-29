@@ -88,7 +88,7 @@ RSpec.describe 'FIN calendar automation chain' do # rubocop:disable RSpec/Descri
     end
     SourceCrawlJob.data_dir = data_dir
     SourceCrawlJob.sleeper = ->(_seconds) {}
-    SourceCrawlJob.launcher_factory = -> { instance_double(CrawlerLauncher, ensure_running!: :already_running) }
+    SourceCrawlJob.launcher_factory = -> { instance_double(CrawlerLauncher, ensure_running!: :already_running, ensure_current!: :current) }
     allow(SeasonBoard::Notifier).to receive(:ping)
   end
 

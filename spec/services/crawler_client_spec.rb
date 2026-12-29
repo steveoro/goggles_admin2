@@ -31,6 +31,39 @@ RSpec.describe CrawlerClient do
     end
   end
 
+  describe '#code_stamp' do
+    it 'asks which code the server loaded and which is on disk' do
+      body = { 'loaded' => 'aaa', 'current' => 'bbb', 'stale' => true, 'started_at' => '2026-12-24T14:40:52.000Z' }
+      stub_request(:get, "#{base_url}code_stamp").to_return(status: 200, body: body.to_json)
+      expect(client.code_stamp).to have_attributes(ok?: true, code: 200, body:)
+    end
+
+    it 'tells a server too old to answer (404) from one that is down' do
+      stub_request(:get, "#{base_url}code_stamp").to_return(status: 404, body: 'Cannot GET /code_stamp')
+      expect(client.code_stamp).to have_attributes(ok?: false, code: 404, unreachable?: false)
+      stub_request(:get, "#{base_url}code_stamp").to_raise(Errno::ECONNREFUSED)
+      expect(client.code_stamp).to have_attributes(ok?: false, code: nil, unreachable?: true)
+    end
+  end
+
+  describe '#quit' do
+    it 'asks the server to stop, with a POST' do
+      request = stub_request(:post, "#{base_url}quit").to_return(status: 200, body: { quitting: true }.to_json)
+      expect(client.quit).to have_attributes(ok?: true, body: { 'quitting' => true })
+      expect(request).to have_been_requested
+    end
+
+    it 'returns the refusal of a server busy with a crawl' do
+      stub_request(:post, "#{base_url}quit").to_return(status: 409, body: { error: 'A crawl is running' }.to_json)
+      expect(client.quit).to have_attributes(ok?: false, code: 409, error: a_string_including('A crawl is running'))
+    end
+
+    it 'returns an unreachable Result when the server is already down' do
+      stub_request(:post, "#{base_url}quit").to_raise(Errno::ECONNRESET)
+      expect(client.quit).to be_unreachable
+    end
+  end
+
   describe '#pull_meeting' do
     it 'calls /pull_results in direct single-meeting mode (layout 2)' do
       request = stub_request(:get, "#{base_url}pull_results")

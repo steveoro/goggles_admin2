@@ -12,6 +12,7 @@ const apiRouter = express.Router();
 
 // Local modules:
 const CrawlUtil = require('./utility') // Crawler utility functions
+const CodeStamp = require('./code-stamp');
 const CalendarCrawler = require('./calendar-crawler');
 const ResultsCrawler = require('./results-crawler.js');
 const microplusCrawlerFor = require('./microplus-crawler-for.js');
@@ -140,6 +141,28 @@ apiRouter.get("/pull_results_goandswim", (req, res) => {
 apiRouter.get("/status", (_req, res) => {
   res.send(CrawlUtil.readStatus());
 });
+
+// The code this server loaded at its start against the files on disk now: { loaded, current, stale, started_at }.
+// (A running server keeps the code of its start: the admin app asks before each crawl, CrawlerLauncher#ensure_current!.)
+apiRouter.get("/code_stamp", (_req, res) => {
+  res.json(CodeStamp.report());
+});
+
+// Stops this server, for the admin app to start a new one with the code on disk. Refused while a crawl runs.
+apiRouter.post("/quit", (_req, res) => {
+  const status = CrawlUtil.readStatus();
+  if (CrawlUtil.crawlRunning(status)) {
+    console.log(`POST /quit refused: a crawl is running (${status.status})`);
+    return res.status(409).json({ error: 'A crawl is running', status });
+  }
+
+  console.log('POST /quit: stopping the crawler server');
+  res.on('finish', () => apiRouter.quit());
+  res.json({ quitting: true });
+});
+
+// (Replaced by the tests, which must not stop their own process.)
+apiRouter.quit = () => process.exit(0);
 //-----------------------------------------------------------------------------
 
 // Export w/ overriding defaults:

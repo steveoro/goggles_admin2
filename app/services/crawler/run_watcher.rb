@@ -8,6 +8,7 @@ module Crawler
   # MeetingCrawlJob in phase 15; MeetingCrawlJob and SourceCrawlJob use it):
   # - #ensure_crawler!: starts the server when needed (CrawlerLauncher);
   # - #wait_until_idle!: waits for any other crawl to end before starting a new one (a stale status counts as idle);
+  # - #ensure_current!: (0.20.61) renews a server left with older code than the crawler files on disk, once idle;
   # - #wait_for_crawl_end!: polls the status until the run started at +since+ ends (#crawl_end?).
   #
   # The crawler status is read from the server (CrawlerClient#status) only: every page reads the status file instead.
@@ -20,12 +21,19 @@ module Crawler
     class Failure < StandardError; end
 
     # Max wait for another crawl (e.g. a board crawl started elsewhere) to end before giving up.
+    CANNOT_START = "crawler server cannot be started (see #{CrawlerLauncher::LOG_PATH.relative_path_from(Rails.root)})".freeze
     IDLE_WAIT_TIMEOUT = 5.minutes
     # A non-idle crawler status not updated for this long is considered stale (a dead run).
     STALE_STATUS_AFTER = 30.minutes
     POLL_INTERVAL = 10.seconds
     # Consecutive failed status polls tolerated during a crawl.
     MAX_UNREACHABLE_POLLS = 6
+    # Why a crawl is not started on a server whose code could not be renewed (CrawlerLauncher#ensure_current! results).
+    OLD_CODE_FAILURES = {
+      outdated: 'crawler server runs older code than its files and cannot be renewed from here: stop it ' \
+                '(pkill -f "node server/index.js") and crawl again',
+      busy: 'crawler server runs older code than its files and is busy with a crawl: crawl again when it is idle'
+    }.freeze
 
     attr_reader :client
 
@@ -43,9 +51,15 @@ module Crawler
 
     # Starts the crawler server unless it answers already.
     def ensure_crawler!
-      return unless @launcher_factory.call.ensure_running! == :failed
+      raise Failure, CANNOT_START if @launcher_factory.call.ensure_running! == :failed
+    end
 
-      raise Failure, "crawler server cannot be started (see #{CrawlerLauncher::LOG_PATH.relative_path_from(Rails.root)})"
+    # Renews a server left with older code than the crawler files on disk (a running server keeps the code of its
+    # start: CrawlerLauncher#ensure_current!). Call it after #wait_until_idle!: a server busy with a crawl is never stopped.
+    def ensure_current!
+      result = @launcher_factory.call.ensure_current!
+      raise Failure, CANNOT_START if result == :failed
+      raise Failure, OLD_CODE_FAILURES.fetch(result) if OLD_CODE_FAILURES.key?(result)
     end
 
     # Waits for any other crawl to end (a stale status counts as idle).

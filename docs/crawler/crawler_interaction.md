@@ -47,6 +47,8 @@ Every manual crawl starts from the **Crawler** tab of the Sources page (`/source
 
 The non-FIN LT4 sources (Microplus, FICR, Go&Swim) appear in the Results tab as **non-FIN**, with a **Prepare** button (background Data-Fix steps 1-5, then the inbox).
 
+Before starting its crawl, each crawl job (`SourceCrawlJob`, `MeetingCrawlJob`) starts the server when it is down, waits for any running crawl to end, and then checks that the server runs the crawler code on disk (0.20.61, `Crawler::RunWatcher#ensure_current!`): a server started before the last change of `crawler/server` is asked to stop and is started again; when that is not possible the crawl fails with "crawler server runs older code" and never reaches the old code. Details in `crawler/README.md`.
+
 The Node server still broadcasts its status every second on its own WebSocket; nothing in the Rails app listens to it any more (the probes and the jobs read the status file or `GET /status`).
 
 ## Data Storage

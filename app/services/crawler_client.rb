@@ -96,6 +96,13 @@ class CrawlerClient
     result.ok? && result.body.is_a?(Hash) ? result.body : nil
   end
 
+  # The code the server loaded at its start against the crawler files on disk (GET /code_stamp, 0.20.61): a Result
+  # whose body is { 'loaded', 'current', 'stale', 'started_at' }. A server older than the check answers 404.
+  def code_stamp = get('code_stamp')
+
+  # Asks the server to stop (POST /quit, 0.20.61): refused with a 409 while a crawl runs. See CrawlerLauncher#ensure_current!.
+  def quit = request(:post, 'quit')
+
   # Starts the FIN results crawler (layout 2) for a single meeting URL (GET /pull_results).
   # The crawler answers right away (with its current status) and runs in the background.
   # Returns a Result.
@@ -145,18 +152,21 @@ class CrawlerClient
     { 'season_id' => season_id.to_s, 'layout' => layout, 'meeting_url' => url.to_s, 'fin_event_id' => fin_event_id&.to_s }.compact
   end
 
-  # GET-only commands (RestClient turns headers['params'] into the query string): the crawler API is local, and the
-  # Node middleware would expect encoded form data for any payload.
-  def get(endpoint, params: nil)
+  # The commands are GETs (RestClient turns headers['params'] into the query string): the crawler API is local, and
+  # the Node middleware would expect encoded form data for any payload.
+  def get(endpoint, params: nil) = request(:get, endpoint, params:)
+
+  # Any request, never with a payload (the one POST, /quit, has none).
+  def request(method, endpoint, params: nil)
     headers = { 'Content-Type' => 'application/json' }
     headers['params'] = params if params
-    response = RestClient::Request.execute(method: :get, url: "#{@base_url}#{endpoint}", headers:,
+    response = RestClient::Request.execute(method:, url: "#{@base_url}#{endpoint}", headers:,
                                            timeout: @timeout, open_timeout: @open_timeout)
     Result.new(ok: true, code: response.code, body: parse_body(response.body), error: nil)
   rescue RestClient::ExceptionWithResponse => e
     Result.new(ok: false, code: e.http_code, body: parse_body(e.response&.body), error: error_message(e))
   rescue *CONNECTION_ERRORS => e
-    Rails.logger.warn("[CrawlerClient] GET /#{endpoint} failed: #{e.class}: #{e.message}")
+    Rails.logger.warn("[CrawlerClient] #{method.to_s.upcase} /#{endpoint} failed: #{e.class}: #{e.message}")
     Result.new(ok: false, code: nil, body: nil, error: "#{e.class}: #{e.message}")
   end
 

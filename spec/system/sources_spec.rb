@@ -60,7 +60,7 @@ RSpec.describe 'Sources area' do
     before(:each) do
       crawler = fake_crawler
       SourceCrawlJob.crawler_client_factory = -> { crawler }
-      SourceCrawlJob.launcher_factory = -> { instance_double(CrawlerLauncher, ensure_running!: :already_running) }
+      SourceCrawlJob.launcher_factory = -> { instance_double(CrawlerLauncher, ensure_running!: :already_running, ensure_current!: :current) }
       SourceCrawlJob.sleeper = ->(_seconds) {}
       # (the prepare: the phase 1-3 data of the 'new_meeting' fixture, minimal phases 4-5, clean verdicts 4-5)
       data = fixture

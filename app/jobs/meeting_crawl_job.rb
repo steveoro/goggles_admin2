@@ -107,6 +107,7 @@ class MeetingCrawlJob < ApplicationJob # rubocop:disable Metrics/ClassLength
     target_url = snapshot_url_for(url, season)
     ensure_crawler!
     wait_until_idle!
+    watcher.ensure_current! # (0.20.61: a server left with older code is renewed, once no crawl runs)
     root = data_dir || SeasonBoard::DiskIndex.default_data_dir
     before = Sources::CrawlOutputs.listing(root, season.id)
     since, baseline = start_crawl!(season.id, target_url)

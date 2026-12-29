@@ -21,7 +21,7 @@ module FocusGroups
     data_import: [%r{\Aspec/services/data_fix/}, %r{\Aspec/strategies/import/}, %r{\Aspec/(requests|components|views)/data_fix/},
                   %r{\Aspec/requests/data_fix_}, %r{\Aspec/data_fix_}, %r{\Aspec/services/phase\d}, %r{\Aspec/strategies/recompute/},
                   %r{\Aspec/helpers/data_fix}, %r{\Aspec/jobs/data_fix_}, %r{\Aspec/tasks/import_}, %r{/lt4_data_fix_spec\.rb\z}],
-    crawls: [%r{crawl[^/]*_spec\.rb\z}, %r{\Aspec/strategies/crawler}, %r{/crawl_comparison/}, %r{/category_recomputer_spec\.rb\z}],
+    crawls: [%r{crawl[^/]*_spec\.rb\z}, %r{\Aspec/(strategies|services)/crawler}, %r{/crawl_comparison/}, %r{/category_recomputer_spec\.rb\z}],
     external_watch: [/external_/],
     guards: [%r{/(automation_boundary|queue_names|navigation|i18n_parity|stimulus_identifiers|bs4_leftovers|data_fix_inline_handlers|
                base_grid_headers|iso_date_fields)_spec\.rb\z}x]

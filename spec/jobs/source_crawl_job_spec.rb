@@ -40,7 +40,7 @@ RSpec.describe SourceCrawlJob do
   let(:data_root) { Pathname.new(Dir.mktmpdir('source-crawl-job-')) }
   let(:season_id) { 242 }
   let(:crawler) { fake_crawler_class.new }
-  let(:launcher) { instance_double(CrawlerLauncher, ensure_running!: :already_running) }
+  let(:launcher) { instance_double(CrawlerLauncher, ensure_running!: :already_running, ensure_current!: :current) }
   let(:slept) { [] }
   let(:microplus_url) { 'https://fin2025.microplustiming.com/MA_2025_06_24-29_Riccione.php' }
   let(:activity_log) { SeasonBoard::ActivityLog.new }
@@ -230,6 +230,26 @@ RSpec.describe SourceCrawlJob do
     allow(launcher).to receive(:ensure_running!).and_return(:failed)
     perform(req)
     expect(activity_log.reload!.entry(req.key, :crawl).message).to start_with('crawler server cannot be started')
+    expect(crawler.calls).to be_empty
+  end
+
+  # (0.20.61) 2026-12-24: a server started before a new crawler existed answered its first crawl with the old one.
+  it 'checks the code of the crawler server before starting the crawl, once no other crawl runs' do
+    order = []
+    allow(launcher).to receive(:ensure_running!) { order << :running and :already_running }
+    allow(launcher).to receive(:ensure_current!) { order << :current and :restarted }
+    crawler.statuses = [running_now, idle_status]
+    crawler.on_pull = -> { order << :pull }
+    perform
+    expect(order).to eq(%i[running current pull])
+    expect(slept).to include(Crawler::RunWatcher::POLL_INTERVAL)
+  end
+
+  it 'fails without starting the crawl when the server runs older code and cannot be renewed' do
+    allow(launcher).to receive(:ensure_current!).and_return(:outdated)
+    req = request
+    perform(req)
+    expect(activity_log.entry(req.key, :crawl)).to have_attributes(status: :failed, message: a_string_including('older code', 'pkill'))
     expect(crawler.calls).to be_empty
   end
 

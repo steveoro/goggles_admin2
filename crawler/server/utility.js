@@ -182,6 +182,27 @@ function statusPathname() {
 function readStatus() {
   return readJSONFile(statusPathname())
 }
+
+// Terse status labels written when no crawl is running: the same as CrawlerClient::IDLE_STATUS_REGEXP (Rails side).
+const IDLE_STATUS = /idle|^done$|^error$|^no-file$|moved to "done" folder/i
+// A crawl whose status has not moved for this long is a dead run (Crawler::RunWatcher::STALE_STATUS_AFTER, Rails side).
+const STALE_STATUS_AFTER_MS = 30 * 60 * 1000
+
+/**
+ * @param {Object} status - the status read from the status file (#readStatus)
+ * @param {Number} now - the current time, in milliseconds
+ * @returns {Boolean} true when the status tells a crawl in progress: a label that is not an idle one, written less
+ *          than 30 minutes ago (as CrawlerClient::Status#busy? on the Rails side)
+ */
+function crawlRunning(status, now = Date.now()) {
+  if (!status || IDLE_STATUS.test(String(status.status || 'idle'))) return false
+
+  const stamp = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/.exec(String(status.timestamp || ''))
+  if (!stamp) return false
+
+  const [year, month, day, hours, minutes, seconds] = stamp.slice(1).map(Number)
+  return now - Date.UTC(year, month - 1, day, hours, minutes, seconds) < STALE_STATUS_AFTER_MS
+}
 //-----------------------------------------------------------------------------
 
 /**
@@ -506,7 +527,7 @@ module.exports = {
   statusFilename,
   fullTimeStamp, dateStamp, normalizeText,
   readJSONFile, writeJSONFile, readTextFile,
-  readStatus, updateStatus,
+  readStatus, updateStatus, crawlRunning,
   assertDestFolder,
   parseDaysDate,
   readCSVData, writeCSVData,

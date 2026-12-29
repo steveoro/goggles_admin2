@@ -44,7 +44,7 @@ RSpec.describe MeetingCrawlJob do
   let(:calendar) { nil }
   let(:db_index) { instance_double(SeasonBoard::DbIndex, calendar_for: calendar) }
   let(:launch_result) { :already_running }
-  let(:launcher) { instance_double(CrawlerLauncher, ensure_running!: launch_result) }
+  let(:launcher) { instance_double(CrawlerLauncher, ensure_running!: launch_result, ensure_current!: :current) }
   # (in the past, so that the files written by the fake crawl have a real mtime after the fake-clock start)
   let(:start_time) { 10.minutes.ago.change(usec: 0) }
   let(:clock_state) { { now: start_time, slept: [] } }
@@ -264,6 +264,23 @@ RSpec.describe MeetingCrawlJob do
     age!(write_json('results.new', 'old.json', lt2_hash(fin_id:, results: true)))
     perform
     expect(crawl_entry).to have_attributes(status: :failed, message: 'no output file found for this FIN id')
+  end
+
+  # (0.20.61) The server keeps the code of its start: it is renewed before the crawl, once no other crawl runs.
+  it 'checks the code of the crawler server before starting the crawl' do
+    order = []
+    allow(launcher).to receive(:ensure_running!) { order << :running and :already_running }
+    allow(launcher).to receive(:ensure_current!) { order << :current and :restarted }
+    crawler.on_pull = -> { order << :pull }
+    perform
+    expect(order).to eq(%i[running current pull])
+  end
+
+  it 'fails without starting the crawl when the server runs older code and cannot be renewed' do
+    allow(launcher).to receive(:ensure_current!).and_return(:busy)
+    perform
+    expect(crawl_entry).to have_attributes(status: :failed, message: a_string_including('older code', 'busy'))
+    expect(crawler.pulls).to be_empty
   end
 
   it 'fails when the crawler server cannot be started' do
