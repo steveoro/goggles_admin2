@@ -21,7 +21,7 @@ RSpec.describe Ops::Database do
   describe '.configured? / .db_config' do
     it 'finds the hidden ops entry of the test environment' do
       expect(described_class).to be_configured
-      expect(described_class.db_config.database).to eq('db/ops/test.sqlite3')
+      expect(described_class.db_config.database).to eq(expected_ops_database)
       expect(described_class.db_config.database_tasks?).to be false
     end
 

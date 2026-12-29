@@ -7,7 +7,7 @@ RSpec.describe Ops::ApplicationRecord do
   it 'is abstract and connected to the ops DB' do
     expect(described_class).to be_abstract_class
     expect(described_class.connection_db_config.name).to eq('ops')
-    expect(described_class.connection_db_config.database).to eq('db/ops/test.sqlite3')
+    expect(described_class.connection_db_config.database).to eq(expected_ops_database)
   end
 
   # Boots (and eager-loads) the app in a child process, using a copy of config/database.yml

@@ -6,6 +6,12 @@
 # Ops::Database.prepare! on a temporary DB must disable the transactional fixtures
 # (<tt>self.use_transactional_tests = false</tt>) and must not create MySQL rows.
 module OpsDbHelpers
+  # The ops DB file of this run: the 'ops:' entry of config/database.yml, or the private file of a suite started with
+  # OPS_DATABASE_URL=sqlite3:<path> (a second suite running next to another one, see CLAUDE.md).
+  def expected_ops_database
+    ENV.fetch('OPS_DATABASE_URL', '').delete_prefix('sqlite3:').presence || 'db/ops/test.sqlite3'
+  end
+
   # Returns a hidden 'ops' HashConfig pointing to +path+.
   def temp_ops_db_config(path)
     ActiveRecord::DatabaseConfigurations::HashConfig.new(
